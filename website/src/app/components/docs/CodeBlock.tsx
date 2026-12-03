@@ -25,7 +25,7 @@ export default function CodeBlock({ title, children }: CodeBlockProps) {
     <div className="group relative my-4" data-code-block-active="">
       {title && (
         <div className="flex items-center justify-between rounded-t-md border border-b-0 border-[var(--border)] bg-[var(--surface-2)] px-3 py-1.5">
-          <span className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-tertiary)]">
+          <span className="font-mono text-[12px] text-[var(--text-tertiary)]">
             {title}
           </span>
         </div>
@@ -34,7 +34,7 @@ export default function CodeBlock({ title, children }: CodeBlockProps) {
       <button
         onClick={handleCopy}
         aria-label="Copy code to clipboard"
-        className={`absolute right-2 ${title ? "top-10" : "top-2"} inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider rounded border px-2 py-1 transition-all ${
+        className={`absolute right-2 ${title ? "top-10" : "top-2"} inline-flex items-center gap-1.5 font-mono text-[12px] rounded border px-2 py-1 transition-all ${
           copied
             ? "border-[var(--live-fg)] text-[var(--live-fg)] opacity-100"
             : "border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-secondary)] opacity-0 hover:text-[var(--text-primary)] hover:border-[var(--text-primary)] group-hover:opacity-100"

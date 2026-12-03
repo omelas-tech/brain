@@ -18,7 +18,7 @@ export default function DocsNav() {
     <nav className="space-y-7">
       {categories.map((category) => (
         <div key={category.name}>
-          <h3 className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--text-tertiary)]">
+          <h3 className="mb-2 font-mono text-[12px] text-[var(--text-tertiary)]">
             {category.name}
           </h3>
           <ul className="space-y-0.5">
@@ -28,7 +28,7 @@ export default function DocsNav() {
                   href={page.href}
                   className={`block rounded px-2 py-1 text-sm transition-colors ${
                     isActive(page.href)
-                      ? "text-[var(--text-primary)] font-medium bg-[var(--surface-2)]"
+                      ? "text-[var(--text-primary)] font-medium bg-[var(--nav-active)]"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   }`}
                 >

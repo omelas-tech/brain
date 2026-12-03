@@ -34,7 +34,7 @@ export function useMDXComponents(components: MDXComponents): MDXComponents {
     ),
     a: ({ href, children, ...props }) => {
       const isExternal = href?.startsWith("http");
-      const cls = "text-[var(--accent)] hover:text-[var(--accent-hover)] underline underline-offset-2 transition-colors";
+      const cls = "text-[var(--accent-text)] hover:text-[var(--accent-hover)] underline underline-offset-2 transition-colors";
       if (isExternal) {
         return (
           <a href={href} target="_blank" rel="noopener noreferrer" className={cls} {...props}>
@@ -108,7 +108,7 @@ export function useMDXComponents(components: MDXComponents): MDXComponents {
       </tr>
     ),
     th: ({ children, ...props }) => (
-      <th className="px-4 py-2.5 font-mono text-[10px] uppercase tracking-wider text-[var(--text-tertiary)]" {...props}>
+      <th className="px-4 py-2.5 font-mono text-[12px] text-[var(--text-tertiary)]" {...props}>
         {children}
       </th>
     ),

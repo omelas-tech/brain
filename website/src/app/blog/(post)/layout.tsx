@@ -11,5 +11,10 @@ export default function BlogPostLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <article className="prose-doc">{children}</article>;
+  return (
+    <div className="wrap prose-w post-wrap">
+      <a className="label back-link" href="/blog">← Blog</a>
+      <article className="prose-doc">{children}</article>
+    </div>
+  );
 }

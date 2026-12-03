@@ -1,5 +1,6 @@
 import Header from "../components/Header";
 import Footer from "../components/Footer";
+import PageShell from "../components/PageShell";
 
 export const metadata = {
   title: "Terms of Service — Brain Memory",
@@ -21,19 +22,7 @@ export default function TermsPage() {
     <div className="min-h-dvh">
       <Header />
 
-      <main className="max-w-3xl mx-auto px-5 sm:px-6 pt-28 pb-[var(--space-section)]">
-        <div className="flex items-baseline gap-3 mb-2">
-          <span className="font-mono text-xs text-[var(--text-tertiary)]">00</span>
-          <h1
-            className="font-semibold tracking-tight text-[var(--text-primary)]"
-            style={{ fontSize: "var(--fs-h2)" }}
-          >
-            Terms of Service
-          </h1>
-        </div>
-        <p className="font-mono text-xs uppercase tracking-wider text-[var(--text-tertiary)] mb-10">
-          last updated · june 2026
-        </p>
+      <PageShell title="Terms of Service" meta="last updated · june 2026" current="terms">
 
         <div className="space-y-8 text-[var(--text-secondary)] leading-relaxed text-[0.9375rem]">
           <section>
@@ -46,7 +35,7 @@ export default function TermsPage() {
               <strong className="text-[var(--text-primary)]">Omelas</strong> (
               <a
                 href="https://omelas.tech"
-                className="text-[var(--accent)] hover:text-[var(--accent-hover)] underline underline-offset-2"
+                className="text-[var(--accent-text)] hover:text-[var(--accent-hover)] underline underline-offset-2"
               >
                 omelas.tech
               </a>
@@ -123,7 +112,7 @@ export default function TermsPage() {
               retention, export, and deletion practices — is described in our{" "}
               <a
                 href="/privacy"
-                className="text-[var(--accent)] hover:text-[var(--accent-hover)] underline underline-offset-2"
+                className="text-[var(--accent-text)] hover:text-[var(--accent-hover)] underline underline-offset-2"
               >
                 Privacy Policy
               </a>
@@ -263,7 +252,7 @@ export default function TermsPage() {
               us at{" "}
               <a
                 href="mailto:support@omelas.tech"
-                className="text-[var(--accent)] hover:text-[var(--accent-hover)] underline underline-offset-2"
+                className="text-[var(--accent-text)] hover:text-[var(--accent-hover)] underline underline-offset-2"
               >
                 support@omelas.tech
               </a>
@@ -274,7 +263,7 @@ export default function TermsPage() {
               Omelas (
               <a
                 href="https://omelas.tech"
-                className="text-[var(--accent)] hover:text-[var(--accent-hover)] underline underline-offset-2"
+                className="text-[var(--accent-text)] hover:text-[var(--accent-hover)] underline underline-offset-2"
               >
                 omelas.tech
               </a>
@@ -283,7 +272,7 @@ export default function TermsPage() {
               · VAT&nbsp;NL005331814B35 ·{" "}
               <a
                 href="mailto:support@omelas.tech"
-                className="text-[var(--accent)] hover:text-[var(--accent-hover)] underline underline-offset-2"
+                className="text-[var(--accent-text)] hover:text-[var(--accent-hover)] underline underline-offset-2"
               >
                 support@omelas.tech
               </a>
@@ -291,7 +280,7 @@ export default function TermsPage() {
             </p>
           </section>
         </div>
-      </main>
+      </PageShell>
 
       <Footer />
     </div>

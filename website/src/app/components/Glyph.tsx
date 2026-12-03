@@ -1,57 +1,43 @@
-"use client";
-
-import { useId } from "react";
-
 /**
- * Brain Memory glyph — the firing-neuron "activation" mark: a white-hot core
- * fading through a cyan glow halo to graded synapses and nodes (bright
- * "activated" → dim outer), in the brand cyan (#46C6FF). Transparent, so it
- * reads on both the light paper surfaces and the deep-lab dark tile.
+ * Brain Memory mark — the refined neuron: one solid core with three synapses
+ * at three strengths, the strongest ending in the accent node. Geometry is
+ * shared with scripts/brand-mark.mjs (favicons, app icon, brand kit).
  *
- * Self-colored (the cyan shades are baked into the fills); set size via
- * className/style. The core-glow gradient id is namespaced per instance so
- * multiple glyphs on one page don't collide.
+ * Colours come from CSS variables so the mark follows the theme:
+ * --mark-ink (core and fading synapses) and --mark-accent (the active node).
+ * Light: ink #0E1418, accent #00729F. Dark: ink #F2F6F8, accent #46C6FF.
  */
 export default function Glyph({
   className,
   style,
+  title = "Brain Memory",
 }: {
   className?: string;
   style?: React.CSSProperties;
+  title?: string | null;
 }) {
-  const id = useId().replace(/:/g, "");
+  const ink = "var(--mark-ink, #0E1418)";
+  const accent = "var(--mark-accent, #00729F)";
   return (
     <svg
       className={className}
       style={style}
-      viewBox="0 0 32 32"
-      role="img"
-      aria-label="Brain Memory"
+      viewBox="0 0 64 64"
+      role={title ? "img" : undefined}
+      aria-label={title ?? undefined}
+      aria-hidden={title ? undefined : true}
     >
-      <defs>
-        <radialGradient id={`${id}-core`} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#8FDDFF" stopOpacity="0.95" />
-          <stop offset="100%" stopColor="#46C6FF" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      <circle cx="16" cy="16" r="12" fill={`url(#${id}-core)`} opacity="0.7" />
-      <g stroke="#2E9FD6" strokeWidth="1.25" strokeLinecap="round">
-        <line x1="16" y1="16" x2="8" y2="8" strokeOpacity="0.4" />
-        <line x1="16" y1="16" x2="25" y2="8" strokeOpacity="0.82" />
-        <line x1="16" y1="16" x2="27" y2="17" strokeOpacity="0.5" />
-        <line x1="16" y1="16" x2="24" y2="25" strokeOpacity="0.75" />
-        <line x1="16" y1="16" x2="8" y2="23" strokeOpacity="0.4" />
-        <line x1="16" y1="16" x2="6" y2="16" strokeOpacity="0.35" />
+      <g transform="translate(-0.4 3.65)">
+        <g strokeWidth="3" strokeLinecap="round" fill="none">
+          <line x1="30" y1="34" x2="32" y2="12" stroke={accent} />
+          <line x1="30" y1="34" x2="51" y2="44" stroke={ink} strokeOpacity="0.5" />
+          <line x1="30" y1="34" x2="13" y2="47" stroke={ink} strokeOpacity="0.25" />
+        </g>
+        <circle cx="32" cy="11" r="4.4" fill={accent} />
+        <circle cx="51.5" cy="44.5" r="3.4" fill={ink} fillOpacity="0.5" />
+        <circle cx="12.5" cy="47.5" r="2.6" fill={ink} fillOpacity="0.25" />
+        <circle cx="30" cy="34" r="8" fill={ink} />
       </g>
-      <circle cx="8" cy="8" r="1.6" fill="#1C7FB0" />
-      <circle cx="27" cy="17" r="1.4" fill="#4FB8E6" />
-      <circle cx="24" cy="25" r="1.9" fill="#2E9FD6" />
-      <circle cx="8" cy="23" r="1.6" fill="#2389BE" />
-      <circle cx="6" cy="16" r="1.3" fill="#1B6E97" />
-      <circle cx="25" cy="8" r="2.4" fill="#6FD3FF" />
-      <circle cx="21" cy="11.5" r="1.3" fill="#CFEEFF" />
-      <circle cx="16" cy="16" r="3.7" fill="#DFF4FF" />
-      <circle cx="16" cy="16" r="1.9" fill="#FFFFFF" />
     </svg>
   );
 }

@@ -156,7 +156,7 @@ export default function SearchDialog() {
                   }`}
                 >
                   <span className="text-sm font-medium">{result.title}</span>
-                  <span className="mt-0.5 font-mono text-[10px] uppercase tracking-wider text-[var(--text-tertiary)]">
+                  <span className="mt-0.5 font-mono text-[12px] text-[var(--text-tertiary)]">
                     {result.category}
                   </span>
                 </button>

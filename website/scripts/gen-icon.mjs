@@ -1,92 +1,63 @@
-// Generates the Brain Memory "firing-neuron activation" brand mark in the
-// technical-white identity's brand cyan (#46C6FF), then writes every SVG asset
-// and rasterizes the PNGs. Run: node website/scripts/gen-icon.mjs
-//
-// Geometry matches the design handoff's inline #bm-glyph (Brain Memory —
-// Technical.html) and the React <Glyph> component, so the mark is identical
-// everywhere it appears (nav, favicon, app icon, cloud panel).
+// Writes every Brain Memory icon asset from the canonical mark in
+// brand-mark.mjs and rasterizes the PNGs (website, plugin, brand kit,
+// Brain Cloud panel, Omelas product card).
+// Run: node website/scripts/gen-icon.mjs   (needs rsvg-convert)
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { DARK, LIGHT, tileSvg, markSvg } from "./brand-mark.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CLOUD = path.resolve(ROOT, "..", "brain-cloud");
-const TILE = "#07090A"; // brand near-black "deep-lab" rounded square
+const OMELAS = path.resolve(ROOT, "..", "omelas");
+const rel = (abs) => path.relative(path.resolve(ROOT, ".."), abs);
 
-// The firing neuron, in 0..32 space (cyan shades baked into the fills).
-const NEURON = `
-  <circle cx="16" cy="16" r="12" fill="url(#core)" opacity="0.7"/>
-  <g stroke="#2E9FD6" stroke-width="1.25" stroke-linecap="round">
-    <line x1="16" y1="16" x2="8"  y2="8"  stroke-opacity="0.4"/>
-    <line x1="16" y1="16" x2="25" y2="8"  stroke-opacity="0.82"/>
-    <line x1="16" y1="16" x2="27" y2="17" stroke-opacity="0.5"/>
-    <line x1="16" y1="16" x2="24" y2="25" stroke-opacity="0.75"/>
-    <line x1="16" y1="16" x2="8"  y2="23" stroke-opacity="0.4"/>
-    <line x1="16" y1="16" x2="6"  y2="16" stroke-opacity="0.35"/>
-  </g>
-  <circle cx="8"  cy="8"  r="1.6" fill="#1C7FB0"/>
-  <circle cx="27" cy="17" r="1.4" fill="#4FB8E6"/>
-  <circle cx="24" cy="25" r="1.9" fill="#2E9FD6"/>
-  <circle cx="8"  cy="23" r="1.6" fill="#2389BE"/>
-  <circle cx="6"  cy="16" r="1.3" fill="#1B6E97"/>
-  <circle cx="25" cy="8"  r="2.4" fill="#6FD3FF"/>
-  <circle cx="21" cy="11.5" r="1.3" fill="#CFEEFF"/>
-  <circle cx="16" cy="16" r="3.7" fill="#DFF4FF"/>
-  <circle cx="16" cy="16" r="1.9" fill="#FFFFFF"/>`;
-
-const CORE_GRADIENT = `<radialGradient id="core" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#8FDDFF" stop-opacity="0.95"/><stop offset="100%" stop-color="#46C6FF" stop-opacity="0"/></radialGradient>`;
-
-// Rounded-square brand tile + neuron — for favicons / app icon.
-const tileSvg = (px) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="${px}" height="${px}" role="img" aria-label="Brain Memory">` +
-  `<defs>${CORE_GRADIENT}</defs>` +
-  `<rect x="0" y="0" width="32" height="32" rx="7" ry="7" fill="${TILE}"/>` +
-  `${NEURON}</svg>\n`;
-// Transparent mark (no tile) — for embedding on surfaces that already have a bg.
-const markSvg = (px) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="${px}" height="${px}" role="img" aria-label="Brain Memory">` +
-  `<defs>${CORE_GRADIENT}</defs>${NEURON}</svg>\n`;
-
-// ---- write SVGs ----
-const writes = {
-  "website/public/icon.svg": tileSvg(1024),
-  "website/public/favicon.svg": tileSvg(32),
-  "website/public/icon-mark.svg": markSvg(1024),
-  "assets/icon.svg": tileSvg(1024),
+const write = (abs, content) => {
+  if (!fs.existsSync(path.dirname(abs))) return;
+  fs.writeFileSync(abs, content);
+  console.log("svg  ✓", rel(abs));
 };
-for (const [rel, content] of Object.entries(writes)) {
-  fs.writeFileSync(path.join(ROOT, rel), content);
-  console.log("svg  ✓", rel);
-}
-// Cloud panel (app.brainmemory.work) — keep its mark in sync.
-const cloudWrites = {
-  "web/public/favicon.svg": tileSvg(32),
-  "web/public/brain-icon.svg": tileSvg(256),
+const raster = (src, abs, px) => {
+  if (!fs.existsSync(path.dirname(abs))) return;
+  const tmp = abs + ".src.svg";
+  fs.writeFileSync(tmp, src);
+  execFileSync("rsvg-convert", ["-w", String(px), "-h", String(px), tmp, "-o", abs]);
+  fs.unlinkSync(tmp);
+  console.log("png  ✓", rel(abs), px + "px");
 };
-for (const [rel, content] of Object.entries(cloudWrites)) {
-  const dest = path.join(CLOUD, rel);
-  if (fs.existsSync(path.dirname(dest))) {
-    fs.writeFileSync(dest, content);
-    console.log("svg  ✓ brain-cloud/" + rel);
-  }
-}
 
-// ---- rasterize PNGs from the 1024 master ----
-const master = path.join(ROOT, "website/public/icon.svg");
-const png = (abs, px) => {
-  execFileSync("rsvg-convert", ["-w", String(px), "-h", String(px), master, "-o", abs]);
-  console.log("png  ✓", path.relative(path.resolve(ROOT, ".."), abs), px + "px");
-};
-png(path.join(ROOT, "website/public/icon.png"), 1024);
-png(path.join(ROOT, "website/public/favicon-32.png"), 32);
-png(path.join(ROOT, "website/public/favicon-16.png"), 16);
-fs.copyFileSync(path.join(ROOT, "website/public/icon.png"), path.join(ROOT, "assets/icon.png"));
-console.log("png  ✓ assets/icon.png (copied)");
-// Cloud favicons
-if (fs.existsSync(path.join(CLOUD, "web/public"))) {
-  png(path.join(CLOUD, "web/public/favicon-32.png"), 32);
-  png(path.join(CLOUD, "web/public/favicon-16.png"), 16);
+// ---- website + plugin ----
+write(path.join(ROOT, "website/public/icon.svg"), tileSvg(1024));
+write(path.join(ROOT, "website/public/favicon.svg"), tileSvg(32, DARK, 4));
+write(path.join(ROOT, "website/public/icon-mark.svg"), markSvg(1024));
+write(path.join(ROOT, "assets/icon.svg"), tileSvg(1024));
+raster(tileSvg(1024), path.join(ROOT, "website/public/icon.png"), 1024);
+raster(tileSvg(32, DARK, 4), path.join(ROOT, "website/public/favicon-32.png"), 32);
+raster(tileSvg(16, DARK, 5), path.join(ROOT, "website/public/favicon-16.png"), 16);
+raster(tileSvg(1024), path.join(ROOT, "assets/icon.png"), 1024);
+
+// ---- brand kit ----
+const BRAND = path.join(ROOT, "assets/brand");
+write(path.join(BRAND, "icon-dark.svg"), tileSvg(1024, DARK));
+write(path.join(BRAND, "icon-light.svg"), tileSvg(1024, LIGHT));
+write(path.join(BRAND, "mark-dark.svg"), markSvg(1024, DARK));
+write(path.join(BRAND, "mark-light.svg"), markSvg(1024, LIGHT));
+for (const px of [1024, 512, 256, 128, 64]) {
+  const w = px <= 64 ? 4 : 3;
+  raster(tileSvg(px, DARK, w), path.join(BRAND, `png/icon-dark-${px}.png`), px);
+  raster(tileSvg(px, LIGHT, w), path.join(BRAND, `png/icon-light-${px}.png`), px);
 }
+raster(markSvg(1024, DARK), path.join(BRAND, "png/mark-dark-1024.png"), 1024);
+raster(markSvg(1024, LIGHT), path.join(BRAND, "png/mark-light-1024.png"), 1024);
+
+// ---- Brain Cloud panel (app.brainmemory.work) ----
+write(path.join(CLOUD, "web/public/favicon.svg"), tileSvg(32, DARK, 4));
+write(path.join(CLOUD, "web/public/brain-icon.svg"), tileSvg(256));
+raster(tileSvg(32, DARK, 4), path.join(CLOUD, "web/public/favicon-32.png"), 32);
+raster(tileSvg(16, DARK, 5), path.join(CLOUD, "web/public/favicon-16.png"), 16);
+
+// ---- Omelas product card ----
+raster(tileSvg(1024), path.join(OMELAS, "public/brain_icon.png"), 1024);
 
 console.log("\ndone.");

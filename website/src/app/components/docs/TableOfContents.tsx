@@ -68,7 +68,7 @@ export default function TableOfContents() {
   return (
     <nav className="hidden xl:block w-56 shrink-0">
       <div className="sticky top-20 py-10">
-        <h4 className="mb-3 font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-[var(--text-tertiary)]">
+        <h4 className="mb-3 font-mono text-[12px] text-[var(--text-tertiary)]">
           on this page
         </h4>
         <ul className="space-y-1">

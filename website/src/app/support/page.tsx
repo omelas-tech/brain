@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
+import PageShell from "../components/PageShell";
 
 export const metadata = {
   title: "Support — Brain Memory",
@@ -9,7 +10,7 @@ export const metadata = {
   alternates: { canonical: "/support" },
 };
 
-const link = "text-[var(--accent)] hover:text-[var(--accent-hover)] underline underline-offset-2";
+const link = "text-[var(--accent-text)] hover:text-[var(--accent-hover)] underline underline-offset-2";
 
 function code(text: string) {
   return (
@@ -24,19 +25,7 @@ export default function SupportPage() {
     <div className="min-h-dvh">
       <Header />
 
-      <main className="max-w-3xl mx-auto px-5 sm:px-6 pt-28 pb-[var(--space-section)]">
-        <div className="flex items-baseline gap-3 mb-2">
-          <span className="font-mono text-xs text-[var(--text-tertiary)]">00</span>
-          <h1
-            className="font-semibold tracking-tight text-[var(--text-primary)]"
-            style={{ fontSize: "var(--fs-h2)" }}
-          >
-            Support
-          </h1>
-        </div>
-        <p className="font-mono text-xs uppercase tracking-wider text-[var(--text-tertiary)] mb-10">
-          help, bugs, security and your data
-        </p>
+      <PageShell title="Support" meta="help, bugs, security and your data">
 
         <div className="space-y-8 text-[var(--text-secondary)] leading-relaxed text-[0.9375rem]">
           <section>
@@ -118,7 +107,7 @@ export default function SupportPage() {
             </p>
           </section>
         </div>
-      </main>
+      </PageShell>
 
       <Footer />
     </div>

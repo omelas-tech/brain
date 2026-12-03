@@ -14,9 +14,9 @@ export default function BlogLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-dvh">
+    <div className="min-h-dvh flex flex-col">
       <Header />
-      <main className="mx-auto max-w-3xl px-5 pt-28 pb-[var(--space-section)] sm:px-6">
+      <main className="flex-1">
         {children}
       </main>
       <Footer />

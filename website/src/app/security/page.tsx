@@ -1,5 +1,6 @@
 import Header from "../components/Header";
 import Footer from "../components/Footer";
+import PageShell from "../components/PageShell";
 
 export const metadata = {
   title: "Security — Brain Memory",
@@ -13,19 +14,7 @@ export default function SecurityPage() {
     <div className="min-h-dvh">
       <Header />
 
-      <main className="max-w-3xl mx-auto px-5 sm:px-6 pt-28 pb-[var(--space-section)]">
-        <div className="flex items-baseline gap-3 mb-2">
-          <span className="font-mono text-xs text-[var(--text-tertiary)]">00</span>
-          <h1
-            className="font-semibold tracking-tight text-[var(--text-primary)]"
-            style={{ fontSize: "var(--fs-h2)" }}
-          >
-            Security
-          </h1>
-        </div>
-        <p className="font-mono text-xs uppercase tracking-wider text-[var(--text-tertiary)] mb-10">
-          last updated · july 2026
-        </p>
+      <PageShell title="Security" meta="last updated · july 2026" current="security">
 
         <div className="space-y-8 text-[var(--text-secondary)] leading-relaxed text-[0.9375rem]">
           <section>
@@ -36,7 +25,7 @@ export default function SecurityPage() {
               If you discover a security vulnerability, please report it privately by email to{" "}
               <a
                 href="mailto:onur@omelas.tech"
-                className="text-[var(--accent)] hover:text-[var(--accent-hover)] underline underline-offset-2"
+                className="text-[var(--accent-text)] hover:text-[var(--accent-hover)] underline underline-offset-2"
               >
                 onur@omelas.tech
               </a>
@@ -55,7 +44,7 @@ export default function SecurityPage() {
               , and the canonical policy lives in{" "}
               <a
                 href="https://github.com/omelas-tech/brain/blob/main/SECURITY.md"
-                className="text-[var(--accent)] hover:text-[var(--accent-hover)] underline underline-offset-2"
+                className="text-[var(--accent-text)] hover:text-[var(--accent-hover)] underline underline-offset-2"
               >
                 SECURITY.md
               </a>
@@ -73,7 +62,7 @@ export default function SecurityPage() {
               <em>where a memory came from</em> as a first-class property and implements all five{" "}
               <a
                 href="https://genai.owasp.org/"
-                className="text-[var(--accent)] hover:underline"
+                className="text-[var(--accent-text)] hover:underline"
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -83,10 +72,10 @@ export default function SecurityPage() {
               entrenching, trust-weighted recall, a write-time lint for instruction-shaped payloads,{" "}
               <strong className="text-[var(--text-primary)]">quarantine</strong> of untrusted writes
               for review, anomaly detection (<code className="font-mono text-xs bg-[var(--surface-2)] border border-[var(--border)] px-1.5 py-0.5 rounded">brain audit</code>),
-              and an append-only audit log with one-command rollback. Because memories are plain files, Brain additionally records a <strong className="text-[var(--text-primary)]">SHA-256 baseline</strong> of every memory at write time, so <code className="text-[var(--accent)]">brain audit</code> also detects edits made outside any write path — the one poisoning route the write-path defenses are blind to. See{" "}
+              and an append-only audit log with one-command rollback. Because memories are plain files, Brain additionally records a <strong className="text-[var(--text-primary)]">SHA-256 baseline</strong> of every memory at write time, so <code className="text-[var(--accent-text)]">brain audit</code> also detects edits made outside any write path — the one poisoning route the write-path defenses are blind to. See{" "}
               <a
                 href="/docs/concepts/provenance-trust/"
-                className="text-[var(--accent)] hover:underline"
+                className="text-[var(--accent-text)] hover:underline"
               >
                 Provenance &amp; Trust
               </a>
@@ -203,7 +192,7 @@ export default function SecurityPage() {
               release line. See the{" "}
               <a
                 href="/docs/reference/changelog"
-                className="text-[var(--accent)] hover:text-[var(--accent-hover)] underline underline-offset-2"
+                className="text-[var(--accent-text)] hover:text-[var(--accent-hover)] underline underline-offset-2"
               >
                 changelog
               </a>{" "}
@@ -216,14 +205,14 @@ export default function SecurityPage() {
             <p>
               <a
                 href="mailto:onur@omelas.tech"
-                className="text-[var(--accent)] hover:text-[var(--accent-hover)] underline underline-offset-2"
+                className="text-[var(--accent-text)] hover:text-[var(--accent-hover)] underline underline-offset-2"
               >
                 onur@omelas.tech
               </a>
             </p>
           </section>
         </div>
-      </main>
+      </PageShell>
 
       <Footer />
     </div>

@@ -39,7 +39,7 @@ export default function PrivacyNotice() {
       aria-label="privacy notice"
       className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-4 sm:max-w-md z-50 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-lg p-4"
     >
-      <p className="font-mono text-[11px] uppercase tracking-wider text-[var(--text-tertiary)] mb-2">
+      <p className="font-mono text-[12px] text-[var(--text-tertiary)] mb-2">
         privacy
       </p>
       <p className="text-sm text-[var(--text-secondary)] leading-relaxed mb-3">
@@ -49,7 +49,7 @@ export default function PrivacyNotice() {
         theme.{" "}
         <Link
           href="/privacy"
-          className="underline underline-offset-2 text-[var(--text-primary)] hover:text-[var(--accent)]"
+          className="underline underline-offset-2 text-[var(--text-primary)] hover:text-[var(--accent-text)]"
         >
           Details
         </Link>
@@ -59,7 +59,7 @@ export default function PrivacyNotice() {
         <button
           type="button"
           onClick={dismiss}
-          className="font-mono text-xs font-medium bg-[var(--text-primary)] text-[var(--bg)] hover:bg-[var(--accent)] px-3 py-1.5 rounded-md transition-colors"
+          className="font-mono text-xs font-medium bg-[var(--text-primary)] text-[var(--bg)] hover:bg-[var(--fg-2)] px-3 py-1.5 rounded-md transition-colors"
         >
           got it
         </button>

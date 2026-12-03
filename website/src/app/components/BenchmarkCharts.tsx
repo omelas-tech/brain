@@ -241,7 +241,7 @@ export function SuiteDotPlot() {
 
             <div className="col-start-2 flex items-baseline gap-2 pt-1 sm:col-start-3 sm:pt-0">
               <span
-                className="rounded px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider"
+                className="rounded px-1.5 py-0.5 font-mono text-[12px]"
                 style={
                   r.verdict === "Win"
                     ? { color: "var(--accent-text)", background: "var(--accent-soft)" }

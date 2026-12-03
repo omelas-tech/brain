@@ -23,7 +23,7 @@ export default function Callout({
     <div className="my-6 rounded-md border border-[var(--border)] bg-[var(--surface-2)] px-4 py-3">
       <div className="flex items-center gap-2 mb-1.5">
         <span className="inline-block w-1.5 h-1.5 rounded-full" style={{ background: meta.dot }} />
-        <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--text-tertiary)]">
+        <span className="font-mono text-[12px] text-[var(--text-tertiary)]">
           {title ?? meta.label}
         </span>
       </div>

@@ -1,9 +1,10 @@
 # Brain Memory — brand icon exports
 
-The firing-neuron "activation" mark in the technical-white identity's brand cyan
-(`#46C6FF`). Regenerate everything from the canonical geometry with
-`website/scripts/gen-icon.mjs` (favicons/app icon) — these files mirror that mark
-for use on external surfaces.
+The refined neuron: one solid core with three synapses at three strengths, the
+strongest ending in the accent node. Ink `#0E1418` + accent `#00729F` on light,
+ink `#F2F6F8` + cyan `#46C6FF` on the dark tile. The geometry lives in
+`website/scripts/brand-mark.mjs`; regenerate every file here (and the website,
+Brain Cloud and Omelas copies) with `node website/scripts/gen-icon.mjs`.
 
 ## Which file to use
 
@@ -15,8 +16,8 @@ for use on external surfaces.
 
 - **Tiles** (`icon-*`) include the rounded-square background and are self-contained.
 - **Marks** (`mark-*`) are transparent — the neuron only.
-- **Dark** keeps the white-hot core; **light** deepens the cyans + uses a dark-cyan
-  core so the mark stays legible on paper.
+- **Dark** uses a light ink with the bright cyan node; **light** uses the ink with
+  the deeper cyan node so it passes contrast on paper.
 
 PNG sizes: 1024 / 512 / 256 / 128 / 64.
 
@@ -24,5 +25,5 @@ PNG sizes: 1024 / 512 / 256 / 128 / 64.
 
 `linkedin_cover.png` / `linkedin_cover_light.png` — 6336×1584 (4× the 1584×396
 LinkedIn banner): the app tile centered on a flat canvas, no text (dark =
-`#252525`, light = paper). Regenerate with
+`#252525`, light = `#F6F8F9`). Regenerate with
 `node website/scripts/gen-linkedin-cover.mjs` (writes `website/public/`).

@@ -7,22 +7,21 @@ import { join } from "node:path";
 // the resulting absolute og:image / twitter:image meta on every route.
 export const dynamic = "force-static";
 
-// The real "Neon glow" app icon (Satori can't render its SVG filters/gradients,
-// so we embed the pre-rasterized PNG produced by website/scripts/gen-icon.mjs).
+// The app icon (pre-rasterized by website/scripts/gen-icon.mjs; Satori
+// renders a PNG more reliably than an inline SVG).
 const ICON_DATA_URI =
   "data:image/png;base64," +
   readFileSync(join(process.cwd(), "public/icon.png")).toString("base64");
-export const alt = "Brain Memory — Memory for AI agents, modeled on the brain.";
+export const alt = "Brain Memory — one long-term memory shared by your AI agents.";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-// Brand palette: cyan on near-black "deep-lab" aesthetic (the technical
-// design's dark variant — bold and legible in social feeds).
-const BG = "#07090A";
-const CYAN = "#5BC8FF";
-const TEXT = "#EAF1F5";
-const MUTED = "#9AA6AD";
-const DIM = "#5A6369";
+// Direction A palette: ink on cool paper, deep cyan for the one accent.
+const BG = "#F6F8F9";
+const INK = "#0E1418";
+const TEXT = "#3F4A52";
+const LABEL = "#4E5A63";
+const ACCENT = "#00729F";
 
 export default function OpengraphImage() {
   return new ImageResponse(
@@ -35,84 +34,29 @@ export default function OpengraphImage() {
           flexDirection: "column",
           justifyContent: "space-between",
           backgroundColor: BG,
-          backgroundImage:
-            "radial-gradient(900px 500px at 78% -10%, rgba(70,198,255,0.18), rgba(7,9,10,0))",
-          padding: "76px 80px",
+          padding: "72px 80px",
           fontFamily: "sans-serif",
         }}
       >
-        {/* Brand lockup */}
-        <div style={{ display: "flex", alignItems: "center", gap: 26 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={ICON_DATA_URI}
-            width={96}
-            height={96}
-            alt="Brain Memory"
-            style={{ borderRadius: 22 }}
-          />
-          <div style={{ display: "flex", flexDirection: "column" }}>
-            <span
-              style={{
-                color: CYAN,
-                fontSize: 30,
-                fontWeight: 700,
-                letterSpacing: 9,
-              }}
-            >
-              BRAIN MEMORY
-            </span>
-            <span style={{ color: DIM, fontSize: 22, letterSpacing: 2 }}>
-              by Omelas
-            </span>
-          </div>
+          <img src={ICON_DATA_URI} width={72} height={72} alt="Brain Memory" style={{ borderRadius: 16 }} />
+          <span style={{ color: INK, fontSize: 34, fontWeight: 700, letterSpacing: -0.5 }}>Brain Memory</span>
         </div>
 
-        {/* Headline */}
-        <div style={{ display: "flex", flexDirection: "column" }}>
-          <span
-            style={{ color: TEXT, fontSize: 76, fontWeight: 700, lineHeight: 1.04 }}
-          >
-            Memory for AI agents,
+        <div style={{ display: "flex", flexDirection: "column", borderTop: `2px solid ${INK}`, paddingTop: 36 }}>
+          <span style={{ color: INK, fontSize: 70, fontWeight: 700, lineHeight: 1.05, letterSpacing: -2, maxWidth: 1000 }}>
+            Your agents forget everything. Give them one memory they share.
           </span>
-          <span
-            style={{
-              color: CYAN,
-              fontSize: 76,
-              fontStyle: "italic",
-              fontWeight: 600,
-              lineHeight: 1.1,
-            }}
-          >
-            modeled on the brain.
-          </span>
-          <span
-            style={{
-              marginTop: 30,
-              color: MUTED,
-              fontSize: 30,
-              lineHeight: 1.35,
-              maxWidth: 1000,
-            }}
-          >
-            Decays on an Ebbinghaus curve, strengthens through recall, consolidates
-            during sleep — deterministic across Claude Code, Codex, OpenCode,
-            Copilot CLI, Kilo &amp; more, plus the Claude &amp; ChatGPT apps.
+          <span style={{ marginTop: 26, color: TEXT, fontSize: 28, lineHeight: 1.4, maxWidth: 1000 }}>
+            Markdown files in ~/.brain that fade when unused and strengthen when recalled, in Claude Code,
+            Codex, ChatGPT and more.
           </span>
         </div>
 
-        {/* Footer */}
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-          }}
-        >
-          <span style={{ color: CYAN, fontSize: 27, letterSpacing: 1 }}>
-            brainmemory.ai
-          </span>
-          <span style={{ color: DIM, fontSize: 25 }}>npm i -g brain-memory</span>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <span style={{ color: ACCENT, fontSize: 26 }}>brainmemory.ai</span>
+          <span style={{ color: LABEL, fontSize: 24 }}>npm i -g brain-memory</span>
         </div>
       </div>
     ),

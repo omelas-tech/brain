@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Space_Grotesk, JetBrains_Mono, Instrument_Serif } from "next/font/google";
+import { Space_Grotesk, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import JsonLd from "./components/JsonLd";
 import PrivacyNotice from "./components/PrivacyNotice";
@@ -15,14 +15,6 @@ const spaceGrotesk = Space_Grotesk({
 const jbmono = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-jbmono",
-  display: "swap",
-});
-
-const instrumentSerif = Instrument_Serif({
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
-  variable: "--font-instrument-serif",
   display: "swap",
 });
 
@@ -143,7 +135,7 @@ const structuredData = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#FBFCFD",
+  themeColor: "#F6F8F9",
 };
 
 export default function RootLayout({
@@ -155,7 +147,7 @@ export default function RootLayout({
     <html
       lang="en"
       data-theme="light"
-      className={`${spaceGrotesk.variable} ${jbmono.variable} ${instrumentSerif.variable}`}
+      className={`${spaceGrotesk.variable} ${jbmono.variable}`}
     >
       <body className="min-h-dvh bg-[var(--bg)] text-[var(--text-primary)] antialiased">
         <JsonLd data={structuredData} />

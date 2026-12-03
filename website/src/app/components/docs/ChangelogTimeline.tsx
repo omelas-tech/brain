@@ -47,7 +47,7 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
           <a
             key={key}
             href={url}
-            className="text-[var(--accent)] hover:text-[var(--accent-hover)] underline underline-offset-2"
+            className="text-[var(--accent-text)] hover:text-[var(--accent-hover)] underline underline-offset-2"
             {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
           >
             {label}
@@ -100,7 +100,7 @@ export default function ChangelogTimeline() {
                       background: CATEGORY_DOT[section.category] ?? "var(--text-tertiary)",
                     }}
                   />
-                  <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--text-tertiary)]">
+                  <span className="font-mono text-[12px] text-[var(--text-tertiary)]">
                     {section.category}
                   </span>
                 </div>

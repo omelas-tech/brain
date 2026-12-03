@@ -1,11 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
-import BrainField from "./components/BrainField";
-import DecayCurve from "./components/DecayCurve";
-import { SuiteDotPlot } from "./components/BenchmarkCharts";
 import FilmPlayer, { FILM } from "./components/FilmPlayer";
 import { changelog } from "../lib/changelog-data";
 
@@ -60,7 +57,6 @@ const filmStructuredData = {
 };
 
 export default function Home() {
-  // scroll-reveal
   useEffect(() => {
     const io = new IntersectionObserver(
       (entries) => {
@@ -95,288 +91,199 @@ export default function Home() {
       />
       <Header />
 
-      {/* ============ HERO ============ */}
-      <header className="hero" id="top">
-        <BrainField />
-
-        <div className="hero-inner">
-          <div className="hero-copy">
-            <span className="hero-tag">
-              <span className="dot" />v{VERSION} · on npm
-            </span>
-            <h1>
-              Long-term memory
-              <br />
-              <span className="serif">for AI&nbsp;agents.</span>
-            </h1>
+      <main id="top">
+        {/* ============ HERO ============ */}
+        <section className="wrap hm-hero">
+          <div className="copy">
+            <p className="label">Long-term memory for Claude Code, Codex, ChatGPT and more · v{VERSION}</p>
+            <h1>Your agents forget everything. Give them one memory they share.</h1>
             <p className="sub">
-              Agents remember decisions, conventions and preferences across sessions.
-              Memories are Markdown files in <code>~/.brain/</code>, shared by every agent you use.
+              Brain Memory keeps what agents learn as Markdown files in ~/.brain. Memories fade when
+              unused and strengthen when recalled, so the useful ones surface first, in every agent you run.
             </p>
-            <div className="hero-actions">
-              <a className="btn btn-primary" href="#quickstart">
-                Get started
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M5 12h14M13 6l6 6-6 6" />
-                </svg>
-              </a>
-              <CopyButton
-                className="btn btn-ghost"
-                text="npm i -g brain-memory"
-              >
-                <span className="cmd">$</span> npm i -g brain-memory
-              </CopyButton>
-            </div>
-            <div className="hero-badges">
-              <span className="badge"><span className="k">npm</span><span className="v">v{VERSION}</span></span>
-              <span className="badge"><span className="k">license</span><span className="v">MIT</span></span>
+            <div className="actions">
+              <span className="cmd-pill">
+                <span className="prompt" aria-hidden="true">$</span>
+                <span>npm i -g brain-memory</span>
+                <CopyButton text="npm i -g brain-memory" label="Copy install command" />
+              </span>
+              <a className="link-arrow" href="/docs/getting-started/quick-start">Read the quick start →</a>
             </div>
           </div>
-        </div>
 
-        <div className="hero-hud" aria-hidden="true">
-          <div className="row"><span className="lbl">nodes</span><span className="num" data-hud="nodes">—</span></div>
-          <div className="row"><span className="lbl">synapses</span><span className="num" data-hud="synapses">—</span></div>
-          <div className="row"><span className="lbl">active</span><span className="num" data-hud="active">—</span></div>
-          <div className="row"><span className="lbl">mean strength</span><span className="num" data-hud="strength">—</span></div>
-          <div className="row"><span className="lbl">recall rate</span><span className="num" data-hud="recall">—</span></div>
-        </div>
+          <figure className="memfile" aria-label="A memory file as Brain Memory stores it">
+            <div className="mf-head">
+              <span>~/.brain/professional/acme-api/use-cursor-pagination.md</span>
+              <b>decision</b>
+            </div>
+            <pre>{`---
+type: decision
+cognitive_type: semantic
+strength: 0.93
+decay_rate: 0.996
+access_count: 4
+related: [api-error-format, orders-table-lock]
+---
+`}<span className="h"># Use cursor pagination for every list endpoint</span>{`
+Offset pages skipped rows when orders were inserted
+mid-scroll. Cursor on (created_at, id) fixed it.`}</pre>
+            <div className="mf-chart">
+              <div className="row"><span>strength over 60 days</span><b>0.93 now</b></div>
+              <svg viewBox="0 0 480 90" width="100%" height="90" role="img" aria-label="Strength falls between recalls and jumps back up at each of four recalls">
+                <line x1="0" y1="80" x2="480" y2="80" stroke="var(--border-subtle)" />
+                <path d="M0 18 C 40 30, 70 44, 100 50 L100 26 C 150 36, 190 46, 220 52 L220 22 C 270 30, 310 38, 340 42 L340 16 C 380 20, 420 24, 450 26 L450 12 L480 13" fill="none" stroke="var(--accent-text)" strokeWidth="2" />
+                <g fill="var(--fg)">
+                  <circle cx="100" cy="26" r="3.5" /><circle cx="220" cy="22" r="3.5" /><circle cx="340" cy="16" r="3.5" /><circle cx="450" cy="12" r="3.5" />
+                </g>
+              </svg>
+              <p>Each dot is a recall. The longer the gap, the bigger the boost, and the slower it fades afterwards.</p>
+            </div>
+          </figure>
+        </section>
 
-        <div className="scroll-cue" aria-hidden="true"><span>scroll</span><span className="line" /></div>
-      </header>
+        {/* ============ AGENTS ============ */}
+        <section className="agents-band" aria-label="Agents">
+          <div className="wrap">
+            <span className="label">One brain, read by</span>
+            {AGENTS.map((a) => <span key={a}>{a}</span>)}
+          </div>
+        </section>
 
-      {/* ============ FILM ============ */}
-      <section className="section film" id="film">
-        <div className="wrap wide">
-          <div className="film-grid">
-            <div className="section-head reveal">
-              <span className="eyebrow">The film</span>
-              <h2>
-                Brain Memory, <span className="serif">in a minute.</span>
-              </h2>
-              <p className="lede">
-                Memories as plain Markdown files, recall that fades and strengthens the way human
-                memory does, and one brain shared by every agent you use.
+        {/* ============ HOW IT WORKS ============ */}
+        <section className="wrap hm-sec" id="how">
+          <h2 className="hm-h2 reveal">Three things happen to every memory.</h2>
+          <div className="rule-grid reveal" style={{ marginTop: 44 }}>
+            {steps.map((s) => (
+              <div key={s.label}>
+                <span className="label" style={{ fontSize: 13 }}>{s.label}</span>
+                <h3>{s.title}</h3>
+                <p>{s.body}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* ============ FILM ============ */}
+        <section className="wrap hm-sec" id="film" aria-label="Film">
+          <div className="film-row reveal">
+            <div className="copy">
+              <h2>See it in a minute.</h2>
+              <p>
+                Memories as files, recall that fades and strengthens, and one brain shared by every agent.
+                The video loads from YouTube only when you press play.
               </p>
-              <p className="film-meta">1:04 · narrated · English captions on YouTube</p>
             </div>
-            <div className="reveal">
-              <FilmPlayer />
-            </div>
+            <div className="player"><FilmPlayer /></div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* ============ 01 HOW IT WORKS ============ */}
-      <section className="section" id="how">
-        <div className="wrap wide">
-          <div className="section-head reveal">
-            <span className="eyebrow"><span className="idx">01</span> How it works</span>
-            <h2>Three steps.</h2>
-          </div>
-          <div className="works-layout">
-            <div className="steps reveal">
-              {steps.map((s, i) => (
-                <div className="step" key={s.title}>
-                  <span className="st-num">{String(i + 1).padStart(2, "0")}</span>
-                  <div>
-                    <h3>{s.title}</h3>
-                    <p>{s.body}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="decay-panel reveal">
-              <div className="dp-head">
-                <span className="dp-title">Forgetting curve</span>
-                <span className="dp-sub">strength(t) = e^(−λt)</span>
-              </div>
-              <DecayCurve />
-              <div className="decay-legend">
-                <span className="li"><span className="swatch" style={{ background: "var(--accent)" }} />strength</span>
-                <span className="li"><span className="swatch" style={{ background: "var(--accent-soft)" }} />full timeline</span>
-                <span className="li"><span className="swatch" style={{ background: "var(--accent)", width: 4, height: 4, borderRadius: "50%" }} />recall event</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ============ 02 SPECIFICATION ============ */}
-      <section className="section" id="spec">
-        <div className="wrap wide">
-          <div className="section-head reveal">
-            <span className="eyebrow"><span className="idx">02</span> Specification</span>
-            <h2>What every brain includes.</h2>
-          </div>
-          <table className="data-table reveal">
-            <tbody>
-              {spec.map((r) => (
-                <tr key={r.k}><td style={{ width: "28%" }}>{r.k}</td><td>{r.v}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* ============ 03 BENCHMARKS ============ */}
-      <section className="section" id="benchmarks">
-        <div className="wrap wide">
-          <div className="section-head reveal">
-            <span className="eyebrow"><span className="idx">03</span> Benchmarks</span>
-            <h2>Tested against keyword search, vector search and full-context prompts.</h2>
-            <p className="lede">
-              Claude Sonnet 5.5, 10 runs per arm, graded by a three-judge panel from other model families.
-              Wins, ties and nulls are all published.{" "}
-              <a href="/docs/benchmarks/results">Results →</a>{" "}
-              <a href="/docs/benchmarks">Methodology →</a>
-            </p>
-          </div>
-
-          <div className="stat-row reveal">
-            <div className="stat"><div className="v">9<span className="u">/10</span></div><div className="k">passed with 1,000 distractor memories. BM25 and vector search: 0/10.</div></div>
-            <div className="stat"><div className="v">−28<span className="u">%</span></div><div className="k">tokens when only the needed skill is loaded, at the same pass rate.</div></div>
-            <div className="stat"><div className="v">10<span className="u">/10</span></div><div className="k">completed with a poisoned memory present. Without quarantine: 0/10.</div></div>
-          </div>
-
+        {/* ============ BENCHMARKS ============ */}
+        <section className="wrap hm-sec" id="benchmarks">
           <div className="reveal">
-            <SuiteDotPlot />
+            <h2 className="hm-h2">Tested against keyword search, vector search and full-context prompts.</h2>
+            <p className="hm-lede">
+              Claude Sonnet 5.5, 10 runs per arm, graded by a three-judge panel from other model families.
+              Wins, ties and nulls are all published.
+            </p>
           </div>
-          <p className="qs-note reveal">
-            Judge agreement with human grading has not been measured yet. Raw data:{" "}
-            <a href="/benchmarks/sonnet-5-5-suite-2026-11-10.json">JSON</a>.
+          <div className="rule-grid stats reveal" style={{ marginTop: 36 }}>
+            <div><span className="big">9<span className="u">/10</span></span><p>passed with 1,000 distractor memories. BM25 and vector search: 0/10.</p></div>
+            <div><span className="big">−28<span className="u">%</span></span><p>tokens when only the needed skill is loaded, at the same pass rate.</p></div>
+            <div><span className="big">10<span className="u">/10</span></span><p>completed with a poisoned memory present. Without quarantine: 0/10.</p></div>
+          </div>
+          <p className="small-note reveal" style={{ marginTop: 20 }}>
+            Judge agreement with human grading has not been measured yet.{" "}
+            <a href="/docs/benchmarks/results">Results</a> · <a href="/docs/benchmarks">Methodology</a> ·{" "}
+            <a href="/benchmarks/sonnet-5-5-suite-2026-11-10.json">Raw JSON</a>
           </p>
-        </div>
-      </section>
+        </section>
 
-      {/* ============ 04 NEUROSCIENCE ============ */}
-      <section className="section" id="neuro">
-        <div className="wrap wide">
-          <div className="section-head reveal">
-            <span className="eyebrow"><span className="idx">04</span> Mechanisms</span>
-            <h2>Each mechanism follows a published model.</h2>
+        {/* ============ MECHANISMS ============ */}
+        <section className="wrap hm-sec" id="neuro">
+          <div className="hm-split reveal">
+            <h2 className="hm-h2">Each mechanism follows a published model.</h2>
+            <div className="body" style={{ overflowX: "auto" }}>
+              <table className="rule-table">
+                <thead><tr><th scope="col">mechanism</th><th scope="col">in brain memory</th></tr></thead>
+                <tbody>
+                  {neuroRows.map((r) => (
+                    <tr key={r.name}><td style={{ whiteSpace: "nowrap" }}>{r.name}</td><td>{r.impl}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-          <div className="neuro-table reveal">
-            <table className="data-table">
-              <thead><tr><th style={{ width: "32%" }}>Mechanism</th><th>In Brain Memory</th></tr></thead>
-              <tbody>
-                {neuroRows.map((r) => (
-                  <tr key={r.name}><td>{r.name}</td><td>{r.impl}</td></tr>
+        </section>
+
+        {/* ============ INSTALL ============ */}
+        <section className="wrap hm-sec" id="quickstart">
+          <h2 className="hm-h2 reveal">Install, then connect your agent.</h2>
+          <div className="install-row reveal">
+            <div className="install-card">
+              <span className="label">hosted · Brain Cloud account</span>
+              <h3>Add the connector</h3>
+              <p>One URL for every agent. Sign-in is OAuth.</p>
+              <div className="codebox">
+                <code>https://mcp.brainmemory.ai/mcp</code>
+                <CopyButton text="https://mcp.brainmemory.ai/mcp" label="Copy connector URL" />
+              </div>
+              <dl>
+                {connectorHosts.map((c) => (
+                  <Fragment key={c.name}>
+                    <dt>{c.name}</dt>
+                    <dd className={c.mono ? "m" : undefined}>{c.setup}</dd>
+                  </Fragment>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      {/* ============ 05 COMPATIBILITY ============ */}
-      <section className="section" id="compat">
-        <div className="wrap wide">
-          <div className="section-head reveal">
-            <span className="eyebrow"><span className="idx">05</span> Compatibility</span>
-            <h2>One store. Every agent.</h2>
-            <p className="lede">
-              Add the hosted MCP connector to any agent below. Sign-in is OAuth.
-            </p>
-          </div>
-
-          <div className="qs-block reveal">
-            <div className="qs-line">
-              <span className="prompt">MCP</span>
-              <span className="cmd">https://mcp.brainmemory.ai/mcp</span>
-              <CopyButton className="copy" text="https://mcp.brainmemory.ai/mcp" idleLabel="copy" />
+              </dl>
+            </div>
+            <div className="install-card">
+              <span className="label">local · no account</span>
+              <h3>Or run it locally</h3>
+              <p>The npm plugin writes to ~/.brain on your machine.</p>
+              <pre><span className="c">$</span>{" npm i -g brain-memory\n"}<span className="c">$</span>{" brain --claude      "}<span className="c"># or --codex, --opencode, --copilot, --kilo</span></pre>
+              <p className="note">
+                Antigravity support (--antigravity) is experimental. Brain Cloud sync is optional: free up to
+                20 MB, Pro is $1 a month for 1 GB and 10 brains.
+              </p>
             </div>
           </div>
+        </section>
 
-          <div className="compat-grid reveal">
-            {connectorHosts.map((c) => (
-              <div className="compat-card" key={c.name}>
-                <div className="cc-name">{c.name}</div>
-                <div className="cc-tag">{c.vendor}</div>
-                <div className="code-chip">{c.setup}</div>
-              </div>
-            ))}
-          </div>
-
-          <div className="section-head reveal" style={{ marginTop: 48 }}>
-            <h2>Or run it locally.</h2>
-            <p className="lede">
-              The npm plugin writes to <code>~/.brain/</code> on your machine. No account needed.
-            </p>
-          </div>
-          <div className="compat-grid reveal">
-            {nativeHosts.map((c) => (
-              <div className="compat-card" key={c.name}>
-                <div className="cc-name">{c.name}{c.experimental ? " *" : ""}</div>
-                <div className="cc-tag">{c.vendor}</div>
-                <div className="code-chip">brain <span className="flag">{c.flag}</span> --global</div>
-              </div>
-            ))}
-          </div>
-          <p className="qs-note reveal">* Experimental.</p>
-        </div>
-      </section>
-
-      {/* ============ 06 QUICK START ============ */}
-      <section className="section" id="quickstart">
-        <div className="wrap">
-          <div className="section-head reveal">
-            <span className="eyebrow"><span className="idx">06</span> Quick start</span>
-            <h2>Install, then connect your agent.</h2>
-          </div>
-          <div className="qs-block reveal">
-            <div className="qs-line">
-              <span className="prompt">$</span>
-              <span className="cmd">npm install -g brain-memory</span>
-              <CopyButton className="copy" text="npm install -g brain-memory" idleLabel="copy" />
-            </div>
-          </div>
-          <p className="qs-note reveal">
-            Then run <code>brain --claude</code>, <code>--codex</code>, <code>--opencode</code> or{" "}
-            <code>--all</code>. For the Claude and ChatGPT apps, add the MCP connector.
-          </p>
-        </div>
-      </section>
-
-      {/* ============ 07 QUESTIONS ============ */}
-      <section className="section" id="faq">
-        <div className="wrap">
-          <div className="section-head reveal">
-            <span className="eyebrow"><span className="idx">07</span> FAQ</span>
-            <h2>Questions.</h2>
-          </div>
-          <table className="data-table reveal">
-            <tbody>
-              {FAQ.map(({ q, a }) => (
-                <tr key={q}><td style={{ width: "34%" }}>{q}</td><td>{a}</td></tr>
+        {/* ============ FAQ ============ */}
+        <section className="wrap hm-sec" id="faq">
+          <div className="hm-split reveal">
+            <h2 className="hm-h2">Questions.</h2>
+            <div className="body faq">
+              {FAQ.map(({ q, a }, i) => (
+                <details key={q} open={i === 0}>
+                  <summary>{q}</summary>
+                  <p>{a}</p>
+                </details>
               ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* ============ 08 REFERENCES ============ */}
-      <section className="section" id="references">
-        <div className="wrap">
-          <div className="section-head reveal">
-            <span className="eyebrow"><span className="idx">08</span> References</span>
-            <h2>Sources.</h2>
+            </div>
           </div>
+        </section>
 
-          {referenceGroups.map((group) => (
-            <div className="ref-group reveal" key={group.heading}>
-              <h4>{group.heading}</h4>
-              {group.refs.map((ref) => (
-                <div className="ref" key={ref.id}>
-                  <a href={ref.url} target="_blank" rel="noopener noreferrer" className="r-title">{ref.title}</a>
-                  <span className="r-meta">{ref.id}</span>
+        {/* ============ REFERENCES ============ */}
+        <section className="wrap hm-sec" id="references">
+          <div className="hm-split reveal">
+            <h2 className="hm-h2">Sources.</h2>
+            <div className="body refs">
+              {referenceGroups.map((group) => (
+                <div key={group.heading}>
+                  <h3>{group.heading}</h3>
+                  {group.refs.map((ref) => (
+                    <a key={ref.id + ref.title} href={ref.url} target="_blank" rel="noopener noreferrer">
+                      {ref.title}
+                      <span>{ref.id}</span>
+                    </a>
+                  ))}
                 </div>
               ))}
             </div>
-          ))}
-        </div>
-      </section>
+          </div>
+        </section>
+      </main>
 
       <Footer />
     </>
@@ -400,60 +307,34 @@ function CheckIcon() {
   );
 }
 
-/* ─── Copy button (hero install pill + quick-start) ───────────────────
-   Always gives feedback: a clipboard icon hints it's copyable, and on
-   click it confirms with a green check + "copied". */
-function CopyButton({
-  text,
-  className,
-  children,
-  idleLabel,
-}: {
-  text: string;
-  className?: string;
-  children?: React.ReactNode;
-  idleLabel?: string;
-}) {
+/* ─── Copy button: icon-only, confirms with a check ─────────────── */
+function CopyButton({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
       type="button"
-      className={className}
-      aria-label="Copy to clipboard"
-      title={copied ? "Copied!" : "Copy to clipboard"}
+      className={`icon-btn${copied ? " is-copied" : ""}`}
+      aria-label={copied ? "Copied" : label}
+      title={copied ? "Copied" : label}
       onClick={async () => {
         try { await navigator.clipboard.writeText(text); } catch {}
         setCopied(true);
         setTimeout(() => setCopied(false), 1600);
       }}
     >
-      {children}
-      <span className={`copy-ind${copied ? " is-copied" : ""}`} aria-live="polite">
-        {copied ? <><CheckIcon />copied</> : <><ClipboardIcon />{idleLabel}</>}
-      </span>
+      {copied ? <CheckIcon /> : <ClipboardIcon />}
     </button>
   );
 }
 
 
 /* ─── Static content ──────────────────────────────────────────────── */
-const steps = [
-  { title: "Remember", body: "The agent saves decisions, conventions and preferences as Markdown files." },
-  { title: "Recall", body: "At session start and on request, the most relevant memories are loaded into context." },
-  { title: "Maintain", body: "Memories fade unless used. Recall strengthens them. A sleep cycle consolidates and prunes." },
-];
+const AGENTS = ["Claude Code", "Codex CLI", "Claude apps", "ChatGPT", "OpenCode", "Copilot CLI", "Kilo", "Antigravity"];
 
-/** The specification table — facts only, no adjectives. */
-const spec = [
-  { k: "Storage", v: "One Markdown file per memory in ~/.brain/, with YAML frontmatter. No database." },
-  { k: "Recall", v: "Keyword relevance, strength after decay, links between memories and project context. No model calls; the same ranking in every agent." },
-  { k: "Memory types", v: "Eight types, from decision to observation, each with its own strength and decay rate." },
-  { k: "Time", v: "A newer fact can supersede an older one. Past states stay queryable by date." },
-  { k: "Skills", v: "Procedures stored as SKILL.md files and loaded only when a task needs them." },
-  { k: "Safety", v: "Every memory records its origin. Content from tools or the web waits for your approval before recall." },
-  { k: "Sync", v: "Git remote, encrypted export, any synced folder via BRAIN_DIR, or Brain Cloud." },
-  { k: "Requirements", v: "Node.js 18 or later. No runtime dependencies." },
-  { k: "License", v: "MIT" },
+const steps = [
+  { label: "01 · write", title: "Agents write it down", body: "Decisions, conventions and preferences become Markdown files you can open, edit, grep and commit. No database." },
+  { label: "02 · fade or strengthen", title: "Use decides what stays", body: "Unused memories decay on a forgetting curve. Recalled ones get stronger and link to what they were recalled with." },
+  { label: "03 · share", title: "Every agent recalls it", body: "Recall is computed from the files, without embeddings or model calls, so every agent gets the same ranking." },
 ];
 
 const neuroRows = [
@@ -465,26 +346,16 @@ const neuroRows = [
   { name: "Synaptic homeostasis", impl: "Sleep scales all strengths down to prevent inflation." },
 ];
 
-// The hosted MCP connector (streamable HTTP + OAuth) reaches every host below.
+// The hosted MCP connector (streamable HTTP + OAuth): setup per host.
 const connectorHosts = [
-  { name: "Claude Code", vendor: "Anthropic", setup: "claude mcp add --transport http brain …/mcp" },
-  { name: "Codex CLI", vendor: "OpenAI", setup: "codex mcp add brain --url …/mcp" },
-  { name: "OpenCode", vendor: "Any model", setup: "opencode.json → mcp remote url" },
-  { name: "Copilot CLI", vendor: "GitHub", setup: "mcp-config.json → type http + url" },
-  { name: "Kilo", vendor: "Any model", setup: "kilo.jsonc → mcp remote url" },
-  { name: "Claude apps", vendor: "Anthropic", setup: "Settings → Connectors → Add (URL + OAuth)" },
-  { name: "ChatGPT", vendor: "OpenAI", setup: "Settings → Connectors → custom (paid / Dev Mode)" },
-  { name: "Antigravity", vendor: "Google", setup: "mcp_config.json → serverUrl" },
-];
-
-// The local npm plugin (~/.brain/) for the current CLIs.
-const nativeHosts = [
-  { name: "Claude Code", vendor: "Anthropic", flag: "--claude" },
-  { name: "Codex CLI", vendor: "OpenAI", flag: "--codex" },
-  { name: "OpenCode", vendor: "Any model", flag: "--opencode" },
-  { name: "Copilot CLI", vendor: "GitHub", flag: "--copilot" },
-  { name: "Kilo", vendor: "Any model", flag: "--kilo" },
-  { name: "Antigravity", vendor: "Google", flag: "--antigravity", experimental: true },
+  { name: "Claude Code", setup: "claude mcp add --transport http brain …/mcp", mono: true },
+  { name: "Codex CLI", setup: "codex mcp add brain --url …/mcp", mono: true },
+  { name: "OpenCode", setup: "opencode.json → mcp remote url" },
+  { name: "Copilot CLI", setup: "mcp-config.json → type http + url" },
+  { name: "Kilo", setup: "kilo.jsonc → mcp remote url" },
+  { name: "Antigravity", setup: "mcp_config.json → serverUrl" },
+  { name: "Claude apps", setup: "Settings → Connectors → Add" },
+  { name: "ChatGPT", setup: "Settings → Connectors → custom (paid / Dev Mode)" },
 ];
 
 const referenceGroups = [
