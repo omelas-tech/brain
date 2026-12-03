@@ -50,7 +50,8 @@ describe('signed provenance', () => {
     assert.match(fs.readFileSync(path.join(brainDir, entry.path), 'utf-8'), /^sig: "ed25519:/m);
     assert.equal(signing.verifyEntry(brainDir, r.id, entry), 'valid');
     const keyFile = path.join(brainDir, '.local', 'signing-key.pem');
-    assert.equal(fs.statSync(keyFile).mode & 0o777, 0o600);
+    // Windows has no POSIX permission bits; the mode check applies elsewhere.
+    if (process.platform !== 'win32') assert.equal(fs.statSync(keyFile).mode & 0o777, 0o600);
   });
 
   it('an edited body, a retyped origin or a retitled entry no longer verifies', () => {

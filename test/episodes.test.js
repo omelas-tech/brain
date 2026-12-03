@@ -69,7 +69,8 @@ describe('episodes', () => {
     assert.equal(again.written, 0);
     assert.equal(again.unchanged, 2);
     const file = path.join(brainDir, '.local', 'episodes', 'claude-code', 'aaa-111.md');
-    assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+    // Windows has no POSIX permission bits; the mode check applies elsewhere.
+    if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600);
     const stats = episodeStats({ brainDir });
     assert.equal(stats.sources['claude-code'].episodes, 2);
     assert.equal(stats.sources.codex.episodes, 1);

@@ -10,7 +10,7 @@ const { computeReview } = require('../src/review');
 
 let tmp;
 const BIN = path.join(__dirname, '..', 'bin');
-function env() { const e = { ...process.env, HOME: tmp }; delete e.BRAIN_DIR; return e; }
+function env() { const e = { ...process.env, HOME: tmp, USERPROFILE: tmp }; delete e.BRAIN_DIR; return e; }
 function memorize(mems) {
   return JSON.parse(execFileSync('node', [path.join(BIN, 'memorize.js')], {
     input: JSON.stringify({ memories: mems.map((m) => ({ type: 'decision', cognitive_type: 'semantic', ...m })) }), env: env(), encoding: 'utf-8',
