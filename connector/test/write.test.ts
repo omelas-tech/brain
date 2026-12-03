@@ -63,7 +63,7 @@ async function main() {
 
     const listed = (await client.listTools()).tools;
     const tools = listed.map((t) => t.name).sort();
-    assert.deepEqual(tools, ["brain_forget", "brain_memorize", "brain_pin", "brain_recall", "brain_status", "brain_unpin", "brain_use", "brain_verify"]);
+    assert.deepEqual(tools, ["brain_forget", "brain_memorize", "brain_pin", "brain_recall", "brain_review", "brain_status", "brain_unpin", "brain_use", "brain_verify"]);
     // Plugin directories reject a server unless every tool states these three hints.
     for (const t of listed) {
       for (const hint of ["readOnlyHint", "destructiveHint", "openWorldHint"] as const) {

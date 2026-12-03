@@ -21,6 +21,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { screenRanked } = require('../src/signing');
 const os = require('os');
 
 const {
@@ -191,7 +192,15 @@ function computeRecall(args, projectRoot) {
 
   // Return top N, holding low-trust occupancy to the configured ceiling.
   const top = args.top || 10;
-  const { kept, suppressed } = capLowTrust(ranked, top, config.recall_low_trust_max);
+  // Signed provenance (src/signing.js): verify candidates in rank order, only
+  // as many as the top-N cut needs. Under signature_mode `enforce` an unsigned
+  // or forged memory loses its claimed origin (or is held out entirely when
+  // quarantine is enforcing too).
+  const screened = screenRanked(brainDir, ranked, config, {
+    hidePending,
+    enough: (list) => list.length >= top && capLowTrust(list, top, config.recall_low_trust_max).kept.length >= top,
+  });
+  const { kept, suppressed } = capLowTrust(screened.list, top, config.recall_low_trust_max);
   const results = kept.map((mem) => {
     const title = mem.title || path.basename(mem.path, '.md');
     const origin = mem.origin || DEFAULT_ORIGIN;
@@ -206,6 +215,8 @@ function computeRecall(args, projectRoot) {
       context_match: mem.context_match,
       spreading_bonus: mem.spreading_bonus,
       confidence: mem.confidence,
+      ...(mem.signature ? { signature: mem.signature } : {}),
+      ...(mem.claimed_origin !== undefined ? { claimed_origin: mem.claimed_origin } : {}),
       // Provenance travels with every result so the agent can answer
       // "where did you get that?" without opening the memory file.
       origin,
@@ -233,6 +244,7 @@ function computeRecall(args, projectRoot) {
   });
   // Reported on the first result so the suppression is visible, not silent.
   if (suppressed > 0 && results.length > 0) results[0].low_trust_suppressed = suppressed;
+  if (screened.held > 0 && results.length > 0) results[0].signature_held = screened.held;
   return results;
 }
 

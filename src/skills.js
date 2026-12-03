@@ -88,6 +88,10 @@ function addSkill(projectRoot, skill) {
     // present, so prose-only skills stay lean and are reported `unverifiable`
     // rather than failing a check they never claimed to support.
     ...(Array.isArray(skill.verify) && skill.verify.length ? { verify: skill.verify } : {}),
+    // Where the skill's text came from, on the same scale as memory origins
+    // (src/provenance.js). Absent means agent-inferred. A low-trust skill is
+    // kept and usable locally but never published over MCP (src/skill-publish.js).
+    ...(typeof skill.origin === 'string' && skill.origin ? { origin: skill.origin } : {}),
   };
   atomicWriteSync(path.join(dir, 'SKILL.md'), buildSkillFile({ ...record, body: skill.body }));
 

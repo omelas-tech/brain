@@ -45,7 +45,7 @@ matching real clients):
 ③ Dynamic Client Registration (RFC 7591)
 ④ authorize → code (iss + state validated, RFC 9207)
 ⑤ token → audience-bound Bearer (PKCE verified, RFC 8707)
-⑥ MCP initialize + tools/list → [brain_recall, brain_status, brain_use, brain_memorize, brain_pin, brain_unpin, brain_forget, brain_verify]  (official SDK)
+⑥ MCP initialize + tools/list → [brain_recall, brain_review, brain_status, brain_use, brain_memorize, brain_pin, brain_unpin, brain_forget, brain_verify]  (official SDK)
 ⑦ brain_recall(query) → the brain's REAL scored results (relevance + decayed
    strength + spreading activation), identical to the CLI
 ```

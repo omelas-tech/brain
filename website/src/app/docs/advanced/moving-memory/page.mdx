@@ -4,7 +4,7 @@ import { docMeta } from "@/lib/docs";
 
 export const metadata = docMeta("/docs/advanced/moving-memory", {
   title: "Moving Memory In and Out - Brain Memory",
-  description: "Export brain memories to Claude Code memory files, a pasteable text list, or AWS AgentCore, and import them back.",
+  description: "Export brain memories to Claude Code memory files, a pasteable text list, AWS AgentCore, or the draft shared agent-memory record, and import them back.",
   category: "Advanced",
   order: 26,
 });
@@ -18,6 +18,7 @@ should not be locked into one vendor, including this one.
 brain port export --format claude-memory --out ./memory     # Claude Code memory files + MEMORY.md
 brain port export --format markdown > memories.txt          # one dated line per memory
 brain port export --format agentcore --out batches.json     # AgentCore BatchCreateMemoryRecords bodies
+brain port export --format agent-memory --out ./records     # draft shared agent-memory records
 
 brain port import --from claude-memory ./memory             # imports wait for review
 brain port import --from markdown memories.txt --trust      # your own memory: store as yours
@@ -31,22 +32,42 @@ brain port import --from agentcore batches.json --dry-run   # show what would be
 | `claude-memory` | One Markdown file per memory (`name`, `description`, `metadata.type` frontmatter) plus a `MEMORY.md` index | Claude Code's file-based memory directory |
 | `markdown` | `[YYYY-MM-DD] - <title>: <text>`, one per line | Claude.ai's memory import (paste), or any notes app |
 | `agentcore` | `{ "batches": [ { "records": [...] } ] }`, at most 100 records per batch | AWS Bedrock AgentCore Memory `BatchCreateMemoryRecords`, sent with your own credentials. Import also accepts the `memoryRecordSummaries` a list call returns. |
+| `agent-memory` | One Markdown file per memory with the `spec` / `id` / `address` / `key` / `kind` / `written_by` / `lifecycle` / `attributes` envelope | Tools that read the shared record LoreKit proposed in November 2026. It is a draft, so this format can change. |
 
 ## What survives a round trip
 
 Every target holds less than brain does. These are the fields that come back after brain → target → brain:
 
-| Field | claude-memory | markdown | agentcore |
-|---|:---:|:---:|:---:|
-| title | ✓ | ✓ | ✓ |
-| content | ✓ | single line | up to 16,000 chars |
-| type | mapped (many-to-one) | — | ✓ |
-| tags, related, strength, pins | — | — | — |
-| date | — | as `source` note | as `source` note |
+| Field | claude-memory | markdown | agentcore | agent-memory |
+|---|:---:|:---:|:---:|:---:|
+| title | ✓ | ✓ | ✓ | ✓ |
+| content | ✓ | single line | up to 16,000 chars | ✓ |
+| type | mapped (many-to-one) | — | ✓ | ✓ |
+| tags | — | — | — | ✓ |
+| validity window | — | — | — | ✓ |
+| related, strength, pins | — | — | — | — |
+| date | — | as `source` note | as `source` note | as `source` note |
 
-Validity windows, associations and recall history stay in brain. A recorded date comes back in the
-memory's `source` and never as `valid_from`, because the date something was saved is not the date
-it became true.
+Associations and recall history stay in brain, and so do validity windows for every format except
+`agent-memory`. A recorded date comes back in the memory's `source` and never as `valid_from`,
+because the date something was saved is not the date it became true.
+
+## The shared agent-memory record
+
+`agent-memory` follows the record LoreKit [proposed](https://www.lorekit.io/blog/open-agent-memory-format)
+as a common format for agent memory. The proposal is a draft: its post calls the field names
+illustrative, and there is no spec document or test suite yet.
+
+- What the envelope has no field for (brain's type, origin, tags, validity window, id) is written
+  under `brain.*` attributes, so brain reads its own export back in full.
+- A record from another tool imports with its `key` as the title and `learning` as the type unless
+  `kind` is a brain type. A record's `expires_at` becomes the memory's `valid_until`.
+- `written_by` never decides trust. It is kept as a note in the memory's `source`; the import is
+  `external` unless you pass `--trust`.
+- Attributes from other tools are not kept, and superseded memories are not exported.
+
+The [field-by-field mapping](https://github.com/omelas-tech/brain/blob/main/docs/interop/agent-memory-format.md)
+lists every field and where brain differs from the proposal.
 
 ## Into Codex
 

@@ -48,6 +48,11 @@ export function pulledBrainId(brainDir: string): string | null {
   return pullState.get(brainDir)?.brainId ?? null;
 }
 
+/** True while a write in this working copy has not reached the store. */
+export function hasUnsyncedWrite(brainDir: string): boolean {
+  return pullState.get(brainDir)?.dirty === true;
+}
+
 /** Mark a brain as having an unsynced local write (a failed sync-back). */
 function markDirty(brainDir: string): void {
   const s = pullState.get(brainDir) ?? { at: 0, checksum: null, dirty: false };
@@ -92,6 +97,11 @@ function clearBrainState(brainDir: string): void {
  */
 export function purgeBrain(brainDir: string): boolean {
   let removed = false;
+  // The copy being removed is the only place an unsynced write exists. Purging
+  // still wins (a plaintext copy must not outlive its session), but never quietly.
+  if (hasUnsyncedWrite(brainDir)) {
+    console.error(`[connector] purging a working copy with a write that never reached the store: ${path.basename(path.dirname(brainDir))}`);
+  }
   try {
     const st = fs.lstatSync(brainDir);
     if (st.isSymbolicLink()) fs.unlinkSync(brainDir); // remove the dev link, not its target
@@ -315,7 +325,15 @@ export async function syncBack(opts: { brainDir: string; brainId?: string; idTok
   recordBrainActivity(opts.brainDir); // a write is activity — keep the copy alive
   // The brain this copy came from wins over the session's: see PullState.
   const brainId = pullState.get(opts.brainDir)?.brainId ?? opts.brainId;
-  if (!brainId || !opts.idToken) return { pushed: false };
+  if (!opts.idToken) return { pushed: false }; // local / none provider: nothing to push to
+  // Logs name the working copy's owner only: never a token, never content.
+  const who = path.basename(path.dirname(opts.brainDir));
+  if (!brainId) {
+    // Signed in, but the account has no brain in the store (its only brain was
+    // deleted). The write cannot go anywhere, and saying nothing would lose it.
+    console.error(`[connector] sync-back skipped for ${who}: the account has no brain in the store`);
+    return { pushed: false, error: "this account has no brain in Brain Cloud — create one in the Brain Cloud app, then reconnect" };
+  }
   // Pack into a private random temp dir (not a predictable /tmp name — defeats a
   // pre-planted-symlink swap on a shared host).
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "brain-push-"));
@@ -348,6 +366,7 @@ export async function syncBack(opts: { brainDir: string; brainId?: string; idTok
       // The write is in the local working copy but not the cloud — mark dirty so a
       // TTL re-pull won't clobber it before the next successful push / login.
       markDirty(opts.brainDir);
+      console.error(`[connector] sync-back failed for ${who}: upload answered ${res.status}`);
       return { pushed: false, error: `sync upload ${res.status}` };
     }
     // The working copy now matches the cloud; record the new checksum so a TTL
@@ -358,6 +377,7 @@ export async function syncBack(opts: { brainDir: string; brainId?: string; idTok
     return { pushed: true };
   } catch (e) {
     markDirty(opts.brainDir);
+    console.error(`[connector] sync-back failed for ${who}: ${(e as Error).message}`);
     return { pushed: false, error: (e as Error).message };
   } finally {
     fs.rmSync(work, { recursive: true, force: true });

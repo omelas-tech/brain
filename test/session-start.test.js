@@ -6,7 +6,7 @@ const path = require('path');
 
 const { getBrainDir, writeIndex, readConfig, writeConfig, DEFAULT_CONFIG } = require('../src/index-manager');
 const { createSearchIndex, addDocument, writeSearchIndex, readSearchIndex } = require('../src/tfidf');
-const { computeSessionStart, estimateTokens, edgeOrder } = require('../bin/session-start');
+const { computeSessionStart, estimateTokens, edgeOrder, modelBudget } = require('../bin/session-start');
 
 let tmpDir;
 
@@ -185,7 +185,7 @@ const { parseArgs } = require('../bin/session-start');
 
 describe('parseArgs', () => {
   it('returns sensible defaults for no args', () => {
-    assert.deepEqual(parseArgs([]), { project: null, topics: null, task: null, top: 5, budget: null });
+    assert.deepEqual(parseArgs([]), { project: null, topics: null, task: null, top: 5, budget: null, model: null });
   });
   it('parses --budget and ignores a non-numeric value', () => {
     assert.equal(parseArgs(['--budget', '1800']).budget, 1800);
@@ -313,5 +313,90 @@ describe('computeSessionStart sensitivity gate', () => {
     seed({ m1: sensitiveMem({ pinned: true, pin_scope: 'global', vetted: true }) });
     const vetted = computeSessionStart(tmpDir, { project: 'health' });
     assert.equal(vetted.pinned.length, 1);
+  });
+});
+
+describe('computeSessionStart ambient recall hygiene', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  const longAgo = new Date(Date.now() - 400 * 86400000).toISOString();
+
+  it('a pinned memory does not cost a recall slot', () => {
+    const mems = {};
+    for (let i = 0; i < 20; i++) mems[`mem_${String(i).padStart(2, '0')}`] = entry({ title: `cache note ${i}`, path: `m${i}.md` });
+    mems.mem_00.pinned = true;
+    seed(mems);
+    writeConfig({ small_store_inject_all: 0 }, tmpDir);
+    const p = computeSessionStart(tmpDir, { top: 5, project: 'cache' });
+    assert.equal(p.pinned.length, 1);
+    assert.equal(p.context_recall.length, 5, 'five recall slots after removing the pin');
+    assert.ok(!p.context_recall.some((m) => m.id === 'mem_00'));
+  });
+
+  it('keeps faded memories out of ambient recall, and counts them', () => {
+    const mems = {};
+    for (let i = 0; i < 20; i++) mems[`mem_live_${i}`] = entry({ title: `deploy note ${i}`, path: `l${i}.md` });
+    mems.mem_faded = entry({ title: 'deploy note faded', path: 'f.md', strength: 0.5, decay_rate: 0.99, last_accessed: longAgo });
+    seed(mems);
+    writeConfig({ small_store_inject_all: 0 }, tmpDir);
+    const p = computeSessionStart(tmpDir, { top: 25, project: 'deploy' });
+    assert.ok(!p.context_recall.some((m) => m.id === 'mem_faded'));
+    assert.equal(p.faded_excluded, 1);
+  });
+
+  it('a stable memory never fades out of ambient recall', () => {
+    seed({ mem_old: entry({ title: 'deploy target', path: 'o.md', strength: 0.5, decay_rate: 0.99, last_accessed: longAgo, stable: true }) });
+    const p = computeSessionStart(tmpDir, { project: 'deploy' });
+    assert.ok(p.context_recall.some((m) => m.id === 'mem_old'));
+  });
+
+  it('ambient_min_strength: 0 restores the old behaviour', () => {
+    seed({ mem_faded: entry({ title: 'deploy note', path: 'f.md', strength: 0.5, decay_rate: 0.99, last_accessed: longAgo }) });
+    writeConfig({ ambient_min_strength: 0 }, tmpDir);
+    const p = computeSessionStart(tmpDir, { project: 'deploy' });
+    assert.ok(p.context_recall.some((m) => m.id === 'mem_faded'));
+  });
+
+  it('a small store lists every current memory, not just the top N', () => {
+    const mems = {};
+    for (let i = 0; i < 8; i++) mems[`mem_${i}`] = entry({ title: `unrelated thing ${i}`, path: `s${i}.md`, token_estimate: 10 });
+    mems.mem_old = entry({ title: 'old thing', path: 'old.md', token_estimate: 10, superseded_by: 'mem_0' });
+    seed(mems);
+    const p = computeSessionStart(tmpDir, { top: 3, project: 'anything' });
+    assert.equal(p.recall_mode, 'all');
+    assert.equal(p.context_recall.length, 8, 'all eight current memories');
+    assert.ok(!p.context_recall.some((m) => m.id === 'mem_old'), 'superseded memory left out');
+  });
+
+  it('falls back to ranked when the store is larger than the threshold', () => {
+    const mems = {};
+    for (let i = 0; i < 30; i++) mems[`mem_${i}`] = entry({ title: `thing ${i}`, path: `r${i}.md`, token_estimate: 10 });
+    seed(mems);
+    const p = computeSessionStart(tmpDir, { top: 3, project: 'thing' });
+    assert.equal(p.recall_mode, 'ranked');
+    assert.equal(p.context_recall.length, 3);
+  });
+});
+
+describe('model_budgets', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  it('longest matching prefix wins; no match means no change', () => {
+    const cfg = { model_budgets: { claude: 3000, 'claude-haiku': 1200, bogus: -5 } };
+    assert.equal(modelBudget(cfg, 'claude-haiku-5-5'), 1200);
+    assert.equal(modelBudget(cfg, 'Claude-Opus-5-5'), 3000);
+    assert.equal(modelBudget(cfg, 'gpt-6'), null);
+    assert.equal(modelBudget(cfg, 'bogus-model'), null, 'non-positive budgets are ignored');
+    assert.equal(modelBudget({}, 'claude'), null);
+  });
+
+  it('--model tightens the cap and never raises it', () => {
+    writeConfig({ model_budgets: { 'small-model': 900, 'big-model': 999999 } }, tmpDir);
+    seed({ mem_a: entry({ title: 'a', path: 'a.md' }) });
+    assert.equal(computeSessionStart(tmpDir, { model: 'small-model-1' }).budget.cap, 900);
+    assert.equal(computeSessionStart(tmpDir, { model: 'big-model' }).budget.cap, DEFAULT_CONFIG.working_memory_budget_tokens);
+    assert.equal(computeSessionStart(tmpDir, { model: 'small-model', budget: 500 }).budget.cap, 500, 'the tighter of the two');
   });
 });

@@ -40,6 +40,9 @@ const DELEGATED = {
   verify: 'verify.js',
   audit: 'audit.js',
   port: 'port.js',
+  keys: 'keys.js',
+  episodes: 'episodes.js',
+  review: 'review.js',
 };
 
 // install.js finds its positional subcommand from process.argv itself, so it is
@@ -72,9 +75,9 @@ Memory
   pin <id> [--scope global|project:<name>] [--priority N]
                               Pin a memory into the always-present tier
   unpin <id>                  Remove a memory from the always-present tier
-  skill <list|show|use|add|remove|export>
+  skill <list|served|show|use|add|remove|export>
                               Manage procedural skills (progressive disclosure)
-  session-start [--project P] [--task T] [--top N]
+  session-start [--project P] [--task T] [--top N] [--model ID]
                               Budget-bounded startup payload (agent-invoked)
 
 Trust
@@ -82,6 +85,18 @@ Trust
                               Quarantine workflow for unverified writes
   audit [--window 24h|7d] [--apply]
                               Anomalous-write scan over audit.log
+  review                      Maintenance proposals: duplicates, likely supersessions,
+                              faded memories, signature problems (changes nothing)
+  keys <show|list|trust|untrust|status|sign-existing>
+                              Signed provenance: this writer's key, trusted signers
+
+Episodes (raw history, stays on this machine)
+  episodes ingest [--source claude-code|codex] [--since ISO] [--project P]
+                              Render agent transcripts into line-numbered episodes
+  episodes search "<terms>" [--regex P] [--project P] [--limit N]
+                              Grep episodes; every hit carries a line citation
+  episodes read <id> [--from L] [--to L]
+                              Read a range of one episode
 
 Cold start
   import [--source S] [--project P] [--since 30d] [--limit N] [--all]
@@ -91,10 +106,12 @@ Cold start
                               Record sessions as imported (incremental cursor)
 
 Portability
-  port export --format <claude-memory|markdown|agentcore> [--out PATH]
+  port export --format <claude-memory|markdown|agentcore|agent-memory> [--out PATH]
                               Export what recall could show, for another memory system
-  port import --from <claude-memory|markdown|agentcore> <PATH> [--trust] [--dry-run]
+  port import --from <claude-memory|markdown|agentcore|agent-memory> <PATH> [--trust] [--dry-run]
                               Import through memorize (external → pending review)
+  port discover               Agent memory stores on this machine (Claude Code
+                              memory dirs) with the command to import each
 
 Sync
   cloud <login|logout|push|pull|status>

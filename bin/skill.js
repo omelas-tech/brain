@@ -11,6 +11,9 @@
  *   brain skill verify <name>           Check the skill's declared
  *                                       preconditions against the current
  *                                       directory. Read-only, never executes.
+ *   brain skill served                  Which skills the MCP connector
+ *                                       publishes to hosts, and why the rest
+ *                                       are withheld
  *   brain skill remove <name>           Delete a skill
  *   brain skill add                     Create a skill from JSON on stdin:
  *                                       { name, description, triggers[], body }
@@ -25,7 +28,7 @@ function emit(obj) { console.log(JSON.stringify(obj, null, 2)); }
 function fail(obj) { console.error(JSON.stringify(obj)); process.exit(1); }
 function done(result) { return result && result.error ? fail(result) : emit(result); }
 
-const USAGE = 'Usage: brain skill <list|show <name>|use <name> [--failed]|verify <name>|add|remove <name>|export <name> [--target claude|gemini]>';
+const USAGE = 'Usage: brain skill <list|served|show <name>|use <name> [--failed]|verify <name>|add|remove <name>|export <name> [--target claude|gemini]>';
 
 function main(argv) {
   const args = argv || process.argv.slice(2);
@@ -36,6 +39,14 @@ function main(argv) {
   switch (action) {
     case 'list':
       return emit(listSkills(undefined));
+    case 'served': {
+      const { buildSkillCatalog } = require('../src/skill-publish');
+      const cat = buildSkillCatalog(undefined);
+      return emit({
+        published: cat.skills.map((sk) => ({ name: sk.name, uri: sk.uri, files: sk.resources.length })),
+        withheld: cat.withheld,
+      });
+    }
     case 'show':
       if (!firstName) return fail({ error: USAGE });
       return done(showSkill(undefined, firstName));

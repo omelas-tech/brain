@@ -71,3 +71,14 @@ export function status(brainDir: string): {
     version: idx.version,
   };
 }
+
+const REVIEW_BIN = path.join(REPO_ROOT, "bin", "review.js");
+
+/** Deterministic maintenance proposals for a user's brain (bin/review.js). Read-only. */
+export async function review(brainDir: string): Promise<Record<string, unknown>> {
+  const { stdout } = await execFileAsync(process.execPath, [REVIEW_BIN], {
+    env: { ...process.env, BRAIN_DIR: brainDir },
+    maxBuffer: 8 * 1024 * 1024,
+  });
+  return JSON.parse(stdout || "{}");
+}

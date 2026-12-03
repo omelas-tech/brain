@@ -77,6 +77,82 @@ describe('adapters: agentcore', () => {
   });
 });
 
+describe('adapters: agent-memory', () => {
+  const RICH = [
+    { ...MEMS[0], tags: ['db', 'infra'], valid_from: '2026-09-01T00:00:00.000Z', valid_until: '2027-01-01T00:00:00.000Z', supersedes: ['m2', 'gone'] },
+    MEMS[1],
+    { ...MEMS[2], origin: 'tool-output' },
+  ];
+
+  it('writes one record per memory with the proposal envelope', () => {
+    const { files } = A.toAgentMemory(RICH);
+    assert.deepEqual(Object.keys(files).sort(), ['error-format-2.md', 'error-format.md', 'orders-database.md']);
+    const f = files['orders-database.md'];
+    assert.match(f, /^---\nspec: "agent-memory\/0\.1"\nid: "[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"\naddress:\n  level: "global"\n  value: ""\nkey: "orders-database"\nkind: "decision"\nversion: 1\n/);
+    assert.match(f, /written_by:\n  type: "person"\n  name: "user"/);
+    assert.match(f, /lifecycle:\n  expires_at: "2027-01-01T00:00:00\.000Z"\n  extended_by: "none"/);
+    assert.match(f, /  brain\.tags: "db,infra"/);
+    assert.match(files['error-format.md'], /expires_at: null/);
+  });
+
+  it('keeps ids stable and points supersedes only at exported records', () => {
+    const { files } = A.toAgentMemory(RICH);
+    assert.equal(A.recordId('m1'), A.recordId('m1'));
+    assert.notEqual(A.recordId('m1'), A.recordId('m2'));
+    assert.ok(files['orders-database.md'].includes(`supersedes: "${A.recordId('m2')}"`));
+    assert.ok(!files['orders-database.md'].includes(A.recordId('gone')));
+    assert.ok(!files['error-format.md'].includes('supersedes'));
+  });
+
+  it('writes the agent as writer for non-user origins and keeps origin as an attribute', () => {
+    const f = A.toAgentMemory(RICH).files['error-format-2.md'];
+    assert.match(f, /written_by:\n  type: "agent"\n  name: "brain"/);
+    assert.match(f, /  brain\.origin: "tool-output"/);
+  });
+
+  it('round-trips title, content, type, tags and the validity window (FIDELITY)', () => {
+    const back = A.fromAgentMemory(A.toAgentMemory(RICH).files);
+    const db = back.find((m) => m.title === 'Orders database');
+    assert.equal(db.content, RICH[0].content);
+    assert.equal(db.type, 'decision');
+    assert.deepEqual(db.tags, ['db', 'infra']);
+    assert.equal(db.valid_from, '2026-09-01T00:00:00.000Z');
+    assert.equal(db.valid_until, '2027-01-01T00:00:00.000Z');
+    assert.equal(db.saved, '2026-09-02');
+    assert.equal(back.filter((m) => m.title === 'Error format').length, 2);
+    assert.deepEqual(A.FIDELITY['agent-memory'], { title: true, content: true, type: true, tags: true, created: 'date only', valid_window: true });
+  });
+
+  it('survives titles and content that would break naive YAML', () => {
+    const odd = [{ id: 'x', title: 'Why "prod": never # deploy on Friday', type: 'insight', content: '---\nnot: frontmatter\n---\nbody', tags: [], created: '2026-01-01T00:00:00Z', origin: 'user' }];
+    const back = A.fromAgentMemory(A.toAgentMemory(odd).files);
+    assert.equal(back[0].title, odd[0].title);
+    assert.equal(back[0].content, odd[0].content);
+  });
+
+  it("reads another tool's record: unquoted values, unknown kind, expiry, writer as a note", () => {
+    const foreign = [
+      '---', 'spec: agent-memory/0.1', 'id: 6f1c0d4e-0000-4000-8000-000000000001',
+      'address:', '  level: repo', '  value: github.com/acme/checkout',
+      'key: tests-need-local-postgres', 'kind: lesson', 'version: 3',
+      'written_by:', '  type: agent', '  name: claude-code',
+      'content_type: text/markdown',
+      'lifecycle:', '  expires_at: 2027-03-01T00:00:00Z', '  extended_by: write',
+      'attributes:', '  vcs.pr: 482', '  ci.run_url: https://ci.example/run/9',
+      '---', '', 'Integration tests need a local Postgres.', '',
+    ].join('\n');
+    const back = A.fromAgentMemory({ 'tests-need-local-postgres.md': foreign, 'README.md': 'not a record' });
+    assert.deepEqual(back, [{
+      title: 'tests need local postgres',
+      type: 'learning',
+      content: 'Integration tests need a local Postgres.',
+      tags: [],
+      valid_until: '2027-03-01T00:00:00.000Z',
+      author: 'agent claude-code',
+    }]);
+  });
+});
+
 describe('brain port CLI', () => {
   let tmp;
   let brainDir;
@@ -122,6 +198,24 @@ describe('brain port CLI', () => {
     assert.equal(Object.keys(readIndex(tmp).memories).length, before + 2);
   });
 
+  it('agent-memory: exports records and imports them back pending review', () => {
+    const out = path.join(tmp, 'records');
+    const r = run(['export', '--format', 'agent-memory', '--out', out]);
+    assert.equal(r.exported, 1);
+    assert.equal(r.files, 1);
+    assert.match(fs.readFileSync(path.join(out, 'orders-database.md'), 'utf-8'), /^---\nspec: "agent-memory\/0\.1"/);
+
+    const dry = run(['import', '--from', 'agent-memory', out, '--dry-run']);
+    assert.equal(dry.memories[0].title, 'Orders database');
+    assert.match(dry.memories[0].source, /written by person user/);
+    assert.equal(dry.memories[0].author, undefined);
+
+    const i = run(['import', '--from', 'agent-memory', out]);
+    assert.equal(i.imported, 1);
+    assert.equal(i.pending_verification, 1);
+    assert.equal(readIndex(tmp).memories[i.ids[0]].origin, 'external');
+  });
+
   it('--dry-run writes nothing', () => {
     const file = path.join(tmp, 'paste.txt');
     fs.writeFileSync(file, '[2026-01-05] - Prefers dark mode\n');
@@ -130,5 +224,27 @@ describe('brain port CLI', () => {
     assert.equal(r.would_import, 1);
     assert.match(r.memories[0].source, /saved 2026-01-05/);
     assert.equal(Object.keys(readIndex(tmp).memories).length, before);
+  });
+});
+
+describe('port discover', () => {
+  const { discover } = require('../bin/port');
+  it('lists Claude Code memory dirs with files, newest first, and reports Codex as not importable', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-discover-'));
+    try {
+      const mk = (slug, files) => {
+        const d = path.join(home, '.claude', 'projects', slug, 'memory');
+        fs.mkdirSync(d, { recursive: true });
+        for (const f of files) fs.writeFileSync(path.join(d, f), '---\nname: x\n---\nbody\n');
+        return d;
+      };
+      mk('-a', ['MEMORY.md']);                     // index only: skipped
+      mk('-b', ['MEMORY.md', 'one.md', 'two.md']);
+      fs.mkdirSync(path.join(home, '.claude', 'projects', '-c'), { recursive: true }); // no memory dir
+      const r = discover(home);
+      assert.deepEqual(r.claude_code.map((c) => [c.project_slug, c.memories]), [['-b', 2]]);
+      assert.match(r.claude_code[0].import, /^brain port import --from claude-memory ".*memory" --trust --dry-run$/);
+      assert.equal(r.codex.importable, false);
+    } finally { fs.rmSync(home, { recursive: true, force: true }); }
   });
 });

@@ -8,11 +8,18 @@
  * Brain can never bloat the host's context window.
  *
  * Usage:
- *   brain session-start [--project P] [--topics a,b] [--task T] [--top N] [--budget TOKENS]
+ *   brain session-start [--project P] [--topics a,b] [--task T] [--top N] [--budget TOKENS] [--model ID]
  *
  * --budget lowers the working-memory cap for this call only (never raises it):
  * hosts with a smaller injection window than config.json assumes — Codex caps
  * hook context at ~2,500 tokens — pass the room they actually have.
+ *
+ * --model names the model that will read the payload. When config.json has a
+ * `model_budgets` entry matching it (longest prefix wins), that entry tightens
+ * the cap the same way --budget does. The right amount of injected memory
+ * depends on the reader: a weaker model did better with ~29 selected
+ * guidelines than with all 199 (arXiv 2611.26361). Brain ships no defaults
+ * for this table — measure, then set it.
  *
  * Output (JSON):
  *   {
@@ -56,9 +63,10 @@ const { envSession, recordSurfaced, usageSummary } = require('../src/surfaced');
 const { isSensitiveHidden } = require('../src/sensitivity');
 const { quarantineMode: resolveQuarantineMode } = require('../src/quarantine');
 const { authorizationPinnable } = require('../src/pinning');
+const { screenRanked, signatureMode, verifyEntry, trustContext } = require('../src/signing');
 
 function parseArgs(argv) {
-  const args = { project: null, topics: null, task: null, top: 5, budget: null };
+  const args = { project: null, topics: null, task: null, top: 5, budget: null, model: null };
   for (let i = 0; i < argv.length; i++) {
     switch (argv[i]) {
       case '--project': args.project = argv[++i]; break;
@@ -66,6 +74,7 @@ function parseArgs(argv) {
       case '--task': args.task = argv[++i]; break;
       case '--top': args.top = parseInt(argv[++i], 10) || 5; break;
       case '--budget': args.budget = parseInt(argv[++i], 10) || null; break;
+      case '--model': args.model = argv[++i] || null; break;
       default: break;
     }
   }
@@ -212,13 +221,46 @@ function unsavedNotables(projectRoot, index, project, nowMs) {
   return total ? { count: total, items } : null;
 }
 
+/**
+ * Budget configured for the model that will read the payload, or null.
+ * `model_budgets` maps an id prefix to a token cap; the longest matching
+ * prefix wins, so `{"claude": 3000, "claude-haiku": 1200}` gives Haiku 1,200.
+ */
+function modelBudget(config, model) {
+  const table = config && config.model_budgets;
+  if (!model || !table || typeof table !== 'object') return null;
+  let best = null;
+  for (const [prefix, tokens] of Object.entries(table)) {
+    if (!String(model).toLowerCase().startsWith(prefix.toLowerCase())) continue;
+    if (!(Number.isFinite(tokens) && tokens > 0)) continue;
+    if (!best || prefix.length > best.prefix.length) best = { prefix, tokens };
+  }
+  return best ? best.tokens : null;
+}
+
+// Ambient recall floor. Session start surfaces memories nobody asked for, so
+// it only offers ones that are still alive: effective (decayed) strength at or
+// above this value. An explicit `brain recall` query is unaffected — a cue can
+// still reach a faded memory. Pinned and stable memories are decay-exempt, so
+// they always pass. Override with `ambient_min_strength` in config.json.
+const AMBIENT_MIN_STRENGTH = 0.05;
+
+// Below this many eligible memories, session start offers all of them (if
+// they fit the recall budget) instead of a ranked top-N: on small stores a
+// ranker only adds ways to miss (ConvoMem, arXiv 2511.10523; Brain's own
+// scenarios B and C, where any memory arm tied). Override with
+// `small_store_inject_all` in config.json; 0 turns it off.
+const SMALL_STORE_INJECT_ALL = 12;
+
 function computeSessionStart(projectRoot, args = {}) {
   const top = args.top || 5;
   const brainDir = getBrainDir(projectRoot);
   const config = readConfig(projectRoot);
-  // A caller-supplied budget can only tighten the configured cap.
-  const cap = args.budget > 0
-    ? Math.min(config.working_memory_budget_tokens, args.budget)
+  // A caller-supplied budget (explicit, or looked up for the reading model)
+  // can only tighten the configured cap.
+  const callerBudgets = [args.budget, modelBudget(config, args.model)].filter((b) => b > 0);
+  const cap = callerBudgets.length
+    ? Math.min(config.working_memory_budget_tokens, ...callerBudgets)
     : config.working_memory_budget_tokens;
 
   const empty = {
@@ -287,6 +329,8 @@ function computeSessionStart(projectRoot, args = {}) {
   // --- Pinned tier (CoALA Phase 1): always present, scope-filtered, budget-capped ---
   // The index entry is the source of truth (pinned.json is a maintained cache);
   // scanning the index here avoids manifest/index drift.
+  let sigCtxCache = null;
+  const sigCtx = () => (sigCtxCache = sigCtxCache || trustContext(brainDir));
   const pinnedCandidates = [];
   const nowMs = Date.now();
   let expiredPins = 0;
@@ -299,6 +343,10 @@ function computeSessionStart(projectRoot, args = {}) {
     // Same for an unbacked authorization claim: pinMemory refuses it, but a
     // synced index could still carry the pin.
     if (!authorizationPinnable(entry)) continue;
+    // Signed provenance, enforce mode: a pin is loaded into every session, so
+    // one whose signature does not check out (a pinned:true typed into
+    // index.json, a forged origin) is never loaded.
+    if (signatureMode(config) === 'enforce' && verifyEntry(brainDir, id, entry, sigCtx()) !== 'valid') continue;
     // Bitemporal: the pinned tier is presented to the agent as always-apply
     // active constraints, and a fact whose validity window has closed is not a
     // constraint any more. Drop it here rather than asserting it every session
@@ -357,9 +405,31 @@ function computeSessionStart(projectRoot, args = {}) {
   const context_recall = [];
   let used = 0;
   let excluded = 0;
-  const { kept: recallPool, suppressed: lowTrustSuppressed } = capLowTrust(ranked, top, config.recall_low_trust_max);
+  // Pinned memories are already in front of the agent; take them out BEFORE
+  // the top-N cut, or each one silently costs a recall slot.
+  const ambientFloor = Number.isFinite(config.ambient_min_strength)
+    ? config.ambient_min_strength
+    : AMBIENT_MIN_STRENGTH;
+  const unpinned = ranked.filter((m) => !pinnedIds.has(m.id));
+  const alive = unpinned.filter((m) => (m.decayed_strength ?? 1) >= ambientFloor);
+  const faded = unpinned.length - alive.length;
+  // Small store: every current (not superseded, not expired) memory, when they
+  // all fit. Ranked order is kept so the budget loop still drops the weakest.
+  const smallMax = Number.isInteger(config.small_store_inject_all)
+    ? config.small_store_inject_all
+    : SMALL_STORE_INJECT_ALL;
+  const current = alive.filter((m) => !m.superseded_by && m.temporal_state !== 'expired');
+  const currentTokens = current.reduce((n, m) => n + estimateTokens(m) + receiptTokens(receiptFor(m)), 0);
+  const injectAll = smallMax > 0 && current.length <= smallMax && currentTokens <= recallCap;
+  // Signed provenance: verify only as many candidates as the cut needs.
+  const want = injectAll ? current.length : top;
+  const screened = screenRanked(brainDir, injectAll ? current : alive, config, {
+    hidePending: quarantineMode === 'enforce',
+    enough: (list) => list.length >= want && capLowTrust(list, want, config.recall_low_trust_max).kept.length >= want,
+  });
+  const { kept: recallPool, suppressed: lowTrustSuppressed } =
+    capLowTrust(screened.list, want, config.recall_low_trust_max);
   for (const mem of recallPool) {
-    if (pinnedIds.has(mem.id)) continue; // already presented in the pinned tier
     const title = mem.title || path.basename(mem.path || '', '.md');
     const receipt = receiptFor({ ...mem, title });
     const est = estimateTokens(mem) + receiptTokens(receipt);
@@ -376,6 +446,8 @@ function computeSessionStart(projectRoot, args = {}) {
       score: mem.score,
       origin,
       ...(isLowTrust(origin) ? { low_trust: true } : {}),
+      ...(mem.signature ? { signature: mem.signature } : {}),
+      ...(mem.claimed_origin !== undefined ? { claimed_origin: mem.claimed_origin } : {}),
       ...(mem.quarantined ? { quarantine_pending: true } : {}),
       ...(mem.authorization ? { authorization_claim: true } : {}),
       // Bitemporal: surfaced but no longer true — the agent must frame it as
@@ -428,6 +500,11 @@ function computeSessionStart(projectRoot, args = {}) {
     pending_verification: pendingAll.length,
     pending_verification_items: pendingAll.slice(0, 5),
     low_confidence_alerts,
+    // 'all': the store was small enough that every current memory is listed;
+    // 'ranked': the top-N by score.
+    recall_mode: injectAll ? 'all' : 'ranked',
+    ...(faded > 0 ? { faded_excluded: faded } : {}),
+    ...(screened.held > 0 ? { signature_held: screened.held } : {}),
     // Low-trust memories held out of context_recall by recall_low_trust_max.
     ...(lowTrustSuppressed > 0 ? { low_trust_suppressed: lowTrustSuppressed } : {}),
     // Maintenance prompts — see sleepDue / unsavedNotables above.
@@ -488,4 +565,14 @@ if (require.main === module) {
   main(process.argv.slice(2));
 }
 
-module.exports = { main, computeSessionStart, recordSessionStart, estimateTokens, parseArgs, edgeOrder };
+module.exports = {
+  main,
+  computeSessionStart,
+  recordSessionStart,
+  estimateTokens,
+  parseArgs,
+  edgeOrder,
+  modelBudget,
+  AMBIENT_MIN_STRENGTH,
+  SMALL_STORE_INJECT_ALL,
+};

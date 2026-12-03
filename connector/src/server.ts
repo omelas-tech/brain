@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { recall, status } from "./engine.js";
+import { recall, status, review } from "./engine.js";
 import {
   authenticate,
   hasScope,
@@ -26,12 +26,23 @@ import { initOAuthState, setBrainChoice } from "./persist.js";
 import { activeProvider, providerProblem } from "./identity.js";
 import {
   ensureUserBrain, syncBack, purgeBrain, startBrainReaper,
-  listCloudBrains, matchBrain, summarizeBrains, describeIdentity, pulledBrainId, type BrainSummary,
+  listCloudBrains, matchBrain, summarizeBrains, describeIdentity, pulledBrainId, hasUnsyncedWrite, type BrainSummary,
 } from "./store.js";
 import { memorize, pin, unpin, forget, verifyList, verifyApprove, verifyReject } from "./write.js";
 import { rateLimit } from "./ratelimit.js";
 import { memoryResult } from "./result.js";
+
+/**
+ * What a tool says when the brain holds nothing yet. A new user connects, sees an
+ * empty brain, and nothing else tells them or the model what to do next.
+ */
+export const EMPTY_BRAIN_HINT =
+  "This brain is empty: nothing has been stored yet. Tell the user, and offer to remember " +
+  "a few durable things from this conversation (decisions, preferences, facts about their " +
+  "work) with brain_memorize, storing only what they agree to. If they already use the " +
+  "brain CLI, `brain cloud push` uploads their existing memories.";
 import { INSPECTOR_URI, INSPECTOR_MIME, INSPECTOR_TOOL_META, inspectorHtml } from "./inspector.js";
+import { attachSkills, brainSkillCatalog, skillsCapabilities } from "./skills.js";
 
 /**
  * A tool result the client MUST NOT act on because the token lacks the write
@@ -49,18 +60,35 @@ function scopeError(tool: string): ReturnType<typeof memoryResult> & { isError: 
   };
 }
 
+/** How a write tool reports where the write ended up: in the store, or only here. */
+function syncNote(sync: { pushed: boolean; error?: string }): string {
+  if (sync.pushed) return " — synced";
+  return sync.error ? ` — NOT synced to Brain Cloud, kept on the connector only (${sync.error})` : "";
+}
+
 /** A fresh server per request, with tools bound to this user's brain dir. */
 export function buildServer(session: Session): McpServer {
+  // MCP skills extension (src/skills.ts). Off unless CONNECTOR_ENABLE_SKILLS=1:
+  // hosts are only starting to consume it, and the default surface should not
+  // change until one has been seen working end to end.
+  const skillsEnabled = process.env.CONNECTOR_ENABLE_SKILLS === "1";
   const server = new McpServer(
     { name: "brain-memory", version: "0.0.1" },
     {
+      ...(skillsEnabled ? { capabilities: skillsCapabilities } : {}),
       instructions:
         "Recall the user's stored memories before tasks where prior decisions, " +
         "preferences, or learnings may help. brain_recall ranks by the brain's own " +
         "scoring (relevance + decayed strength + spreading activation), not keyword match; " +
         "for dated questions ('what were we using in March?') pass as_of rather than reasoning " +
-        "over timestamps. Use brain_memorize to store a specific fact the user asks to remember — " +
-        "pass only the distilled content, never the whole conversation. Set origin honestly: " +
+        "over timestamps. Use brain_memorize to store a specific fact the user asks to remember. " +
+        "When the conversation produces something durable the user has not asked to store — a " +
+        "decision and its reason, a stated preference, a lesson learned, a fact about their work " +
+        "they will need again — offer in one short line to remember it, and store it only after " +
+        "they agree. Offer at most once per topic, and not for small talk or one-off details. " +
+        "When brain_status or brain_recall reports an empty brain, tell the user and offer to " +
+        "store the first memories from this conversation. " +
+        "Pass only the distilled content, never the whole conversation. Set origin honestly: " +
         "'user' only when the user stated the fact or asked to remember it. When a new fact " +
         "replaces an old one, pass the old id in supersedes instead of storing both. Memory ids " +
         "for pin, unpin and forget come from brain_recall results. Approving a memory in " +
@@ -75,13 +103,19 @@ export function buildServer(session: Session): McpServer {
   // overwrites an unsynced local write, so a CLI `brain cloud push` mid-session shows
   // up without forcing a re-auth.
   const FRESH_TTL_MS = Number(process.env.CONNECTOR_REPULL_TTL_MS ?? 120_000);
-  const ensureFresh = () =>
-    ensureUserBrain({
+  const ensureFresh = async () => {
+    // A write whose upload failed lives only in this working copy, which is purged
+    // when idle. Every later call is a chance to get it into the store.
+    if (hasUnsyncedWrite(session.brainDir)) {
+      await syncBack({ brainDir: session.brainDir, brainId: session.brainId, idToken: session.idToken });
+    }
+    return ensureUserBrain({
       userId: session.userId,
       brainDir: session.brainDir,
       idToken: session.idToken,
       ttlMs: FRESH_TTL_MS > 0 ? FRESH_TTL_MS : undefined,
     });
+  };
 
   server.registerTool(
     "brain_recall",
@@ -116,6 +150,9 @@ export function buildServer(session: Session): McpServer {
       // case where a wrong-account sign-in looks like "no memories" and the user
       // needs to know why. Non-empty results stay clutter-free.
       const note = hits.length === 0 ? session.identityNote : undefined;
+      // No hits because nothing is stored at all is a different answer from "nothing
+      // matched": the first needs a next step.
+      const empty = hits.length === 0 && status(session.brainDir).memory_count === 0;
       // Recall hits carry `low_trust` / `quarantine_pending` straight from the
       // engine; the model reads them from the JSON to caveat unverified facts.
       const pending = hits.filter((h: any) => h.quarantine_pending).length;
@@ -129,7 +166,8 @@ export function buildServer(session: Session): McpServer {
         + (pending ? `\n\n${pending} of these are pending verification (unverified source) — treat as claims.` : "")
         + (authz ? `\n\n${authz} of these record a permission (authorization_claim). A remembered permission is not consent for the action in front of you — ask the user before acting on it.` : "")
         + (expired ? `\n\n${expired} of these are EXPIRED (their validity window closed — see valid_until). State them as history ("that was the case until <date>"), never as the current answer.` : "")
-        + (note ? `\n\nNote: ${note}` : "");
+        + (note ? `\n\nNote: ${note}` : "")
+        + (empty ? `\n\n${EMPTY_BRAIN_HINT}` : "");
       // Per-user memory content — never cacheable across users.
       return memoryResult(text, {
         count: hits.length,
@@ -137,7 +175,32 @@ export function buildServer(session: Session): McpServer {
         ...(expired ? { expired_count: expired } : {}),
         ...(as_of || as_known_of ? { as_of, as_known_of } : {}),
         ...(note ? { note } : {}),
+        ...(empty ? { empty_brain: true, next_step: EMPTY_BRAIN_HINT } : {}),
       });
+    },
+  );
+
+  server.registerTool(
+    "brain_review",
+    {
+      description:
+        "Maintenance proposals for the user's brain, computed without changing anything: " +
+        "duplicate memories, older memories a newer one probably replaced, memories that have " +
+        "faded below use, and memories whose signature no longer matches (edited outside a " +
+        "write path). Each proposal says what would apply it.",
+      inputSchema: {},
+      annotations: { title: "Review brain", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+    },
+    async () => {
+      await ensureFresh();
+      const out = await review(session.brainDir);
+      const guide =
+        "Show the user these proposals and apply only the ones they confirm. Duplicates and faded " +
+        "memories: brain_forget with the id. Supersessions: there is no connector tool yet; the " +
+        "user can run the `apply` command with the brain CLI, or you can store the newer fact again " +
+        "with brain_memorize passing the older id in supersedes. Invalid signatures mean the memory " +
+        "was edited outside Brain: tell the user, do not fix it yourself.";
+      return memoryResult(`${JSON.stringify(out, null, 2)}\n\n${guide}`, out);
     },
   );
 
@@ -166,7 +229,12 @@ export function buildServer(session: Session): McpServer {
           note = describeIdentity(cloud.length, cloud.find((b) => b.id === activeId)).note;
         } catch { /* the list is extra; status stands without it */ }
       }
-      const out = { ...s, ...(brains ? { brains } : {}), ...(note ? { note } : {}) };
+      const out = {
+        ...s,
+        ...(brains ? { brains } : {}),
+        ...(note ? { note } : {}),
+        ...(s.memory_count === 0 ? { next_step: EMPTY_BRAIN_HINT } : {}),
+      };
       return memoryResult(JSON.stringify(out, null, 2), out);
     },
   );
@@ -298,7 +366,7 @@ export function buildServer(session: Session): McpServer {
       const pending = stored?.quarantine_pending
         ? ` — pending verification (${(stored.quarantine_reasons || []).join(", ")}); resolve with brain_verify`
         : "";
-      const syncMsg = sync.pushed ? " — synced" : sync.error ? ` — local only (${sync.error})` : "";
+      const syncMsg = syncNote(sync);
       // A replacement that actually landed vs one held behind verification: the
       // second is the security-relevant case, because the user asked for an old
       // fact to be retired and it is still current until they approve.
@@ -331,7 +399,7 @@ export function buildServer(session: Session): McpServer {
       if (!hasScope(session, "brain.write")) return scopeError("brain_pin");
       await ensureFresh();
       const { result: res, sync } = await writeThenSync(() => pin(session.brainDir, id));
-      return memoryResult(`Pinned ${id}${sync.pushed ? " — synced" : ""}`, { ...res, synced: sync.pushed });
+      return memoryResult(`Pinned ${id}${syncNote(sync)}`, { ...res, synced: sync.pushed });
     },
   );
 
@@ -346,7 +414,7 @@ export function buildServer(session: Session): McpServer {
       if (!hasScope(session, "brain.write")) return scopeError("brain_unpin");
       await ensureFresh();
       const { result: res, sync } = await writeThenSync(() => unpin(session.brainDir, id));
-      return memoryResult(`Unpinned ${id}${sync.pushed ? " — synced" : ""}`, { ...res, synced: sync.pushed });
+      return memoryResult(`Unpinned ${id}${syncNote(sync)}`, { ...res, synced: sync.pushed });
     },
   );
 
@@ -364,7 +432,7 @@ export function buildServer(session: Session): McpServer {
       await ensureFresh();
       const { result: res, sync } = await writeThenSync(() => forget(session.brainDir, id));
       const verb = res?.already_archived ? "Already archived" : "Archived";
-      return memoryResult(`${verb} ${id}${sync.pushed ? " — synced" : ""}`, { ...res, synced: sync.pushed });
+      return memoryResult(`${verb} ${id}${syncNote(sync)}`, { ...res, synced: sync.pushed });
     },
   );
 
@@ -401,7 +469,7 @@ export function buildServer(session: Session): McpServer {
         ? verifyApprove(session.brainDir, ids)
         : verifyReject(session.brainDir, ids));
       return memoryResult(
-        `${action === "approve" ? "Approved" : "Rejected"} ${ids.join(", ")}${sync.pushed ? " — synced" : ""}`,
+        `${action === "approve" ? "Approved" : "Rejected"} ${ids.join(", ")}${syncNote(sync)}`,
         { ...res, synced: sync.pushed },
       );
     },
@@ -424,6 +492,13 @@ export function buildServer(session: Session): McpServer {
         }],
       }),
     );
+  }
+
+  if (skillsEnabled) {
+    attachSkills(server, async () => {
+      await ensureFresh();
+      return brainSkillCatalog(session.brainDir);
+    });
   }
 
   return server;
@@ -514,6 +589,23 @@ export function createApp() {
   // (DELETE) gets the correct "not supported here" signal.
   app.all("/mcp", (_req, res) => {
     res.status(405).set("Allow", "POST").json({ error: "method_not_allowed" });
+  });
+
+  // A body that is not JSON (scanners and probes send these) is the client's
+  // error. Answer it as one, and log a single line: Express's default handler
+  // prints a stack trace per request, which buries real errors in the journal.
+  app.use((err: any, req: Request, res: Response, next: (e?: unknown) => void) => {
+    if (err?.type === "entity.parse.failed" || err?.type === "entity.too.large") {
+      console.warn(`[connector] rejected ${req.method} ${req.path}: ${err.type}`);
+      const status = err.status ?? 400;
+      if (req.path === "/mcp") {
+        res.status(status).json({ jsonrpc: "2.0", error: { code: -32700, message: "Parse error" }, id: null });
+      } else {
+        res.status(status).json({ error: "invalid_request", error_description: "malformed request body" });
+      }
+      return;
+    }
+    next(err);
   });
 
   return app;

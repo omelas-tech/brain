@@ -41,6 +41,7 @@ const { lintMemoryContent } = require('../src/content-lint');
 const { contentHash } = require('../src/integrity');
 const { proposeSupersessions } = require('../src/contradiction');
 const { quarantineDecision, isAuthorizationClaim } = require('../src/quarantine');
+const { loadOrCreateKey, signFields, signatureMode } = require('../src/signing');
 const {
   validateValidity,
   supersessionInstant,
@@ -234,6 +235,9 @@ function buildMemoryFileContent(mem, id, now, origin, originDecayMultiplier, qua
   if (mem.valid_until) fmLines.push(`valid_until: "${mem.valid_until}"`);
   // Consent tier (src/sensitivity.js) — only non-standard levels are written.
   if (mem.sensitivity && mem.sensitivity !== 'standard') fmLines.push(`sensitivity: "${mem.sensitivity}"`);
+  // Signed provenance (src/signing.js): binds origin, title and body to the
+  // writer's key. Lives in the file too, so a rebuilt index keeps it.
+  if (mem.sig) fmLines.push(`sig: "${mem.sig}"`);
   fmLines.push(
     `tags: [${(mem.tags || []).map(t => `"${t}"`).join(', ')}]`,
     `related: [${(mem.related || []).map(r => `"${r}"`).join(', ')}]`,
@@ -558,6 +562,7 @@ async function main() {
   const pinnedToAdd = [];
   const clampsReported = [];
   const auditErrors = [];
+  let signingKey = null;
 
   for (const rawMem of input.memories) {
     // Validate required fields
@@ -672,6 +677,15 @@ async function main() {
     validateBrainPath(path.join(brainDir, mem.path), brainDir);
     mem.path = uniquePath(brainDir, index, mem.path, id);
 
+    // Signed provenance: sign the trust-bearing fields before anything is
+    // written, so the file and the index entry carry the same signature.
+    if (signatureMode(config) !== 'off') {
+      signingKey = signingKey || loadOrCreateKey(brainDir);
+      mem.sig = signFields(signingKey, {
+        id, type: mem.type, origin, created: now, title: mem.title, body: mem.content, authorization: mem.authorization,
+      });
+    }
+
     // Compute strength/decay
     const { fileContent, strength, decay_rate } = buildMemoryFileContent(
       mem, id, now, origin, policy.policy.decay_multiplier, quarantine
@@ -721,6 +735,7 @@ async function main() {
     indexEntry.content_hash = contentHash(fileContent);
     // The content alone, so a repeat of this write can be recognised.
     indexEntry.body_hash = hash;
+    if (mem.sig) indexEntry.sig = mem.sig;
     addMemory(index, id, indexEntry);
 
     // CoALA Phase 1: register a born-pinned memory in the pinned manifest

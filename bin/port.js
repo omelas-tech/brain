@@ -4,13 +4,21 @@
  * brain port — move memories between brain and other memory systems.
  *
  * Usage:
- *   brain port export --format <claude-memory|markdown|agentcore> [--out PATH]
- *   brain port import --from <claude-memory|markdown|agentcore> <PATH> [--trust] [--dry-run]
+ *   brain port export --format <claude-memory|markdown|agentcore|agent-memory> [--out PATH]
+ *   brain port import --from <claude-memory|markdown|agentcore|agent-memory> <PATH> [--trust] [--dry-run]
+ *   brain port discover
+ *
+ * `discover` lists the agent memory stores on this machine that brain can read:
+ * every Claude Code auto-memory directory (`~/.claude/projects/<repo>/memory/`,
+ * which Claude Code keeps on one machine only), with the import command for
+ * each. Importing them is how a Claude Code memory reaches your other machines.
+ * Codex's `memories_v2` is reported but not importable: OpenAI documents it as
+ * generated state with no stable format.
  *
  * Export writes only what recall could show: memories pending verification,
  * consent-hidden sensitive memories and expired ones are left out, and counted.
- * `claude-memory` needs --out (a directory); the others print to stdout
- * unless --out names a file.
+ * `claude-memory` and `agent-memory` need --out (a directory); the others
+ * print to stdout unless --out names a file.
  *
  * Import sends every memory through `brain memorize`, so the origin policy,
  * lint and quarantine apply. Imported memories are `external` — pending
@@ -22,6 +30,7 @@
  */
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
@@ -73,7 +82,10 @@ function loadExportable(brainDir) {
       skipped.unreadable++;
       continue;
     }
-    memories.push({ id, title: entry.title, type: entry.type, content, tags: entry.tags || [], created: entry.created, origin: entry.origin });
+    memories.push({
+      id, title: entry.title, type: entry.type, content, tags: entry.tags || [], created: entry.created, origin: entry.origin,
+      supersedes: entry.supersedes, valid_from: entry.valid_from, valid_until: entry.valid_until,
+    });
   }
   return { memories, skipped };
 }
@@ -86,7 +98,7 @@ function doExport(args, brainDir) {
   const summary = { format: args.format, exported: memories.length, skipped, fidelity: FIDELITY[args.format] };
 
   if (result.files) {
-    if (!args.out) fail('--out <directory> is required for claude-memory');
+    if (!args.out) fail(`--out <directory> is required for ${args.format}`);
     fs.mkdirSync(args.out, { recursive: true });
     for (const [rel, text] of Object.entries(result.files)) fs.writeFileSync(path.join(args.out, rel), text);
     console.log(JSON.stringify({ ...summary, out: args.out, files: Object.keys(result.files).length }, null, 2));
@@ -129,13 +141,13 @@ function doImport(args, brainDir) {
     let p = `${base}.md`;
     for (let i = 2; seen.has(p); i++) p = `${base}-${i}.md`;
     seen.add(p);
-    const { saved, ...mem } = m;
+    const { saved, author, ...mem } = m;
     return {
       ...mem,
       cognitive_type: 'semantic',
       path: p,
       origin,
-      source: `brain port import --from ${args.from}${saved ? ` (saved ${saved})` : ''}`,
+      source: `brain port import --from ${args.from}${saved ? ` (saved ${saved})` : ''}${author ? ` (written by ${author})` : ''}`,
       encoding_context: { project: '', topics: [], task_type: 'importing' },
     };
   });
@@ -160,15 +172,46 @@ function doImport(args, brainDir) {
   }, null, 2));
 }
 
+/** Agent memory stores on this machine (see header). */
+function discover(home = os.homedir()) {
+  const claude = [];
+  const root = path.join(home, '.claude', 'projects');
+  let dirs = [];
+  try { dirs = fs.readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch (_) { dirs = []; }
+  for (const d of dirs) {
+    const memDir = path.join(root, d.name, 'memory');
+    let files = [];
+    try { files = fs.readdirSync(memDir).filter((f) => f.endsWith('.md') && f !== 'MEMORY.md'); } catch (_) { continue; }
+    if (!files.length) continue;
+    const newest = Math.max(...files.map((f) => { try { return fs.statSync(path.join(memDir, f)).mtimeMs; } catch (_) { return 0; } }));
+    claude.push({
+      project_slug: d.name,
+      path: memDir,
+      memories: files.length,
+      last_modified: new Date(newest).toISOString(),
+      import: `brain port import --from claude-memory ${JSON.stringify(memDir)} --trust --dry-run`,
+    });
+  }
+  claude.sort((a, b) => b.last_modified.localeCompare(a.last_modified));
+  const codexDir = path.join(process.env.CODEX_HOME || path.join(home, '.codex'), 'memories_v2');
+  return {
+    claude_code: claude,
+    codex: { path: codexDir, present: fs.existsSync(codexDir), importable: false,
+      note: 'Codex memories are generated state with no documented format; brain does not import them.' },
+    note: '--trust marks imports as your own (origin user). Drop it to have them wait in `brain verify list`. Remove --dry-run to write.',
+  };
+}
+
 function main(argv) {
   const args = parseArgs(argv || process.argv.slice(2));
+  if (args.action === 'discover') return console.log(JSON.stringify(discover(), null, 2));
   const brainDir = getBrainDir();
   if (!fs.existsSync(path.join(brainDir, 'index.json'))) fail('Brain not initialized.');
   if (args.action === 'export') return doExport(args, brainDir);
   if (args.action === 'import') return doImport(args, brainDir);
-  fail('Usage: brain port export --format <f> [--out P] | brain port import --from <f> <path> [--trust] [--dry-run]');
+  fail('Usage: brain port export --format <f> [--out P] | brain port import --from <f> <path> [--trust] [--dry-run] | brain port discover');
 }
 
 if (require.main === module) main();
 
-module.exports = { main, parseArgs, loadExportable };
+module.exports = { main, parseArgs, loadExportable, discover };

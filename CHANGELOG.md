@@ -6,6 +6,79 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added
+- **Signed provenance.** Every memory written by `brain memorize` is signed with
+  an Ed25519 key kept on this machine (`.local/`, never synced). The signature
+  covers the id, type, origin, created time, title, body and the authorization
+  marker, so editing any of them outside a write path breaks it. Each device
+  keeps its own list of trusted signers. `signature_mode` (`off`, `flag`
+  default, `enforce`): `flag` marks results with their signature state;
+  `enforce` treats unsigned, invalid or untrusted-signer memories as `external`,
+  holding them out of recall and session start. New `brain keys`
+  (`show`, `list`, `trust`, `untrust`, `status`, `sign-existing`). Limits: a
+  writer that holds a trusted key can still lie about origin. The signature
+  proves who wrote a memory, not that the writer told the truth. The connector
+  signs with `BRAIN_SIGNING_KEY`.
+- **Skills over MCP (`io.modelcontextprotocol/skills`).** The connector can
+  serve the brain's verified skills with `skills/list`, `skills/get` and
+  `skill://` resources, each file with a sha256 digest the host binds approval
+  to. Withheld: skills that failed verification, came from low-trust origins,
+  declare `allowed-tools`, contain inline shell, symlinks or non-text files.
+  Off unless `CONNECTOR_ENABLE_SKILLS=1`. `brain skill served` shows what would
+  be published and why the rest is withheld.
+- **Episodes: raw history the agent can search.** `brain episodes ingest`
+  renders Claude Code and Codex transcripts into line-numbered files under
+  `.local/episodes/` (never synced). It keeps prompts, replies and one line per
+  tool call, drops tool results, and redacts recognisable credentials. `search`
+  returns line citations (`episode:<source>/<session>#L<n>`); `read` opens a
+  range. No index or embeddings: the agent searches the way it searches code.
+- **`brain review`** and the connector's `brain_review` tool: duplicate
+  memories, likely supersessions, faded memories and signature problems, each
+  with the command that would apply it. Read-only.
+- **`brain port discover`** lists the Claude Code memory directories on this
+  machine with the import command for each.
+- **Session start takes `--model`** and a `model_budgets` config map (longest
+  matching model-name prefix wins), so a smaller model gets a smaller recall
+  budget.
+- **`brain port` reads and writes the draft shared agent-memory record.**
+  `--format agent-memory` exports one Markdown file per memory with the envelope
+  LoreKit proposed in November 2026 (`spec`, `id`, `address`, `key`, `kind`,
+  `version`, `supersedes`, `written_by`, `content_type`, `lifecycle`,
+  `attributes`); `--from agent-memory` imports such records, from brain or any
+  other tool. Title, content, type, tags and the validity window survive a
+  round trip. Imports are `external` and wait for review as before; a record's
+  `written_by` is kept as a note and never sets trust. The proposal is a draft
+  whose field names are not final, so this format can change.
+  `docs/interop/agent-memory-format.md` maps every field and lists where brain
+  does not meet the proposal's conformance checks.
+
+### Changed
+- **Session start leaves out faded and superseded memories.** Memories whose
+  decayed strength is under 0.05 (`ambient_min_strength`), superseded or
+  expired no longer fill ambient recall slots; the counts are reported. A brain
+  of 12 or fewer memories (`small_store_inject_all`) is injected whole when it
+  fits the budget, since ranking a handful of memories only loses some.
+- **The connector offers to remember.** Its instructions told the model to store
+  only what the user asked to have remembered, so a connected user who never
+  said "remember this" stored nothing. The model is now asked to offer, in one
+  line, to remember durable things as they come up (decisions, preferences,
+  lessons), and to store them only after the user agrees.
+- **An empty brain says what to do next.** `brain_status` and `brain_recall`
+  return a `next_step` when the brain holds no memories, instead of an empty
+  result with no explanation.
+
+### Fixed
+- **Connector: a write that did not reach the store is no longer quiet.** A
+  failed upload was mentioned in one tool reply and nowhere else. It is now
+  logged (owner and status only, never a token or content), every write tool
+  states it, and the next call retries the upload. A working copy purged while
+  a write is still unsynced is logged as well.
+- **Connector: an account with no brain in the store is told.** `brain_memorize`
+  answered "Stored" although nothing could be uploaded and the write was gone
+  once the working copy was purged.
+- **Connector: a request body that is not JSON gets a 400 and one log line**
+  instead of a stack trace per request.
+
 ## [0.6.2] - 2026-11-16
 
 Writes are safe to repeat, and two memories can no longer share a file.

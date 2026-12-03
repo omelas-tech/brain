@@ -1,0 +1,166 @@
+// The first write, and what happens when a write does not reach the store.
+//
+// A new user connects to an empty brain. Nothing used to tell them, or the model,
+// what to do next, so most never stored anything. And when an upload failed, the
+// only trace was a few words in one tool reply. This proves:
+//   • the server instructions ask the model to offer to remember durable things;
+//   • brain_status and brain_recall say so when the brain is empty, and stop
+//     saying so once it is not;
+//   • a failed upload is stated in the reply AND logged, and the next call
+//     retries it;
+//   • an account with no brain in the store gets told, not a silent "Stored";
+//   • a request body that is not JSON gets a 400 and one log line, not a stack trace.
+
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+
+import { createApp, EMPTY_BRAIN_HINT } from "../src/server.js";
+import { issueToken } from "../src/auth.js";
+import { resolveBrainDir } from "../src/oauth.js";
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bc-first-"));
+process.env.BRAIN_CLOUD_API_URL = "http://cloud.test";
+process.env.CONNECTOR_BRAIN_BASE = path.join(tmp, "users");
+process.env.CONNECTOR_REPULL_TTL_MS = "0";
+delete process.env.CONNECTOR_STORE;
+delete process.env.DEV_LOCAL_BRAIN;
+
+// The store: one never-pushed brain for "tok-new", no brain at all for "tok-none".
+const cloud = { checksum: null as string | null, putOk: true, puts: 0 };
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (url: any, init?: any) => {
+  const u = String(url);
+  if (!u.startsWith("http://cloud.test")) return realFetch(url, init);
+  const method = (init?.method ?? "GET").toUpperCase();
+  const bearer = String(init?.headers?.Authorization ?? "");
+  if (u.endsWith("/api/brains")) {
+    const brains = bearer.endsWith("tok-none") ? [] : [{ id: "b1", created_at: "2026-01-01T00:00:00.000Z", checksum: cloud.checksum }];
+    return { ok: true, status: 200, json: async () => brains } as any;
+  }
+  if (method === "PUT") {
+    cloud.puts++;
+    if (!cloud.putOk) return { ok: false, status: 500, json: async () => ({}) } as any;
+    cloud.checksum = `c${cloud.puts}`;
+    return { ok: true, status: 200, json: async () => ({ checksum: cloud.checksum }) } as any;
+  }
+  return { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) } as any; // nothing pushed yet
+}) as typeof fetch;
+
+// Capture what the connector logs.
+const logged: string[] = [];
+const realError = console.error;
+const realWarn = console.warn;
+console.error = (...a: unknown[]) => { logged.push(a.join(" ")); };
+console.warn = (...a: unknown[]) => { logged.push(a.join(" ")); };
+
+async function connect(port: number, userId: string, storeToken: string) {
+  const token = issueToken(userId, resolveBrainDir(userId), {
+    aud: `http://localhost:${port}/mcp`, scope: "brain.read brain.write", idToken: storeToken,
+  });
+  const transport = new StreamableHTTPClientTransport(new URL(`http://localhost:${port}/mcp`), {
+    requestInit: { headers: { Authorization: `Bearer ${token}` } },
+  });
+  const client = new Client({ name: "first-write-test", version: "0.0.1" });
+  await client.connect(transport);
+  return client;
+}
+
+async function main() {
+  const srv = createApp().listen(0);
+  await new Promise((r) => srv.once("listening", r));
+  const port = (srv.address() as import("node:net").AddressInfo).port;
+  const log = (s: string) => console.log(`  ${s}`);
+
+  try {
+    const client = await connect(port, "brain_newuser", "tok-new");
+
+    const instructions = client.getInstructions() ?? "";
+    assert.match(instructions, /offer in one short line to remember it/);
+    assert.match(instructions, /store it only after they agree/, "offering is not consent: the user still decides");
+    log("① instructions: offer to remember durable things, store only on agreement");
+
+    const st: any = await client.callTool({ name: "brain_status", arguments: {} });
+    assert.equal(st.structuredContent.memory_count, 0);
+    assert.equal(st.structuredContent.next_step, EMPTY_BRAIN_HINT);
+    const rec: any = await client.callTool({ name: "brain_recall", arguments: { query: "anything at all" } });
+    assert.equal(rec.structuredContent.empty_brain, true);
+    assert.ok(rec.content[0].text.includes(EMPTY_BRAIN_HINT));
+    log("② empty brain: brain_status and brain_recall both give the next step");
+
+    const mem: any = await client.callTool({
+      name: "brain_memorize",
+      arguments: { content: "The team deploys on Tuesdays after the standup.", title: "Deploy day", origin: "user" },
+    });
+    assert.equal(mem.structuredContent.synced, true);
+    assert.match(mem.content[0].text, /— synced/);
+    const st2: any = await client.callTool({ name: "brain_status", arguments: {} });
+    assert.equal(st2.structuredContent.next_step, undefined);
+    const miss: any = await client.callTool({ name: "brain_recall", arguments: { query: "zebra quartz xylophone" } });
+    assert.equal(miss.structuredContent.empty_brain, undefined, "no match in a non-empty brain is not an empty brain");
+    log("③ first memory stored and synced; the hint is gone");
+
+    // The store starts failing: the reply says so, the journal says so.
+    cloud.putOk = false;
+    logged.length = 0;
+    const lost: any = await client.callTool({
+      name: "brain_memorize",
+      arguments: { content: "Staging lives in the eu-west region.", title: "Staging region", origin: "user" },
+    });
+    assert.equal(lost.structuredContent.synced, false);
+    assert.match(lost.content[0].text, /NOT synced to Brain Cloud.*sync upload 500/);
+    assert.ok(logged.some((l) => /sync-back failed for brain_newuser: upload answered 500/.test(l)), "a failed upload is logged");
+    assert.ok(!logged.some((l) => l.includes("tok-new") || l.includes("eu-west")), "no token or memory content in the log");
+    log("④ failed upload: stated in the reply and logged, without token or content");
+
+    // The store recovers: the next call of any kind pushes the waiting write.
+    cloud.putOk = true;
+    const before = cloud.puts;
+    await client.callTool({ name: "brain_status", arguments: {} });
+    assert.equal(cloud.puts, before + 1, "the unsynced write is retried on the next call");
+    await client.callTool({ name: "brain_status", arguments: {} });
+    assert.equal(cloud.puts, before + 1, "and not again once it has landed");
+    log("⑤ the waiting write is pushed by the next call, once");
+
+    // Signed in, but the account has no brain in the store.
+    logged.length = 0;
+    const orphan = await connect(port, "brain_nobrain", "tok-none");
+    const nowhere: any = await orphan.callTool({
+      name: "brain_memorize",
+      arguments: { content: "Prefers tabs over spaces.", title: "Indentation", origin: "user" },
+    });
+    assert.equal(nowhere.structuredContent.synced, false);
+    assert.match(nowhere.content[0].text, /NOT synced.*no brain in Brain Cloud/);
+    assert.ok(logged.some((l) => /sync-back skipped for brain_nobrain/.test(l)));
+    log("⑥ account without a brain: the write is reported as not synced, and logged");
+
+    // A body that is not JSON.
+    logged.length = 0;
+    const bad = await realFetch(`http://localhost:${port}/mcp`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: "not-json",
+    });
+    assert.equal(bad.status, 400);
+    assert.equal(((await bad.json()) as any).error.code, -32700);
+    assert.equal(logged.length, 1, "one log line");
+    assert.ok(!/SyntaxError|\n\s+at /.test(logged[0]), "and no stack trace");
+    log("⑦ non-JSON body → 400 parse error, one log line");
+
+    console.log("\n✅ FIRST WRITE: empty-brain next step, visible sync failures with retry, quiet handling of malformed bodies.");
+  } finally {
+    console.error = realError;
+    console.warn = realWarn;
+    globalThis.fetch = realFetch;
+    srv.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+main().catch((e) => {
+  console.error = realError;
+  console.error(e);
+  process.exit(1);
+});
