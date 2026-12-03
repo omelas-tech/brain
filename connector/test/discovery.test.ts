@@ -39,6 +39,15 @@ async function main() {
     }
     console.log("  PRM: served at the root and the path-inserted /mcp location");
 
+    delete process.env.OPENAI_APPS_CHALLENGE;
+    assert.equal((await fetch(base + "/.well-known/openai-apps-challenge")).status, 404, "challenge 404 until configured");
+    process.env.OPENAI_APPS_CHALLENGE = "test-challenge-token\n";
+    const ch = await fetch(base + "/.well-known/openai-apps-challenge");
+    assert.equal(ch.status, 200);
+    assert.equal(await ch.text(), "test-challenge-token", "challenge served verbatim, trimmed");
+    delete process.env.OPENAI_APPS_CHALLENGE;
+    console.log("  OpenAI apps domain challenge: served from OPENAI_APPS_CHALLENGE, 404 when unset");
+
     console.log("\n✅ DISCOVERY: brand icon, RFC 9728 metadata at both locations, scope normalization.");
   } finally {
     srv.close();

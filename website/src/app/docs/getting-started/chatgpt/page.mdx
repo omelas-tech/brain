@@ -1,0 +1,81 @@
+import Callout from "@/app/components/docs/Callout";
+import Steps, { Step } from "@/app/components/docs/Steps";
+
+import { docMeta } from "@/lib/docs";
+
+export const metadata = docMeta("/docs/getting-started/chatgpt", {
+  title: "Use Brain in ChatGPT - Brain Memory",
+  description: "Recall and save your Brain Memory from ChatGPT through the hosted Brain connector (remote MCP).",
+  category: "Getting Started",
+  order: 4,
+});
+
+# Use Brain in ChatGPT
+
+ChatGPT reaches your brain through the same hosted **Brain connector** as the
+[Claude apps](/docs/getting-started/claude-apps/): a remote [MCP](https://modelcontextprotocol.io)
+server at `https://mcp.brainmemory.ai/mcp`. A memory you save in ChatGPT is recalled in Claude, on
+your phone and by your coding agents, and the other way round.
+
+<Callout type="info">
+  **What ChatGPT can do with it.** Recall memories (also as of a past date), show brain status and
+  switch brains (read); memorize, pin, unpin, archive and verify held memories (write). ChatGPT asks
+  before every write. Archiving is recoverable, and nothing is hard-deleted from ChatGPT.
+</Callout>
+
+## Before you start
+
+You need a [Brain Cloud](https://app.brainmemory.ai) account with your brain pushed to it:
+
+```bash
+brain cloud login     # sign in with the Google account you'll use in ChatGPT
+brain cloud push      # upload ~/.brain to the cloud
+```
+
+<Callout type="warning">
+  **Use one identity.** The connector serves the brain of the **Google account** you sign in with
+  on its consent page. Use the same account you logged into Brain Cloud with, or ChatGPT will see an
+  empty brain.
+</Callout>
+
+## Add Brain to ChatGPT
+
+<Steps>
+  <Step title="Find the app">
+    In ChatGPT, open **Apps** and search for **Brain Memory**. If it isn't listed for your account
+    yet, use Developer Mode instead: **Settings → Apps & Connectors → Advanced settings → Developer
+    mode**, then **Create** a connector named `Brain` with the URL
+    `https://mcp.brainmemory.ai/mcp` and **OAuth** authentication.
+  </Step>
+  <Step title="Sign in">
+    ChatGPT opens Brain's sign-in page. Choose **Sign in with Google** with the account that holds
+    your brain, then approve.
+  </Step>
+  <Step title="Use it">
+    Ask naturally, for example:
+
+    > *"What did I decide about the database for my side project?"*
+
+    > *"Remember that I prefer short answers with code first."*
+
+    If ChatGPT answers from general knowledge instead, mention Brain: *"check Brain Memory…"*.
+  </Step>
+</Steps>
+
+<Callout type="info">
+  In ChatGPT Business, Enterprise and Edu workspaces, an admin may need to allow the app first.
+  Apps that use MCP servers can be limited to the ChatGPT desktop app there.
+</Callout>
+
+## Keeping it current
+
+Writes from ChatGPT sync to Brain Cloud straight away. Memories you create locally reach an active
+ChatGPT session within a couple of minutes after `brain cloud push`. You don't need to reconnect.
+
+## Troubleshooting
+
+- **Recall is empty**: you're signed in with a different Google account than the one holding your
+  brain, or a `brain cloud push` is due. Ask ChatGPT for your *Brain status* to see which brain it
+  is serving.
+- **"Couldn't connect"**: remove the app or connector and add it again; the sign-in link expires
+  after ten minutes.

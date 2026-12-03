@@ -1,0 +1,294 @@
+// OAuth client resolution and authentication for the connector's AS.
+//
+// Two ways a client can exist:
+//   • Dynamic Client Registration (RFC 7591) — an opaque `client_…` id we minted,
+//     looked up in the persisted registry (persist.ts).
+//   • Client ID Metadata Document (draft-ietf-oauth-client-id-metadata-document) —
+//     the client_id IS an https URL serving the client's metadata. ChatGPT's app
+//     review connects this way, and so can claude.ai. Fetched on demand, cached.
+//
+// Two ways a client authenticates at /token:
+//   • `none` — a public client; PKCE is the proof (the Claude path).
+//   • `private_key_jwt` (RFC 7523) — a signed client assertion verified against the
+//     client's key set at `jwks_uri`. ChatGPT's metadata document declares this.
+//
+// Dependency-free: JWS verification is node:crypto over JWKs (RS256 / ES256).
+
+import crypto from "node:crypto";
+import dns from "node:dns/promises";
+import net from "node:net";
+
+import { getClient, type RegisteredClient } from "./persist.js";
+
+export const CLIENT_ASSERTION_TYPE = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+export const ASSERTION_ALGS = ["RS256", "ES256"] as const;
+const ASSERTION_MAX_LIFETIME_S = 600; // a client assertion is single-use and short
+const CLOCK_LEEWAY_S = 30;
+const METADATA_TTL_MS = 3600_000;
+const JWKS_TTL_MS = 600_000;
+const FETCH_TIMEOUT_MS = 5000;
+const MAX_DOC_BYTES = 64 * 1024;
+const MAX_REDIRECT_URIS = 10;
+const FORBIDDEN_SCHEMES = ["javascript:", "data:", "file:", "vbscript:", "about:", "blob:", "ftp:", "ws:", "wss:"];
+
+export class ClientError extends Error {
+  constructor(public code: "invalid_client" | "invalid_client_metadata", message: string) {
+    super(message);
+  }
+}
+
+// ---- outbound fetch (SSRF-guarded, injectable for tests) ---------------------
+
+type JsonFetcher = (url: string) => Promise<unknown>;
+
+function privateAddress(ip: string): boolean {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split(".").map(Number);
+    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+  }
+  const v6 = ip.toLowerCase();
+  if (v6.startsWith("::ffff:")) return privateAddress(v6.slice(7));
+  return v6 === "::" || v6 === "::1" || v6.startsWith("fc") || v6.startsWith("fd") || v6.startsWith("fe80");
+}
+
+async function defaultFetcher(url: string): Promise<unknown> {
+  const u = new URL(url);
+  if (u.protocol !== "https:") throw new Error("only https is fetched");
+  const host = u.hostname.replace(/^\[|\]$/g, "");
+  const addrs = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true });
+  if (addrs.length === 0 || addrs.some((a) => privateAddress(a.address))) {
+    throw new Error("host resolves to a non-public address");
+  }
+  const res = await fetch(url, {
+    redirect: "error", // a metadata document must be served at its own URL
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    headers: { accept: "application/json" },
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const text = await res.text();
+  if (text.length > MAX_DOC_BYTES) throw new Error("document too large");
+  return JSON.parse(text);
+}
+
+let fetcher: JsonFetcher = defaultFetcher;
+
+/** Tests only: replace the outbound fetch (no network, http allowed). */
+export function setJsonFetcher(f: JsonFetcher | null): void {
+  fetcher = f ?? defaultFetcher;
+  metadataCache.clear();
+  jwksCache.clear();
+}
+
+// ---- client metadata ------------------------------------------------------------
+
+/** Is this client_id a metadata-document URL rather than a registered id? */
+export function isMetadataClientId(clientId: unknown): clientId is string {
+  if (typeof clientId !== "string" || !clientId.startsWith("https://")) return false;
+  try {
+    const u = new URL(clientId);
+    return u.pathname.length > 1 && !u.hash && !u.username && !u.password;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Validate a client's metadata — a CIMD document, or a DCR request body.
+ * `documentUrl` is set for a metadata document (its client_id must equal it).
+ */
+export function validateClientMetadata(meta: unknown, documentUrl?: string): RegisteredClient {
+  const bad = (m: string): never => { throw new ClientError("invalid_client_metadata", m); };
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) bad("metadata must be a JSON object");
+  const m = meta as Record<string, unknown>;
+  if (documentUrl !== undefined && m.client_id !== documentUrl) bad("client_id must equal the document URL");
+
+  const redirectUris = m.redirect_uris;
+  if (!Array.isArray(redirectUris) || redirectUris.length === 0) bad("redirect_uris required");
+  if ((redirectUris as unknown[]).length > MAX_REDIRECT_URIS) bad("too many redirect_uris");
+  for (const r of redirectUris as unknown[]) {
+    let u: URL;
+    try { u = new URL(String(r)); } catch { return bad("redirect_uri is not a URL"); }
+    if (u.hash) bad("redirect_uri must not have a fragment");
+    const loopback = u.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+    // https, loopback http, or an app's own scheme (cursor://, vscode://; RFC 8252).
+    const custom = !["http:", "https:"].includes(u.protocol) && !FORBIDDEN_SCHEMES.includes(u.protocol);
+    if (!(u.protocol === "https:" || loopback || custom)) bad(`redirect_uri scheme not allowed: ${u.protocol}`);
+  }
+
+  const method = (m.token_endpoint_auth_method ?? "none") as string;
+  if (method !== "none" && method !== "private_key_jwt") {
+    bad(`unsupported token_endpoint_auth_method ${method} (use none or private_key_jwt)`);
+  }
+  let jwksUri: string | undefined;
+  if (method === "private_key_jwt") {
+    jwksUri = typeof m.jwks_uri === "string" ? m.jwks_uri : undefined;
+    let parsed: URL | undefined;
+    try { parsed = jwksUri ? new URL(jwksUri) : undefined; } catch { /* handled below */ }
+    if (!parsed || parsed.protocol !== "https:") bad("private_key_jwt needs an https jwks_uri");
+    // A metadata document vouches only for keys on its own host (that host controls the id).
+    if (documentUrl && parsed!.hostname.toLowerCase() !== new URL(documentUrl).hostname.toLowerCase()) {
+      bad("jwks_uri must be on the metadata document's host");
+    }
+  }
+  const grantTypes = m.grant_types ?? ["authorization_code"];
+  if (!Array.isArray(grantTypes) || !grantTypes.includes("authorization_code")) bad("grant_types must include authorization_code");
+
+  return {
+    redirectUris: (redirectUris as unknown[]).map(String),
+    name: typeof m.client_name === "string" ? m.client_name.slice(0, 120) : undefined,
+    authMethod: method as RegisteredClient["authMethod"],
+    jwksUri,
+  };
+}
+
+const metadataCache = new Map<string, { client: RegisteredClient; exp: number }>();
+
+/**
+ * Resolve a client_id to its registration: a DCR id from the registry, or a
+ * metadata-document URL fetched and validated (cached for an hour).
+ * Returns undefined for an unknown id; throws ClientError for a bad document.
+ */
+export async function resolveClient(clientId: unknown): Promise<RegisteredClient | undefined> {
+  if (typeof clientId !== "string" || !clientId) return undefined;
+  if (!isMetadataClientId(clientId)) return getClient(clientId);
+  const hit = metadataCache.get(clientId);
+  if (hit && hit.exp > Date.now()) return hit.client;
+  let doc: unknown;
+  try {
+    doc = await fetcher(clientId);
+  } catch (e) {
+    throw new ClientError("invalid_client", `client metadata document unavailable: ${(e as Error).message}`);
+  }
+  const client = validateClientMetadata(doc, clientId);
+  if (metadataCache.size > 1000) metadataCache.clear();
+  metadataCache.set(clientId, { client, exp: Date.now() + METADATA_TTL_MS });
+  return client;
+}
+
+// ---- private_key_jwt (RFC 7523) -------------------------------------------------
+
+const jwksCache = new Map<string, { keys: crypto.JsonWebKey[]; exp: number }>();
+const usedJtis = new Map<string, number>(); // `${client}|${jti}` → exp (ms)
+
+async function loadKeys(jwksUri: string, force = false): Promise<crypto.JsonWebKey[]> {
+  const hit = jwksCache.get(jwksUri);
+  if (!force && hit && hit.exp > Date.now()) return hit.keys;
+  const doc = (await fetcher(jwksUri)) as { keys?: unknown };
+  if (!doc || !Array.isArray(doc.keys)) throw new ClientError("invalid_client", "client key set is invalid");
+  const keys = doc.keys.filter((k): k is crypto.JsonWebKey => !!k && typeof k === "object");
+  jwksCache.set(jwksUri, { keys, exp: Date.now() + JWKS_TTL_MS });
+  return keys;
+}
+
+function decodePart(part: string): Record<string, unknown> {
+  const v = JSON.parse(Buffer.from(part, "base64url").toString("utf8"));
+  if (!v || typeof v !== "object") throw new Error("not an object");
+  return v;
+}
+
+/** The unverified `iss` of an assertion — only to find which client to load. */
+export function assertionIssuer(assertion: unknown): string | undefined {
+  if (typeof assertion !== "string") return undefined;
+  try {
+    const iss = decodePart(assertion.split(".")[1] ?? "").iss;
+    return typeof iss === "string" ? iss : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function verifySignature(alg: string, signingInput: string, sig: Buffer, jwk: crypto.JsonWebKey): boolean {
+  try {
+    const key = crypto.createPublicKey({ key: jwk, format: "jwk" });
+    if (alg === "RS256" && key.asymmetricKeyType === "rsa") {
+      return crypto.verify("sha256", Buffer.from(signingInput), key, sig);
+    }
+    if (alg === "ES256" && key.asymmetricKeyType === "ec") {
+      return crypto.verify("sha256", Buffer.from(signingInput), { key, dsaEncoding: "ieee-p1363" }, sig);
+    }
+  } catch { /* unusable key — try the next */ }
+  return false;
+}
+
+/**
+ * Verify a private_key_jwt client assertion: RS256/ES256 signature by a key in
+ * the client's set, iss == sub == client_id, aud is ours, short-lived, and a
+ * jti never seen before. Throws ClientError("invalid_client").
+ */
+export async function verifyClientAssertion(
+  assertion: unknown,
+  opts: { clientId: string; jwksUri: string; audiences: string[]; now?: number },
+): Promise<void> {
+  const bad = (m: string): never => { throw new ClientError("invalid_client", m); };
+  if (typeof assertion !== "string") bad("client_assertion required");
+  const parts = (assertion as string).split(".");
+  if (parts.length !== 3) bad("client assertion is malformed");
+  let header: Record<string, unknown>, claims: Record<string, unknown>;
+  try {
+    header = decodePart(parts[0]);
+    claims = decodePart(parts[1]);
+  } catch {
+    return bad("client assertion is malformed");
+  }
+  const alg = header!.alg as string;
+  if (!(ASSERTION_ALGS as readonly string[]).includes(alg)) bad("client assertion algorithm is not allowed");
+  const kid = header!.kid as string | undefined;
+  const sig = Buffer.from(parts[2], "base64url");
+  const signingInput = `${parts[0]}.${parts[1]}`;
+
+  const matches = (keys: crypto.JsonWebKey[]) =>
+    keys.filter((k) => (k as { use?: string }).use === undefined || (k as { use?: string }).use === "sig")
+      .filter((k) => kid === undefined || (k as { kid?: string }).kid === kid)
+      .some((k) => verifySignature(alg, signingInput, sig, k));
+  let ok = matches(await loadKeys(opts.jwksUri).catch((e) => bad(`client key set unavailable: ${e.message}`)));
+  // The client may have rotated keys since we cached the set: refetch once.
+  if (!ok) ok = matches(await loadKeys(opts.jwksUri, true).catch((e) => bad(`client key set unavailable: ${e.message}`)));
+  if (!ok) bad("client assertion signature does not match the client's keys");
+
+  const now = opts.now ?? Math.floor(Date.now() / 1000);
+  const c = claims!;
+  if (c.iss !== opts.clientId || c.sub !== opts.clientId) bad("client assertion iss/sub must be the client_id");
+  const aud = Array.isArray(c.aud) ? c.aud : [c.aud];
+  if (!aud.some((a) => opts.audiences.includes(a as string))) bad("client assertion audience is not this server");
+  if (typeof c.exp !== "number") bad("client assertion needs exp");
+  const exp = c.exp as number;
+  if (exp + CLOCK_LEEWAY_S < now) bad("client assertion expired");
+  if (exp - now > ASSERTION_MAX_LIFETIME_S) bad("client assertion lives too long");
+  if (typeof c.nbf === "number" && c.nbf - CLOCK_LEEWAY_S > now) bad("client assertion not yet valid");
+  if (typeof c.jti !== "string" || !c.jti) bad("client assertion needs a jti");
+
+  const nowMs = now * 1000;
+  for (const [k, e] of usedJtis) if (e < nowMs) usedJtis.delete(k);
+  const key = `${opts.clientId}|${c.jti}`;
+  if (usedJtis.has(key)) bad("client assertion was already used");
+  usedJtis.set(key, (exp + CLOCK_LEEWAY_S) * 1000);
+}
+
+/**
+ * Authenticate the client at the token endpoint. Returns the effective client_id
+ * (for private_key_jwt it may come only from the assertion) or throws ClientError.
+ */
+export async function authenticateTokenClient(
+  body: Record<string, unknown>,
+  audiences: string[],
+): Promise<string> {
+  const hasAssertion = body.client_assertion !== undefined;
+  if (hasAssertion && body.client_assertion_type !== CLIENT_ASSERTION_TYPE) {
+    throw new ClientError("invalid_client", "unsupported client_assertion_type");
+  }
+  const clientId = (typeof body.client_id === "string" && body.client_id) || (hasAssertion ? assertionIssuer(body.client_assertion) : undefined);
+  if (!clientId) throw new ClientError("invalid_client", "client_id required");
+  if (hasAssertion && body.client_id && assertionIssuer(body.client_assertion) !== body.client_id) {
+    throw new ClientError("invalid_client", "client_id does not match the assertion");
+  }
+  const client = await resolveClient(clientId);
+  if (!client) throw new ClientError("invalid_client", "unknown client");
+  if (client.authMethod === "private_key_jwt") {
+    if (!hasAssertion) throw new ClientError("invalid_client", "this client must authenticate with private_key_jwt");
+    await verifyClientAssertion(body.client_assertion, { clientId, jwksUri: client.jwksUri!, audiences });
+  } else if (hasAssertion) {
+    throw new ClientError("invalid_client", "this client is public; it must not send a client assertion");
+  }
+  return clientId;
+}

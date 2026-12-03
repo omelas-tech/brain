@@ -22,7 +22,13 @@ import { issueToken } from "./auth.js";
 import { activeProvider, RenewError, type VerifiedLogin } from "./identity.js";
 import { ensureUserBrain } from "./store.js";
 import {
-  getClient,
+  ClientError,
+  ASSERTION_ALGS,
+  authenticateTokenClient,
+  resolveClient,
+  validateClientMetadata,
+} from "./clients.js";
+import {
   putClient,
   clientCount,
   createRefreshGrant,
@@ -164,16 +170,28 @@ export function registerOAuthRoutes(app: Express): void {
       response_types_supported: ["code"],
       grant_types_supported: ["authorization_code", "refresh_token"],
       code_challenge_methods_supported: ["S256"],
-      token_endpoint_auth_methods_supported: ["none"], // public client + PKCE
+      // Public clients prove themselves with PKCE (Claude); ChatGPT's metadata
+      // document declares private_key_jwt (RFC 7523) with its own key set.
+      token_endpoint_auth_methods_supported: ["none", "private_key_jwt"],
+      token_endpoint_auth_signing_alg_values_supported: [...ASSERTION_ALGS],
+      // A client_id may be an https URL serving its own metadata (CIMD).
+      client_id_metadata_document_supported: true,
       authorization_response_iss_parameter_supported: true, // RFC 9207
     });
   });
 
   // RFC 7591 — Dynamic Client Registration
   app.post("/register", (req: Request, res: Response) => {
-    const redirectUris = req.body?.redirect_uris;
-    if (!Array.isArray(redirectUris) || redirectUris.length === 0) {
-      res.status(400).json({ error: "invalid_redirect_uri", error_description: "redirect_uris required" });
+    let client;
+    try {
+      client = validateClientMetadata(req.body ?? {});
+    } catch (e) {
+      const desc = (e as Error).message;
+      // Log the refusal and the request's shape (never its values) — a host that
+      // can't register never reaches the sign-in page, so this is the only trace.
+      console.warn(`[connector] DCR refused: ${desc} (fields: ${Object.keys(req.body ?? {}).join(",") || "none"})`);
+      const code = /redirect_uri/.test(desc) ? "invalid_redirect_uri" : "invalid_client_metadata";
+      res.status(400).json({ error: code, error_description: desc });
       return;
     }
     if (clientCount() >= MAX_CLIENTS) {
@@ -181,23 +199,32 @@ export function registerOAuthRoutes(app: Express): void {
       return;
     }
     const clientId = "client_" + rand();
-    const name = typeof req.body?.client_name === "string" ? req.body.client_name : undefined;
-    putClient(clientId, { redirectUris, name });
+    putClient(clientId, client);
+    const method = client.authMethod ?? "none";
     res.status(201).json({
       client_id: clientId,
       client_id_issued_at: Math.floor(Date.now() / 1000),
-      redirect_uris: redirectUris,
-      token_endpoint_auth_method: "none",
+      redirect_uris: client.redirectUris,
+      token_endpoint_auth_method: method,
+      ...(client.jwksUri ? { jwks_uri: client.jwksUri } : {}),
       grant_types: ["authorization_code", "refresh_token"],
       response_types: ["code"],
     });
   });
 
   // Authorization endpoint (PKCE S256 + resource required)
-  app.get("/authorize", (req: Request, res: Response) => {
+  app.get("/authorize", async (req: Request, res: Response) => {
     const issuer = issuerOf(req);
     const q = req.query as Record<string, string>;
-    const client = getClient(q.client_id);
+    let client;
+    try {
+      client = await resolveClient(q.client_id);
+    } catch (e) {
+      // A bad metadata document: never redirect to a URI we could not validate.
+      console.warn(`[connector] authorize refused client ${String(q.client_id).slice(0, 120)}: ${(e as Error).message}`);
+      res.status(400).json({ error: "invalid_client", error_description: (e as Error).message });
+      return;
+    }
     if (!client || !client.redirectUris.includes(q.redirect_uri)) {
       res.status(400).json({ error: "invalid_request", error_description: "unknown client_id or redirect_uri" });
       return;
@@ -323,7 +350,19 @@ export function registerOAuthRoutes(app: Express): void {
   // Token endpoint — authorization_code (PKCE + audience binding) and
   // refresh_token (silent renewal — the reason users don't re-login hourly).
   app.post("/token", async (req: Request, res: Response) => {
-    const b = req.body ?? {};
+    const b = { ...(req.body ?? {}) };
+    // Authenticate the client first (PKCE-only public clients pass straight
+    // through; private_key_jwt clients must present a valid assertion). The
+    // assertion's audience may be our issuer or this token endpoint.
+    const issuer = issuerOf(req);
+    try {
+      b.client_id = await authenticateTokenClient(b, [issuer, `${issuer}/token`]);
+    } catch (e) {
+      if (!(e instanceof ClientError)) throw e;
+      console.warn(`[connector] token: client authentication failed: ${e.message}`);
+      res.status(401).json({ error: "invalid_client", error_description: e.message });
+      return;
+    }
     if (b.grant_type === "refresh_token") return handleRefreshGrant(b, res);
     if (b.grant_type !== "authorization_code") {
       res.status(400).json({ error: "unsupported_grant_type" });

@@ -11,5 +11,6 @@ Tools: `brain_recall`, `brain_status`, `brain_use`, `brain_memorize`, `brain_ver
 local `brain` plugin when synced (`/brain:sync`). Source and deploy notes for the
 connector itself live in `../../connector/`.
 
-Note for ChatGPT workspace admins: plugins that declare MCP servers are marked
-*Desktop only* and work in the ChatGPT desktop app.
+For the ChatGPT apps directory, use the package in `../chatgpt-plugin/` (the
+agent-plugins format the OpenAI portal takes). ChatGPT marks apps that declare MCP
+servers as *Desktop only* for workspace admins.

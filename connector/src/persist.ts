@@ -21,6 +21,10 @@ import path from "node:path";
 export interface RegisteredClient {
   redirectUris: string[];
   name?: string;
+  /** How the client authenticates at /token. Absent = "none" (public client + PKCE). */
+  authMethod?: "none" | "private_key_jwt";
+  /** private_key_jwt only: where the client's signing keys are published. */
+  jwksUri?: string;
 }
 
 export interface RefreshGrant {

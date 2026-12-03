@@ -35,6 +35,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **`brain review`** and the connector's `brain_review` tool: duplicate
   memories, likely supersessions, faded memories and signature problems, each
   with the command that would apply it. Read-only.
+- **Brain Memory in ChatGPT.** `integrations/chatgpt-plugin/` is the app
+  package for the OpenAI apps directory (`plugin.json`, `mcp.json`, logo, review
+  test cases). The connector now accepts Client ID Metadata Document clients
+  (the client_id is an https URL serving its metadata) and `private_key_jwt`
+  client authentication (RFC 7523, RS256/ES256, single-use assertions), which
+  is how ChatGPT connects; dynamic registration accepts `private_key_jwt` with an
+  https `jwks_uri`. It serves OpenAI's domain-verification token from
+  `OPENAI_APPS_CHALLENGE`. New docs page: Use Brain in ChatGPT.
+- **Claude apps skill.** `integrations/claude-skill/brain-memory/` teaches
+  claude.ai when to recall and how to memorize over the hosted connector.
 - **`brain port discover`** lists the Claude Code memory directories on this
   machine with the import command for each.
 - **Session start takes `--model`** and a `model_budgets` config map (longest
@@ -53,6 +63,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   does not meet the proposal's conformance checks.
 
 ### Changed
+- **Connector token endpoint authenticates the client.** An unregistered
+  client_id now gets `invalid_client` (401), and dynamic registration rejects
+  `client_secret_*` methods and unsafe redirect schemes (`javascript:`, `data:`,
+  `file:` …) with the reason logged. Existing registrations are unaffected.
 - **Session start leaves out faded and superseded memories.** Memories whose
   decayed strength is under 0.05 (`ambient_min_strength`), superseded or
   expired no longer fill ambient recall slots; the counts are reported. A brain

@@ -549,6 +549,14 @@ export function createApp() {
   app.get("/favicon.svg", icon("favicon.svg", "image/svg+xml"));
   app.get(["/favicon.ico", "/favicon.png", "/apple-touch-icon.png"], icon("favicon.png", "image/png"));
 
+  // OpenAI Apps domain verification: the ChatGPT app portal issues a token and
+  // checks for it here on the MCP server's host. Set it from the portal; 404 until then.
+  app.get("/.well-known/openai-apps-challenge", (_req, res) => {
+    const token = process.env.OPENAI_APPS_CHALLENGE?.trim();
+    if (!token) return void res.status(404).type("text").send("not configured");
+    res.type("text/plain").set("Cache-Control", "no-store").send(token);
+  });
+
   // OAuth 2.1 Authorization Server (authorize / token / register / metadata).
   registerOAuthRoutes(app);
 

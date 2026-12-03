@@ -46,6 +46,13 @@ export const docPages = [
     category: "Getting Started",
     order: 3,
   },
+  {
+    title: "Use Brain in ChatGPT",
+    description: "Recall and save your Brain Memory from ChatGPT through the hosted Brain connector (remote MCP).",
+    href: "/docs/getting-started/chatgpt",
+    category: "Getting Started",
+    order: 4,
+  },
 
   // Concepts
   {

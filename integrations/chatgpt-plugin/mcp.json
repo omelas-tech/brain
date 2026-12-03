@@ -1,0 +1,18 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "brain": {
+      "type": "streamable-http",
+      "url": "https://mcp.brainmemory.ai/mcp",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "client": { "mode": "cimd" },
+            "baseScopes": ["brain.read", "brain.write"]
+          }
+        }
+      }
+    }
+  }
+}

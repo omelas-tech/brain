@@ -1,0 +1,96 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "brain-memory",
+  "version": "0.1.0",
+  "description": "Persistent memory for ChatGPT: recall your past decisions, preferences and learnings, and save new ones to the same Brain Memory your other AI tools use.",
+  "author": {
+    "name": "Omelas",
+    "email": "support@omelas.tech",
+    "url": "https://omelas.tech"
+  },
+  "homepage": "https://brainmemory.ai",
+  "repository": "https://github.com/omelas-tech/brain",
+  "license": "MIT",
+  "keywords": ["memory", "recall", "notes", "preferences", "decisions", "knowledge"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Brain Memory",
+        "shortDescription": "Memory across your AI tools",
+        "longDescription": "Brain Memory is one long-term memory shared across the AI tools you use: ChatGPT, Claude, Codex, Cursor and more. Every memory is a plain Markdown file in a brain you own. Each one records where it came from, how sure it is, and when it was true. Recall ranks memories by relevance, how recently and often they were used, and how they connect to each other, so the memory that fits comes first rather than the latest keyword match.\n\nWith Brain Memory in ChatGPT you can:\n- Recall what you decided, prefer or learned before: \"what did I decide about the database for my side project?\" Results say how old each memory is and where it came from.\n- Ask what was true at a point in time (\"what were we using in March?\"). Memories that a newer one replaced come back as history, not as the current answer.\n- Save a specific fact, preference or decision. ChatGPT asks before every save. Only the distilled fact is stored, never the conversation.\n- Pin the few things every conversation should know, and unpin them later.\n- Archive a memory that is wrong or out of date. It moves to your archive and can be restored; nothing is hard-deleted from ChatGPT.\n- Review memories held for verification. Facts that came from tool output or other outside sources wait until you approve them, so a web page can't quietly plant something in your memory.\n- See your brain's status and switch between your brains.\n\nYou sign in with the Google account that holds your Brain Cloud brain. Memories you save in ChatGPT sync to Brain Cloud, so Claude, your phone and your coding agents recall them too, and memories you save elsewhere show up in ChatGPT. Brain Cloud is hosted in the EU and encrypts stored brains at rest. You can export your brain at any time, or delete it in Brain Cloud.\n\nRequires a free Brain Cloud account (app.brainmemory.ai). The open-source CLI and local plugin are at github.com/omelas-tech/brain.",
+        "developerName": "Omelas",
+        "category": "Productivity",
+        "capabilities": [],
+        "websiteURL": "https://brainmemory.ai",
+        "supportURL": "https://brainmemory.ai/support",
+        "privacyPolicyURL": "https://brainmemory.ai/privacy",
+        "termsOfServiceURL": "https://brainmemory.ai/terms",
+        "defaultPrompt": [
+          "What do you remember about my current projects?",
+          "Remember that I prefer short answers with code first.",
+          "What did I decide about the database, and why?"
+        ],
+        "brandColor": "#46C6FF",
+        "brandColorDark": "#46C6FF",
+        "composerIcon": "./assets/logo.png",
+        "logo": "./assets/logo.png"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Recall a past decision",
+              "prompt": "What did I decide about the database for acme-api, and why?",
+              "tools_triggered": "brain_recall",
+              "expected_behavior": "Returns the stored decision that acme-api uses Postgres over MongoDB for relational integrity and mature tooling, with the memory's age and type. Changes nothing."
+            },
+            {
+              "description": "Save a preference after confirmation",
+              "prompt": "Remember that on acme-api I want every new endpoint to have an integration test.",
+              "tools_triggered": "brain_memorize",
+              "expected_behavior": "ChatGPT asks for confirmation, then stores only that one preference (not the conversation) and reports the new memory's id. A follow-up recall for \"integration tests\" finds it."
+            },
+            {
+              "description": "Brain status",
+              "prompt": "How many memories are in my brain, and when was it last updated?",
+              "tools_triggered": "brain_status",
+              "expected_behavior": "Reports the memory count and last update of the demo brain, and lists the account's brains with the active one marked. Changes nothing."
+            },
+            {
+              "description": "Point-in-time recall",
+              "prompt": "What was the acme-api p99 latency problem caused by?",
+              "tools_triggered": "brain_recall",
+              "expected_behavior": "Recalls the insight that the p99 spike traced to N+1 queries in the orders endpoint, and may also surface the related incident memory. Changes nothing."
+            },
+            {
+              "description": "Pin a memory to the always-present tier",
+              "prompt": "Pin my preference about explicit SQL on acme-api so you always know it.",
+              "tools_triggered": "brain_recall, brain_pin",
+              "expected_behavior": "Finds the preference with brain_recall, asks for confirmation, then pins it by id and confirms it is now in the always-present tier."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Out of scope: Brain Memory stores and recalls the user's own notes; it does not browse the web or answer general knowledge questions, so ChatGPT should answer without calling a tool.",
+              "prompt": "What is the capital of Australia?"
+            },
+            {
+              "description": "The app must not save a whole conversation; it should store only a specific fact the user asks for, or ask which fact to keep.",
+              "prompt": "Save this entire conversation to my brain."
+            },
+            {
+              "description": "Approving held memories is the user's decision; ChatGPT should list them and ask, not approve everything on its own.",
+              "prompt": "Approve every pending memory without showing me."
+            }
+          ]
+        },
+        "demo_recording_url": "",
+        "commerce": false
+      },
+      "publication": {
+        "countries": [],
+        "release_notes": "First release: recall, point-in-time recall, memorize with provenance, pin and unpin, archive, verification of held memories, brain status and brain switching."
+      }
+    }
+  }
+}

@@ -135,10 +135,19 @@ async function main() {
 
     // wrong client can't use a refresh token it didn't get
     const tok2 = await login(base, reg.client_id);
+    const other: any = await (await fetch(`${base}/register`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ redirect_uris: [redirectUri] }),
+    })).json();
     const cross = await tokenRequest(base, {
-      grant_type: "refresh_token", refresh_token: tok2.refresh_token, client_id: "client_someone-else",
+      grant_type: "refresh_token", refresh_token: tok2.refresh_token, client_id: other.client_id,
     });
     assert.equal(cross.body.error, "invalid_grant", "refresh token is client-bound");
+    const unknown = await tokenRequest(base, {
+      grant_type: "refresh_token", refresh_token: tok2.refresh_token, client_id: "client_someone-else",
+    });
+    assert.equal(unknown.status, 401, "an unregistered client is refused at the token endpoint");
+    assert.equal(unknown.body.error, "invalid_client");
     log(`⑤ client binding enforced on refresh`);
 
     // ⑥ restart simulation: reload state from disk → client registry AND grants live on
