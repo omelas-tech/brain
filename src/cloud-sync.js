@@ -287,11 +287,17 @@ async function requestDeviceCode(apiUrl) {
  *
  * @param {string} apiUrl
  * @param {string} deviceCode
- * @param {number} interval - Poll interval in ms (default 5000)
+ * The server allows 10 auth requests per minute per IP address, and the page
+ * where the user approves the code counts against the same allowance when it
+ * is opened on the same machine. Polling every 5 seconds used all of it and
+ * the approval itself was refused with "too many requests". Poll every 15
+ * seconds, and wait a full minute after a 429.
+ *
+ * @param {number} interval - Poll interval in ms (default 15000)
  * @param {number} timeout - Max wait in ms (default 600000 = 10 min)
  * @returns {Promise<{access_token: string, refresh_token: string, expires_at: number}>}
  */
-async function pollDeviceCode(apiUrl, deviceCode, interval = 5000, timeout = 600000) {
+async function pollDeviceCode(apiUrl, deviceCode, interval = 15000, timeout = 600000) {
   const deadline = Date.now() + timeout;
 
   while (Date.now() < deadline) {
@@ -299,6 +305,11 @@ async function pollDeviceCode(apiUrl, deviceCode, interval = 5000, timeout = 600
 
     if (res.status === 200 && res.data.status === 'approved' && res.data.tokens) {
       return res.data.tokens;
+    }
+
+    if (res.status === 429) {
+      await new Promise((r) => setTimeout(r, Math.max(interval, 60000)));
+      continue;
     }
 
     if (res.status === 404 || (res.data && res.data.error && res.data.error.includes('expired'))) {
