@@ -1,7 +1,7 @@
 {
   "name": "brain-memory",
   "version": "0.6.2",
-  "description": "A brain-inspired hierarchical memory system for AI coding agents. Deep nested file structure that mimics human memory with time-decay and strength-based recall.",
+  "description": "Persistent memory for AI agents, stored as Markdown files on your machine.",
   "keywords": [
     "claude-code",
     "gemini-cli",

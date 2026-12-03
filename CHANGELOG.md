@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-03
+
+Memories are now signed when written, agents can search past sessions, and the
+hosted connector can serve stored procedures to applications that support them.
+
 ### Added
 - **Signed provenance.** Every memory written by `brain memorize` is signed with
   an Ed25519 key kept on this machine (`.local/`, never synced). The signature
@@ -63,6 +68,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
   does not meet the proposal's conformance checks.
 
 ### Changed
+- **Shorter README.** The README now covers installation, commands, data
+  handling and links to the documentation. Detailed material is on
+  brainmemory.ai/docs.
 - **Connector token endpoint authenticates the client.** An unregistered
   client_id now gets `invalid_client` (401), and dynamic registration rejects
   `client_secret_*` methods and unsafe redirect schemes (`javascript:`, `data:`,
