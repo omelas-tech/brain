@@ -116,6 +116,13 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<FirebaseId
   if (claims.iss !== `https://securetoken.google.com/${projectId}`) throw new Error("issuer mismatch");
   if (typeof claims.exp !== "number" || claims.exp * 1000 < Date.now()) throw new Error("token expired");
   if (!claims.sub) throw new Error("no subject");
+  // An email-and-password account proves nothing about its address until the
+  // user confirms it; Brain Cloud refuses such accounts, so refuse them here too
+  // with a message that says what to do. Google sign-in always sets it true.
+  const provider = claims.firebase && claims.firebase.sign_in_provider;
+  if (provider === "password" && claims.email_verified !== true) {
+    throw new Error("email address not confirmed: open the link Brain Cloud sent you, then sign in again");
+  }
 
   return { uid: claims.sub, email: claims.email, name: claims.name };
 }
@@ -314,6 +321,21 @@ svg { display: block; }
 .gbtn .gwrap { width: 20px; height: 20px; background: #fff; border-radius: 4px; display: grid; place-items: center; }
 .gbtn .gwrap svg { width: 14px; height: 14px; }
 
+.or { display: flex; align-items: center; gap: 12px; margin: 18px 0 14px; font-family: var(--mono); font-size: 0.66rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-4); }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.pw { display: grid; gap: 10px; }
+.pw input {
+  width: 100%; font-family: var(--sans); font-size: 0.95rem; color: var(--fg);
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px;
+}
+.pw input:focus { outline: none; border-color: var(--accent); }
+.pw button {
+  width: 100%; font-family: var(--sans); font-size: 0.95rem; font-weight: 600; color: var(--fg);
+  background: transparent; border: 1px solid var(--border-strong); border-radius: 12px; padding: 12px 20px; cursor: pointer;
+}
+.pw button:hover { border-color: var(--accent); }
+.pw button:disabled { opacity: .6; cursor: progress; }
+
 .status { margin-top: 14px; text-align: center; font-family: var(--mono); font-size: 0.74rem; color: var(--fg-2); min-height: 1em; }
 .status.err { color: #FF9B8C; }
 .out { text-align: left; color: var(--accent-bright); font-family: var(--mono); font-size: 0.72rem; line-height: 1.5; white-space: pre-wrap; word-break: break-all; margin-top: 12px; max-height: 240px; overflow: auto; }
@@ -368,7 +390,7 @@ svg { display: block; }
     <div class="eyebrow">Authorize connection</div>
     <h1>${opts.title}</h1>
     <p><b>${clientLabel}</b> wants to ${verb} memories in your Brain Memory store.</p>
-    <p class="hint">Sign in with the Google account your brain is synced to.</p>
+    <p class="hint">Sign in with the account your brain is synced to.</p>
   </div>
 
   <div class="scopes">
@@ -382,6 +404,13 @@ svg { display: block; }
     </span>
     Sign in with Google
   </button>
+
+  <div class="or">or</div>
+  <form class="pw" id="pw">
+    <input id="em" type="email" name="email" autocomplete="username" placeholder="Email" required>
+    <input id="pa" type="password" name="password" autocomplete="current-password" placeholder="Password" required>
+    <button type="submit" id="pwbtn">Sign in with email</button>
+  </form>
 
   <p class="status" id="msg"></p>
   <pre class="out" id="out"></pre>
@@ -472,29 +501,56 @@ svg { display: block; }
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 const app = initializeApp(${JSON.stringify(cfg)});
 const auth = getAuth(app);
 const out = document.getElementById('out'), msg = document.getElementById('msg'), btn = document.getElementById('btn');
+const pw = document.getElementById('pw'), pwbtn = document.getElementById('pwbtn');
+const busy = (on) => { btn.disabled = on; pwbtn.disabled = on; };
+const fail = (text) => { msg.classList.add('err'); msg.textContent = text; busy(false); };
+
+async function finish(cred) {
+  // Email-and-password accounts must confirm their address first: Brain Cloud
+  // links accounts by email and refuses an unverified one.
+  if (!cred.user.emailVerified) {
+    return fail('Confirm your email address first: open the link Brain Cloud sent you, or sign in once at app.brainmemory.ai to resend it.');
+  }
+  const id_token = await cred.user.getIdToken();
+  msg.textContent = 'Verifying with the connector…';
+  // The Firebase REFRESH token lets the connector renew the (1-hour) ID token
+  // server-side, so the session doesn't force a new sign-in every hour.
+  const res = await fetch(${JSON.stringify(opts.action)}, {
+    method:'POST', headers:{'content-type':'application/json'},
+    body: JSON.stringify({ login_id: ${JSON.stringify(opts.loginId ?? null)}, id_token, refresh_token: cred.user.refreshToken })
+  });
+  const data = await res.json();
+  if (data.redirect) { msg.textContent = 'Connected — redirecting…'; window.location = data.redirect; return; }
+  msg.textContent = 'Verified by the connector:';
+  out.textContent = JSON.stringify(data, null, 2);
+  busy(false);
+}
+
 btn.addEventListener('click', async () => {
   try {
-    btn.disabled = true;
+    busy(true);
     msg.classList.remove('err'); msg.textContent = 'Opening Google sign-in…';
-    const cred = await signInWithPopup(auth, new GoogleAuthProvider());
-    const id_token = await cred.user.getIdToken();
-    msg.textContent = 'Verifying with the connector…';
-    // The Firebase REFRESH token lets the connector renew the (1-hour) ID token
-    // server-side, so the session doesn't force a new Google login every hour.
-    const res = await fetch(${JSON.stringify(opts.action)}, {
-      method:'POST', headers:{'content-type':'application/json'},
-      body: JSON.stringify({ login_id: ${JSON.stringify(opts.loginId ?? null)}, id_token, refresh_token: cred.user.refreshToken })
-    });
-    const data = await res.json();
-    if (data.redirect) { msg.textContent = 'Connected — redirecting…'; window.location = data.redirect; return; }
-    msg.textContent = 'Verified by the connector:';
-    out.textContent = JSON.stringify(data, null, 2);
-    btn.disabled = false;
-  } catch (e) { msg.classList.add('err'); msg.textContent = 'Error: ' + e.message; btn.disabled = false; }
+    await finish(await signInWithPopup(auth, new GoogleAuthProvider()));
+  } catch (e) { fail('Error: ' + e.message); }
+});
+
+pw.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  try {
+    busy(true);
+    msg.classList.remove('err'); msg.textContent = 'Signing in…';
+    const em = document.getElementById('em').value.trim(), pa = document.getElementById('pa').value;
+    await finish(await signInWithEmailAndPassword(auth, em, pa));
+  } catch (e) {
+    const code = String((e && e.code) || '');
+    if (/invalid-credential|wrong-password|user-not-found|invalid-email/.test(code)) fail('Incorrect email or password.');
+    else if (/too-many-requests/.test(code)) fail('Too many attempts. Wait a few minutes and try again.');
+    else fail('Error: ' + e.message);
+  }
 });
 </script>
 </body>
