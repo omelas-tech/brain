@@ -41,6 +41,31 @@ export const EMPTY_BRAIN_HINT =
   "a few durable things from this conversation (decisions, preferences, facts about their " +
   "work) with brain_memorize, storing only what they agree to. If they already use the " +
   "brain CLI, `brain cloud push` uploads their existing memories.";
+
+/**
+ * Added to the server instructions when the brain is empty as the client connects.
+ * The tool hints above only fire if the model calls a tool, and with nothing stored
+ * it has no reason to: new users connected and never stored anything.
+ */
+export const EMPTY_BRAIN_INSTRUCTION =
+  "This user's brain is empty: they have just connected and nothing is stored yet. " +
+  "Early in this conversation, tell them in one short line that Brain is connected and " +
+  "empty, and offer to remember durable things as they come up (a decision and its reason, " +
+  "a preference, a fact about their work). Store only what they agree to.";
+
+/** Whether a request (or JSON-RPC batch) is an MCP initialize. */
+function isInitialize(body: unknown): boolean {
+  const msgs = Array.isArray(body) ? body : [body];
+  return msgs.some((m: any) => m?.method === "initialize");
+}
+
+/** The tool names a request calls, for the activity log line. */
+function toolCalls(body: unknown): string[] {
+  const msgs = Array.isArray(body) ? body : [body];
+  return msgs
+    .filter((m: any) => m?.method === "tools/call" && typeof m?.params?.name === "string")
+    .map((m: any) => String(m.params.name).slice(0, 64));
+}
 import { INSPECTOR_URI, INSPECTOR_MIME, INSPECTOR_TOOL_META, inspectorHtml } from "./inspector.js";
 import { attachSkills, brainSkillCatalog, skillsCapabilities } from "./skills.js";
 
@@ -67,7 +92,7 @@ function syncNote(sync: { pushed: boolean; error?: string }): string {
 }
 
 /** A fresh server per request, with tools bound to this user's brain dir. */
-export function buildServer(session: Session): McpServer {
+export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {}): McpServer {
   // MCP skills extension (src/skills.ts). Off unless CONNECTOR_ENABLE_SKILLS=1:
   // hosts are only starting to consume it, and the default surface should not
   // change until one has been seen working end to end.
@@ -93,7 +118,8 @@ export function buildServer(session: Session): McpServer {
         "replaces an old one, pass the old id in supersedes instead of storing both. Memory ids " +
         "for pin, unpin and forget come from brain_recall results. Approving a memory in " +
         "brain_verify is the user's decision — never approve one the user has not reviewed. " +
-        "Call brain_use only when the user asks to switch brains.",
+        "Call brain_use only when the user asks to switch brains." +
+        (opts.brainEmpty ? ` ${EMPTY_BRAIN_INSTRUCTION}` : ""),
     },
   );
 
@@ -581,7 +607,22 @@ export function createApp() {
       return;
     }
 
-    const server = buildServer(session);
+    // Activity, without content: which tool, for which brain. The login line already
+    // names the brain id, so this adds no new identifier to the journal. It is what
+    // tells us whether a new user ever reached a first recall or memorize.
+    for (const tool of toolCalls(req.body)) console.log(`[connector] tool ${tool} ${session.userId}`);
+
+    // On initialize, find out whether the brain is empty so the instructions can say
+    // so. A failed check is not a failed connection: the instructions just stay general.
+    let brainEmpty: boolean | undefined;
+    if (isInitialize(req.body)) {
+      try {
+        await ensureUserBrain({ userId: session.userId, brainDir: session.brainDir, idToken: session.idToken });
+        brainEmpty = status(session.brainDir).memory_count === 0;
+      } catch { /* leave undefined */ }
+    }
+
+    const server = buildServer(session, { brainEmpty });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on("close", () => {
       transport.close();

@@ -4,8 +4,11 @@
 // what to do next, so most never stored anything. And when an upload failed, the
 // only trace was a few words in one tool reply. This proves:
 //   • the server instructions ask the model to offer to remember durable things;
+//   • the server instructions say the brain is empty when it is at connect time,
+//     so the model brings it up without first calling a tool;
 //   • brain_status and brain_recall say so when the brain is empty, and stop
 //     saying so once it is not;
+//   • each tool call is logged by name and brain id, never with content;
 //   • a failed upload is stated in the reply AND logged, and the next call
 //     retries it;
 //   • an account with no brain in the store gets told, not a silent "Stored";
@@ -19,7 +22,7 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
-import { createApp, EMPTY_BRAIN_HINT } from "../src/server.js";
+import { createApp, EMPTY_BRAIN_HINT, EMPTY_BRAIN_INSTRUCTION } from "../src/server.js";
 import { issueToken } from "../src/auth.js";
 import { resolveBrainDir } from "../src/oauth.js";
 
@@ -55,6 +58,11 @@ globalThis.fetch = (async (url: any, init?: any) => {
 const logged: string[] = [];
 const realError = console.error;
 const realWarn = console.warn;
+const realLog = console.log;
+console.log = (...a: unknown[]) => {
+  const line = a.join(" ");
+  if (line.startsWith("[connector]")) logged.push(line); else realLog(...a);
+};
 console.error = (...a: unknown[]) => { logged.push(a.join(" ")); };
 console.warn = (...a: unknown[]) => { logged.push(a.join(" ")); };
 
@@ -82,7 +90,8 @@ async function main() {
     const instructions = client.getInstructions() ?? "";
     assert.match(instructions, /offer in one short line to remember it/);
     assert.match(instructions, /store it only after they agree/, "offering is not consent: the user still decides");
-    log("① instructions: offer to remember durable things, store only on agreement");
+    assert.ok(instructions.includes(EMPTY_BRAIN_INSTRUCTION), "an empty brain is named in the instructions");
+    log("① instructions: offer to remember durable things, store only on agreement; brain is empty");
 
     const st: any = await client.callTool({ name: "brain_status", arguments: {} });
     assert.equal(st.structuredContent.memory_count, 0);
@@ -102,7 +111,12 @@ async function main() {
     assert.equal(st2.structuredContent.next_step, undefined);
     const miss: any = await client.callTool({ name: "brain_recall", arguments: { query: "zebra quartz xylophone" } });
     assert.equal(miss.structuredContent.empty_brain, undefined, "no match in a non-empty brain is not an empty brain");
-    log("③ first memory stored and synced; the hint is gone");
+    const again = await connect(port, "brain_newuser", "tok-new");
+    assert.ok(!(again.getInstructions() ?? "").includes(EMPTY_BRAIN_INSTRUCTION), "a brain with memories is not called empty");
+    await again.close();
+    assert.ok(logged.some((l) => l === "[connector] tool brain_memorize brain_newuser"), "tool calls are logged by name and brain id");
+    assert.ok(!logged.some((l) => l.includes("Tuesdays")), "never with memory content");
+    log("③ first memory stored and synced; the hint is gone, from tools and from instructions");
 
     // The store starts failing: the reply says so, the journal says so.
     cloud.putOk = false;
@@ -153,6 +167,7 @@ async function main() {
   } finally {
     console.error = realError;
     console.warn = realWarn;
+    console.log = realLog;
     globalThis.fetch = realFetch;
     srv.close();
     fs.rmSync(tmp, { recursive: true, force: true });
