@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "brain-memory",
-  "version": "0.1.0",
-  "description": "Persistent memory for ChatGPT: recall your past decisions, preferences and learnings, and save new ones to the same Brain Memory your other AI tools use.",
+  "version": "0.1.1",
+  "description": "Persistent memory: recall your past decisions, preferences and learnings, and save new ones to your Brain Memory.",
   "author": {
     "name": "Omelas",
     "email": "support@omelas.tech",
@@ -11,13 +11,20 @@
   "homepage": "https://brainmemory.ai",
   "repository": "https://github.com/omelas-tech/brain",
   "license": "MIT",
-  "keywords": ["memory", "recall", "notes", "preferences", "decisions", "knowledge"],
+  "keywords": [
+    "memory",
+    "recall",
+    "notes",
+    "preferences",
+    "decisions",
+    "knowledge"
+  ],
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "Brain Memory",
         "shortDescription": "Memory across your AI tools",
-        "longDescription": "Brain Memory is one long-term memory shared across the AI tools you use: ChatGPT, Claude, Codex, Cursor and more. Every memory is a plain Markdown file in a brain you own. Each one records where it came from, how sure it is, and when it was true. Recall ranks memories by relevance, how recently and often they were used, and how they connect to each other, so the memory that fits comes first rather than the latest keyword match.\n\nWith Brain Memory in ChatGPT you can:\n- Recall what you decided, prefer or learned before: \"what did I decide about the database for my side project?\" Results say how old each memory is and where it came from.\n- Ask what was true at a point in time (\"what were we using in March?\"). Memories that a newer one replaced come back as history, not as the current answer.\n- Save a specific fact, preference or decision. ChatGPT asks before every save. Only the distilled fact is stored, never the conversation.\n- Pin the few things every conversation should know, and unpin them later.\n- Archive a memory that is wrong or out of date. It moves to your archive and can be restored; nothing is hard-deleted from ChatGPT.\n- Review memories held for verification. Facts that came from tool output or other outside sources wait until you approve them, so a web page can't quietly plant something in your memory.\n- See your brain's status and switch between your brains.\n\nYou sign in with the Google account that holds your Brain Cloud brain. Memories you save in ChatGPT sync to Brain Cloud, so Claude, your phone and your coding agents recall them too, and memories you save elsewhere show up in ChatGPT. Brain Cloud is hosted in the EU and encrypts stored brains at rest. You can export your brain at any time, or delete it in Brain Cloud.\n\nRequires a free Brain Cloud account (app.brainmemory.ai). The open-source CLI and local plugin are at github.com/omelas-tech/brain.",
+        "longDescription": "Brain Memory is a long-term memory that you own and can inspect. Each memory is a plain Markdown file. It records where the memory came from, how certain it is, and the period during which it was true. Recall ranks memories by relevance, by how recently and how often they were used, and by how they relate to each other.\n\nWith Brain Memory you can:\n- Recall what you decided, preferred or learned before, for example: \"What did I decide about the database for my project?\" Each result states its age and its source.\n- Ask what was true at a given time, for example: \"What were we using in March?\" A memory replaced by a newer one is returned as history, not as the current answer.\n- Save a specific fact, preference or decision. You are asked before every save. Only the fact is stored, never the conversation.\n- Pin the facts that every conversation should know, and unpin them later.\n- Archive a memory that is wrong or out of date. Archived memories can be restored. Nothing is permanently deleted from this app.\n- Review memories that are held for verification. Facts taken from tool output or other outside sources are not used until you approve them.\n- See the status of your memory and switch between your brains.\n\nYou sign in with the Google account that holds your Brain Cloud brain. Memories saved here are synchronised with Brain Cloud and are available in the other tools you connect to it. Brain Cloud is hosted in the EU and encrypts stored brains at rest. You can export your brain at any time, or delete it in Brain Cloud.\n\nRequires a Brain Cloud account (app.brainmemory.ai). The open-source command-line tool is at github.com/omelas-tech/brain.",
         "developerName": "Omelas",
         "category": "Productivity",
         "capabilities": [],
@@ -30,7 +37,7 @@
           "Remember that I prefer short answers with code first.",
           "What did I decide about the database, and why?"
         ],
-        "brandColor": "#46C6FF",
+        "brandColor": "#0A84B8",
         "brandColorDark": "#46C6FF",
         "composerIcon": "./assets/logo.png",
         "logo": "./assets/logo.png"
