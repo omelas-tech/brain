@@ -18,7 +18,7 @@ const FAQ = [
   },
   {
     q: "Which agents does it work with?",
-    a: "Through the hosted MCP connector: Claude Code, Codex CLI, OpenCode, Copilot CLI, Kilo, Antigravity, the Claude apps and ChatGPT. The local plugin supports the same CLIs. OpenClaw and Hermes use it as their memory engine.",
+    a: "Any agent that supports remote MCP with OAuth can use the hosted connector: Claude Code, Codex, the Claude apps, ChatGPT, GitHub Copilot, Grok Build (formerly Cursor), Gemini CLI, Antigravity, OpenCode, Devin Desktop (formerly Windsurf), Kilo, Zed, Cline and more. Claude Code, Codex CLI, OpenCode, Copilot CLI and Kilo also have a local plugin with session hooks. OpenClaw and Hermes use Brain as their memory engine, and apps on OpenRouter or any OpenAI-compatible API get recall and memory tools from a small module.",
   },
   {
     q: "Where are memories stored?",
@@ -111,34 +111,10 @@ export default function Home() {
             </div>
           </div>
 
-          <figure className="memfile" aria-label="A memory file as Brain Memory stores it">
-            <div className="mf-head">
-              <span>~/.brain/professional/acme-api/use-cursor-pagination.md</span>
-              <b>decision</b>
-            </div>
-            <pre>{`---
-type: decision
-cognitive_type: semantic
-strength: 0.93
-decay_rate: 0.996
-access_count: 4
-related: [api-error-format, orders-table-lock]
----
-`}<span className="h"># Use cursor pagination for every list endpoint</span>{`
-Offset pages skipped rows when orders were inserted
-mid-scroll. Cursor on (created_at, id) fixed it.`}</pre>
-            <div className="mf-chart">
-              <div className="row"><span>strength over 60 days</span><b>0.93 now</b></div>
-              <svg viewBox="0 0 480 90" width="100%" height="90" role="img" aria-label="Strength falls between recalls and jumps back up at each of four recalls">
-                <line x1="0" y1="80" x2="480" y2="80" stroke="var(--border-subtle)" />
-                <path d="M0 18 C 40 30, 70 44, 100 50 L100 26 C 150 36, 190 46, 220 52 L220 22 C 270 30, 310 38, 340 42 L340 16 C 380 20, 420 24, 450 26 L450 12 L480 13" fill="none" stroke="var(--accent-text)" strokeWidth="2" />
-                <g fill="var(--fg)">
-                  <circle cx="100" cy="26" r="3.5" /><circle cx="220" cy="22" r="3.5" /><circle cx="340" cy="16" r="3.5" /><circle cx="450" cy="12" r="3.5" />
-                </g>
-              </svg>
-              <p>Each dot is a recall. The longer the gap, the bigger the boost, and the slower it fades afterwards.</p>
-            </div>
-          </figure>
+          <div className="hero-film">
+            <FilmPlayer eager />
+            <p className="hero-film-note">Brain Memory in a minute · the video loads from YouTube only when you press play.</p>
+          </div>
         </section>
 
         {/* ============ AGENTS ============ */}
@@ -146,6 +122,7 @@ mid-scroll. Cursor on (created_at, id) fixed it.`}</pre>
           <div className="wrap">
             <span className="label">One brain, read by</span>
             {AGENTS.map((a) => <span key={a}>{a}</span>)}
+            <a className="more" href="/docs/getting-started/other-agents">and any MCP client →</a>
           </div>
         </section>
 
@@ -163,17 +140,46 @@ mid-scroll. Cursor on (created_at, id) fixed it.`}</pre>
           </div>
         </section>
 
-        {/* ============ FILM ============ */}
-        <section className="wrap hm-sec" id="film" aria-label="Film">
+        {/* ============ A MEMORY ============ */}
+        <section className="wrap hm-sec" id="memory-file" aria-label="What a memory looks like">
           <div className="film-row reveal">
             <div className="copy">
-              <h2>See it in a minute.</h2>
+              <h2>What a memory looks like.</h2>
               <p>
-                Memories as files, recall that fades and strengthens, and one brain shared by every agent.
-                The video loads from YouTube only when you press play.
+                A plain Markdown file you can read, edit and keep in git. The frontmatter tracks how strong
+                it is; every recall makes it stronger and slower to fade.
               </p>
             </div>
-            <div className="player"><FilmPlayer /></div>
+            <div className="player">
+              <figure className="memfile" aria-label="A memory file as Brain Memory stores it">
+                <div className="mf-head">
+                  <span>~/.brain/professional/acme-api/use-cursor-pagination.md</span>
+                  <b>decision</b>
+                </div>
+                <pre>{`---
+    type: decision
+    cognitive_type: semantic
+    strength: 0.93
+    decay_rate: 0.996
+    access_count: 4
+    related: [api-error-format, orders-table-lock]
+    ---
+    `}<span className="h"># Use cursor pagination for every list endpoint</span>{`
+    Offset pages skipped rows when orders were inserted
+    mid-scroll. Cursor on (created_at, id) fixed it.`}</pre>
+                <div className="mf-chart">
+                  <div className="row"><span>strength over 60 days</span><b>0.93 now</b></div>
+                  <svg viewBox="0 0 480 90" width="100%" height="90" role="img" aria-label="Strength falls between recalls and jumps back up at each of four recalls">
+                    <line x1="0" y1="80" x2="480" y2="80" stroke="var(--border-subtle)" />
+                    <path d="M0 18 C 40 30, 70 44, 100 50 L100 26 C 150 36, 190 46, 220 52 L220 22 C 270 30, 310 38, 340 42 L340 16 C 380 20, 420 24, 450 26 L450 12 L480 13" fill="none" stroke="var(--accent-text)" strokeWidth="2" />
+                    <g fill="var(--fg)">
+                      <circle cx="100" cy="26" r="3.5" /><circle cx="220" cy="22" r="3.5" /><circle cx="340" cy="16" r="3.5" /><circle cx="450" cy="12" r="3.5" />
+                    </g>
+                  </svg>
+                  <p>Each dot is a recall. The longer the gap, the bigger the boost, and the slower it fades afterwards.</p>
+                </div>
+              </figure>
+            </div>
           </div>
         </section>
 
@@ -231,7 +237,7 @@ mid-scroll. Cursor on (created_at, id) fixed it.`}</pre>
                 {connectorHosts.map((c) => (
                   <Fragment key={c.name}>
                     <dt>{c.name}</dt>
-                    <dd className={c.mono ? "m" : undefined}>{c.setup}</dd>
+                    <dd className={c.mono ? "m" : undefined}>{c.href ? <a href={c.href}>{c.setup}</a> : c.setup}</dd>
                   </Fragment>
                 ))}
               </dl>
@@ -329,7 +335,10 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 
 
 /* ─── Static content ──────────────────────────────────────────────── */
-const AGENTS = ["Claude Code", "Codex CLI", "Claude apps", "ChatGPT", "OpenCode", "Copilot CLI", "Kilo", "Antigravity"];
+const AGENTS = [
+  "Claude Code", "Codex", "Claude apps", "ChatGPT", "GitHub Copilot", "Grok Build (Cursor)", "Gemini CLI",
+  "Antigravity", "OpenCode", "Devin Desktop", "Kilo", "Zed", "OpenRouter",
+];
 
 const steps = [
   { label: "01 · write", title: "Agents write it down", body: "Decisions, conventions and preferences become Markdown files you can open, edit, grep and commit. No database." },
@@ -347,7 +356,7 @@ const neuroRows = [
 ];
 
 // The hosted MCP connector (streamable HTTP + OAuth): setup per host.
-const connectorHosts = [
+const connectorHosts: { name: string; setup: string; mono?: boolean; href?: string }[] = [
   { name: "Claude Code", setup: "claude mcp add --transport http brain …/mcp", mono: true },
   { name: "Codex CLI", setup: "codex mcp add brain --url …/mcp", mono: true },
   { name: "OpenCode", setup: "opencode.json → mcp remote url" },
@@ -356,6 +365,9 @@ const connectorHosts = [
   { name: "Antigravity", setup: "mcp_config.json → serverUrl" },
   { name: "Claude apps", setup: "Settings → Connectors → Add" },
   { name: "ChatGPT", setup: "Settings → Connectors → custom (paid / Dev Mode)" },
+  { name: "Grok Build (Cursor)", setup: ".cursor/mcp.json → url" },
+  { name: "Gemini CLI", setup: "settings.json → httpUrl" },
+  { name: "More agents", setup: "Zed, Cline, Devin Desktop, VS Code and others →", href: "/docs/getting-started/other-agents" },
 ];
 
 const referenceGroups = [

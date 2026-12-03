@@ -63,8 +63,12 @@ codex mcp add brain --url https://mcp.brainmemory.ai/mcp
 ```
 
 For other applications, add the address as a custom connector and sign in when asked. See
-[Claude apps](https://brainmemory.ai/docs/getting-started/claude-apps) and
-[ChatGPT](https://brainmemory.ai/docs/getting-started/chatgpt).
+[Claude apps](https://brainmemory.ai/docs/getting-started/claude-apps),
+[ChatGPT](https://brainmemory.ai/docs/getting-started/chatgpt), and
+[Connect other agents](https://brainmemory.ai/docs/getting-started/other-agents) for Grok Build
+(formerly Cursor), GitHub Copilot, Gemini CLI, Devin Desktop (formerly Windsurf), Zed, Cline and
+more. Apps on OpenRouter or another OpenAI-compatible API can use
+[`integrations/openrouter`](integrations/openrouter/).
 
 ## Usage
 

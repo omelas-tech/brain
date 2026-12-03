@@ -260,13 +260,16 @@ p { margin: 0; }
 /* ============================================================
    HOME
    ============================================================ */
-.hm-hero { display: flex; flex-wrap: wrap; gap: 64px; align-items: flex-start; padding-block: 88px 72px; }
+.hm-hero { display: flex; flex-wrap: wrap; gap: 56px; align-items: center; padding-block: 88px 72px; }
 .hm-hero .copy { flex: 1 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 28px; }
 .hm-hero h1 { font-size: clamp(40px, 5vw, 60px); line-height: 1.04; letter-spacing: -0.035em; }
 .hm-hero .sub { font-size: 19px; line-height: 1.55; color: var(--fg-2); max-width: 540px; }
 .hm-hero .actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 .hm-hero .actions .link-arrow { height: 48px; display: inline-flex; align-items: center; padding: 0 12px; font-size: 16px; }
 
+.hero-film { flex: 1.25 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.hero-film-note { font-family: var(--mono); font-size: 12px; color: var(--fg-3); }
+.player .memfile { width: 100%; }
 .memfile { flex: 1 1 460px; min-width: 0; margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 .memfile .mf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--border-subtle); font-family: var(--mono); font-size: 12.5px; color: var(--fg-3); flex-wrap: wrap; }
 .memfile .mf-head b { color: var(--fg); font-weight: 400; }
@@ -278,6 +281,8 @@ p { margin: 0; }
 .memfile .mf-chart p { font-size: 13px; color: var(--fg-3); line-height: 1.5; }
 
 .agents-band { border-block: 1px solid var(--border); background: var(--surface); }
+.agents-band .more { color: var(--accent-text); white-space: nowrap; }
+.agents-band .more:hover { color: var(--fg); }
 .agents-band .wrap { padding-block: 22px; display: flex; gap: 12px 32px; flex-wrap: wrap; align-items: center; font-size: 15px; color: var(--fg-2); }
 
 .hm-sec { padding-top: 104px; }

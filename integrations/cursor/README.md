@@ -1,6 +1,9 @@
-# Brain Memory for Cursor
+# Brain Memory for Grok Build (formerly Cursor)
 
-Persistent memory for Cursor's agent. It recalls your past decisions,
+Cursor was renamed Grok Build on 30 November 2026. The config paths (`.cursor/mcp.json`,
+`.cursor/rules/`) are unchanged, so this plugin works in both.
+
+Persistent memory for the Grok Build (Cursor) agent. It recalls your past decisions,
 conventions and learnings at the start of a task and saves new ones as you go.
 It's the same brain you use in Claude, Codex and other agents, synced through
 [Brain Cloud](https://brainmemory.ai).

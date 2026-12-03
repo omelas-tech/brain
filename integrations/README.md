@@ -9,6 +9,7 @@ Deep, first-class integrations that make `~/.brain/` the memory engine of always
 | **GitHub Copilot CLI** | Copilot plugin (skills + `sessionStart`/`sessionEnd` hooks with `additionalContext` injection) layered on the installer's native `--copilot` runtime | [integrations/copilot](copilot/) |
 | **Cursor** | Marketplace plugin: the hosted MCP connector (OAuth) plus an always-on rule telling the agent when to recall and when to offer to memorize | [integrations/cursor](cursor/) |
 | **Messages API apps** | `withBrainTurn()` — recall on each user message, appended as a turn-scoped (`clear_at: "next_user_message"`) system message under a token cap | [integrations/api](api/) |
+| **OpenRouter / OpenAI-compatible apps** | `withBrainContext()` recall before every request plus `brain_recall` / `brain_memorize` tools in OpenAI function format, for apps on OpenRouter or any Chat Completions endpoint | [integrations/openrouter](openrouter/) |
 | **Git review** | A GitHub Actions check for your brain's git-sync repo: `brain audit` on every push and pull request, failing on memories it would quarantine and unbacked permission claims | [integrations/git-review](git-review/) |
 | **Kilo** | Runtime plugin (`chat.message` session-start injection, session event tracking, `BRAIN_AGENT` labeling) + slash commands, layered on the installer's native `--kilo` runtime | [integrations/kilo](kilo/) |
 | **ChatGPT** | App package (`plugin.json` + `mcp.json` + logo) for the OpenAI apps directory: the hosted MCP connector, signing in as a Client ID Metadata Document client with `private_key_jwt` | [integrations/chatgpt-plugin](chatgpt-plugin/) |
@@ -31,5 +32,6 @@ npm run test:integrations:openclaw   # node --test (Node 22+)
 npm run test:integrations:copilot    # node --test (Node 22+)
 npm run test:integrations:kilo       # node --test (Node 22+)
 npm run test:integrations:api        # node --test
+npm run test:integrations:openrouter # node --test
 npm run test:integrations:hermes     # python3 stdlib unittest
 ```

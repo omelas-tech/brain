@@ -8,7 +8,7 @@ import { useState } from "react";
  * from this site.
  */
 export const FILM = {
-  youtubeId: "CpNmN6Koldo",
+  youtubeId: "OsQjcebdvSc",
   poster: "/film/brain-memory-in-a-minute.jpg",
   title: "Brain Memory in a minute",
   description:
@@ -22,7 +22,7 @@ export const FILM = {
  * presses play, so the page makes no request to YouTube on load (privacy
  * policy, "Cookies & browser storage").
  */
-export default function FilmPlayer() {
+export default function FilmPlayer({ eager = false }: { eager?: boolean }) {
   const [playing, setPlaying] = useState(false);
   return (
     <div className="film-frame">
@@ -36,7 +36,7 @@ export default function FilmPlayer() {
       ) : (
         <button type="button" onClick={() => setPlaying(true)} aria-label={`Play: ${FILM.title} (1:04)`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={FILM.poster} alt="" loading="lazy" width={1280} height={720} />
+          <img src={FILM.poster} alt="" loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : "auto"} width={1280} height={720} />
           <span className="film-play">
             <span className="disc">
               <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">

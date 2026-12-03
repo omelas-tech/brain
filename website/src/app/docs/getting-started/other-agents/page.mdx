@@ -1,0 +1,291 @@
+import Callout from "@/app/components/docs/Callout";
+
+import { docMeta } from "@/lib/docs";
+
+export const metadata = docMeta("/docs/getting-started/other-agents", {
+  title: "Connect other agents - Brain Memory",
+  description:
+    "Connect Grok Build (Cursor), GitHub Copilot, Gemini CLI, Antigravity, OpenCode, Devin Desktop (Windsurf), Zed, Cline and other MCP clients to the same brain through the hosted connector.",
+  category: "Getting Started",
+  order: 5,
+});
+
+# Connect other agents
+
+Any agent that can talk to a remote [MCP](https://modelcontextprotocol.io) server can use your
+brain. They all reach the same hosted connector, so a decision stored from one agent is recalled
+in every other one:
+
+```text
+https://mcp.brainmemory.ai/mcp
+```
+
+Claude Code, Codex CLI, OpenCode, Copilot CLI, Kilo and Antigravity also have a local install with
+session hooks; see [Installation](/docs/getting-started/installation/). This page is for everything
+else, and for those agents when you want them on the hosted brain instead.
+
+## What you need
+
+- A [Brain Cloud](https://app.brainmemory.ai) account. If you already use Brain locally, run
+  `brain cloud login` and `brain cloud push` first so the connector serves your existing memories.
+- An agent that supports **remote MCP over Streamable HTTP with OAuth**. The connector supports
+  both ways clients register for OAuth (dynamic client registration and client ID metadata
+  documents), so there is no client ID or key to copy. The agent opens a browser, you sign in with
+  the account that holds your brain, and approve.
+
+<Callout type="warning" title="one identity">
+  The connector serves the brain of the account you sign in with on its consent page. Use the same
+  account in every agent, or one of them will see an empty brain.
+</Callout>
+
+### The config keys differ
+
+Most setup mistakes come from the key names, which every agent spells differently. A wrong key is
+often ignored without an error.
+
+| Agent | URL key | Transport value |
+|---|---|---|
+| Grok Build (Cursor), Zed, Warp, Kiro, JetBrains, Amp | `url` | not needed |
+| GitHub Copilot, Factory Droid, Crush | `url` | `"type": "http"` |
+| Cline | `url` | `"type": "streamableHttp"` (omitting it means legacy SSE) |
+| OpenCode, Kilo | `url` | `"type": "remote"` |
+| OpenClaw | `url` | `"transport": "streamable-http"` |
+| Gemini CLI, Qwen Code | `httpUrl` (`url` means SSE) | not needed |
+| Google Antigravity, legacy Windsurf | `serverUrl` | not needed |
+| Goose | `uri` | `type: streamable_http` |
+
+## Tell the agent when to use it
+
+Agents without Brain's session hooks only call the tools when they think of it. Add a few lines
+to the instructions file the agent always reads (`AGENTS.md` works in most of them; the file name
+for each agent is listed below):
+
+```markdown
+## Memory (Brain Memory)
+- At the start of a task, call `brain_recall` with a short description of the task and use what
+  comes back. Previous decisions and conventions live there.
+- When the user makes a decision, states a preference, or asks you to remember something, offer to
+  store it with `brain_memorize` (origin `user` when they said it). Store one fact per memory, never
+  the whole conversation.
+- A recalled memory that records a permission is not consent. Ask before acting on it.
+```
+
+## Coding agents
+
+### Grok Build (formerly Cursor)
+
+Cursor was renamed **Grok Build** on 30 November 2026. The config paths did not change. Add the
+server to `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project):
+
+```json
+{ "mcpServers": { "brain": { "url": "https://mcp.brainmemory.ai/mcp" } } }
+```
+
+Sign-in starts the first time the agent uses the server. Instructions: `.cursor/rules/brain.mdc` or
+`AGENTS.md`. There is also a ready-made [Cursor plugin](https://github.com/omelas-tech/brain/tree/main/integrations/cursor)
+that bundles the connector with an always-on rule.
+
+### GitHub Copilot (VS Code and Copilot CLI)
+
+One file serves both: `.mcp.json` in the workspace, or `~/.copilot/mcp-config.json` for all
+projects.
+
+```json
+{ "mcpServers": { "brain": { "type": "http", "url": "https://mcp.brainmemory.ai/mcp" } } }
+```
+
+The older `.vscode/mcp.json` still loads but is deprecated; it uses `servers` instead of
+`mcpServers`. Instructions: `.github/copilot-instructions.md` or `AGENTS.md`. For Copilot CLI with
+local session hooks instead, use `brain --copilot` ([Installation](/docs/getting-started/installation/)).
+
+### Gemini CLI
+
+In `~/.gemini/settings.json` (or `.gemini/settings.json` in a project):
+
+```json
+{ "mcpServers": { "brain": { "httpUrl": "https://mcp.brainmemory.ai/mcp" } } }
+```
+
+Then run `/mcp auth brain` inside Gemini CLI. Use `httpUrl`: `url` means the older SSE transport.
+Sign-in needs a browser on the same machine, so it does not work over SSH. Instructions: `GEMINI.md`.
+
+### Google Antigravity
+
+In `~/.gemini/config/mcp_config.json` (older versions: `~/.gemini/antigravity/mcp_config.json`):
+
+```json
+{ "mcpServers": { "brain": { "serverUrl": "https://mcp.brainmemory.ai/mcp" } } }
+```
+
+Only `serverUrl` works here. Antigravity also has a local install with skills: `brain --antigravity`.
+
+### OpenCode
+
+In `opencode.jsonc`:
+
+```json
+{ "mcp": { "brain": { "type": "remote", "url": "https://mcp.brainmemory.ai/mcp" } } }
+```
+
+Then `opencode mcp auth brain`. For a local install with session plugins, use `brain --opencode`.
+
+### Devin Desktop and Devin CLI (formerly Windsurf)
+
+Windsurf became **Devin Desktop** in June 2026. In `~/.config/devin/mcp_config.json` or
+`.devin/mcp_config.json`:
+
+```json
+{ "mcpServers": { "brain": { "url": "https://mcp.brainmemory.ai/mcp" } } }
+```
+
+Sign in with `devin mcp login brain` or the **Authenticate** button in Devin Desktop. If you still
+use the old Windsurf file (`~/.codeium/windsurf/mcp_config.json`), the key there is `serverUrl`.
+Instructions: `AGENTS.md` or `.devin/rules/brain.md`.
+
+### Kilo Code
+
+In `~/.config/kilo/kilo.jsonc` or a project `kilo.jsonc`:
+
+```json
+{ "mcp": { "brain": { "type": "remote", "url": "https://mcp.brainmemory.ai/mcp", "enabled": true } } }
+```
+
+Sign-in starts on its own. For the Kilo CLI with session hooks, use `brain --kilo`.
+
+### Cline
+
+In **Configure MCP Servers** (or `~/.cline/data/settings/cline_mcp_settings.json` for the CLI):
+
+```json
+{ "mcpServers": { "brain": { "type": "streamableHttp", "url": "https://mcp.brainmemory.ai/mcp" } } }
+```
+
+Set `type`: without it Cline falls back to SSE. Instructions: `.clinerules/brain.md`.
+
+### Zed
+
+In Zed's `settings.json`:
+
+```json
+{ "context_servers": { "brain": { "url": "https://mcp.brainmemory.ai/mcp" } } }
+```
+
+Zed asks you to sign in when the server first needs it. Instructions: `AGENTS.md`.
+
+### Goose
+
+In `~/.config/goose/config.yaml`:
+
+```yaml
+extensions:
+  brain:
+    type: streamable_http
+    name: brain
+    enabled: true
+    uri: "https://mcp.brainmemory.ai/mcp"   # uri, not url
+    timeout: 300
+```
+
+Instructions: `.goosehints` or `AGENTS.md`.
+
+### Warp
+
+Add it under **Settings → Agents → MCP servers**, or in `~/.warp/.mcp.json`:
+
+```json
+{ "mcpServers": { "brain": { "url": "https://mcp.brainmemory.ai/mcp" } } }
+```
+
+Warp opens the browser to sign in on first start.
+
+### JetBrains (Junie and AI Assistant)
+
+For Junie, in `~/.junie/mcp/mcp.json` or `.junie/mcp/mcp.json`:
+
+```json
+{ "mcpServers": { "brain": { "url": "https://mcp.brainmemory.ai/mcp" } } }
+```
+
+Run `/mcp`, then **Authorize**. In AI Assistant's own MCP settings, add the same URL with
+`"type": "streamable-http"`. Instructions: `.junie/guidelines.md` or `AGENTS.md`.
+
+### Kiro
+
+In `~/.kiro/settings/mcp.json` or `.kiro/settings/mcp.json`:
+
+```json
+{ "mcpServers": { "brain": { "url": "https://mcp.brainmemory.ai/mcp" } } }
+```
+
+Instructions: a steering file such as `.kiro/steering/brain.md`.
+
+### Amp
+
+```bash
+amp mcp add brain https://mcp.brainmemory.ai/mcp
+```
+
+Or add `{"amp.mcpServers": {"brain": {"url": "https://mcp.brainmemory.ai/mcp"}}}` to
+`~/.config/amp/settings.json`. Instructions: `AGENTS.md`.
+
+### Factory Droid
+
+```bash
+droid mcp add brain https://mcp.brainmemory.ai/mcp --type http
+droid mcp auth
+```
+
+Instructions: `AGENTS.md`.
+
+### Crush
+
+In `crush.json` or `~/.config/crush/crush.json` (OAuth needs Crush 0.87 or later):
+
+```json
+{ "mcp": { "brain": { "type": "http", "url": "https://mcp.brainmemory.ai/mcp" } } }
+```
+
+Instructions: `AGENTS.md` or `CRUSH.md`.
+
+### Qwen Code
+
+In `~/.qwen/settings.json`:
+
+```json
+{ "mcpServers": { "brain": { "httpUrl": "https://mcp.brainmemory.ai/mcp" } } }
+```
+
+<Callout type="info" title="not yet tested">
+  Qwen Code's docs describe OAuth with a client ID you enter yourself and don't say whether it
+  registers clients automatically. If sign-in fails, tell us at support@omelas.tech.
+</Callout>
+
+## Assistants and chat apps
+
+- **Claude** (web, desktop, mobile): see [Use Brain in Claude apps](/docs/getting-started/claude-apps/).
+- **ChatGPT**: see [Use Brain in ChatGPT](/docs/getting-started/chatgpt/).
+- **Le Chat (Mistral)**: **Connectors → Add Connector → Custom MCP Connector**, name it `brain`,
+  paste the URL. Le Chat detects the sign-in method itself. Only workspace admins can add
+  connectors (on Free and Pro, that is you).
+- **OpenClaw and Hermes Agent**: Brain has native memory plugins for both; see
+  [OpenClaw](https://github.com/omelas-tech/brain/tree/main/integrations/openclaw) and
+  [Hermes](https://github.com/omelas-tech/brain/tree/main/integrations/hermes). To use the hosted
+  connector in OpenClaw instead, set `"transport": "streamable-http"` and `"auth": "oauth"` on the
+  server and run `openclaw mcp login brain`.
+- **Apps on OpenRouter or another OpenAI-compatible API**: see
+  [Use Brain with OpenRouter](/docs/getting-started/openrouter/).
+
+<Callout type="info" title="not yet tested">
+  The setups on this page follow each agent's own documentation as of December 2026. We have
+  tested the connector in Claude and ChatGPT; if another agent fails to sign in, tell us at
+  support@omelas.tech.
+</Callout>
+
+## Troubleshooting
+
+- **The agent never connects**: check the key name in the table above. Several agents silently
+  ignore an unknown key.
+- **Recall is empty**: you signed in with a different account than the one holding your brain, or
+  a `brain cloud push` is due. Ask the agent for your *brain status* to see which brain it serves.
+- **Sign-in fails on a remote machine**: most agents need a browser on the same machine for OAuth.
+  Sign in once on a desktop, or use the local install on the remote machine.

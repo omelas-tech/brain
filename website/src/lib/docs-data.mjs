@@ -53,6 +53,20 @@ export const docPages = [
     category: "Getting Started",
     order: 4,
   },
+  {
+    title: "Connect other agents",
+    description: "Connect Grok Build (Cursor), GitHub Copilot, Gemini CLI, Antigravity, OpenCode, Devin Desktop (Windsurf), Zed, Cline and other MCP clients to the same brain through the hosted connector.",
+    href: "/docs/getting-started/other-agents",
+    category: "Getting Started",
+    order: 5,
+  },
+  {
+    title: "Use Brain with OpenRouter",
+    description: "Give apps built on OpenRouter, or any OpenAI-compatible API, the same Brain Memory your coding agents use: recall on every turn plus brain_recall and brain_memorize tools.",
+    href: "/docs/getting-started/openrouter",
+    category: "Getting Started",
+    order: 6,
+  },
 
   // Concepts
   {
