@@ -6,6 +6,7 @@ import Footer from "./components/Footer";
 import BrainField from "./components/BrainField";
 import DecayCurve from "./components/DecayCurve";
 import { SuiteDotPlot } from "./components/BenchmarkCharts";
+import FilmPlayer, { FILM } from "./components/FilmPlayer";
 import { changelog } from "../lib/changelog-data";
 
 // Latest released version, baked in at build time from CHANGELOG.md (the
@@ -46,6 +47,18 @@ const faqStructuredData = {
   })),
 };
 
+const filmStructuredData = {
+  "@context": "https://schema.org",
+  "@type": "VideoObject",
+  name: FILM.title,
+  description: FILM.description,
+  thumbnailUrl: `https://brainmemory.ai${FILM.poster}`,
+  uploadDate: FILM.uploadDate,
+  duration: FILM.duration,
+  embedUrl: `https://www.youtube-nocookie.com/embed/${FILM.youtubeId}`,
+  contentUrl: `https://www.youtube.com/watch?v=${FILM.youtubeId}`,
+};
+
 export default function Home() {
   // scroll-reveal
   useEffect(() => {
@@ -71,6 +84,13 @@ export default function Home() {
         // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={{
           __html: JSON.stringify(faqStructuredData).replace(/</g, "\\u003c"),
+        }}
+      />
+      <script
+        type="application/ld+json"
+        // eslint-disable-next-line react/no-danger
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(filmStructuredData).replace(/</g, "\\u003c"),
         }}
       />
       <Header />
@@ -124,6 +144,28 @@ export default function Home() {
 
         <div className="scroll-cue" aria-hidden="true"><span>scroll</span><span className="line" /></div>
       </header>
+
+      {/* ============ FILM ============ */}
+      <section className="section film" id="film">
+        <div className="wrap wide">
+          <div className="film-grid">
+            <div className="section-head reveal">
+              <span className="eyebrow">The film</span>
+              <h2>
+                Brain Memory, <span className="serif">in a minute.</span>
+              </h2>
+              <p className="lede">
+                Memories as plain Markdown files, recall that fades and strengthens the way human
+                memory does, and one brain shared by every agent you use.
+              </p>
+              <p className="film-meta">1:04 · narrated · English captions on YouTube</p>
+            </div>
+            <div className="reveal">
+              <FilmPlayer />
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* ============ 01 HOW IT WORKS ============ */}
       <section className="section" id="how">

@@ -533,6 +533,25 @@ p { margin: 0; }
 /* ============================================================
    Scroll reveal
    ============================================================ */
+/* ---------- film (click-to-load YouTube) ---------- */
+.film-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: clamp(28px, 4vw, 64px); align-items: center; }
+@media (max-width: 900px) { .film-grid { grid-template-columns: minmax(0, 1fr); } }
+.film-grid .section-head { margin-bottom: 0; }
+.film-grid h2 .serif { font-family: var(--serif); font-style: italic; font-weight: 400; color: var(--accent-text); }
+.film-meta { margin-top: 18px; font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.08em; color: var(--fg-3); }
+.film-frame { position: relative; aspect-ratio: 16 / 9; max-width: 100%; border-radius: 14px; overflow: hidden; background: #07090A;
+  border: 1px solid var(--border-strong); box-shadow: 0 30px 70px -36px rgba(0, 0, 0, 0.55); }
+.film-frame iframe, .film-frame button, .film-frame img { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.film-frame button { padding: 0; margin: 0; background: none; cursor: pointer; }
+.film-frame img { object-fit: cover; }
+.film-frame button:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+.film-play { position: absolute; left: 18px; bottom: 18px; display: inline-flex; align-items: center; gap: 12px;
+  font-family: var(--mono); font-size: 0.8rem; letter-spacing: 0.06em; color: #E9EFEC; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+.film-play .disc { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: #04222F;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45); transition: transform 0.2s var(--ease); }
+.film-frame button:hover .disc { transform: scale(1.06); }
+@media (prefers-reduced-motion: reduce) { .film-play .disc { transition: none; } }
+
 .reveal { opacity: 0; transform: translateY(16px); transition: opacity .8s var(--ease), transform .8s var(--ease); }
 .reveal.in { opacity: 1; transform: none; }
 

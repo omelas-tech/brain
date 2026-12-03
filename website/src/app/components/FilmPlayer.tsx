@@ -1,0 +1,52 @@
+"use client";
+
+import { useState } from "react";
+
+/**
+ * "Brain Memory in a minute", on the Omelas YouTube channel. `youtubeId` is the
+ * part after `?v=` in the watch URL. The poster is a frame of the film, served
+ * from this site.
+ */
+export const FILM = {
+  youtubeId: "CpNmN6Koldo",
+  poster: "/film/brain-memory-in-a-minute.jpg",
+  title: "Brain Memory in a minute",
+  description:
+    "What Brain Memory does: memories as plain Markdown files, recall that fades and strengthens like human memory, and one brain shared by every agent you use.",
+  duration: "PT1M4S",
+  uploadDate: "2026-12-03",
+} as const;
+
+/**
+ * Click-to-load: the youtube-nocookie iframe exists only after the visitor
+ * presses play, so the page makes no request to YouTube on load (privacy
+ * policy, "Cookies & browser storage").
+ */
+export default function FilmPlayer() {
+  const [playing, setPlaying] = useState(false);
+  return (
+    <div className="film-frame">
+      {playing ? (
+        <iframe
+          src={`https://www.youtube-nocookie.com/embed/${FILM.youtubeId}?autoplay=1&rel=0&modestbranding=1&cc_load_policy=0`}
+          title={FILM.title}
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          allowFullScreen
+        />
+      ) : (
+        <button type="button" onClick={() => setPlaying(true)} aria-label={`Play: ${FILM.title} (1:04)`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={FILM.poster} alt="" loading="lazy" width={1280} height={720} />
+          <span className="film-play">
+            <span className="disc">
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M7 4.5v15l13-7.5z" fill="currentColor" />
+              </svg>
+            </span>
+            Watch · 1:04
+          </span>
+        </button>
+      )}
+    </div>
+  );
+}
