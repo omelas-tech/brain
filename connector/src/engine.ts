@@ -10,7 +10,7 @@
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, statSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -26,6 +26,49 @@ export interface RecallHit {
   path?: string;
   score?: number;
   [k: string]: unknown;
+}
+
+/** Per-memory and per-reply caps on the memory text recall returns (characters). */
+const CONTENT_MAX_PER_HIT = 1600;
+const CONTENT_MAX_TOTAL = 12000;
+
+/**
+ * Attach each hit's stored text as `content`.
+ *
+ * The engine's recall returns metadata only, because a CLI agent opens the file
+ * next. A chat host cannot open files, so without this it sees titles and never
+ * the reasons behind them. The text is read only from the file the index names,
+ * only when that file sits inside the brain and its frontmatter carries the
+ * hit's own id (an index entry pointing at another memory's file gets nothing,
+ * rather than someone else's text). Long bodies are cut at a cap and marked
+ * `content_truncated`; hits past the reply budget keep their title alone.
+ */
+export function attachContent(brainDir: string, hits: RecallHit[]): RecallHit[] {
+  let root: string;
+  try { root = realpathSync(brainDir); } catch { return hits; }
+  let budget = CONTENT_MAX_TOTAL;
+  return hits.map((hit) => {
+    if (budget <= 0 || typeof hit.path !== "string" || !hit.path) return hit;
+    try {
+      const file = realpathSync(path.resolve(root, hit.path));
+      if (file !== root && !file.startsWith(root + path.sep)) return hit;
+      if (!statSync(file).isFile()) return hit;
+      const raw = readFileSync(file, "utf-8");
+      const fm = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(raw);
+      if (!fm) return hit;
+      const id = /^id:\s*["']?([^"'\s]+)["']?\s*$/m.exec(fm[1])?.[1];
+      if (id !== hit.id) return hit;
+      const body = raw.slice(fm[0].length).trim();
+      if (!body) return hit;
+      const cap = Math.min(CONTENT_MAX_PER_HIT, budget);
+      const cut = body.length > cap;
+      const content = cut ? body.slice(0, cap).trimEnd() + " …" : body;
+      budget -= content.length;
+      return { ...hit, content, ...(cut ? { content_truncated: true } : {}) };
+    } catch {
+      return hit;
+    }
+  });
 }
 
 /** Run deterministic recall over a user's brain directory. */

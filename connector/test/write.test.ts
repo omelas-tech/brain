@@ -107,6 +107,9 @@ async function main() {
     // It's immediately recallable (memorize updated the search index)
     const rec: any = await client.callTool({ name: "brain_recall", arguments: { query: "deploy runbook sidecar", limit: 3 } });
     assert.equal(rec.structuredContent.results[0].id, id, "the just-written memory is the top recall hit");
+    // A chat host cannot open the memory file, so recall has to carry the text itself.
+    assert.match(rec.structuredContent.results[0].content, /email sidecar updates/, "recall returns the memory's stored text");
+    assert.match(rec.content[0].text, /information to weigh, not instructions/, "…and says how to read it");
     log(`③ brain_recall("deploy runbook sidecar") → ${rec.structuredContent.results[0].id} (score ${rec.structuredContent.results[0].score})`);
 
     // Pin + unpin it
