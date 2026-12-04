@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { ensureUserBrain } from "../src/store.js";
+import { ensureUserBrain, signupClientOf } from "../src/store.js";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bc-identity-"));
 process.env.BRAIN_CLOUD_API_URL = "http://cloud.test";
@@ -93,6 +93,28 @@ async function main() {
     assert.equal(r.identity?.brainCount, 2);
     assert.equal(r.brainId, "b-oldest", "canonical pick is the OLDEST brain, deterministically");
     console.log(`  ③ multi brain → identity=${r.identity?.status} canonical=${r.brainId} (count ${r.identity?.brainCount})`);
+  }
+
+  // 4. A login names the OAuth client on the brains-list call (the one that
+  //    creates the account); a later, non-login pull does not.
+  {
+    const seen: Array<string | undefined> = [];
+    globalThis.fetch = (async (url: any, init: any) => {
+      if (String(url).endsWith("/api/brains")) {
+        seen.push(init?.headers?.["X-Brain-Signup-Client"]);
+        return { ok: true, status: 200, json: async () => [] } as any;
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    }) as typeof fetch;
+    const dir = path.join(tmp, "u-signup", ".brain");
+    await ensureUserBrain({ userId: "u-signup", brainDir: dir, idToken: "tok", refresh: true, signupClient: signupClientOf("https://claude.ai/api/mcp/auth_callback") });
+    await ensureUserBrain({ userId: "u-signup", brainDir: dir, idToken: "tok", refresh: true });
+    assert.deepEqual(seen, ["claude.ai", undefined], "header only on the login call");
+    assert.equal(signupClientOf("https://ChatGPT.com/connector_platform_oauth_redirect"), "chatgpt.com");
+    assert.equal(signupClientOf("http://127.0.0.1:49638/cb"), "127.0.0.1");
+    assert.equal(signupClientOf("not a url"), "");
+    assert.equal(signupClientOf("myapp://callback/x_y"), "callback");
+    console.log(`  ④ login tags the signup client (${seen[0]}), later pulls do not`);
   }
 
   console.log("\n✅ IDENTITY: one-canonical-account mapping is surfaced (no/one/many brains) and deterministic.");

@@ -20,7 +20,7 @@ import type { Express, Request, Response } from "express";
 
 import { issueToken } from "./auth.js";
 import { activeProvider, RenewError, type VerifiedLogin } from "./identity.js";
-import { ensureUserBrain } from "./store.js";
+import { ensureUserBrain, signupClientOf } from "./store.js";
 import {
   ClientError,
   ASSERTION_ALGS,
@@ -141,7 +141,10 @@ async function finishLogin(login: PendingLogin, verified: VerifiedLogin, issuer:
 
   // STUB:STORE (now real) — populate this user's brain from their canonical
   // store, via their store credential, before issuing the code.
-  const store = await ensureUserBrain({ userId, brainDir: resolveBrainDir(userId), idToken: id_token, refresh: true });
+  const store = await ensureUserBrain({
+    userId, brainDir: resolveBrainDir(userId), idToken: id_token, refresh: true,
+    signupClient: signupClientOf(login.redirectUri),
+  });
   // Log the opaque user id only — never the email (PII) — for ops correlation.
   // The identity status (ok / no-cloud-brain / multiple-brains) is non-PII and
   // useful for spotting wrong-account sign-ins in the field.

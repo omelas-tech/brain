@@ -28,6 +28,7 @@ export interface EnsureOpts {
   brainDir: string;
   idToken?: string; // the store bearer (Firebase ID token or static store token) — required for the brain-cloud provider
   refresh?: boolean; // force a fresh pull (e.g. at login) even if cached
+  signupClient?: string; // at login only: the OAuth client's host, so the store can record where a new account came from
   ttlMs?: number; // if set, re-pull from brain-cloud when the cached copy is older
                   // than this — but only when the cloud checksum actually changed,
                   // and never over an unsynced local write (see pullState/dirty).
@@ -232,9 +233,28 @@ export function summarizeBrains(brains: CloudBrain[], activeId: string | null): 
   return brains.map((b) => ({ id: b.id, name: b.name ?? "default", active: b.id === activeId, last_synced_at: b.last_synced_at ?? null }));
 }
 
-/** The account's brains, straight from brain-cloud. */
-export async function listCloudBrains(idToken: string): Promise<CloudBrain[]> {
-  const res = await fetch(`${cloudApi()}/api/brains`, { headers: { Authorization: `Bearer ${idToken}` } });
+/**
+ * The host of an OAuth client's redirect URI ("claude.ai", "chatgpt.com"), as
+ * the label brain-cloud stores on an account this login creates. Empty when the
+ * URI has no usable host.
+ */
+export function signupClientOf(redirectUri: string): string {
+  try {
+    const host = new URL(redirectUri).hostname.toLowerCase();
+    return /^[a-z0-9.-]{1,64}$/.test(host) ? host : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * The account's brains, straight from brain-cloud. At login this is the call
+ * that creates the account on first sight, so it carries `signupClient` then.
+ */
+export async function listCloudBrains(idToken: string, signupClient?: string): Promise<CloudBrain[]> {
+  const headers: Record<string, string> = { Authorization: `Bearer ${idToken}` };
+  if (signupClient) headers["X-Brain-Signup-Client"] = signupClient;
+  const res = await fetch(`${cloudApi()}/api/brains`, { headers });
   if (!res.ok) throw new Error(`brains list ${res.status}`);
   const raw = await res.json();
   return (Array.isArray(raw) ? raw : []) as CloudBrain[];
@@ -297,7 +317,7 @@ export async function ensureUserBrain(opts: EnsureOpts): Promise<{ source: strin
         // On a stale re-pull, pass the last-known checksum so the pull skips the
         // download when the cloud brain is unchanged (cheap: just the list call).
         const skipIfChecksum = stale ? st?.checksum ?? null : undefined;
-        const pulled = await pullFromBrainCloud(brainDir, opts.idToken, skipIfChecksum, getBrainChoice(opts.userId));
+        const pulled = await pullFromBrainCloud(brainDir, opts.idToken, skipIfChecksum, getBrainChoice(opts.userId), opts.signupClient);
         brainId = pulled.brainId ?? undefined;
         identity = describeIdentity(pulled.brainCount, pulled.served ?? undefined);
         markSynced(brainDir, pulled.checksum, Date.now(), pulled.brainId);
@@ -440,9 +460,10 @@ async function pullFromBrainCloud(
   idToken: string,
   skipIfChecksum?: string | null,
   choice?: string,
+  signupClient?: string,
 ): Promise<{ brainId: string | null; brainCount: number; checksum: string | null; downloaded: boolean; served: CloudBrain | null }> {
   const headers = { Authorization: `Bearer ${idToken}` };
-  const brains = await listCloudBrains(idToken);
+  const brains = await listCloudBrains(idToken, signupClient);
   if (brains.length === 0) return { brainId: null, brainCount: 0, checksum: null, downloaded: false, served: null };
   const served = servedBrain(brains, choice);
   const brainId = served.id;
