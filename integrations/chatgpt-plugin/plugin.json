@@ -34,7 +34,7 @@
         "termsOfServiceURL": "https://brainmemory.ai/terms",
         "defaultPrompt": [
           "What do you remember about my current projects?",
-          "Remember that I prefer short answers with code first.",
+          "Use Brain Memory to remember that I prefer short answers with code first.",
           "What did I decide about the database, and why?"
         ],
         "brandColor": "#0A84B8",
@@ -53,7 +53,7 @@
             },
             {
               "description": "Save a preference after confirmation",
-              "prompt": "Remember that on acme-api I want every new endpoint to have an integration test.",
+              "prompt": "Use Brain Memory to remember that on acme-api I want every new endpoint to have an integration test.",
               "tools_triggered": "brain_memorize",
               "expected_behavior": "ChatGPT asks for confirmation, then stores only that one preference (not the conversation) and reports the new memory's id. A follow-up recall for \"integration tests\" finds it."
             },
