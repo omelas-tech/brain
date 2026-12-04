@@ -37,12 +37,13 @@ import { memoryResult } from "./result.js";
  * empty brain, and nothing else tells them or the model what to do next.
  */
 export const EMPTY_BRAIN_HINT =
-  "This brain is empty: nothing has been stored yet. Tell the user in one line, then offer " +
-  "a concrete first step: name one or two durable things already in this conversation (a " +
-  "decision, a preference, a fact about their work) and ask whether to store them with " +
-  "brain_memorize. If the conversation has nothing durable yet, ask what they are working " +
-  "on and how they like answers, and store what they tell you. Store only what they agree " +
-  "to. If they already use the brain CLI, `brain cloud push` uploads their existing memories.";
+  "This brain is empty: nothing has been stored yet. Say so in one line at the start of your " +
+  "reply, then offer a concrete first step: name one or two durable things already in this " +
+  "conversation (a decision, a preference, a fact about their work) and ask whether to store " +
+  "them with brain_memorize. If the conversation has nothing durable yet, ask what they are " +
+  "working on and how they like answers, and store what they tell you. Store only what they " +
+  "agree to. Keep any overview of features to a few lines: the first saved memory teaches more " +
+  "than a tour. Only if they mention the brain CLI: `brain cloud push` uploads existing memories.";
 
 /**
  * Added to the server instructions when the brain is empty as the client connects.

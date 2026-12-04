@@ -391,7 +391,7 @@ svg { display: block; }
     <h1>${opts.title}</h1>
     <p><b>${clientLabel}</b> wants to ${verb} memories in your Brain Memory store.</p>
     <p class="hint">New here? Signing in creates a free Brain Memory account with an empty brain. Already have one? Use the account your brain is on.</p>
-    ${canWrite ? `<p class="hint">Once connected, start a new chat and say: &ldquo;Remember that I prefer short answers.&rdquo;</p>` : ""}
+    ${canWrite ? `<p class="hint">Once connected, start a new chat and say: &ldquo;Use Brain Memory to remember that I prefer short answers.&rdquo;</p>` : ""}
   </div>
 
   <div class="scopes">
