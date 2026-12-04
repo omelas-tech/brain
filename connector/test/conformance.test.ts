@@ -3,7 +3,7 @@
 //      (memory must never be cached across users).
 //   2. Write tools are gated on the brain.write scope (read-only tokens are
 //      refused with an error result, not a silent success).
-//   3. brain_verify surfaces the quarantine queue.
+//   3. brain_pending surfaces the quarantine queue.
 //   4. Non-POST verbs on /mcp get an explicit 405.
 //
 // Run: npm test   (from connector/)
@@ -152,11 +152,11 @@ async function main() {
     assert.equal(memRes._meta?.[CACHE_SCOPE_KEY], "private");
     console.log("  ✓ brain_memorize with brain.write → ok, private-scoped");
 
-    // --- 3. brain_verify list is reachable and private-scoped ---
-    const verifyRes: any = await rw.callTool({ name: "brain_verify", arguments: { action: "list" } });
+    // --- 3. brain_pending is reachable and private-scoped ---
+    const verifyRes: any = await rw.callTool({ name: "brain_pending", arguments: {} });
     assert.equal(verifyRes._meta?.[CACHE_SCOPE_KEY], "private");
     assert.ok(typeof verifyRes.structuredContent?.total === "number", "verify list returns a total");
-    console.log("  ✓ brain_verify list → private-scoped queue");
+    console.log("  ✓ brain_pending → private-scoped queue");
     await rw.close();
 
     // --- 2b. write tool WITHOUT scope → refused (error result, not success) ---

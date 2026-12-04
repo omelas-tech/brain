@@ -363,7 +363,7 @@ const connectorHosts: { name: string; setup: string; mono?: boolean; href?: stri
   { name: "Copilot CLI", setup: "mcp-config.json → type http + url" },
   { name: "Kilo", setup: "kilo.jsonc → mcp remote url" },
   { name: "Antigravity", setup: "mcp_config.json → serverUrl" },
-  { name: "Claude apps", setup: "Settings → Connectors → Add" },
+  { name: "Claude apps", setup: "Add Brain Memory to Claude →", href: "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Brain%20Memory&connectorUrl=https%3A%2F%2Fmcp.brainmemory.ai%2Fmcp" },
   { name: "ChatGPT", setup: "Settings → Connectors → custom (paid / Dev Mode)" },
   { name: "Grok Build (Cursor)", setup: ".cursor/mcp.json → url" },
   { name: "Gemini CLI", setup: "settings.json → httpUrl" },

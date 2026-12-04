@@ -105,12 +105,17 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
     { name: "brain-memory", version: "0.0.1" },
     {
       ...(skillsEnabled ? { capabilities: skillsCapabilities } : {}),
+      // The opening sentences have to stand on their own: some hosts weigh only the
+      // first few hundred characters, so what the server is and when to use it come first.
       instructions:
-        "Recall the user's stored memories before tasks where prior decisions, " +
-        "preferences, or learnings may help. brain_recall ranks by the brain's own " +
-        "scoring (relevance + decayed strength + spreading activation), not keyword match; " +
+        "Brain Memory is the user's long-term memory, shared across their AI tools: decisions, " +
+        "preferences, lessons and facts about their work. Use brain_recall when the user asks " +
+        "what you remember or know about them, refers to something decided or said earlier, or " +
+        "starts a task where their past decisions or preferences would change the answer. Use " +
+        "brain_memorize when the user asks you to remember something. " +
+        "brain_recall ranks by the brain's own scoring, not keyword match; " +
         "for dated questions ('what were we using in March?') pass as_of rather than reasoning " +
-        "over timestamps. Use brain_memorize to store a specific fact the user asks to remember. " +
+        "over timestamps. " +
         "When the conversation produces something durable the user has not asked to store — a " +
         "decision and its reason, a stated preference, a lesson learned, a fact about their work " +
         "they will need again — offer in one short line to remember it, and store it only after " +
@@ -121,7 +126,8 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
         "'user' only when the user stated the fact or asked to remember it. When a new fact " +
         "replaces an old one, pass the old id in supersedes instead of storing both. Memory ids " +
         "for pin, unpin and forget come from brain_recall results. Approving a memory in " +
-        "brain_verify is the user's decision — never approve one the user has not reviewed. " +
+        "brain_verify is the user's decision — never approve one the user has not reviewed; " +
+        "brain_pending lists what is waiting. " +
         "Call brain_use only when the user asks to switch brains." +
         (opts.brainEmpty ? ` ${EMPTY_BRAIN_INSTRUCTION}` : ""),
     },
@@ -151,9 +157,12 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
     "brain_recall",
     {
       description:
-        "Recall the user's most relevant stored memories for a query, ranked by the " +
-        "brain engine (TF-IDF relevance + decayed strength + spreading activation + " +
-        "context match).",
+        "Search the user's long-term memory and return the stored memories most relevant to a " +
+        "query: past decisions and their reasons, preferences, lessons and facts about their " +
+        "work. Use this when the user asks what you remember or know about them, refers to " +
+        "something decided or said in an earlier conversation, or starts a task where their past " +
+        "decisions or preferences would change the answer. Results are ranked by relevance, " +
+        "memory strength and links between memories.",
       inputSchema: {
         query: z.string().describe("What to recall — a topic, question, or task description"),
         limit: z.number().int().min(1).max(25).default(10).describe("Max memories to return"),
@@ -214,7 +223,8 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
     "brain_review",
     {
       description:
-        "Maintenance proposals for the user's brain, computed without changing anything: " +
+        "Maintenance proposals for the user's long-term memory, computed without changing " +
+        "anything. Use this when the user asks to tidy up, review or clean their memories. Covers " +
         "duplicate memories, older memories a newer one probably replaced, memories that have " +
         "faded below use, and memories whose signature no longer matches (edited outside a " +
         "write path). Each proposal says what would apply it.",
@@ -238,8 +248,10 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
     "brain_status",
     {
       description:
-        "Health overview of the user's brain: memory count and last-updated time, and the " +
-        "account's brains in Brain Cloud with the one in use marked active.",
+        "Overview of the user's long-term memory: how many memories are stored and when it last " +
+        "changed, plus the account's brains in Brain Cloud with the one in use marked active. Use " +
+        "this when the user asks whether Brain Memory is connected or working, how much it holds, " +
+        "or which brain is in use.",
       inputSchema: {},
       annotations: { title: "Brain status", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
@@ -347,8 +359,11 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
     "brain_memorize",
     {
       description:
-        "Store a new memory containing exactly the text provided in `content` — a fact, decision, " +
-        "preference, or note. Only that text is stored. Returns the stored memory's id and path.",
+        "Save one thing to the user's long-term memory so it is available in later conversations " +
+        "and in their other AI tools: a decision and its reason, a preference, a lesson, or a " +
+        "fact about their work. Use this when the user asks you to remember something, or has " +
+        "agreed to your offer to remember it. Stores exactly the text in `content` and nothing " +
+        "else. Returns the stored memory's id and path.",
       inputSchema: {
         content: z.string().min(1).describe("The memory content to store (Markdown supported)."),
         title: z.string().optional().describe("Short title; derived from content if omitted"),
@@ -394,7 +409,7 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
       // A low-trust or lint-flagged write lands pending verification — say so,
       // so the user knows it won't be treated as established fact yet.
       const pending = stored?.quarantine_pending
-        ? ` — pending verification (${(stored.quarantine_reasons || []).join(", ")}); resolve with brain_verify`
+        ? ` — pending verification (${(stored.quarantine_reasons || []).join(", ")}); review with brain_pending, resolve with brain_verify`
         : "";
       const syncMsg = syncNote(sync);
       // A replacement that actually landed vs one held behind verification: the
@@ -421,7 +436,8 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
     "brain_pin",
     {
       description:
-        "Pin a memory, by `id`, to the always-present tier so it loads every session and never decays.",
+        "Pin a memory, by `id`, so it is always loaded at the start of a session and never fades. " +
+        "Use this when the user asks to always keep something in mind.",
       inputSchema: { id: z.string().describe("Memory id, e.g. mem_20260101_abc123") },
       annotations: { title: "Pin memory", readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -436,7 +452,9 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
   server.registerTool(
     "brain_unpin",
     {
-      description: "Remove a memory, by `id`, from the always-present tier (returns it to normal recall + decay).",
+      description:
+        "Unpin a memory, by `id`: it stops loading at the start of every session and goes back to " +
+        "normal recall and fading. Use this when the user no longer wants it always applied.",
       inputSchema: { id: z.string().describe("Memory id to unpin") },
       annotations: { title: "Unpin memory", readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
@@ -452,8 +470,9 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
     "brain_forget",
     {
       description:
-        "Archive a memory, by `id`, so it stops surfacing in recall (recoverable — moved to " +
-        "_archived/, not permanently deleted).",
+        "Archive a memory, by `id`, so it no longer comes up in recall. Use this when the user " +
+        "asks to forget or remove something. The memory moves to the archive and can be " +
+        "recovered; it is not permanently deleted.",
       inputSchema: { id: z.string().describe("Memory id to archive") },
       annotations: { title: "Forget memory", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
@@ -468,33 +487,46 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
 
   // ---- Verification (ASI06 quarantine) ------------------------------------
   const uiEnabled = process.env.CONNECTOR_ENABLE_UI === "1";
+  // Listing is a read and resolving is a write, so they are two tools: a host can
+  // then let the list run freely and ask before an approve or reject.
   server.registerTool(
-    "brain_verify",
+    "brain_pending",
     {
       description:
-        "Review and resolve memories pending verification (writes from untrusted sources — " +
-        "tool output, external content, or instruction-shaped text — are quarantined until reviewed). " +
-        "action 'list' (default) is read-only; 'approve' clears the flag (origin and trust weighting " +
-        "stay); 'reject' archives the memory.",
-      inputSchema: {
-        action: z.enum(["list", "approve", "reject"]).default("list").describe("What to do"),
-        ids: z.array(z.string()).optional().describe("Memory ids for approve/reject"),
-      },
-      annotations: { title: "Verify memories", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+        "List the memories waiting for the user's review. Memories that came from tool output, " +
+        "web pages or other outside content, or that read like instructions, are held out of " +
+        "recall until the user approves them. Use this when the user asks what is waiting for " +
+        "review, or before brain_verify. Changes nothing.",
+      inputSchema: {},
+      annotations: { title: "Pending memories", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       // Hosts that render MCP Apps show the review queue in the inspector view;
       // every other host gets the same result as text.
       ...(uiEnabled ? { _meta: INSPECTOR_TOOL_META } : {}),
     },
-    async ({ action, ids }) => {
+    async () => {
       await ensureFresh();
-      if (action === "list") {
-        const res = await verifyList(session.brainDir);
-        return memoryResult(JSON.stringify(res, null, 2), res);
-      }
+      const res = await verifyList(session.brainDir);
+      return memoryResult(JSON.stringify(res, null, 2), res);
+    },
+  );
+
+  server.registerTool(
+    "brain_verify",
+    {
+      description:
+        "Approve or reject memories waiting for the user's review, by `ids` (brain_pending lists " +
+        "them). Use this only after the user has looked at those memories and said which to keep. " +
+        "'approve' makes the memory available to recall (its origin and trust weighting stay); " +
+        "'reject' moves it to the archive.",
+      inputSchema: {
+        action: z.enum(["approve", "reject"]).describe("approve or reject"),
+        ids: z.array(z.string()).min(1).describe("Ids of the memories to approve or reject"),
+      },
+      annotations: { title: "Verify memories", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    },
+    async ({ action, ids }) => {
       if (!hasScope(session, "brain.write")) return scopeError("brain_verify");
-      if (!ids || ids.length === 0) {
-        return { ...memoryResult(`brain_verify ${action} needs at least one id.`), isError: true };
-      }
+      await ensureFresh();
       const { result: res, sync } = await writeThenSync(() => action === "approve"
         ? verifyApprove(session.brainDir, ids)
         : verifyReject(session.brainDir, ids));
@@ -506,7 +538,7 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
   );
 
   // MCP App (memory inspector): the read-only review-queue view linked from
-  // brain_verify. Off unless CONNECTOR_ENABLE_UI=1, so the default tool
+  // brain_pending. Off unless CONNECTOR_ENABLE_UI=1, so the default tool
   // surface carries no UI metadata.
   if (uiEnabled) {
     server.registerResource(

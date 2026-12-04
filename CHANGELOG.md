@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Changed
+- **Connector: the review queue is its own read tool.** `brain_pending` lists
+  memories waiting for review; `brain_verify` now only approves or rejects, and
+  no longer accepts `action: "list"`. A tool that both read and wrote could not
+  carry one accurate read-only hint.
+- **Connector: tool descriptions say when to use each tool,** in plain words,
+  and the server instructions open with what Brain Memory is. Applications that
+  load tools on demand choose them from this text.
+- **Connector sign-in page** tells a first-time visitor that signing in creates
+  a free account with an empty brain, and what to say first.
+
 ## [0.7.0] - 2026-12-03
 
 Memories are now signed when written, agents can search past sessions, and the

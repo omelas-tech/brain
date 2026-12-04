@@ -1,5 +1,5 @@
 // The memory inspector (MCP App). With CONNECTOR_ENABLE_UI unset the server
-// carries no UI metadata at all; with it set, brain_verify points at a
+// carries no UI metadata at all; with it set, brain_pending points at a
 // `ui://` resource a host can render. The view itself is then driven the way a
 // host drives it — initialize handshake, then a tool result — against a
 // minimal DOM, to prove it renders the review queue and never interprets
@@ -92,24 +92,24 @@ async function main() {
   {
     const { client, close } = await connect("brain_ui_off");
     try {
-      const verify = (await client.listTools()).tools.find((t) => t.name === "brain_verify")!;
-      assert.equal(verify._meta, undefined, "no UI metadata on brain_verify by default");
+      const verify = (await client.listTools()).tools.find((t) => t.name === "brain_pending")!;
+      assert.equal(verify._meta, undefined, "no UI metadata on brain_pending by default");
       await assert.rejects(client.listResources(), "no resources capability by default");
     } finally { await close(); }
   }
-  console.log("  ① flag off → brain_verify carries no UI metadata, no resources");
+  console.log("  ① flag off → brain_pending carries no UI metadata, no resources");
 
-  // ② Flag on: brain_verify links the view, and the resource reads as an MCP App.
+  // ② Flag on: brain_pending links the view, and the resource reads as an MCP App.
   process.env.CONNECTOR_ENABLE_UI = "1";
   let queue: any;
   {
     const { client, close } = await connect("brain_ui_on");
     try {
       const tools = (await client.listTools()).tools;
-      const verify = tools.find((t) => t.name === "brain_verify")!;
+      const verify = tools.find((t) => t.name === "brain_pending")!;
       assert.equal((verify._meta as any).ui.resourceUri, INSPECTOR_URI);
       assert.equal((verify._meta as any)["ui/resourceUri"], INSPECTOR_URI);
-      for (const t of tools) if (t.name !== "brain_verify") assert.equal(t._meta, undefined, `${t.name} links no view`);
+      for (const t of tools) if (t.name !== "brain_pending") assert.equal(t._meta, undefined, `${t.name} links no view`);
 
       const res = await client.readResource({ uri: INSPECTOR_URI });
       const doc = res.contents[0] as any;
@@ -126,11 +126,11 @@ async function main() {
       await client.callTool({ name: "brain_memorize", arguments: {
         title: "<img src=x onerror=alert(1)>", content: "Text copied from a web page.", origin: "external",
       } });
-      queue = await client.callTool({ name: "brain_verify", arguments: { action: "list" } });
+      queue = await client.callTool({ name: "brain_pending", arguments: {} });
       assert.equal(queue.structuredContent.pending.length, 1);
     } finally { await close(); }
   }
-  console.log("  ② flag on → brain_verify links ui://brain/inspector, served as text/html;profile=mcp-app");
+  console.log("  ② flag on → brain_pending links ui://brain/inspector, served as text/html;profile=mcp-app");
 
   // ③ The view: handshake, then render the queue from a tool result.
   const view = runView();

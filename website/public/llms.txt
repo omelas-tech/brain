@@ -11,6 +11,8 @@ Brain Memory stores every memory as a human-readable Markdown file with YAML fro
 - [Quick Start](https://brainmemory.ai/docs/getting-started/quick-start): Get up and running with Brain Memory in under 5 minutes.
 - [Use Brain in Claude apps](https://brainmemory.ai/docs/getting-started/claude-apps): Recall your brain from Claude on the web, desktop, and your phone via the Brain connector (remote MCP).
 - [Use Brain in ChatGPT](https://brainmemory.ai/docs/getting-started/chatgpt): Recall and save your Brain Memory from ChatGPT through the hosted Brain connector (remote MCP).
+- [Connect other agents](https://brainmemory.ai/docs/getting-started/other-agents): Connect Grok Build (Cursor), GitHub Copilot, Gemini CLI, Antigravity, OpenCode, Devin Desktop (Windsurf), Zed, Cline and other MCP clients to the same brain through the hosted connector.
+- [Use Brain with OpenRouter](https://brainmemory.ai/docs/getting-started/openrouter): Give apps built on OpenRouter, or any OpenAI-compatible API, the same Brain Memory your coding agents use: recall on every turn plus brain_recall and brain_memorize tools.
 
 ## Concepts
 

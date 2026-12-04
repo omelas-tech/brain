@@ -12,69 +12,83 @@ export const metadata = docMeta("/docs/getting-started/claude-apps", {
 
 # Use Brain in Claude (web, desktop & mobile)
 
-Beyond the CLI plugin, you can reach your brain from the **Claude apps** — web, desktop, Cowork,
-and your **phone** — through the **Brain connector**, a remote [MCP](https://modelcontextprotocol.io)
-server hosted by Brain Cloud. Add it once on the web and it syncs to every Claude client on your account.
+Give the **Claude apps** (web, desktop, Cowork and your **phone**) a long-term memory through the
+**Brain Memory connector**, a remote [MCP](https://modelcontextprotocol.io) server hosted by Brain
+Cloud. Add it once on the web and it is available in every Claude client on your account. You do
+not need the CLI plugin: a free account is created the first time you sign in.
 
 <Callout type="info">
-  **Read _and_ write (beta).** The connector exposes seven tools: **Recall memories** and **Brain
-  status** (read), plus **Memorize**, **Pin**, **Unpin**, **Forget**, and **Verify memories**
-  (write). Writes prompt you for confirmation and sync back to Brain Cloud, so a memory you capture
-  on your phone shows up on your laptop. **Forget** archives a memory (recoverable — it moves to your
-  archive, it isn't permanently deleted). **Verify memories** lists memories waiting for review and
-  lets you approve them or reject them into the archive.
-</Callout>
-
-## Before you start
-
-You need a [Brain Cloud](https://app.brainmemory.ai) account and your brain pushed to it:
-
-```bash
-brain cloud login     # sign in (use the Google account you'll use in Claude)
-brain cloud push      # upload ~/.brain to the cloud
-```
-
-<Callout type="warning">
-  **Use one identity.** The connector serves the brain of whichever **Google account** you sign
-  into Claude with. Make sure that's the **same account** you logged into Brain Cloud with above —
-  otherwise the connector will open an empty brain.
+  **Read _and_ write (beta).** The connector has four read tools (**Recall memories**, **Brain
+  status**, **Review brain**, **Pending memories**) and six write tools (**Memorize**, **Pin
+  memory**, **Unpin memory**, **Forget memory**, **Verify memories**, **Use brain**). Writes sync
+  back to Brain Cloud, so a memory you capture on your phone shows up on your laptop, and Claude
+  asks before a write unless you chose **Always allow** for that tool. **Forget memory** archives a
+  memory (recoverable: it moves to your archive, it isn't permanently deleted). **Pending
+  memories** lists memories waiting for your review, and **Verify memories** approves them or
+  rejects them into the archive.
 </Callout>
 
 ## Add the connector
 
 <Steps>
-  <Step title="Open the connector settings">
-    On **claude.ai** (web), go to **Settings → Connectors → Add custom connector**.
-  </Step>
-  <Step title="Enter the URL">
-    Name it `Brain` and paste the server URL:
+  <Step title="Open the prefilled dialog">
+    [**Add Brain Memory to Claude**](https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Brain%20Memory&connectorUrl=https%3A%2F%2Fmcp.brainmemory.ai%2Fmcp) opens Claude's **Add custom connector** dialog with
+    the name and URL filled in. Claude shows a notice that the values came from a link; check
+    them and click **Add**.
+
+    Or do it by hand: on **claude.ai**, go to **Settings → Connectors → Add custom connector**,
+    name it `Brain Memory`, and paste the server URL. Leave **OAuth Client ID / Secret** blank.
 
     ```
     https://mcp.brainmemory.ai/mcp
     ```
-
-    Leave **OAuth Client ID / Secret blank** — the connector registers Claude automatically.
-    Click **Add**.
   </Step>
   <Step title="Sign in">
-    Claude opens a sign-in page → **Sign in with Google** with the account that holds your brain →
-    approve. The connector now shows its tools: **Recall memories**, **Brain status**, **Memorize**,
-    **Pin**, **Unpin**, and **Forget**.
+    Claude opens the Brain Memory sign-in page. **Sign in with Google** (or email) and you are
+    sent back to Claude, where the connector now appears in your list.
+
+    New to Brain Memory? Signing in creates a free account with an empty brain. Already use the
+    CLI plugin? Read **Already use the CLI plugin?** below first, so you sign in to the account
+    that holds your brain.
   </Step>
-  <Step title="Use it (incl. your phone)">
-    Connectors sync to all your Claude clients — open Claude on your **iPhone/Android** and it's
-    already there. Recall:
+  <Step title="Save your first memory">
+    Start a **new chat**. Open the **+** menu, go to **Connectors**, and check that **Brain
+    Memory** is switched on for this chat. Then tell Claude one thing worth keeping:
 
-    > *"Use Brain to recall what I decided about X."*
+    > *"Use Brain Memory to remember that I prefer short answers with the reasoning first."*
 
-    Or capture something — Claude will ask you to confirm the write:
+    Claude asks you to confirm the write the first time.
+  </Step>
+  <Step title="Ask for it back">
+    Open another new chat, on any device, and ask:
 
-    > *"Use Brain to remember: we picked Postgres over DynamoDB for the billing service."*
+    > *"What do you remember about how I like answers?"*
 
-    Then recall it later from any device. If Claude answers from general knowledge instead of
-    recalling, nudge it: *"use the Brain connector…"*.
+    Claude answers from your memory. If it answers from general knowledge instead, say *"use
+    Brain Memory"* in your message.
   </Step>
 </Steps>
+
+<Callout type="info">
+  **Plan limits are Claude's, not ours.** Claude's Free plan allows one custom connector. On Team
+  and Enterprise plans an Owner adds custom connectors for the organization, so a member may not
+  see the option.
+</Callout>
+
+## Already use the CLI plugin?
+
+Push your local brain to Brain Cloud before you connect, so Claude opens it instead of an empty one:
+
+```bash
+brain cloud login     # sign in (use the Google account you'll use on the sign-in page)
+brain cloud push      # upload ~/.brain to the cloud
+```
+
+<Callout type="warning">
+  **Use one identity.** The connector serves the brain of whichever account you choose on the
+  Brain Memory sign-in page. Make sure it is the **same account** you used for `brain cloud login`;
+  otherwise the connector opens an empty brain.
+</Callout>
 
 ## Make it automatic
 
@@ -109,9 +123,12 @@ time you sign in.
 
 - **"Server not found" when signing in** — your browser cached an old DNS answer; quit/reopen the
   browser (or clear its DNS cache) and retry the connect.
-- **Recall looks empty** — you're likely signed into Claude with a different Google account than the
-  one holding your brain, or a `brain cloud push` is due.
-- **Claude won't use it** — say *"use the Brain connector"* explicitly.
+- **Recall looks empty** — if you have not saved anything yet, that is expected: save a first
+  memory. If you use the CLI plugin, you likely signed in with a different account than the one
+  holding your brain, or a `brain cloud push` is due.
+- **Claude won't use it** — check **+ → Connectors** shows **Brain Memory** switched on for this
+  chat, and say *"use Brain Memory"* in your message.
+- **No "Add custom connector" option** — see the plan limits above.
 
 ## Prefer no cloud?
 

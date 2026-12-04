@@ -63,7 +63,18 @@ async function main() {
 
     const listed = (await client.listTools()).tools;
     const tools = listed.map((t) => t.name).sort();
-    assert.deepEqual(tools, ["brain_forget", "brain_memorize", "brain_pin", "brain_recall", "brain_review", "brain_status", "brain_unpin", "brain_use", "brain_verify"]);
+    assert.deepEqual(tools, ["brain_forget", "brain_memorize", "brain_pending", "brain_pin", "brain_recall", "brain_review", "brain_status", "brain_unpin", "brain_use", "brain_verify"]);
+    // Listing the review queue is a read and resolving it is a write: two tools, so a
+    // host can let the list run freely. Neither may mix the two.
+    const byName = Object.fromEntries(listed.map((t) => [t.name, t]));
+    assert.equal(byName.brain_pending.annotations?.readOnlyHint, true, "brain_pending is read-only");
+    assert.equal(byName.brain_verify.annotations?.readOnlyHint, false, "brain_verify is a write");
+    assert.deepEqual((byName.brain_verify.inputSchema as any).properties.action.enum, ["approve", "reject"], "brain_verify has no read action");
+    // The opening of the instructions has to stand alone (some hosts weigh only the start).
+    const opening = (client.getInstructions() ?? "").slice(0, 512);
+    assert.match(opening, /long-term memory/, "instructions open with what the server is");
+    assert.match(opening, /brain_recall/, "…and when to recall");
+    assert.match(opening, /brain_memorize/, "…and when to memorize");
     // Plugin directories reject a server unless every tool states these three hints.
     for (const t of listed) {
       for (const hint of ["readOnlyHint", "destructiveHint", "openWorldHint"] as const) {
