@@ -67,6 +67,25 @@ brain cloud push      # upload ~/.brain to the cloud
   Apps that use MCP servers can be limited to the ChatGPT desktop app there.
 </Callout>
 
+## Make it automatic
+
+ChatGPT decides when to call Brain, so in a new chat it may not recall or offer to save unless
+you ask. To make that the default, open **Settings → Personalization**, scroll to **Custom
+instructions**, and click **Edit** next to **ChatGPT** (or use a Project's instructions, to limit
+it to that project):
+
+```text
+I use the Brain Memory app as my long-term memory.
+- At the start of a conversation, recall from Brain Memory using the topic of my first
+  message before you answer, and use what it returns.
+- When I make a decision, state a preference, or share a fact about my work that I will
+  need again, offer in one line to remember it. Store it only after I agree.
+- When something I say replaces an older memory, supersede the old one instead of storing both.
+- Do not store small talk, one-off details, or anything I ask you to keep out of memory.
+```
+
+Nothing is stored without your yes.
+
 ## Keeping it current
 
 Writes from ChatGPT sync to Brain Cloud straight away. Memories you create locally reach an active

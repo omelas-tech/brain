@@ -76,6 +76,26 @@ brain cloud push      # upload ~/.brain to the cloud
   </Step>
 </Steps>
 
+## Make it automatic
+
+Claude decides when to call Brain, so in a new chat it may not recall or offer to save unless
+you ask. To make that the default, paste this into **Settings → Your Claude → Instructions**
+(**Settings → Account → Instructions for Claude** in the older settings layout). To limit it to
+one project, open the project and use **Set project instructions** instead:
+
+```text
+I use the Brain Memory connector as my long-term memory.
+- At the start of a conversation, call brain_recall with the topic of my first message
+  before you answer, and use what it returns.
+- When I make a decision, state a preference, or share a fact about my work that I will
+  need again, offer in one line to remember it. Store it only after I agree.
+- When something I say replaces an older memory, supersede the old one instead of storing both.
+- Do not store small talk, one-off details, or anything I ask you to keep out of memory.
+```
+
+Claude on the web has no session hooks like the CLI plugin, so this instruction is what makes
+recall happen without a prompt. Nothing is stored without your yes.
+
 ## Keeping it current
 
 Memories you **write from the apps sync back to Brain Cloud automatically** — capture on your phone,
