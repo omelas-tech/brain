@@ -13,7 +13,7 @@ Deep, first-class integrations that make `~/.brain/` the memory engine of always
 | **Git review** | A GitHub Actions check for your brain's git-sync repo: `brain audit` on every push and pull request, failing on memories it would quarantine and unbacked permission claims | [integrations/git-review](git-review/) |
 | **Kilo** | Runtime plugin (`chat.message` session-start injection, session event tracking, `BRAIN_AGENT` labeling) + slash commands, layered on the installer's native `--kilo` runtime | [integrations/kilo](kilo/) |
 | **ChatGPT** | App package (`plugin.json` + `mcp.json` + logo) for the OpenAI apps directory: the hosted MCP connector, signing in as a Client ID Metadata Document client with `private_key_jwt` | [integrations/chatgpt-plugin](chatgpt-plugin/) |
-| **Claude apps** | A skill for claude.ai / Claude desktop that teaches when to recall, how to memorize with honest provenance, and what never to do with a memory, over the hosted connector | [integrations/claude-skill](claude-skill/) |
+| **Claude apps** | A plugin for claude.ai / Claude desktop: the hosted connector plus a skill that teaches when to recall, when to offer to save, how to memorize with honest provenance, and what never to do with a memory. Built into `brain-memory-plugin.zip` by `website/scripts/build-skill-zip.mjs` | [integrations/claude-skill](claude-skill/) |
 
 Every integration shells out to the same `brain` CLI (from the [`brain-memory`](https://www.npmjs.com/package/brain-memory) npm package) for deterministic recall scoring, so all agents get identical rankings for the same query. Hosts that only need on-demand recall can skip these entirely and use the hosted MCP connector: `https://mcp.brainmemory.ai/mcp` (streamable-HTTP + OAuth).
 

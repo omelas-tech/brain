@@ -95,7 +95,30 @@ brain cloud push      # upload ~/.brain to the cloud
 ## Make it automatic
 
 Claude decides when to call Brain, so in a new chat it may not recall or offer to save unless
-you ask. To make that the default, paste this into **Settings → Your Claude → Instructions**
+you ask. Two things change that default. The plugin is the quicker one.
+
+### Add the Brain Memory plugin
+
+The plugin holds a skill: a short set of instructions Claude loads when your message calls for
+memory. With it, a plain "remember that…" is saved to Brain Memory, and when you mention a
+decision or preference while asking about something else, Claude ends its answer with a
+one-line offer to save it.
+
+1. Download [brain-memory-plugin.zip](/downloads/brain-memory-plugin.zip).
+2. Open [claude.ai/customize/plugins/yours](https://claude.ai/customize/plugins/yours), click
+   **Add**, then **Upload plugin**, and choose the file.
+3. The plugin's page should show the **Brain Memory** connector as **Connected** (it uses the
+   connector you already added) and a skill named **brain-memory**.
+
+Skills run in Claude's sandbox, so **Code execution and file creation** must be on under
+**Settings → Capabilities**. When a new version of the plugin is published here, upload it the
+same way; it replaces the old one. The source is in
+[integrations/claude-skill](https://github.com/omelas-tech/brain/tree/main/integrations/claude-skill).
+
+### Or use custom instructions
+
+If you would rather not add a plugin, or want recall at the start of every conversation, paste
+this into **Settings → Your Claude → Instructions**
 (**Settings → Account → Instructions for Claude** in the older settings layout). To limit it to
 one project, open the project and use **Set project instructions** instead:
 

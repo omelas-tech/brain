@@ -1,0 +1,11 @@
+{
+  "name": "brain-memory",
+  "displayName": "Brain Memory",
+  "version": "0.1.1",
+  "description": "Long-term memory shared across your AI tools. Adds the Brain Memory connector and a skill that tells Claude when to recall what you decided before and when to offer to save something new.",
+  "author": { "name": "Omelas", "email": "support@omelas.tech", "url": "https://omelas.tech" },
+  "homepage": "https://brainmemory.ai",
+  "repository": "https://github.com/omelas-tech/brain",
+  "license": "MIT",
+  "keywords": ["memory", "mcp", "connector"]
+}

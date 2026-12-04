@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added
+- **Claude apps plugin** (`integrations/claude-skill`): the hosted connector plus a skill, packaged as `brain-memory-plugin.zip` for **Plugins → Add → Upload plugin** on claude.ai. With it a plain "remember that…" is saved to Brain Memory, and a decision or preference mentioned in passing gets a one-line offer to save it.
+
 ### Changed
 - **Connector: the review queue is its own read tool.** `brain_pending` lists
   memories waiting for review; `brain_verify` now only approves or rejects, and
