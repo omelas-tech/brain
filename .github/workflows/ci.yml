@@ -99,7 +99,7 @@ jobs:
       - uses: actions/setup-node@v5
         if: steps.changes.outputs.changed == 'true'
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Install dependencies
         if: steps.changes.outputs.changed == 'true'
@@ -111,7 +111,7 @@ jobs:
 
       - name: Deploy to Cloudflare
         if: steps.changes.outputs.changed == 'true'
-        run: npx wrangler deploy
+        run: ./node_modules/.bin/wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
