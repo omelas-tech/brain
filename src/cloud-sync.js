@@ -221,6 +221,20 @@ function deleteConfig(brainDir) {
 // ---------------------------------------------------------------------------
 
 /**
+ * Change the saved config, starting from what is on disk NOW. A command reads
+ * the config, then asks for a token; if that refreshed the session, the copy the
+ * command still holds carries the old, already-used refresh token. Writing that
+ * copy back would throw the new one away, and the next refresh would be refused
+ * as a reuse (which also ends the whole session).
+ */
+function patchConfig(brainDir, change) {
+  const fresh = readConfig(brainDir) || {};
+  change(fresh);
+  writeConfig(brainDir, fresh);
+  return fresh;
+}
+
+/**
  * Get a valid access token, refreshing if needed.
  *
  * @param {string} brainDir
@@ -550,12 +564,13 @@ async function useBrain(brainDir, selector, opts = {}) {
   const previous = config.brain_id || null;
   if (brain.id === previous) return { brain, previous, changed: false, created };
 
-  config.brain_id = brain.id;
-  config.brain_name = brain.name || null;
-  delete config.base_checksum;
-  delete config.last_push;
-  delete config.last_pull;
-  writeConfig(brainDir, config);
+  patchConfig(brainDir, (c) => {
+    c.brain_id = brain.id;
+    c.brain_name = brain.name || null;
+    delete c.base_checksum;
+    delete c.last_push;
+    delete c.last_pull;
+  });
   return { brain, previous, changed: true, created };
 }
 
@@ -722,9 +737,10 @@ async function push(brainDir, opts = {}) {
     const result = JSON.parse(res.body);
 
     // Update config with last push time, and remember what the store now holds.
-    config.last_push = new Date().toISOString();
-    if (result.checksum) config.base_checksum = result.checksum;
-    writeConfig(brainDir, config);
+    patchConfig(brainDir, (c) => {
+      c.last_push = new Date().toISOString();
+      if (result.checksum) c.base_checksum = result.checksum;
+    });
     writeBase(brainDir, manifest, result.checksum);
 
     return { ...result, local_size: tarSize };
@@ -912,9 +928,10 @@ async function pull(brainDir, opts = {}) {
     unpackBrain(tmpFile, brainDir);
 
     // Update config, and remember which archive this brain is now based on.
-    config.last_pull = new Date().toISOString();
-    if (checksum) config.base_checksum = checksum;
-    writeConfig(brainDir, config);
+    patchConfig(brainDir, (c) => {
+      c.last_pull = new Date().toISOString();
+      if (checksum) c.base_checksum = checksum;
+    });
     writeBase(brainDir, null, null); // files left over from before are not part of that archive
 
     return { size_bytes: size, checksum, backup };
@@ -1105,8 +1122,7 @@ async function restoreVersion(brainDir, version) {
     unpackBrain(tmpFile, brainDir);
     if (auditTrail !== null) fs.writeFileSync(auditPath, auditTrail, { mode: 0o600 });
 
-    config.last_pull = new Date().toISOString();
-    writeConfig(brainDir, config);
+    patchConfig(brainDir, (c) => { c.last_pull = new Date().toISOString(); });
 
     return { restored_version: version, size_bytes: size, backup: backupPath };
   } finally {

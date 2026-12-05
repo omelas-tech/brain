@@ -325,6 +325,33 @@ describe('cloud-sync: push', () => {
     assert.ok(cloud.readConfig(brainDir).last_push, 'last_push timestamp written');
   });
 
+  it('a push that had to renew the session keeps the renewed tokens', async () => {
+    // The server hands out a new refresh token each time and refuses a used
+    // one. A push that wrote back the config it read before renewing would save
+    // the used token, and the next command would be told to log in again.
+    fs.writeFileSync(path.join(brainDir, 'index.json'), '{"memory_count":0}');
+    cloud.writeConfig(brainDir, loggedInConfig({ expires_at: Math.floor(Date.now() / 1000) - 100 }));
+    let current = 'refresh-1';
+    let n = 1;
+    routes['POST /auth/refresh'] = (req, res, body) => {
+      if (JSON.parse(body).refresh_token !== current) return send(res, 401, { error: 'invalid refresh token' });
+      n++;
+      current = `refresh-${n}`;
+      send(res, 200, { access_token: `access-${n}`, refresh_token: current, expires_at: Math.floor(Date.now() / 1000) - 100 });
+    };
+    routes['PUT /api/brains/:id/sync'] = (req, res) => {
+      assert.equal(req.headers['authorization'], 'Bearer access-2');
+      send(res, 200, { size_bytes: 1, file_count: 1, checksum: 'sha-abc' });
+    };
+    await cloud.push(brainDir);
+    const cfg = cloud.readConfig(brainDir);
+    assert.equal(cfg.refresh_token, 'refresh-2', 'the renewed refresh token was kept');
+    assert.equal(cfg.access_token, 'access-2');
+    assert.ok(cfg.last_push && cfg.base_checksum === 'sha-abc');
+    // The next command can renew again.
+    assert.equal(await cloud.getValidToken(brainDir), 'access-3');
+  });
+
   it('surfaces a server-side push error', async () => {
     fs.writeFileSync(path.join(brainDir, 'index.json'), '{}');
     cloud.writeConfig(brainDir, loggedInConfig());

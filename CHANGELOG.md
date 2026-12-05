@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-05
+
+### Fixed
+- **`brain cloud push` no longer ends the session it just renewed.** A cloud session is renewed every fifteen minutes, and each renewal replaces the saved refresh token. `push`, `pull --overwrite`, `restore` and `use` wrote back the copy of the config they had read before renewing, so the used token was saved over the new one. The next command was then refused with "Token refresh failed. Run cloud login again", and the server ended the session. Every such write now starts from the config on disk.
+
 ## [0.8.0] - 2026-12-05
 
 ### Added
