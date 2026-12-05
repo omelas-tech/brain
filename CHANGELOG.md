@@ -6,8 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-05
+
 ### Added
+- **`brain cloud sync`: push and pull now merge.** Sync used to move the whole brain as one archive, so whichever side wrote last replaced the other: a memory saved from Claude or ChatGPT made the next `brain cloud push` fail, and the two ways out both lost data (`pull` dropped local memories from the index, `push --force` discarded the chat app's). Sync now merges memory by memory. A memory on one side only ends up on both; a memory forgotten on one side is removed from the store and moved to `_archived/` on other devices; when both sides changed a memory the newer one wins, and if both edited its text the other version is kept in `.cloud/conflicts/`. `brain cloud push` merges by itself when the store has moved, `brain cloud pull` merges instead of overwriting (`--overwrite` keeps the old behaviour, now with a backup first), and `brain cloud sync` does both directions in one step. A backup is written to `.cloud/backups/` before anything local changes, and a merge that fails part-way undoes its own steps. A memory moved or rewritten on one device and only recalled on another keeps the move and the rewrite. A sync or push that would remove more than a fifth of the brain, on either side, stops unless `--allow-deletions` is given. The first sync after upgrading has no record of the last shared state, so it keeps everything from both sides and removes nothing.
 - **Claude apps plugin** (`integrations/claude-skill`): the hosted connector plus a skill, packaged as `brain-memory-plugin.zip` for **Plugins → Add → Upload plugin** on claude.ai. With it a plain "remember that…" is saved to Brain Memory, and a decision or preference mentioned in passing gets a one-line offer to save it.
+
+### Security
+- **An archive can no longer replace credentials or device-local state.** Extracting a downloaded snapshot (`cloud pull`, `restore --from cloud`) skips `.cloud/`, `.sync/` and `.local/` if a tampered archive carries them. During a merge the store's copy is untrusted input: unsafe ids and paths are skipped, links are never followed or written through, and `config.json` (quarantine and consent settings) is never taken from the store.
 
 ### Fixed
 - **Connector: a restart no longer signs ChatGPT users out.** Access tokens were held in memory, and ChatGPT asks the user to reconnect instead of refreshing after a 401. Live tokens are now kept with the rest of the sign-in state (stored hashed; the identity token they carry is encrypted at rest) and tokens that expired while the server was down are not restored.

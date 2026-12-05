@@ -359,6 +359,7 @@ describe('cloud-sync: pull', () => {
     const srcDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-remote-'));
     fs.mkdirSync(path.join(srcDir, 'personal'), { recursive: true });
     fs.writeFileSync(path.join(srcDir, 'personal', 'note.md'), 'pulled-content');
+    fs.writeFileSync(path.join(srcDir, 'index.json'), JSON.stringify({ memories: {} }));
     const remoteTar = cloud.packBrain(srcDir);
     const tarBytes = fs.readFileSync(remoteTar);
     routes['GET /api/brains/:id/sync'] = (req, res) => {

@@ -17,6 +17,7 @@ const path = require('path');
 const os = require('os');
 const https = require('https');
 const http = require('http');
+const merge = require('./cloud-merge');
 
 const CLOUD_DIR = '.cloud';
 const CONFIG_FILE = 'config.json';
@@ -616,14 +617,19 @@ function unpackBrain(tarPath, brainDir) {
   }
 }
 
-function copyExtracted(srcDir, destDir) {
+// Credentials, sync state and device-local data never come out of an archive: a
+// tampered snapshot must not be able to repoint this brain at another server.
+const NEVER_EXTRACTED = new Set(['.cloud', '.sync', '.local']);
+
+function copyExtracted(srcDir, destDir, top = true) {
   fs.mkdirSync(destDir, { recursive: true });
   for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
+    if (top && NEVER_EXTRACTED.has(merge.fold(entry.name))) continue;
     const srcPath = path.join(srcDir, entry.name);
     const destPath = path.join(destDir, entry.name);
     if (entry.isSymbolicLink()) continue;
     if (entry.isDirectory()) {
-      copyExtracted(srcPath, destPath);
+      copyExtracted(srcPath, destPath, false);
     } else if (entry.isFile()) {
       try {
         if (fs.lstatSync(destPath).isSymbolicLink()) fs.rmSync(destPath, { force: true });
@@ -645,7 +651,7 @@ class PushConflictError extends Error {
   constructor(remoteChecksum, baseChecksum) {
     super(
       'The store has changes you have not pulled, so nothing was uploaded. ' +
-      'Run `brain cloud pull` and push again, or `brain cloud push --force` to overwrite the store.'
+      'Run `brain cloud sync` to merge both sides, or `brain cloud push --force` to overwrite the store.'
     );
     this.name = 'PushConflictError';
     this.code = 'PUSH_CONFLICT';
@@ -674,6 +680,14 @@ async function push(brainDir, opts = {}) {
   if (!config.brain_id) throw new Error('No brain linked. Run cloud login again.');
 
   const token = await getValidToken(brainDir);
+
+  // What this upload will leave in the store, recorded so the next sync can
+  // tell what changed on each side. Taken before packing: anything written in
+  // between is then seen as equal on both sides, never as a deletion.
+  const manifest = localManifest(brainDir);
+  // An ordinary push that would empty most of the store is more likely a
+  // damaged local index than an intention. --force says it is intended.
+  if (!opts.force) merge.checkLocalRemovals(manifest, readBase(brainDir), opts.allowDeletions);
 
   // Pack ~/.brain/ into tar.gz
   const tarPath = packBrain(brainDir);
@@ -711,6 +725,7 @@ async function push(brainDir, opts = {}) {
     config.last_push = new Date().toISOString();
     if (result.checksum) config.base_checksum = result.checksum;
     writeConfig(brainDir, config);
+    writeBase(brainDir, manifest, result.checksum);
 
     return { ...result, local_size: tarSize };
   } finally {
@@ -719,24 +734,179 @@ async function push(brainDir, opts = {}) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Merge: the record of the last shared state, backups, and the merge itself
+// ---------------------------------------------------------------------------
+
+const BASE_FILE = 'base.json';
+const BACKUP_DIR = 'backups';
+const MAX_BACKUPS = 5;
+const MAX_SYNC_ATTEMPTS = 4;
+
+function localManifest(brainDir) {
+  try { return merge.manifestOf(merge.loadSide(brainDir)); } catch { return null; }
+}
+
+/**
+ * The manifest of the state this brain last shared with the store, or null. It
+ * is only trusted when it was recorded for the archive the config names: a base
+ * that describes some other archive would turn additions into deletions.
+ */
+function readBase(brainDir) {
+  const config = readConfig(brainDir);
+  if (!config || !config.base_checksum) return null;
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(resolvePaths(brainDir).cloudDir, BASE_FILE), 'utf-8'));
+    if (raw && raw.checksum === config.base_checksum && raw.brain_id === config.brain_id && merge.validBase(raw.manifest)) return raw.manifest;
+  } catch { /* none recorded */ }
+  return null;
+}
+
+function writeBase(brainDir, manifest, checksum) {
+  const { cloudDir } = resolvePaths(brainDir);
+  const file = path.join(cloudDir, BASE_FILE);
+  if (!manifest || !checksum) {
+    try { fs.rmSync(file, { force: true }); } catch { /* ignore */ }
+    return;
+  }
+  const config = readConfig(brainDir) || {};
+  fs.mkdirSync(cloudDir, { recursive: true });
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify({ checksum, brain_id: config.brain_id || null, manifest }), { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+
+/** A full local copy of the brain as it is now, kept beside the credentials. */
+function backupBrain(brainDir, prefix) {
+  const dir = path.join(resolvePaths(brainDir).cloudDir, BACKUP_DIR);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = path.join(dir, `${prefix}-${new Date().toISOString().replace(/[:.]/g, '')}.tar.gz`);
+  const packed = packBrain(brainDir);
+  try { fs.copyFileSync(packed, file); fs.chmodSync(file, 0o600); } finally { rmTmp(packed); }
+  const old = fs.readdirSync(dir).filter((n) => n.startsWith(`${prefix}-`)).sort();
+  while (old.length > MAX_BACKUPS) fs.rmSync(path.join(dir, old.shift()), { force: true });
+  return file;
+}
+
+function rebuildSearchIndex(brainDir) {
+  try {
+    const index = JSON.parse(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf-8'));
+    const tfidf = require('./tfidf');
+    const file = path.join(brainDir, tfidf.SEARCH_INDEX_FILE);
+    const tmp = `${file}.tmp.${require('crypto').randomBytes(4).toString('hex')}`;
+    fs.writeFileSync(tmp, JSON.stringify(tfidf.rebuildIndex(brainDir, index), null, 2) + '\n');
+    fs.renameSync(tmp, file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Download what the store holds and merge it into the local brain.
+ *
+ * Nothing local is lost: a backup is taken before the first change, the result
+ * is checked, and a failure puts the backup back.
+ *
+ * @returns {Promise<{report, remote_checksum, remote_manifest, backup, conflicts_dir, changed, empty_remote}>}
+ */
+async function mergeFromStore(brainDir, config, token, opts = {}) {
+  const url = `${config.api_url}/api/brains/${config.brain_id}/sync`;
+  const tmpFile = mkTmp('download.tar.gz');
+  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-merge-'));
+  try {
+    let checksum;
+    try {
+      ({ checksum } = await downloadFile(url, tmpFile, token));
+    } catch (err) {
+      if (/\(404\)/.test(err.message) && opts.emptyIsFine) return { empty_remote: true };
+      throw err;
+    }
+    const size = fs.statSync(tmpFile).size;
+    if (!checksum) checksum = require('crypto').createHash('sha256').update(fs.readFileSync(tmpFile)).digest('hex');
+    unpackBrain(tmpFile, staging);
+    const remoteManifest = merge.manifestOf(merge.loadSide(staging, { untrusted: true }));
+    const base = readBase(brainDir);
+
+    let plan;
+    let applied = null;
+    let backup = null;
+    for (let attempt = 0; ; attempt++) {
+      plan = merge.planMerge({ localDir: brainDir, remoteDir: staging, base, opts: { allowDeletions: !!opts.allowDeletions } });
+      if (!plan.changesLocal && plan.conflicts.length === 0) break;
+      // A safety net only: a failed merge undoes its own steps (below), because
+      // putting a whole backup back would also undo what another session wrote.
+      if (!backup) backup = backupBrain(brainDir, 'pre-sync');
+      const dangling = new Set(merge.verifyBrain(brainDir).missing);
+      try {
+        applied = merge.applyPlan(plan);
+      } catch (err) {
+        if (err.code === 'LOCAL_MOVED' && attempt < 3) continue; // another session wrote: plan again
+        throw new Error(`${err.message} Nothing was synced and the brain was left as it was. A backup from before is at ${backup}.`);
+      }
+      const check = merge.verifyBrain(brainDir, dangling);
+      if (!check.ok) {
+        applied.undo();
+        applied = null;
+        throw new Error(`The merged brain failed its check (${check.reason}). Nothing was synced and the brain was left as it was. A backup from before is at ${backup}.`);
+      }
+      break;
+    }
+    const changed = !!applied;
+    const reindexed = changed ? rebuildSearchIndex(brainDir) : true;
+    return {
+      report: plan.report, remote_checksum: checksum, remote_manifest: remoteManifest,
+      backup, conflicts_dir: applied ? applied.conflicts_dir : null, changed, reindexed, empty_remote: false, size_bytes: size,
+    };
+  } finally {
+    rmTmp(tmpFile);
+    try { fs.rmSync(staging, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
+}
+
 /**
  * Pull from the cloud into ~/.brain/.
  *
+ * By default this merges: memories that exist only here stay, memories that
+ * exist only in the store arrive, and where both changed the newer one wins.
+ * `overwrite: true` is the old behaviour — the store's files are written over
+ * the local ones.
+ *
  * @param {string} brainDir
- * @returns {Promise<{size_bytes: number, checksum: string|null}>}
+ * @param {Object} [opts]
+ * @param {boolean} [opts.overwrite]
+ * @param {boolean} [opts.allowDeletions]
+ * @returns {Promise<{size_bytes: number, checksum: string|null, report?: Object}>}
  */
-async function pull(brainDir) {
+async function pull(brainDir, opts = {}) {
   const config = readConfig(brainDir);
   if (!config) throw new Error('Not logged in. Run cloud login first.');
   if (!config.brain_id) throw new Error('No brain linked. Run cloud login again.');
 
   const token = await getValidToken(brainDir);
+
+  if (!opts.overwrite) {
+    const merged = await mergeFromStore(brainDir, config, token, { allowDeletions: opts.allowDeletions });
+    const fresh = readConfig(brainDir) || config;
+    fresh.last_pull = new Date().toISOString();
+    fresh.base_checksum = merged.remote_checksum;
+    writeConfig(brainDir, fresh);
+    // The shared state is what the store holds; what is only here shows up as
+    // a local change on the next sync.
+    writeBase(brainDir, merged.remote_manifest, merged.remote_checksum);
+    return {
+      size_bytes: merged.size_bytes, checksum: merged.remote_checksum, report: merged.report,
+      backup: merged.backup, conflicts_dir: merged.conflicts_dir, changed: merged.changed, reindexed: merged.reindexed,
+    };
+  }
+
   const url = `${config.api_url}/api/brains/${config.brain_id}/sync`;
   const tmpFile = mkTmp('download.tar.gz');
 
   try {
     const { checksum } = await downloadFile(url, tmpFile, token);
     const size = fs.statSync(tmpFile).size;
+    const backup = fs.existsSync(path.join(brainDir, 'index.json')) ? backupBrain(brainDir, 'pre-pull') : null;
 
     // Extract into ~/.brain/
     unpackBrain(tmpFile, brainDir);
@@ -745,11 +915,111 @@ async function pull(brainDir) {
     config.last_pull = new Date().toISOString();
     if (checksum) config.base_checksum = checksum;
     writeConfig(brainDir, config);
+    writeBase(brainDir, null, null); // files left over from before are not part of that archive
 
-    return { size_bytes: size, checksum };
+    return { size_bytes: size, checksum, backup };
   } finally {
     rmTmp(tmpFile);
   }
+}
+
+/**
+ * Bring this brain and the store to the same state, losing nothing on either
+ * side: download what changed there, merge, upload the result. If the store
+ * moves again while this runs, the upload is refused and the round repeats.
+ *
+ * @param {string} brainDir
+ * @param {Object} [opts]
+ * @param {boolean} [opts.allowDeletions] let a sync remove a large share of the brain
+ * @returns {Promise<{status: string, report: Object|null, checksum: string|null, backup: string|null, conflicts_dir: string|null}>}
+ */
+async function sync(brainDir, opts = {}) {
+  let config = readConfig(brainDir);
+  if (!config) throw new Error('Not logged in. Run cloud login first.');
+  if (!config.brain_id) throw new Error('No brain linked. Run cloud login again.');
+  const url = `${config.api_url}/api/brains/${config.brain_id}/sync`;
+
+  let report = null;
+  let backup = null;
+  let conflictsDir = null;
+  let downloaded = false;
+  let reindexed = true;
+
+  for (let attempt = 0; attempt < MAX_SYNC_ATTEMPTS; attempt++) {
+    const token = await getValidToken(brainDir);
+    config = readConfig(brainDir);
+
+    // Has the store moved since this brain last shared a state with it?
+    let remoteChecksum;
+    try {
+      const info = await jsonRequest(`${config.api_url}/api/brains/${config.brain_id}`, 'GET', null, token);
+      // null means "no archive yet"; a store that does not report a checksum
+      // at all leaves this undefined, and the round downloads to find out.
+      if (info.status === 200 && info.data && 'checksum' in info.data) remoteChecksum = info.data.checksum || null;
+    } catch { /* fall through to a download */ }
+
+    const base = readBase(brainDir);
+    let expect; // the checksum the upload must replace, or null for "must be empty"
+    if (remoteChecksum === null) {
+      expect = null;
+    } else if (remoteChecksum && base && remoteChecksum === config.base_checksum) {
+      const mine = localManifest(brainDir);
+      if (mine && merge.sameContent(mine, base)) {
+        return { status: downloaded ? 'downloaded' : 'in_sync', report, checksum: remoteChecksum, backup, conflicts_dir: conflictsDir, reindexed };
+      }
+      expect = remoteChecksum;
+    } else {
+      const merged = await mergeFromStore(brainDir, config, token, { allowDeletions: opts.allowDeletions, emptyIsFine: true });
+      if (merged.empty_remote) {
+        expect = null;
+      } else {
+        report = merged.report;
+        backup = backup || merged.backup;
+        conflictsDir = conflictsDir || merged.conflicts_dir;
+        downloaded = downloaded || merged.changed;
+        reindexed = reindexed && merged.reindexed;
+        const mine = localManifest(brainDir);
+        if (mine && merge.sameContent(mine, merged.remote_manifest)) {
+          const fresh = readConfig(brainDir);
+          fresh.last_pull = new Date().toISOString();
+          fresh.base_checksum = merged.remote_checksum;
+          writeConfig(brainDir, fresh);
+          writeBase(brainDir, merged.remote_manifest, merged.remote_checksum);
+          return { status: merged.changed ? 'downloaded' : 'in_sync', report, checksum: merged.remote_checksum, backup, conflicts_dir: conflictsDir, reindexed };
+        }
+        expect = merged.remote_checksum;
+      }
+    }
+
+    const manifest = localManifest(brainDir);
+    // Every upload passes this, including the one that skips the merge because
+    // the store has not moved.
+    merge.checkLocalRemovals(manifest, readBase(brainDir), opts.allowDeletions);
+    const tarPath = packBrain(brainDir);
+    try {
+      const res = await uploadFile(url, tarPath, token, expect ? { 'If-Match': `"${expect}"` } : { 'If-None-Match': '*' });
+      if (res.status === 412) continue; // the store moved while we merged: go round again
+      if (res.status !== 200) {
+        let message = res.body;
+        try { message = JSON.parse(res.body).error || res.body; } catch { /* not JSON */ }
+        throw new Error(`Sync upload failed (${res.status}): ${message}`);
+      }
+      const result = JSON.parse(res.body);
+      const fresh = readConfig(brainDir);
+      fresh.last_push = new Date().toISOString();
+      if (downloaded) fresh.last_pull = fresh.last_push;
+      if (result.checksum) fresh.base_checksum = result.checksum;
+      writeConfig(brainDir, fresh);
+      writeBase(brainDir, manifest, result.checksum);
+      return {
+        status: downloaded ? 'merged' : 'uploaded', report, checksum: result.checksum || null,
+        size_bytes: result.size_bytes, file_count: result.file_count, backup, conflicts_dir: conflictsDir, reindexed,
+      };
+    } finally {
+      rmTmp(tarPath);
+    }
+  }
+  throw new Error('The cloud copy kept changing while syncing. Nothing was lost; run `brain cloud sync` again.');
 }
 
 // ---------------------------------------------------------------------------
@@ -910,6 +1180,9 @@ module.exports = {
   PushConflictError,
   push,
   pull,
+  sync,
+  readBase,
+  backupBrain,
   listVersions,
   restoreVersion,
   status,

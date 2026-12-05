@@ -29,7 +29,7 @@ On each machine that should share the brain:
 ```bash
 pbpaste | brain cloud login --api-url https://store.example.com --token-stdin
 brain cloud push      # from the machine that has the memories
-brain cloud pull      # on the others
+brain cloud sync      # on the others, and from then on everywhere
 ```
 
 `--token-stdin` keeps the token out of your shell history. `--token TOKEN` and
@@ -42,16 +42,19 @@ to another host unless you pass `--allow-http`.
 
 ### Pushing from two machines
 
-`push` is conditional. If another machine has pushed since you last pulled, the
-store refuses the upload and nothing is overwritten:
+An upload is conditional: it names the archive it started from, so a machine that
+has not seen another's changes can never overwrite them by accident. When that
+happens, the CLI merges instead of refusing:
 
 ```
-Error: The store has changes you have not pulled, so nothing was uploaded.
-Run `brain cloud pull` and push again, or `brain cloud push --force` to overwrite the store.
+The cloud has changes this device has not seen. Merging both sides...
+
+✓ Synced. Both sides had changes; they were merged.
 ```
 
-Pull, then push. The store keeps the last five archives it replaced, so even a
-forced push can be undone: `brain restore --list --from cloud`, then
+`brain cloud sync` does the same on any machine, in either direction. The store
+keeps the last five archives it replaced, so even `brain cloud push --force` can
+be undone: `brain restore --list --from cloud`, then
 `brain restore --to <version> --from cloud`.
 
 ### Configuration

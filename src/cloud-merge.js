@@ -1,0 +1,902 @@
+/**
+ * Brain Memory — merge for cloud sync
+ *
+ * Push and pull used to move the whole brain as one archive, so whichever side
+ * wrote last replaced the other: a pull dropped local memories from the index,
+ * a forced push discarded what a chat app had saved. This module merges the two
+ * sides memory by memory instead.
+ *
+ * It is a three-way merge when this brain has a record of the state it last
+ * shared with the store (the "base", kept in .cloud/base.json): a memory missing
+ * on one side is then known to be either new on the other or deleted here. With
+ * no base (first sync after an upgrade, or a fresh login) it is a union, and
+ * nothing is deleted on either side.
+ *
+ * Safety rules, in order of precedence:
+ *   - Nothing local is ever destroyed. A memory removed elsewhere is moved to
+ *     _archived/ here; a file that loses a both-sides-edited conflict is kept in
+ *     .cloud/conflicts/. The caller also takes a full backup before applying.
+ *   - The other side is untrusted input. Ids and paths are validated, symlinks
+ *     are never followed or written through, and .cloud/.sync/.local/_archived
+ *     and config.json are never taken from it.
+ *   - A merge that would remove an implausible share of the brain stops.
+ *
+ * Zero external dependencies.
+ */
+
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+// Top-level entries that never travel (mirrors TAR_EXCLUDES in cloud-sync.js).
+const LOCAL_ONLY_TOP = new Set(['.sync', '.cloud', '.local', '_archived']);
+
+// Files with their own merge, or none.
+const INDEX_FILE = 'index.json';
+const ASSOC_FILE = 'associations.json';
+const CONTEXTS_FILE = 'contexts.json';
+const PINNED_FILE = 'pinned.json';
+const QUEUE_FILE = 'review-queue.json';
+const SKILLS_FILE = 'skills-index.json';
+const SEARCH_FILE = 'search-index.json'; // derived: rebuilt, never merged
+const SETTINGS_FILE = 'config.json'; // device settings: never taken from the store
+const AUDIT_FILE = 'audit.log';
+const STRUCTURED = new Set([
+  INDEX_FILE, ASSOC_FILE, CONTEXTS_FILE, PINNED_FILE, QUEUE_FILE, SKILLS_FILE,
+  SEARCH_FILE, SETTINGS_FILE, AUDIT_FILE,
+]);
+
+const MAX_CONTEXT_SESSIONS = 100;
+const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+class MergeError extends Error {
+  constructor(message, code) {
+    super(message);
+    this.name = 'MergeError';
+    this.code = code;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Small helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * How a path compares on a file system that ignores case and Unicode form
+ * (the macOS and Windows defaults). ".Cloud/config.json" from an archive IS
+ * ".cloud/config.json" there, so every check on untrusted names uses this.
+ */
+const fold = (s) => String(s).normalize('NFC').toLowerCase();
+
+const sha = (data) => crypto.createHash('sha256').update(data).digest('hex');
+
+/** JSON with sorted keys, so equal objects hash equally whatever their key order. */
+function stable(value) {
+  if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value).sort().map((k) => `${JSON.stringify(k)}:${stable(value[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(value === undefined ? null : value);
+}
+
+const hashOf = (value) => sha(stable(value));
+
+function isPlainObject(v) {
+  return !!v && typeof v === 'object' && !Array.isArray(v);
+}
+
+function safeKey(k) {
+  return typeof k === 'string' && k.length > 0 && !FORBIDDEN_KEYS.has(k);
+}
+
+function safeId(id) {
+  return typeof id === 'string' && ID_RE.test(id) && !FORBIDDEN_KEYS.has(id);
+}
+
+function skippedName(name) {
+  return name === '.DS_Store' || name.startsWith('._') || name.endsWith('.lock') || /\.tmp\.[0-9a-f]{8}$/.test(name);
+}
+
+/**
+ * A path from the other side that is safe to use inside a brain: relative,
+ * forward-slashed, already normal, and outside every local-only directory.
+ */
+function safeRelPath(rel) {
+  if (typeof rel !== 'string' || rel.length === 0 || rel.length > 1024) return false;
+  if (rel.includes('\0') || rel.includes('\\')) return false;
+  if (rel.startsWith('/') || /^[A-Za-z]:/.test(rel)) return false;
+  const parts = rel.split('/');
+  for (const part of parts) {
+    if (part === '' || part === '.' || part === '..') return false;
+    if (skippedName(part)) return false;
+  }
+  if (LOCAL_ONLY_TOP.has(fold(parts[0]))) return false;
+  return true;
+}
+
+/** A structured file under another spelling ("Config.json"): never a plain file. */
+function shadowsStructured(rel) {
+  const f = fold(rel);
+  return STRUCTURED.has(f) && rel !== f;
+}
+
+function safeMemoryPath(rel) {
+  return safeRelPath(rel) && rel.endsWith('.md') && rel.includes('/') && !STRUCTURED.has(fold(rel));
+}
+
+function readJSON(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf-8')); } catch { return null; }
+}
+
+/** The memory text without its frontmatter, so reinforcement alone is not an "edit". */
+function bodyOf(text) {
+  const m = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(text);
+  return (m ? text.slice(m[0].length) : text).trim();
+}
+
+function entryTime(entry) {
+  let t = 0;
+  for (const key of ['last_accessed', 'updated', 'modified', 'created']) {
+    const v = Date.parse(entry && entry[key]);
+    if (Number.isFinite(v) && v > t) t = v;
+  }
+  return t;
+}
+
+/** Every regular file under dir, as sorted forward-slash relative paths. Symlinks are not followed. */
+function walk(dir) {
+  const out = [];
+  const visit = (abs, rel) => {
+    let entries;
+    try { entries = fs.readdirSync(abs, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (skippedName(entry.name)) continue;
+      if (!rel && LOCAL_ONLY_TOP.has(fold(entry.name))) continue;
+      const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+      const childAbs = path.join(abs, entry.name);
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isDirectory()) visit(childAbs, childRel);
+      else if (entry.isFile()) out.push(childRel);
+    }
+  };
+  visit(dir, '');
+  return out.sort();
+}
+
+// ---------------------------------------------------------------------------
+// Reading one side
+// ---------------------------------------------------------------------------
+
+/**
+ * Read a brain directory into the shape the merge works on.
+ *
+ * @param {string} dir
+ * @param {Object} [opts]
+ * @param {boolean} [opts.untrusted] validate ids and paths, and drop what fails
+ * @returns {{dir, files: Map, index: Object|null, memories: Map, invalid: string[]}}
+ */
+function loadSide(dir, opts = {}) {
+  const files = new Map();
+  const folded = new Map(); // folded path → the path as spelled
+  for (const rel of walk(dir)) {
+    if (opts.untrusted) {
+      if (!safeRelPath(rel) || shadowsStructured(rel)) continue;
+      if (folded.has(fold(rel))) continue; // two spellings of one file: the first only
+    }
+    files.set(rel, sha(fs.readFileSync(path.join(dir, rel))));
+    if (!folded.has(fold(rel))) folded.set(fold(rel), rel);
+  }
+
+  const index = files.has(INDEX_FILE) ? readJSON(path.join(dir, INDEX_FILE)) : null;
+  const memories = new Map();
+  // Local entries the merge does not understand (an odd path, a shared file).
+  // They are the user's: carried through untouched, never merged or removed.
+  const opaque = new Map();
+  const invalid = [];
+  const invalidIds = new Set();
+  const seenPaths = new Set();
+  if (index && isPlainObject(index.memories)) {
+    for (const id of Object.keys(index.memories)) {
+      const entry = index.memories[id];
+      const reject = () => {
+        if (opts.untrusted) { invalid.push(String(id).slice(0, 80)); invalidIds.add(id); } else if (safeKey(id)) opaque.set(id, entry);
+      };
+      if (!safeId(id) || !isPlainObject(entry) || !safeMemoryPath(entry.path)) { reject(); continue; }
+      // Two ids claiming one file.
+      if (seenPaths.has(fold(entry.path))) { reject(); continue; }
+      const fileHash = files.get(entry.path) || null;
+      // An entry with no file behind it can not be recalled; from the other side it is damage.
+      if (!fileHash && opts.untrusted) { reject(); continue; }
+      seenPaths.add(fold(entry.path));
+      let body = null;
+      if (fileHash) body = sha(bodyOf(fs.readFileSync(path.join(dir, entry.path), 'utf-8')));
+      memories.set(id, { entry, e: hashOf(entry), f: fileHash, b: body, p: entry.path });
+    }
+  }
+  return { dir, files, folded, index, memories, opaque, invalid, invalidIds };
+}
+
+function keyedHashes(list, keyOf) {
+  const out = {};
+  if (!Array.isArray(list)) return out;
+  for (const item of list) {
+    const key = isPlainObject(item) ? keyOf(item) : null;
+    if (safeKey(key)) out[key] = hashOf(item);
+  }
+  return out;
+}
+
+const pinsOf = (dir) => { const j = readJSON(path.join(dir, PINNED_FILE)); return j && Array.isArray(j.pins) ? j : null; };
+const queueOf = (dir) => { const j = readJSON(path.join(dir, QUEUE_FILE)); return j && Array.isArray(j.queue) ? j : null; };
+const skillsOf = (dir) => { const j = readJSON(path.join(dir, SKILLS_FILE)); return j && Array.isArray(j.skills) ? j : null; };
+
+/**
+ * The record of a shared state: enough to tell, next time, what changed on
+ * each side. Holds hashes only — no memory text.
+ */
+function manifestOf(side) {
+  const memories = {};
+  for (const [id, m] of side.memories) memories[id] = { e: m.e, f: m.f, b: m.b, p: m.p };
+  for (const [id, entry] of side.opaque || []) memories[id] = { e: hashOf(entry), f: null, b: null, p: isPlainObject(entry) && typeof entry.path === 'string' ? entry.path : null };
+  const files = {};
+  for (const [rel, hash] of side.files) {
+    // Structured files are rewritten by a merge (key order, timestamps), so
+    // their bytes say nothing; what they mean is recorded below instead.
+    if (STRUCTURED.has(rel)) continue;
+    files[rel] = hash;
+  }
+  const assoc = side.files.has(ASSOC_FILE) ? readJSON(path.join(side.dir, ASSOC_FILE)) : null;
+  const ctx = side.files.has(CONTEXTS_FILE) ? readJSON(path.join(side.dir, CONTEXTS_FILE)) : null;
+  let auditLines = [];
+  if (side.files.has(AUDIT_FILE)) {
+    try { auditLines = fs.readFileSync(path.join(side.dir, AUDIT_FILE), 'utf-8').split('\n').filter((l) => l.length > 0); } catch { /* unreadable: treated as empty */ }
+  }
+  const pins = pinsOf(side.dir);
+  const queue = queueOf(side.dir);
+  const skills = skillsOf(side.dir);
+  return {
+    version: 1,
+    memories,
+    files,
+    pins: keyedHashes(pins && pins.pins, (p) => p.id),
+    queue: keyedHashes(queue && queue.queue, (q) => q.memory_id),
+    skills: keyedHashes(skills && skills.skills, (s) => s.name),
+    aux: {
+      edges: hashOf(assoc && isPlainObject(assoc.edges) ? assoc.edges : {}),
+      sessions: hashOf(keyedHashes(ctx && ctx.sessions, (x) => x.session_id)),
+      audit: sha([...new Set(auditLines)].sort().join('\n')),
+    },
+  };
+}
+
+/** Whether two sides hold the same brain (derived files aside). */
+function sameContent(a, b) {
+  const view = (x) => ({ m: x.memories, f: x.files, p: x.pins || {}, q: x.queue || {}, s: x.skills || {}, a: x.aux || {} });
+  return stable(view(a)) === stable(view(b));
+}
+
+/**
+ * Stop an upload that would take a large share of the shared memories out of
+ * the store. Used on the paths that upload without merging.
+ */
+function checkLocalRemovals(mine, base, allowDeletions) {
+  if (allowDeletions || !validBase(base) || !mine) return;
+  const total = Object.keys(base.memories).length;
+  let gone = 0;
+  for (const id of Object.keys(base.memories)) if (!Object.prototype.hasOwnProperty.call(mine.memories, id)) gone++;
+  if (gone > 5 && gone > Math.ceil(total * 0.2)) {
+    throw new MergeError(
+      `This upload would remove ${gone} of ${total} memories from the cloud, so nothing was changed. ` +
+      'If that is intended, run `brain cloud sync --allow-deletions`.',
+      'MASS_DELETION',
+    );
+  }
+}
+
+function validBase(base) {
+  return isPlainObject(base) && base.version === 1 && isPlainObject(base.memories) && isPlainObject(base.files);
+}
+
+// ---------------------------------------------------------------------------
+// Keyed three-way merge (pins, review queue, skills index)
+// ---------------------------------------------------------------------------
+
+/**
+ * @param {Object|null} baseHashes key → hash at the last shared state, or null
+ * @param {Array} local
+ * @param {Array} remote
+ * @param {Function} keyOf
+ * @param {Function} [keep] filter applied to the result
+ */
+function mergeKeyedList(baseHashes, local, remote, keyOf, keep) {
+  const l = new Map();
+  const r = new Map();
+  for (const item of Array.isArray(local) ? local : []) { const k = isPlainObject(item) ? keyOf(item) : null; if (safeKey(k)) l.set(k, item); }
+  for (const item of Array.isArray(remote) ? remote : []) { const k = isPlainObject(item) ? keyOf(item) : null; if (safeKey(k)) r.set(k, item); }
+  const out = [];
+  const hasBase = isPlainObject(baseHashes);
+  const baseOf = (k) => (hasBase && Object.prototype.hasOwnProperty.call(baseHashes, k) ? baseHashes[k] : null);
+  for (const [k, item] of l) {
+    const other = r.get(k);
+    const b = baseOf(k);
+    if (other === undefined) {
+      if (b && b === hashOf(item)) continue; // removed elsewhere, untouched here
+      out.push(item);
+    } else if (b && b === hashOf(item) && b !== hashOf(other)) {
+      out.push(other); // changed only elsewhere
+    } else {
+      out.push(item); // equal, changed only here, or changed on both: here wins
+    }
+  }
+  for (const [k, item] of r) {
+    if (l.has(k)) continue;
+    if (baseOf(k)) continue; // removed here
+    out.push(item);
+  }
+  return keep ? out.filter(keep) : out;
+}
+
+// ---------------------------------------------------------------------------
+// The plan
+// ---------------------------------------------------------------------------
+
+function archivedIds(localDir) {
+  const ids = new Set();
+  const arch = readJSON(path.join(localDir, '_archived', 'index.json'));
+  if (arch && isPlainObject(arch.memories)) for (const id of Object.keys(arch.memories)) ids.add(id);
+  try {
+    for (const line of fs.readFileSync(path.join(localDir, AUDIT_FILE), 'utf-8').split('\n')) {
+      if (!line.includes('"forget"') && !line.includes('"erase"')) continue;
+      try {
+        const ev = JSON.parse(line);
+        if ((ev.event === 'forget' || ev.event === 'erase' || ev.event === 'verify_reject') && typeof ev.id === 'string') ids.add(ev.id);
+      } catch { /* not a JSON line */ }
+    }
+  } catch { /* no audit log */ }
+  return ids;
+}
+
+function mergeAuditLog(localText, remoteText) {
+  const localLines = localText.split('\n').filter((l) => l.length > 0);
+  const seen = new Set(localLines);
+  const extra = remoteText.split('\n').filter((l) => l.length > 0 && l.length < 65536 && !seen.has(l));
+  if (extra.length === 0) return null;
+  const all = localLines.concat([...new Set(extra)]);
+  const stamped = all.map((line, i) => {
+    let ts = NaN;
+    try { ts = Date.parse(JSON.parse(line).ts); } catch { /* keep position */ }
+    return { line, i, ts };
+  });
+  if (stamped.every((s) => Number.isFinite(s.ts))) stamped.sort((a, b) => a.ts - b.ts || (a.line < b.line ? -1 : a.line > b.line ? 1 : 0));
+  return stamped.map((s) => s.line).join('\n') + '\n';
+}
+
+function mergeEdges(localAssoc, remoteAssoc, liveIds) {
+  const out = Object.create(null);
+  const take = (assoc, preferExisting) => {
+    if (!assoc || !isPlainObject(assoc.edges)) return;
+    for (const from of Object.keys(assoc.edges)) {
+      if (!safeId(from) || !liveIds.has(from) || !isPlainObject(assoc.edges[from])) continue;
+      for (const to of Object.keys(assoc.edges[from])) {
+        const edge = assoc.edges[from][to];
+        if (!safeId(to) || !liveIds.has(to) || !isPlainObject(edge)) continue;
+        if (!out[from]) out[from] = Object.create(null);
+        const have = out[from][to];
+        if (!have) { out[from][to] = edge; continue; }
+        if (preferExisting) {
+          // Both sides must reach the same answer, or they would overwrite each
+          // other forever: later use wins, and a tie is broken by content.
+          const a = Date.parse(have.last_activated) || 0;
+          const b = Date.parse(edge.last_activated) || 0;
+          if (b > a || (b === a && stable(edge) > stable(have))) out[from][to] = edge;
+        }
+      }
+    }
+  };
+  take(localAssoc, false);
+  take(remoteAssoc, true);
+  const edges = {};
+  for (const from of Object.keys(out).sort()) {
+    edges[from] = {};
+    for (const to of Object.keys(out[from])) edges[from][to] = out[from][to];
+  }
+  return edges;
+}
+
+/**
+ * Decide what a merge of `remoteDir` into `localDir` would do. Reads only.
+ *
+ * @param {Object} args
+ * @param {string} args.localDir
+ * @param {string} args.remoteDir extracted archive from the store (untrusted)
+ * @param {Object|null} args.base manifest of the last shared state, or null
+ * @param {Object} [args.opts]
+ * @param {boolean} [args.opts.allowDeletions] skip the mass-deletion stop
+ * @returns {Object} plan
+ */
+function planMerge({ localDir, remoteDir, base, opts = {} }) {
+  const local = loadSide(localDir);
+  const remote = loadSide(remoteDir, { untrusted: true });
+
+  const readable = (side) => isPlainObject(side.index) && isPlainObject(side.index.memories);
+  if (remote.files.size > 0 && !readable(remote)) {
+    throw new MergeError('The copy in the cloud has no readable index, so nothing was changed. Restore it with `brain restore --from cloud`, or overwrite it with `brain cloud push --force`.', 'REMOTE_DAMAGED');
+  }
+  if (local.files.has(INDEX_FILE) && !readable(local)) {
+    throw new MergeError('The local index.json can not be read, so nothing was changed.', 'LOCAL_DAMAGED');
+  }
+
+  const hasBase = validBase(base);
+  const baseMem = hasBase ? base.memories : {};
+  const baseFiles = hasBase ? base.files : {};
+  const inBase = (obj, k) => (Object.prototype.hasOwnProperty.call(obj, k) ? obj[k] : null);
+  const forgotten = archivedIds(localDir);
+
+  const report = {
+    three_way: hasBase,
+    from_cloud_new: 0, from_cloud_updated: 0,
+    to_cloud_new: 0, to_cloud_updated: 0,
+    removed_here: 0, removed_in_cloud: 0,
+    conflicts: 0, skipped: remote.invalid.length,
+    files_from_cloud: 0, files_removed_here: 0,
+  };
+
+  const merged = new Map(); // id → entry
+  const writes = []; // { rel, from } copy from the remote extraction
+  const moves = []; // { from, to } a memory that moved on the other side
+  const archives = []; // { id, entry } move local memory into _archived/
+  const conflicts = []; // { rel, from } keep the losing file aside
+  const memoryPaths = new Set();
+  for (const m of local.memories.values()) memoryPaths.add(m.p);
+  for (const m of remote.memories.values()) memoryPaths.add(m.p);
+  for (const entry of local.opaque.values()) if (isPlainObject(entry) && typeof entry.path === 'string') memoryPaths.add(entry.path);
+  for (const id of Object.keys(baseMem)) if (isPlainObject(baseMem[id]) && typeof baseMem[id].p === 'string') memoryPaths.add(baseMem[id].p);
+
+  const pathOwner = new Map(); // folded path → id, for the merged result
+  const claim = (id, entry) => {
+    const key = fold(entry.path);
+    const owner = pathOwner.get(key);
+    if (owner && owner !== id) return false;
+    pathOwner.set(key, id);
+    merged.set(id, entry);
+    return true;
+  };
+  // A path nothing here uses yet, under any spelling.
+  const free = (rel) => !pathOwner.has(fold(rel)) && !local.folded.has(fold(rel));
+  const same = (a, b) => !!a && !!b && a.e === b.e && a.f === b.f;
+  const newer = (r, l) => entryTime(r.entry) > entryTime(l.entry);
+
+  // Entries this side holds that the merge does not understand stay as they are.
+  for (const [id, entry] of local.opaque) {
+    merged.set(id, entry);
+    if (remote.memories.has(id)) report.skipped++;
+  }
+
+  // Local memories first: they keep their paths unless the other side moved them.
+  for (const [id, l] of local.memories) {
+    const r = remote.memories.get(id);
+    const b = inBase(baseMem, id);
+    if (!r) {
+      if (b && !remote.invalidIds.has(id)) {
+        // Removed elsewhere: archive it here. Recoverable, and whatever was
+        // edited here in the meantime is in the archived file.
+        archives.push({ id, entry: l.entry });
+        report.removed_here++;
+        continue;
+      }
+      claim(id, l.entry);
+      if (!b) report.to_cloud_new++; else report.to_cloud_updated++;
+      continue;
+    }
+    if (same(l, r)) { claim(id, l.entry); continue; }
+
+    let takeRemote;
+    if (b && same(l, b)) takeRemote = true;
+    else if (b && same(r, b)) takeRemote = false;
+    else if (l.b === r.b) takeRemote = newer(r, l); // same text: only counters and dates differ
+    else {
+      // The text differs. A side that merely recalled the memory must never
+      // beat the side that rewrote it, whatever the clocks say.
+      const lEdited = !b || l.b !== b.b;
+      const rEdited = !b || r.b !== b.b;
+      if (lEdited && !rEdited) takeRemote = false;
+      else if (rEdited && !lEdited) takeRemote = true;
+      else {
+        takeRemote = newer(r, l);
+        report.conflicts++;
+        if (!takeRemote) conflicts.push({ rel: r.p, from: path.join(remoteDir, r.p) });
+        else conflicts.push({ rel: l.p, from: path.join(localDir, l.p) });
+      }
+    }
+
+    // Where the file lives. Both sides must reach the same answer, or each
+    // would keep its own path and re-upload over the other forever.
+    let finalPath = l.p;
+    if (l.p !== r.p) {
+      let want;
+      if (b && b.p === l.p) want = r.p; // moved elsewhere
+      else if (b && b.p === r.p) want = l.p; // moved here
+      else want = l.p < r.p ? l.p : r.p; // moved on both, or no history
+      if (want !== l.p && free(want)) finalPath = want;
+    }
+    if (finalPath !== l.p) { moves.push({ from: l.p, to: finalPath }); memoryPaths.add(finalPath); }
+
+    const chosen = takeRemote ? r : l;
+    claim(id, chosen.entry.path === finalPath ? chosen.entry : { ...chosen.entry, path: finalPath });
+    if (takeRemote) {
+      if (l.f !== r.f) writes.push({ rel: finalPath, from: path.join(remoteDir, r.p) });
+      report.from_cloud_updated++;
+    } else {
+      report.to_cloud_updated++;
+    }
+  }
+
+  // Memories only the store has.
+  for (const [id, r] of remote.memories) {
+    if (local.memories.has(id) || local.opaque.has(id)) continue;
+    const b = inBase(baseMem, id);
+    if (b || forgotten.has(id)) { report.removed_in_cloud++; continue; } // removed here: stays removed
+    let entry = r.entry;
+    const here = local.files.get(entry.path);
+    const occupied = pathOwner.has(fold(entry.path)) || (here !== undefined && here !== r.f) || (here === undefined && local.folded.has(fold(entry.path)));
+    if (occupied) {
+      const suffix = id.replace(/[^A-Za-z0-9]/g, '').slice(-8) || 'cloud';
+      entry = { ...entry, path: entry.path.replace(/\.md$/, `-${suffix}.md`) };
+      if (!safeMemoryPath(entry.path) || !free(entry.path)) { report.skipped++; continue; }
+    }
+    claim(id, entry);
+    memoryPaths.add(entry.path);
+    if (local.files.get(entry.path) !== r.f) writes.push({ rel: entry.path, from: path.join(remoteDir, r.p) });
+    report.from_cloud_new++;
+  }
+
+  // A merge that removes an implausible share of the brain is more likely a
+  // damaged or wrong copy than an intention.
+  const guard = (count, total, where) => {
+    if (opts.allowDeletions) return;
+    if (count > 5 && count > Math.ceil(total * 0.2)) {
+      throw new MergeError(
+        `This sync would remove ${count} of ${total} memories ${where}, so nothing was changed. ` +
+        'If that is intended, run `brain cloud sync --allow-deletions`.',
+        'MASS_DELETION',
+      );
+    }
+  };
+  guard(report.removed_here, local.memories.size, 'from this device');
+  guard(report.removed_in_cloud, remote.memories.size, 'from the cloud');
+
+  // Every other file: three-way by content hash.
+  const deletes = [];
+  const generic = (rel) => !STRUCTURED.has(fold(rel)) && !memoryPaths.has(rel);
+  for (const [rel, lh] of local.files) {
+    if (!generic(rel)) continue;
+    const rh = remote.files.get(rel);
+    const bh = inBase(baseFiles, rel);
+    if (rh === undefined) {
+      if (bh && bh === lh) { deletes.push(rel); report.files_removed_here++; }
+      continue;
+    }
+    if (rh === lh) continue;
+    if (bh && bh === lh) { writes.push({ rel, from: path.join(remoteDir, rel) }); report.files_from_cloud++; continue; }
+    if (bh && bh === rh) continue;
+    // Changed on both sides. Here wins; the other copy is kept aside, except
+    // for directory summaries, which are derived.
+    if (path.posix.basename(rel) !== '_meta.json') conflicts.push({ rel, from: path.join(remoteDir, rel) });
+  }
+  // The same stop for other files: a store copy that lost a large share of them
+  // (a client that does not carry them, a damaged upload) must not empty this side.
+  if (!opts.allowDeletions) {
+    let genericCount = 0;
+    for (const rel of local.files.keys()) if (generic(rel)) genericCount++;
+    if (deletes.length > 20 && deletes.length > Math.ceil(genericCount * 0.2)) {
+      throw new MergeError(
+        `This sync would remove ${deletes.length} of ${genericCount} supporting files (skills, summaries, backups) from this device, so nothing was changed. ` +
+        'If that is intended, run `brain cloud sync --allow-deletions`.',
+        'MASS_DELETION',
+      );
+    }
+  }
+  for (const [rel] of remote.files) {
+    if (!generic(rel) || local.files.has(rel)) continue;
+    if (inBase(baseFiles, rel)) continue; // removed here
+    // Another spelling of a file that exists here would overwrite it on a
+    // file system that ignores case.
+    if (local.folded.has(fold(rel)) || pathOwner.has(fold(rel))) { report.skipped++; continue; }
+    writes.push({ rel, from: path.join(remoteDir, rel) });
+    report.files_from_cloud++;
+  }
+
+  // Structured files.
+  const liveIds = new Set(merged.keys());
+  const json = []; // { rel, data }
+  const text = []; // { rel, data, mode }
+
+  const localIndex = local.index && isPlainObject(local.index) ? local.index : null;
+  const remoteIndex = remote.index;
+  const indexOut = { ...(localIndex || {}) };
+  if (!localIndex && remoteIndex) {
+    for (const key of ['version', 'created', 'config']) if (remoteIndex[key] !== undefined) indexOut[key] = remoteIndex[key];
+  }
+  indexOut.memories = {};
+  for (const id of [...merged.keys()].sort()) if (safeKey(id)) indexOut.memories[id] = merged.get(id);
+  indexOut.memory_count = merged.size;
+  const localIndexChanged = !localIndex || stable(localIndex.memories || {}) !== stable(indexOut.memories);
+  if (localIndexChanged) json.push({ rel: INDEX_FILE, data: indexOut });
+
+  const lAssoc = readJSON(path.join(localDir, ASSOC_FILE));
+  const rAssoc = remote.files.has(ASSOC_FILE) ? readJSON(path.join(remoteDir, ASSOC_FILE)) : null;
+  if (lAssoc || rAssoc) {
+    const edges = mergeEdges(lAssoc, rAssoc, liveIds);
+    if (!lAssoc || stable(lAssoc.edges || {}) !== stable(edges)) json.push({ rel: ASSOC_FILE, data: { ...(lAssoc || { version: 1 }), edges } });
+  }
+
+  const lCtx = readJSON(path.join(localDir, CONTEXTS_FILE));
+  const rCtx = remote.files.has(CONTEXTS_FILE) ? readJSON(path.join(remoteDir, CONTEXTS_FILE)) : null;
+  if (rCtx && Array.isArray(rCtx.sessions)) {
+    const mine = lCtx && Array.isArray(lCtx.sessions) ? lCtx.sessions : [];
+    const when = (s) => Date.parse(s && (s.ended || s.started)) || 0;
+    const byId = new Map();
+    const loose = []; // local sessions with no usable id are kept as they are
+    for (const s of mine) {
+      if (isPlainObject(s) && safeKey(s.session_id)) byId.set(s.session_id, s); else loose.push(s);
+    }
+    for (const s of rCtx.sessions) {
+      if (!isPlainObject(s) || !safeKey(s.session_id)) continue;
+      const have = byId.get(s.session_id);
+      // One answer on both sides: the later record, a tie broken by content.
+      if (!have || when(s) > when(have) || (when(s) === when(have) && stable(s) > stable(have))) byId.set(s.session_id, s);
+    }
+    const sorted = loose.concat([...byId.values()])
+      .sort((a, b) => when(a) - when(b) || (stable(a) < stable(b) ? -1 : stable(a) > stable(b) ? 1 : 0))
+      .slice(-MAX_CONTEXT_SESSIONS);
+    // Rewrite only when the sessions themselves differ; a different order alone
+    // is not worth touching the file (and taking a backup) for.
+    const bag = (list) => list.map((x) => stable(x)).sort().join('\n');
+    if (!lCtx || bag(mine) !== bag(sorted)) json.push({ rel: CONTEXTS_FILE, data: { ...(lCtx || { version: 1 }), sessions: sorted } });
+  }
+
+  const keyed = (file, field, reader, keyOf, baseHashes, keep) => {
+    const l = reader(localDir);
+    const r = remote.files.has(file) ? reader(remoteDir) : null;
+    if (!l && !r) return;
+    const mergedList = mergeKeyedList(hasBase ? baseHashes : null, l && l[field], r && r[field], keyOf, keep);
+    if (!l || stable(l[field]) !== stable(mergedList)) json.push({ rel: file, data: { ...(l || r), [field]: mergedList } });
+  };
+  keyed(PINNED_FILE, 'pins', pinsOf, (p) => p.id, hasBase ? base.pins : null, (p) => liveIds.has(p.id));
+  keyed(QUEUE_FILE, 'queue', queueOf, (q) => q.memory_id, hasBase ? base.queue : null, (q) => liveIds.has(q.memory_id));
+  keyed(SKILLS_FILE, 'skills', skillsOf, (s) => s.name, hasBase ? base.skills : null, null);
+
+  if (remote.files.has(AUDIT_FILE)) {
+    let mine = '';
+    try { mine = fs.readFileSync(path.join(localDir, AUDIT_FILE), 'utf-8'); } catch { /* none yet */ }
+    const mergedLog = mergeAuditLog(mine, fs.readFileSync(path.join(remoteDir, AUDIT_FILE), 'utf-8'));
+    if (mergedLog !== null) text.push({ rel: AUDIT_FILE, data: mergedLog, mode: 0o600 });
+  }
+
+  const changesLocal = writes.length + moves.length + archives.length + deletes.length + json.length + text.length > 0;
+  return { localDir, remoteDir, report, writes, moves, archives, deletes, conflicts, json, text, changesLocal, localIndexHash: local.files.get(INDEX_FILE) || null };
+}
+
+// ---------------------------------------------------------------------------
+// Applying a plan
+// ---------------------------------------------------------------------------
+
+/**
+ * Resolve `rel` inside `root` for writing. Refuses a path whose existing parent
+ * resolves outside the brain (a symlinked directory).
+ */
+function destFor(root, rel) {
+  if (!safeRelPath(rel) && !(rel.startsWith('_archived/') && safeRelPath(rel.slice('_archived/'.length)))) {
+    throw new MergeError(`Refusing to write outside the brain: ${rel}`, 'UNSAFE_PATH');
+  }
+  const realRoot = fs.realpathSync(root);
+  const dest = path.join(realRoot, ...rel.split('/'));
+  let probe = path.dirname(dest);
+  while (!fs.existsSync(probe)) probe = path.dirname(probe);
+  const realProbe = fs.realpathSync(probe);
+  if (realProbe !== realRoot && !realProbe.startsWith(realRoot + path.sep)) {
+    throw new MergeError(`Refusing to write through a link that leaves the brain: ${rel}`, 'UNSAFE_PATH');
+  }
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  let st = null;
+  try { st = fs.lstatSync(dest); } catch { st = null; }
+  if (st && st.isDirectory()) throw new MergeError(`A directory is in the way of ${rel}`, 'UNSAFE_PATH');
+  return dest;
+}
+
+/**
+ * File operations that remember how to undo themselves. A merge that fails
+ * part-way takes back exactly what it did — not a whole-brain restore, which
+ * would also take back what another session wrote in the meantime.
+ */
+function journal() {
+  const done = [];
+  return {
+    write(dest, data, mode) {
+      let st = null;
+      try { st = fs.lstatSync(dest); } catch { st = null; }
+      if (st && st.isSymbolicLink()) {
+        // Never write through a link: replace it.
+        done.push({ op: 'link', dest, target: fs.readlinkSync(dest) });
+        fs.rmSync(dest, { force: true });
+      } else if (st) {
+        done.push({ op: 'write', dest, prev: fs.readFileSync(dest), mode: st.mode & 0o777 });
+      } else {
+        done.push({ op: 'create', dest });
+      }
+      const tmp = `${dest}.tmp.${crypto.randomBytes(4).toString('hex')}`;
+      fs.writeFileSync(tmp, data, mode ? { mode } : undefined);
+      fs.renameSync(tmp, dest);
+    },
+    rename(from, to) {
+      fs.renameSync(from, to);
+      done.push({ op: 'rename', from, to });
+    },
+    remove(target) {
+      const prev = fs.readFileSync(target);
+      const mode = fs.lstatSync(target).mode & 0o777;
+      fs.rmSync(target, { force: true });
+      done.push({ op: 'remove', dest: target, prev, mode });
+    },
+    tree(dir) { done.push({ op: 'tree', dir }); },
+    undo() {
+      for (const step of done.reverse()) {
+        try {
+          if (step.op === 'write' || step.op === 'remove') {
+            fs.mkdirSync(path.dirname(step.dest), { recursive: true });
+            fs.writeFileSync(step.dest, step.prev, { mode: step.mode });
+          } else if (step.op === 'create') fs.rmSync(step.dest, { force: true });
+          else if (step.op === 'link') { fs.rmSync(step.dest, { force: true }); fs.symlinkSync(step.target, step.dest); }
+          else if (step.op === 'rename') fs.renameSync(step.to, step.from);
+          else if (step.op === 'tree') fs.rmSync(step.dir, { recursive: true, force: true });
+        } catch { /* keep undoing the rest */ }
+      }
+      done.length = 0;
+    },
+  };
+}
+
+function indexHash(localDir) {
+  try { return sha(fs.readFileSync(path.join(localDir, INDEX_FILE))); } catch { return null; }
+}
+
+/**
+ * Carry out a plan on the local brain. The caller has already taken a backup.
+ * Order: memory and other files first, the index last, so the index never
+ * names a file that is not there yet. If anything fails, every step already
+ * taken is undone before the error is thrown.
+ *
+ * @returns {{conflicts_dir: string|null, undo: Function}}
+ */
+function applyPlan(plan, opts = {}) {
+  const { localDir } = plan;
+  const now = opts.now || new Date().toISOString();
+  const moved = () => new MergeError('The brain changed while syncing.', 'LOCAL_MOVED');
+
+  // The local index moved since the plan was made (another session wrote).
+  if (indexHash(localDir) !== plan.localIndexHash) throw moved();
+
+  // Read every source before writing anything: a missing source aborts cleanly.
+  const sources = plan.writes.map((w) => {
+    const st = fs.lstatSync(w.from);
+    if (!st.isFile()) throw new MergeError(`Not a regular file in the downloaded copy: ${w.rel}`, 'UNSAFE_PATH');
+    return { rel: w.rel, data: fs.readFileSync(w.from) };
+  });
+
+  const j = journal();
+  let conflictsDir = null;
+  try {
+    if (plan.conflicts.length > 0) {
+      conflictsDir = path.join(localDir, '.cloud', 'conflicts', now.replace(/[:.]/g, ''));
+      j.tree(conflictsDir);
+      for (const c of plan.conflicts) {
+        if (!safeRelPath(c.rel)) continue;
+        const dest = path.join(conflictsDir, ...c.rel.split('/'));
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, fs.readFileSync(c.from), { mode: 0o600 });
+      }
+    }
+
+    for (const m of plan.moves || []) {
+      const from = path.join(fs.realpathSync(localDir), ...m.from.split('/'));
+      let ok = false;
+      try { ok = fs.lstatSync(from).isFile(); } catch { ok = false; }
+      if (!ok) continue; // nothing to move; a write below may still create the file
+      const to = destFor(localDir, m.to);
+      if (fs.existsSync(to)) throw new MergeError(`Something is already at ${m.to}`, 'UNSAFE_PATH');
+      j.rename(from, to);
+    }
+
+    for (const s of sources) j.write(destFor(localDir, s.rel), s.data);
+
+    if (plan.archives.length > 0) {
+      const archPath = path.join(localDir, '_archived', 'index.json');
+      const arch = readJSON(archPath) || { version: 1, archived_count: 0, memories: {} };
+      if (!isPlainObject(arch.memories)) arch.memories = {};
+      for (const { id, entry } of plan.archives) {
+        let archivedPath = null;
+        const src = path.join(fs.realpathSync(localDir), ...entry.path.split('/'));
+        let isFile = false;
+        try { isFile = fs.lstatSync(src).isFile(); } catch { isFile = false; }
+        if (isFile) {
+          let rel = `_archived/${entry.path}`;
+          if (fs.existsSync(path.join(localDir, ...rel.split('/')))) rel = rel.replace(/\.md$/, `-${now.replace(/[^0-9]/g, '')}.md`);
+          const dest = destFor(localDir, rel);
+          if (fs.existsSync(dest)) throw new MergeError(`The archive already holds ${rel}`, 'ARCHIVE_TAKEN');
+          j.rename(src, dest);
+          archivedPath = rel;
+        }
+        arch.memories[id] = {
+          path: entry.path, archived_path: archivedPath, title: entry.title, type: entry.type,
+          cognitive_type: entry.cognitive_type, strength: entry.strength, salience: entry.salience,
+          confidence: entry.confidence, tags: entry.tags || [], archived_date: now,
+          archived_reason: 'removed on another device (cloud sync)',
+        };
+      }
+      arch.archived_count = Object.keys(arch.memories).length;
+      fs.mkdirSync(path.dirname(archPath), { recursive: true });
+      j.write(archPath, JSON.stringify(arch, null, 2) + '\n');
+    }
+
+    for (const rel of plan.deletes) {
+      if (!safeRelPath(rel)) continue;
+      const target = path.join(fs.realpathSync(localDir), ...rel.split('/'));
+      let isFile = false;
+      try { isFile = fs.lstatSync(target).isFile(); } catch { isFile = false; }
+      if (isFile) j.remove(target);
+    }
+
+    for (const t of plan.text) j.write(destFor(localDir, t.rel), t.data, t.mode);
+    for (const item of plan.json.filter((x) => x.rel !== INDEX_FILE)) {
+      j.write(destFor(localDir, item.rel), JSON.stringify(item.data, null, 2) + '\n');
+    }
+    // The index goes last, and only if no other session wrote it meanwhile:
+    // ours was computed from the one we read, and would drop what they added.
+    const indexItem = plan.json.find((x) => x.rel === INDEX_FILE);
+    if (indexHash(localDir) !== plan.localIndexHash) throw moved();
+    if (indexItem) j.write(destFor(localDir, INDEX_FILE), JSON.stringify({ ...indexItem.data, last_updated: now }, null, 2) + '\n');
+  } catch (err) {
+    j.undo();
+    throw err;
+  }
+
+  return { conflicts_dir: conflictsDir, undo: () => j.undo() };
+}
+
+/** The indexed memories that have no file. */
+function verifyBrain(dir, known) {
+  const index = readJSON(path.join(dir, INDEX_FILE));
+  if (!index || !isPlainObject(index.memories)) return { ok: false, missing: [], reason: 'index.json is not readable' };
+  const missing = [];
+  for (const id of Object.keys(index.memories)) {
+    const p = index.memories[id] && index.memories[id].path;
+    let ok = false;
+    try { ok = typeof p === 'string' && fs.lstatSync(path.join(dir, ...p.split('/'))).isFile(); } catch { ok = false; }
+    if (!ok) missing.push(id);
+  }
+  // Entries that were already without a file before the merge are not its doing.
+  const fresh = known ? missing.filter((id) => !known.has(id)) : missing;
+  return { ok: fresh.length === 0, missing, reason: fresh.length ? `${fresh.length} indexed memories have no file` : null };
+}
+
+module.exports = {
+  MergeError,
+  LOCAL_ONLY_TOP,
+  loadSide,
+  manifestOf,
+  sameContent,
+  validBase,
+  checkLocalRemovals,
+  fold,
+  planMerge,
+  applyPlan,
+  verifyBrain,
+  // exported for tests
+  safeRelPath,
+  safeMemoryPath,
+  safeId,
+  mergeKeyedList,
+  mergeAuditLog,
+  bodyOf,
+};

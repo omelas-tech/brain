@@ -15,7 +15,7 @@
  *   brain recall "<query>" [--project P] [--task T] [--top N] [--context] [--reindex]
  *   brain memorize [--sync]          Store memories from a JSON payload on stdin
  *   brain reinforce <id> [<id>...]   Spaced reinforcement + Hebbian co-retrieval
- *   brain cloud <login|logout|push|pull|status>
+ *   brain cloud <login|logout|sync|push|pull|status>
  *   brain --help | brain --version
  */
 
@@ -114,7 +114,7 @@ Portability
                               memory dirs) with the command to import each
 
 Sync
-  cloud <login|logout|push|pull|status>
+  cloud <login|logout|sync|push|pull|status>
   restore --list [--from git|cloud]
                               List restore points (Git history or Cloud snapshots)
   restore --to <point> [--from git|cloud]

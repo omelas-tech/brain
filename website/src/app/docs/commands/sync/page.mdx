@@ -22,8 +22,9 @@ Sync your brain across devices using Brain Cloud, Git remote push/pull, or file-
 
 **Cloud Sync (Brain Cloud):**
 - `cloud login` — Authenticate via device code flow
-- `cloud push` — Upload `~/.brain/` to Brain Cloud
-- `cloud pull` — Download from Brain Cloud
+- `cloud sync` — Merge this device and Brain Cloud, so both hold everything
+- `cloud push` — Upload `~/.brain/` to Brain Cloud (merges first if the cloud changed)
+- `cloud pull` — Merge Brain Cloud's changes into `~/.brain/`
 - `cloud status` — Show connection info
 - `cloud logout` — Clear stored credentials
 
@@ -68,8 +69,10 @@ The easiest way to sync — no Git setup required. Push your brain to [Brain Clo
 
     ```
     /brain:sync cloud login
-    /brain:sync cloud pull
+    /brain:sync cloud sync
     ```
+
+    From then on, `cloud sync` on either machine brings both up to date.
   </Step>
 </Steps>
 
@@ -79,8 +82,9 @@ Brain Cloud is also reachable via the `brain cloud` CLI for use outside of agent
 
 ```bash
 brain cloud login          # Authenticate
-brain cloud push           # Upload ~/.brain/
-brain cloud pull           # Download to ~/.brain/
+brain cloud sync           # Merge this device and the cloud
+brain cloud push           # Upload ~/.brain/ (merges first if the cloud changed)
+brain cloud pull           # Merge the cloud's changes into ~/.brain/
 brain cloud status         # Show connection info
 brain cloud brains         # List the account's brains
 brain cloud use <name>     # Sync with another brain
@@ -97,19 +101,31 @@ brain cloud brains                   # * marks the brain this device syncs with
 brain cloud use Work                 # switch; add --create to make a new one
 ```
 
-Names match ignoring case. Switching changes only which brain this device syncs with: `~/.brain/` is left as it is. Run `brain cloud pull` to load the brain you switched to. A push into a brain that already holds memories this device has not pulled is refused, so one brain's memories never land on top of another's by accident.
+Names match ignoring case. Switching changes only which brain this device syncs with: `~/.brain/` is left as it is. Run `brain cloud pull --overwrite` to replace the local memories with the brain you switched to, or `brain cloud sync` to merge the two.
 
 In Claude.ai and other MCP hosts, ask the agent which brains you have (`brain_status`) and to switch (`brain_use`). The connector remembers your choice for later sessions. Use the same brain on both sides, or memories saved in one will not show up in the other.
 
-### When a Push Is Refused
+### When Both Sides Changed
 
-A push names the archive it started from. If another device pushed since you last pulled, the store refuses the upload and nothing is overwritten:
+Memories saved from Claude or ChatGPT land in Brain Cloud, not on your machine, so the cloud often holds changes this device has not seen. `brain cloud sync` (and `brain cloud push`, when it finds the cloud has moved) merges the two sides memory by memory:
 
 ```
-Error: The store has changes you have not pulled, so nothing was uploaded.
+✓ Synced. Both sides had changes; they were merged.
+  1 new from the cloud
+  8 new from this device
+  Backup taken before changing anything: ~/.brain/.cloud/backups/pre-sync-….tar.gz
 ```
 
-Run `brain cloud pull`, then `brain cloud push` again. `brain cloud push --force` uploads anyway and replaces what the store holds; the store keeps a snapshot of what it replaced, so `brain restore --from cloud` can undo it.
+- A memory that exists on one side only ends up on both.
+- A memory you forgot on one device is removed from the cloud. On your other devices it is moved to `_archived/`, where it can be recovered; it is never deleted outright.
+- If both sides changed the same memory, the newer one wins. If both edited its text, the other version is kept in `~/.brain/.cloud/conflicts/`.
+- Before anything local changes, a backup of the brain is written to `~/.brain/.cloud/backups/` (the last five are kept).
+
+A sync that would remove more than a fifth of the brain stops and changes nothing, because that usually means one copy is damaged. If the removal is intended, run `brain cloud sync --allow-deletions`.
+
+Two commands still replace one side with the other, and say so: `brain cloud push --force` overwrites the cloud (the store keeps a snapshot, so `brain restore --from cloud` can undo it), and `brain cloud pull --overwrite` writes the cloud's files over the local ones.
+
+The first sync after upgrading from a version without merging has no record of the last shared state, so it keeps everything from both sides and removes nothing. A memory forgotten in a chat app before the upgrade can reappear once; forget it again and it stays gone.
 
 ### A Self-Hosted Store
 

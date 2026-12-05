@@ -46,7 +46,7 @@ A guardrail on agent memory can do four things to a write or a read: **allow** i
 | `brain reinforce` | write | Strength and association weights only. |
 | `brain forget` | write | Archives; `--deep` erases every reference. |
 | `brain import` | read | Emits a digest of past transcripts; the agent then writes through `brain memorize`, so every gate applies. |
-| `brain cloud pull`, sync pull | write | Bulk. Pulled memories keep the origin and flags they were written with. |
+| `brain cloud sync`, `cloud pull`, `cloud push` when the store moved, sync pull | write | Bulk. Merged memories keep the origin and flags they were written with. The store's copy is treated as untrusted input: ids and paths are validated, links are never followed or written through, and credentials, device settings (`config.json`) and the local archive are never taken from it. A merge that would remove more than a fifth of the brain stops. |
 | `brain restore` | write | Replaces the whole brain with a snapshot. The audit log is carried forward. |
 | `brain pin` | promote | Refused for pending memories and for unbacked authorization claims. |
 | `brain unpin` | write | |

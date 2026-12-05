@@ -30,8 +30,9 @@ The simplest option — push your brain to [Brain Cloud](https://app.brainmemory
 
 ```
 /brain:sync cloud login    # One-time device code auth
-/brain:sync cloud push     # Upload
-/brain:sync cloud pull     # Download
+/brain:sync cloud sync     # Merge this device and the cloud; nothing is lost on either side
+/brain:sync cloud push     # Upload (merges first if the cloud changed)
+/brain:sync cloud pull     # Merge the cloud's changes into this device
 ```
 
 Free tier includes 20MB of storage. See the [sync command docs](/docs/commands/sync) for full details.

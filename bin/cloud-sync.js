@@ -11,8 +11,9 @@
  *   brain cloud logout                  Clear stored credentials
  *   brain cloud brains                  List the account's brains
  *   brain cloud use NAME|ID [--create]  Sync with another brain
+ *   brain cloud sync                    Merge this brain and the cloud, losing nothing
  *   brain cloud push [--force]          Upload ~/.brain/ to the cloud
- *   brain cloud pull                    Download from the cloud to ~/.brain/
+ *   brain cloud pull [--overwrite]      Merge the cloud's changes into ~/.brain/
  *   brain cloud status                  Show connection and sync status
  */
 
@@ -39,8 +40,9 @@ Commands:
   brains                  List the account's brains; * marks the linked one
   use NAME|ID [--create]  Sync with another brain. ~/.brain/ is left as it is:
                           pull to load that brain, or push into an empty one
-  push [--force]          Upload ~/.brain/ to the cloud
-  pull                    Download from the cloud to ~/.brain/
+  sync                    Merge this brain and the cloud: nothing is lost on either side
+  push [--force]          Upload ~/.brain/ to the cloud (merges first if the cloud changed)
+  pull [--overwrite]      Merge the cloud's changes into ~/.brain/ (--overwrite replaces local files)
   status                  Show connection and sync status
 
 Self-hosted store (brain-store):
@@ -50,7 +52,9 @@ Self-hosted store (brain-store):
   login --api-url URL                  With BRAIN_STORE_TOKEN set in the environment
   --allow-http                         Permit plain HTTP to a host other than this machine
 
-push refuses to overwrite changes it has not pulled. --force uploads anyway.
+When the cloud has changes this device has not seen, push merges both sides
+before uploading. --force uploads anyway and replaces what the cloud holds.
+A sync that would remove a large share of the brain stops; --allow-deletions lets it through.
 `.trim());
     process.exit(0);
   }
@@ -72,7 +76,10 @@ push refuses to overwrite changes it has not pulled. --force uploads anyway.
       await cmdPush(args);
       break;
     case 'pull':
-      await cmdPull();
+      await cmdPull(args);
+      break;
+    case 'sync':
+      await cmdSync(args);
       break;
     case 'status':
       await cmdStatus();
@@ -164,8 +171,9 @@ async function cmdUse(args) {
   }
   console.log(`✓ Now syncing with "${result.brain.name}" (${result.brain.id})${result.created ? ' — new' : ''}`);
   console.log('  ~/.brain/ is unchanged. Next:');
-  console.log('    brain cloud pull   replace it with this brain\'s memories');
-  console.log('    brain cloud push   upload it, if this brain is still empty');
+  console.log('    brain cloud pull --overwrite   replace it with this brain\'s memories');
+  console.log('    brain cloud sync               merge it with this brain\'s memories');
+  console.log('    brain cloud push               upload it, if this brain is still empty');
 }
 
 /**
@@ -196,7 +204,17 @@ function cmdLogout() {
 
 async function cmdPush(args) {
   console.log('Packing ~/.brain/ ...');
-  const result = await cloud.push(BRAIN_DIR, { force: args.includes('--force') });
+  let result;
+  try {
+    result = await cloud.push(BRAIN_DIR, { force: args.includes('--force'), allowDeletions: args.includes('--allow-deletions') });
+  } catch (err) {
+    if (err.code !== 'PUSH_CONFLICT') throw err;
+    // The store has changes this brain has not seen (a chat app or another
+    // device saved something). Merge both sides instead of asking the user to
+    // choose which one to lose.
+    console.log('The cloud has changes this device has not seen. Merging both sides...');
+    return printSync(await cloud.sync(BRAIN_DIR, { allowDeletions: args.includes('--allow-deletions') }));
+  }
   console.log();
   console.log('✓ Push complete!');
   console.log(`  Size:     ${formatBytes(result.size_bytes)}`);
@@ -204,15 +222,55 @@ async function cmdPush(args) {
   console.log(`  Checksum: ${result.checksum}`);
 }
 
-async function cmdPull() {
+async function cmdPull(args) {
   console.log('Downloading from cloud...');
-  const result = await cloud.pull(BRAIN_DIR);
+  const overwrite = args.includes('--overwrite');
+  const result = await cloud.pull(BRAIN_DIR, { overwrite, allowDeletions: args.includes('--allow-deletions') });
   console.log();
-  console.log('✓ Pull complete!');
-  console.log(`  Size:     ${formatBytes(result.size_bytes)}`);
-  if (result.checksum) {
-    console.log(`  Checksum: ${result.checksum}`);
+  if (overwrite) {
+    console.log('✓ Pull complete! Local files were overwritten with the cloud copy.');
+    console.log(`  Size:     ${formatBytes(result.size_bytes)}`);
+    if (result.backup) console.log(`  Backup of what was here: ${result.backup}`);
+    return;
   }
+  console.log(result.changed ? '✓ Pull complete! Cloud changes were merged into this brain.' : '✓ Nothing new in the cloud.');
+  printReport(result);
+  console.log('  Memories that exist only here were kept. Run `brain cloud sync` to upload them.');
+}
+
+async function cmdSync(args) {
+  console.log('Syncing with the cloud...');
+  printSync(await cloud.sync(BRAIN_DIR, { allowDeletions: args.includes('--allow-deletions') }));
+}
+
+function printSync(result) {
+  console.log();
+  const headline = {
+    in_sync: '✓ Already in sync. Nothing to do.',
+    uploaded: '✓ Synced. Your changes were uploaded.',
+    downloaded: '✓ Synced. Cloud changes were merged into this brain.',
+    merged: '✓ Synced. Both sides had changes; they were merged.',
+  }[result.status] || '✓ Synced.';
+  console.log(headline);
+  printReport(result);
+}
+
+function printReport(result) {
+  const r = result.report;
+  if (r) {
+    const line = (n, text) => { if (n > 0) console.log(`  ${n} ${text}`); };
+    line(r.from_cloud_new, 'new from the cloud');
+    line(r.from_cloud_updated, 'updated from the cloud');
+    line(r.to_cloud_new, 'new from this device');
+    line(r.to_cloud_updated, 'updated on this device');
+    line(r.removed_here, 'removed elsewhere, moved to _archived/ here');
+    line(r.removed_in_cloud, 'removed here, now removed from the cloud');
+    line(r.conflicts, 'edited on both sides: the newer text was kept');
+    line(r.skipped, 'entries from the cloud skipped as invalid');
+  }
+  if (result.conflicts_dir) console.log(`  The other versions are kept in ${result.conflicts_dir}`);
+  if (result.backup) console.log(`  Backup taken before changing anything: ${result.backup}`);
+  if (result.reindexed === false) console.log('  The search index could not be rebuilt. Run: brain recall --reindex');
 }
 
 async function cmdStatus() {

@@ -111,7 +111,7 @@ describe('cloud-sync against brain-store', () => {
       assert.equal(err.name, 'PushConflictError');
       assert.equal(err.code, 'PUSH_CONFLICT');
       assert.equal(err.remote_checksum, fromDesktop.checksum);
-      assert.match(err.message, /brain cloud pull/);
+      assert.match(err.message, /brain cloud sync/);
       return true;
     });
 
@@ -130,7 +130,7 @@ describe('cloud-sync against brain-store', () => {
   it('pull, then push, carries both devices\' memories', async () => {
     await cloud.pull(laptop);
     const pushed = await cloud.push(laptop);
-    assert.equal(pushed.file_count, 4); // index.json + one, two, three
+    assert.equal(pushed.file_count, 5); // index.json, the search index a merge rebuilds, and one, two, three
 
     await cloud.pull(desktop);
     for (const name of ['one.md', 'two.md', 'three.md']) {
@@ -204,7 +204,7 @@ describe('cloud-sync against brain-store', () => {
       }
     });
 
-    it('explains a conflict and exits non-zero; --force goes through', async () => {
+    it('push merges when the store moved, instead of refusing; --force still overwrites', async () => {
       const a = newBrain('cli-a');
       const b = newBrain('cli-b');
       try {
@@ -214,12 +214,20 @@ describe('cloud-sync against brain-store', () => {
         remember(a, 'from-a.md', 'a');
         await run(a, ['push']);
         remember(b, 'from-b.md', 'b');
-        await assert.rejects(run(b, ['push']), (err) => {
-          assert.notEqual(err.status, 0);
-          assert.match(err.stderr, /have not pulled/);
-          return true;
-        });
+        const out = await run(b, ['push']);
+        assert.match(out, /Merging both sides/);
+        assert.match(out, /Both sides had changes; they were merged/);
+        assert.ok(fs.existsSync(path.join(b, 'professional', 'from-a.md')), 'the other device\'s memory arrived');
+        await run(a, ['sync']);
+        assert.ok(fs.existsSync(path.join(a, 'professional', 'from-b.md')), 'and this one reached the other device');
+        assert.match(await run(a, ['sync']), /Already in sync/);
+
+        remember(a, 'later-a.md', 'a again');
+        await run(a, ['push']);
+        remember(b, 'later-b.md', 'b again');
         assert.match(await run(b, ['push', '--force']), /Push complete/);
+        await run(a, ['pull', '--overwrite']);
+        assert.ok(fs.existsSync(path.join(a, 'professional', 'later-b.md')));
       } finally {
         for (const dir of [a, b]) fs.rmSync(dir, { recursive: true, force: true });
       }

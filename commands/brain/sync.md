@@ -9,10 +9,11 @@ You are managing synchronization for the Brain Memory system. This enables manua
 
 **CRITICAL RULES:**
 - NEVER auto-sync — always require explicit user action
-- NEVER silently overwrite files on pull/import — show a preview first
+- NEVER silently overwrite files on import or `cloud pull --overwrite` — show a preview first
 - NEVER display passphrases or secrets in output
 - Push operations execute immediately (no confirmation) — the user said "push"
-- Pull/import operations warn before overwriting local data
+- `cloud sync`, `cloud push` and a plain `cloud pull` merge and lose nothing, so they run without confirmation
+- Git pull, import and `cloud pull --overwrite` warn before overwriting local data
 
 ## First run — auto-initialize if missing
 
@@ -47,8 +48,9 @@ Parse the user's input to determine the subcommand:
 **Cloud Sync (Brain Cloud API):**
 - `cloud login [--api-url URL]` → Authenticate via device code flow
 - `cloud login --api-url URL --token-stdin` → Authenticate to a self-hosted `brain-store` with a token
-- `cloud push` → Upload ~/.brain/ to Brain Cloud
-- `cloud pull` → Download from Brain Cloud to ~/.brain/
+- `cloud sync` → Merge ~/.brain/ and Brain Cloud so both hold everything (the everyday command)
+- `cloud push` → Upload ~/.brain/ to Brain Cloud (merges first if the cloud changed)
+- `cloud pull` → Merge Brain Cloud's changes into ~/.brain/ without uploading
 - `cloud status` → Show cloud connection info
 - `cloud logout` → Clear stored credentials
 
@@ -141,13 +143,48 @@ Then return — do not attempt the push.
      Checksum: <checksum>
    ```
 
-3. **If the push is refused because the store has changes that were not pulled**
-   (`The store has changes you have not pulled`): nothing was uploaded and nothing
-   was lost. Tell the user another device pushed first, then run `brain cloud pull`
-   followed by `brain cloud push`. Only use `brain cloud push --force` when the user
-   explicitly asks to overwrite what the store holds; it discards the other
-   device's changes (the store keeps a snapshot, so it can be undone with
+3. **If the cloud has changes this device has not seen** (a chat app or another
+   device saved something), the CLI merges both sides by itself and prints what
+   moved, for example:
+   ```
+   ✓ Synced. Both sides had changes; they were merged.
+     1 new from the cloud
+     8 new from this device
+     Backup taken before changing anything: <path>
+   ```
+   Relay those lines. Nothing is lost on either side. Only use
+   `brain cloud push --force` when the user explicitly asks to overwrite what the
+   store holds (the store keeps a snapshot, so it can be undone with
    `brain restore --from cloud`).
+
+---
+
+## `/brain:sync cloud sync`
+
+The everyday command: after it, this device and the cloud hold the same memories.
+
+1. **Check logged in.** If not, suggest `cloud login`.
+2. **Run `brain cloud sync` immediately** — no confirmation needed. It downloads
+   what changed in the cloud, merges memory by memory, and uploads the result.
+3. **Relay the result lines** (how many memories came from the cloud, went to the
+   cloud, or were removed).
+
+How the merge decides:
+- A memory that exists on one side only is kept on both.
+- A memory forgotten on one side is removed from the cloud and moved to
+  `_archived/` on other devices (recoverable). It is never deleted outright.
+- If both sides changed the same memory, the newer one wins. If both edited its
+  text, the other version is kept in `~/.brain/.cloud/conflicts/`.
+- A backup of the local brain is written to `~/.brain/.cloud/backups/` before
+  anything local changes.
+
+**If the sync stops with "would remove N of M memories"**: nothing was changed.
+This means one side lost a large share of the brain. Tell the user the numbers
+and ask before re-running with `--allow-deletions`. Never add that flag on your
+own judgment.
+
+**If it stops with "no readable index"**: the cloud copy is damaged. Nothing
+was changed locally. Offer `brain restore --list --from cloud`.
 
 ---
 
@@ -157,26 +194,22 @@ Then return — do not attempt the push.
 
 1. **Check logged in.**
 
-2. **Warn about overwrite:**
+2. **Run `brain cloud pull`** — no confirmation needed. It merges the cloud's
+   changes into `~/.brain/`; memories that exist only on this device are kept.
+   It does not upload: run `brain cloud sync` for that.
+
+3. **Relay the result lines.**
+
+4. **Only if the user asks to replace the local brain with the cloud copy**, use
+   `brain cloud pull --overwrite`. Warn first:
    ```
-   📥 Cloud Pull Preview:
+   📥 Cloud Pull (overwrite) Preview:
      Source: <api_url>
-     ⚠️  This will overwrite local files with the cloud version.
+     ⚠️  This writes the cloud's files over the local ones. Memories that exist
+        only on this device will drop out of the index.
    ```
-
-3. **Ask for confirmation.**
-
-4. **Execute pull:**
-   - Run `brain cloud pull` (or call `pull()` from `src/cloud-sync.js`).
-   - Downloads tar.gz from `GET /api/brains/{id}/sync` and extracts to `~/.brain/`.
-   - Show result:
-   ```
-   ✓ Pull complete!
-     Size:     <size>
-   ```
-
-5. **Rebuild index:**
-   - After pull, run the index manager to rebuild `~/.brain/index.json`.
+   Ask for confirmation, then run it. A backup is written to
+   `~/.brain/.cloud/backups/` first.
 
 ---
 
