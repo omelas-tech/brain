@@ -30,6 +30,15 @@ const TAR_EXCLUDES = ['.sync', '.cloud', '.local', '.DS_Store'];
 // HTTP helpers (zero-dependency, works on Node >= 18)
 // ---------------------------------------------------------------------------
 
+// A store redirect inherits authentication and can also inherit an upload body.
+function storeRedirect(from, location) {
+  const target = new URL(location, from);
+  if (target.origin !== new URL(from).origin || target.username || target.password) {
+    throw new Error('Store redirect changes the authorized origin');
+  }
+  return target.href;
+}
+
 /**
  * Make an HTTP(S) request. Returns { status, headers, body }.
  *
@@ -57,7 +66,13 @@ function request(url, opts = {}, _redirectCount = 0) {
     const req = mod.request(reqOpts, (res) => {
       // Follow redirects
       if ([301, 302, 307, 308].includes(res.statusCode) && res.headers.location) {
-        const redirectUrl = new URL(res.headers.location, url).href;
+        res.resume();
+        let redirectUrl;
+        try {
+          redirectUrl = storeRedirect(url, res.headers.location);
+        } catch (error) {
+          return reject(error);
+        }
         // For 307/308, preserve method and body; for 301/302, switch to GET.
         // When dropping the body we must also drop the body-describing headers,
         // or the redirected GET advertises a Content-Length it never sends and
@@ -72,7 +87,6 @@ function request(url, opts = {}, _redirectCount = 0) {
           }
           newOpts = { ...opts, method: 'GET', body: undefined, headers };
         }
-        res.resume(); // drain the response
         return resolve(request(redirectUrl, newOpts, _redirectCount + 1));
       }
 
@@ -157,8 +171,13 @@ function downloadFile(url, destPath, token, _redirectCount = 0) {
     const req = mod.request(reqOpts, (res) => {
       // Follow redirects
       if ([301, 302, 307, 308].includes(res.statusCode) && res.headers.location) {
-        const redirectUrl = new URL(res.headers.location, url).href;
         res.resume();
+        let redirectUrl;
+        try {
+          redirectUrl = storeRedirect(url, res.headers.location);
+        } catch (error) {
+          return reject(error);
+        }
         return resolve(downloadFile(redirectUrl, destPath, token, _redirectCount + 1));
       }
 
