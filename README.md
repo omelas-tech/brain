@@ -68,7 +68,7 @@ For other applications, add the address as a custom connector and sign in when a
 [ChatGPT](https://brainmemory.ai/docs/getting-started/chatgpt), and
 [Connect other agents](https://brainmemory.ai/docs/getting-started/other-agents) for Grok Build
 (formerly Cursor), GitHub Copilot, Gemini CLI, Devin Desktop (formerly Windsurf), Zed, Cline and
-more. Apps on OpenRouter or another OpenAI-compatible API can use
+more, including Replit Agent, Lovable and an importable n8n workflow. Apps on OpenRouter or another OpenAI-compatible API can use
 [`integrations/openrouter`](integrations/openrouter/).
 
 For the Claude apps there is also a plugin that adds a skill to the connector, so Claude knows when

@@ -264,6 +264,33 @@ In `~/.qwen/settings.json`:
   registers clients automatically. If sign-in fails, tell us at support@omelas.tech.
 </Callout>
 
+## App builders and workflows
+
+### Replit Agent
+
+[Add Brain Memory to Replit](https://replit.com/integrations?mcp=eyJkaXNwbGF5TmFtZSI6IkJyYWluIE1lbW9yeSIsImJhc2VVcmwiOiJodHRwczovL21jcC5icmFpbm1lbW9yeS5haS9tY3AifQ%3D%3D). The link fills in the server name and address. You can also add a custom MCP server from Replit’s Integrations page using `https://mcp.brainmemory.ai/mcp`.
+
+Sign in to Replit, review the server details, and authorize Brain Memory with the account that holds your brain. Replit discovers the OAuth client settings automatically. In an Agent chat, ask **“Call Brain Memory’s brain_status once and tell me whether it succeeded.”** Then try recalling a decision you previously saved for that project. [Replit MCP setup](https://docs.replit.com/features/mcp/overview)
+
+### Lovable
+
+1. Open **Connectors → Add custom → MCP server**. Name the connection **Brain Memory** and enter `https://mcp.brainmemory.ai/mcp`.
+2. Leave authentication on **OAuth**, choose **Add & authorize**, and sign in to Brain. Each builder connects their own account.
+3. In a Lovable chat, ask **“Use Brain Memory to call brain_status.”** Once it succeeds, ask Lovable to recall a specific project decision before planning a change.
+
+This is a personal chat connection for the builder. Your published app’s users have separate accounts and permissions. If the **MCP server** option is disabled, check the workspace’s custom MCP setting with an admin. [Lovable chat connector guide](https://docs.lovable.dev/integrations/chat-connectors)
+
+### n8n
+
+[Download the weekly brief workflow](/downloads/brain-weekly-brief.n8n.json). It runs manually and calls `brain_recall` once for up to five relevant memories. It returns context for a brief. You can review that context before sending anything to another service.
+
+1. In n8n, use **Import from File** and select the downloaded JSON. The template uses the built-in **MCP Client** node (version 1.1).
+2. Open **Recall project context** and create an **MCP OAuth2 API** credential. With **Register Client Automatically** enabled, enter `https://mcp.brainmemory.ai/mcp` in both **Server URL** and **Resource URL**. Review the permissions on Brain’s consent screen. n8n 2.50.7 requests both read and write access during automatic registration, even though this workflow only calls recall. If your credential must be read-only, use a registered OAuth client with PKCE and set **Scope** to `brain.read` before connecting.
+3. In the node’s **JSON** input, replace the sample query with your brief topic. You can add a `project` string to favor relevant memories. Project matching affects ranking across the account’s selected brain.
+4. Select **Execute workflow** and inspect `structuredContent.results` in the node output. An empty list means the call succeeded and found no matches. To run it weekly, replace the manual trigger with a **Schedule Trigger** and set the day and time before activating.
+
+The template contains no credentials, saved results, or automatic delivery step. [n8n MCP Client](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-langchain.mcpclient/) · [n8n MCP OAuth settings](https://docs.n8n.io/integrations/builtin/credentials/mcp/)
+
 ## Assistants and chat apps
 
 - **Claude** (web, desktop, mobile): see [Use Brain in Claude apps](/docs/getting-started/claude-apps/).
@@ -281,8 +308,9 @@ In `~/.qwen/settings.json`:
 
 <Callout type="info" title="not yet tested">
   The setups on this page follow each agent's own documentation as of December 2026. We have
-  tested the connector in Claude and ChatGPT; if another agent fails to sign in, tell us at
-  support@omelas.tech.
+  tested the hosted connector in Claude and ChatGPT, and executed the downloadable workflow in
+  n8n 2.50.7 against a local Brain connector. Hosted sign-in in Replit, Lovable, and n8n still
+  needs an account-level check. If sign-in fails, tell us at support@omelas.tech.
 </Callout>
 
 ## Troubleshooting

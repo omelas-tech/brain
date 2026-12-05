@@ -16,7 +16,9 @@ Deep, first-class integrations that make `~/.brain/` the memory engine of always
 | **Agent Skills** | One portable `brain-memory` skill folder for clients that follow the agentskills convention, driving the `brain` CLI. The Codex plugin ships it | [integrations/agentskills](agentskills/) |
 | **Claude apps** | A plugin for claude.ai / Claude desktop: the hosted connector plus a skill that teaches when to recall, when to offer to save, how to memorize with honest provenance, and what never to do with a memory. Built into `brain-memory-plugin.zip` by `website/scripts/build-skill-zip.mjs` | [integrations/claude-skill](claude-skill/) |
 
-Every integration shells out to the same `brain` CLI (from the [`brain-memory`](https://www.npmjs.com/package/brain-memory) npm package) for deterministic recall scoring, so all agents get identical rankings for the same query. Hosts that only need on-demand recall can skip these entirely and use the hosted MCP connector: `https://mcp.brainmemory.ai/mcp` (streamable-HTTP + OAuth).
+Replit Agent and Lovable can use Brain through a personal hosted MCP connection. n8n can call the same server as a workflow step. See the [Replit, Lovable and n8n setup guide](../website/src/app/docs/getting-started/other-agents/page.mdx#app-builders-and-workflows) and the [importable n8n workflow](../website/public/downloads/brain-weekly-brief.n8n.json).
+
+The local adapters use the `brain` CLI (from the [`brain-memory`](https://www.npmjs.com/package/brain-memory) npm package) for deterministic recall scoring, so all agents get identical rankings for the same query. Hosts that only need on-demand recall can skip these entirely and use the hosted MCP connector: `https://mcp.brainmemory.ai/mcp` (streamable-HTTP + OAuth).
 
 ## Design principles
 

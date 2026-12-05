@@ -1,0 +1,59 @@
+{
+  "name": "Brain Memory – weekly brief context",
+  "active": false,
+  "nodes": [
+    {
+      "id": "3bb2c46b-1134-47b6-9ea1-a935d685607b",
+      "name": "Run manually",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "d2f3dd76-0811-4ffa-9fef-12beb2bd6573",
+      "name": "Recall project context",
+      "type": "@n8n/n8n-nodes-langchain.mcpClient",
+      "typeVersion": 1.1,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "serverTransport": "httpStreamable",
+        "endpointUrl": "https://mcp.brainmemory.ai/mcp",
+        "authentication": "mcpOAuth2Api",
+        "tool": {
+          "__rl": true,
+          "mode": "id",
+          "value": "brain_recall"
+        },
+        "inputMode": "json",
+        "jsonInput": "{\n  \"query\": \"Project decisions, open questions and next steps for the weekly brief\",\n  \"limit\": 5\n}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Run manually": {
+      "main": [
+        [
+          {
+            "node": "Recall project context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": false,
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  }
+}
