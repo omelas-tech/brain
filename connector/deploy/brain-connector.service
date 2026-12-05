@@ -16,13 +16,13 @@ Restart=on-failure
 RestartSec=3
 Environment=NODE_ENV=production
 # Per-user brain working copies are a disposable cache (re-pulled from brain-cloud
-# at login). Keep them in RAM via a /run tmpfs so plaintext memories NEVER touch
-# this box's disk — encryption-at-rest by not-at-rest. RuntimeDirectory is a tmpfs
-# owned by this service user and wiped when the service stops.
+# at login). Keep working copies and temporary sync archives in separate
+# service-owned directories on the /run tmpfs, removed when the service stops.
 # See brain-cloud/docs/security/encryption-at-rest.md.
-RuntimeDirectory=brain-connector
+RuntimeDirectory=brain-connector brain-connector-tmp
 RuntimeDirectoryMode=0700
 Environment=CONNECTOR_BRAIN_BASE=/run/brain-connector
+Environment=TMPDIR=/run/brain-connector-tmp
 # Login continuity: refresh-token grants + the DCR client registry persist here
 # so a deploy/restart doesn't log every connected user out. This holds CREDENTIALS
 # (our refresh tokens hashed; Firebase refresh tokens encrypted with
@@ -43,8 +43,7 @@ PrivateTmp=yes
 PrivateDevices=yes
 ProtectSystem=strict
 ProtectHome=yes
-# The only writable path is the RuntimeDirectory tmpfs (/run/brain-connector),
-# which systemd grants automatically; everything else is read-only.
+# systemd grants write access to the runtime and state directories above.
 ProtectKernelTunables=yes
 ProtectKernelModules=yes
 ProtectKernelLogs=yes
