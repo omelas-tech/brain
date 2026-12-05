@@ -29,7 +29,12 @@ const path = require('path');
 const crypto = require('crypto');
 
 // Top-level entries that never travel (mirrors TAR_EXCLUDES in cloud-sync.js).
-const LOCAL_ONLY_TOP = new Set(['.sync', '.cloud', '.local', '_archived']);
+const LOCAL_ONLY_TOP = new Set(['.sync', '.cloud', '.local']);
+
+// The archive travels: forgotten memories stay recoverable on every device and
+// in the chat apps. It has its own index and its own merge.
+const ARCHIVE_DIR = '_archived';
+const ARCHIVE_INDEX = '_archived/index.json';
 
 // Files with their own merge, or none.
 const INDEX_FILE = 'index.json';
@@ -43,7 +48,7 @@ const SETTINGS_FILE = 'config.json'; // device settings: never taken from the st
 const AUDIT_FILE = 'audit.log';
 const STRUCTURED = new Set([
   INDEX_FILE, ASSOC_FILE, CONTEXTS_FILE, PINNED_FILE, QUEUE_FILE, SKILLS_FILE,
-  SEARCH_FILE, SETTINGS_FILE, AUDIT_FILE,
+  SEARCH_FILE, SETTINGS_FILE, AUDIT_FILE, ARCHIVE_INDEX,
 ]);
 
 const MAX_CONTEXT_SESSIONS = 100;
@@ -121,8 +126,10 @@ function shadowsStructured(rel) {
   return STRUCTURED.has(f) && rel !== f;
 }
 
+const inArchive = (rel) => fold(rel).startsWith(`${ARCHIVE_DIR}/`);
+
 function safeMemoryPath(rel) {
-  return safeRelPath(rel) && rel.endsWith('.md') && rel.includes('/') && !STRUCTURED.has(fold(rel));
+  return safeRelPath(rel) && rel.endsWith('.md') && rel.includes('/') && !STRUCTURED.has(fold(rel)) && !inArchive(rel);
 }
 
 function readJSON(file) {
@@ -255,10 +262,15 @@ function manifestOf(side) {
   const pins = pinsOf(side.dir);
   const queue = queueOf(side.dir);
   const skills = skillsOf(side.dir);
+  const archive = {};
+  const arch = archiveOf(side.dir, side.files, true);
+  if (arch) for (const id of Object.keys(arch)) archive[id] = archiveHash(arch[id]);
   return {
     version: 1,
     memories,
     files,
+    archive,
+    carries_archive: arch !== null,
     pins: keyedHashes(pins && pins.pins, (p) => p.id),
     queue: keyedHashes(queue && queue.queue, (q) => q.memory_id),
     skills: keyedHashes(skills && skills.skills, (s) => s.name),
@@ -272,7 +284,7 @@ function manifestOf(side) {
 
 /** Whether two sides hold the same brain (derived files aside). */
 function sameContent(a, b) {
-  const view = (x) => ({ m: x.memories, f: x.files, p: x.pins || {}, q: x.queue || {}, s: x.skills || {}, a: x.aux || {} });
+  const view = (x) => ({ m: x.memories, f: x.files, p: x.pins || {}, q: x.queue || {}, s: x.skills || {}, a: x.aux || {}, r: x.archive || {} });
   return stable(view(a)) === stable(view(b));
 }
 
@@ -340,6 +352,93 @@ function mergeKeyedList(baseHashes, local, remote, keyOf, keep) {
 // ---------------------------------------------------------------------------
 // The plan
 // ---------------------------------------------------------------------------
+
+/**
+ * The archive index of one side as id → entry, or null when the side has none
+ * (an upload from a client that does not carry the archive). Entries from the
+ * other side are checked: an unsafe id is dropped, and an `archived_path` that
+ * does not point inside the archive is cleared.
+ */
+function archiveOf(dir, files, untrusted) {
+  if (files && !files.has(ARCHIVE_INDEX)) return null;
+  const raw = readJSON(path.join(dir, ARCHIVE_DIR, 'index.json'));
+  if (!raw || !isPlainObject(raw.memories)) return files ? {} : null;
+  const out = {};
+  for (const id of Object.keys(raw.memories)) {
+    const entry = raw.memories[id];
+    if (!safeId(id) || !isPlainObject(entry)) continue;
+    if (untrusted && entry.archived_path != null) {
+      const ap = entry.archived_path;
+      const ok = typeof ap === 'string' && safeRelPath(ap) && inArchive(ap) && !STRUCTURED.has(fold(ap));
+      out[id] = ok ? entry : { ...entry, archived_path: null };
+    } else out[id] = entry;
+  }
+  return out;
+}
+
+/** Two devices archive the same memory under their own file names; that alone is not a difference. */
+function archiveHash(entry) {
+  const { archived_path: _ignored, ...rest } = entry;
+  return hashOf(rest);
+}
+
+/**
+ * Merge the archive indexes.
+ *
+ * Absence in the store removes an entry here only when the last shared state
+ * had it AND the store carries an archive at all: an upload from an older
+ * client has no archive, and that must never empty this one.
+ */
+function mergeArchive({ lArch, rArch, baseArch, tombs, activeIds, archivingIds }) {
+  const out = {};
+  const skipFiles = new Set(); // archived files in the store's copy not to take
+  const dropFiles = new Set(); // archived files here that go with a removed entry
+  let removed = 0;
+  const carries = rArch !== null;
+  const r = rArch || {};
+  const l = lArch || {};
+  const baseOf = (id) => (isPlainObject(baseArch) && Object.prototype.hasOwnProperty.call(baseArch, id) ? baseArch[id] : null);
+  const order = (e) => `${typeof e.archived_date === 'string' ? e.archived_date : ''}\u0000${stable(e)}`;
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+  for (const id of Object.keys(l)) {
+    const mine = l[id];
+    if (!own(r, id)) {
+      const b = baseOf(id);
+      if (carries && b && b === archiveHash(mine)) {
+        removed++;
+        if (typeof mine.archived_path === 'string') dropFiles.add(mine.archived_path.split(path.sep).join('/'));
+        continue; // restored or erased elsewhere
+      }
+      out[id] = mine;
+      continue;
+    }
+    const theirs = r[id];
+    const lh = archiveHash(mine);
+    const rh = archiveHash(theirs);
+    const b = baseOf(id);
+    let pick = mine;
+    if (lh !== rh) {
+      if (b && b === lh) pick = theirs;
+      else if (b && b === rh) pick = mine;
+      else pick = order(theirs) < order(mine) ? theirs : mine; // one answer on both sides
+    }
+    // The file stays where this device has it.
+    out[id] = pick === mine ? mine : { ...pick, archived_path: mine.archived_path !== undefined ? mine.archived_path : pick.archived_path };
+    if (typeof theirs.archived_path === 'string' && theirs.archived_path !== mine.archived_path && typeof mine.archived_path === 'string') skipFiles.add(theirs.archived_path);
+  }
+  for (const id of Object.keys(r)) {
+    if (own(l, id)) continue;
+    const theirs = r[id];
+    const skip = () => { if (typeof theirs.archived_path === 'string') skipFiles.add(theirs.archived_path); };
+    if (baseOf(id)) { skip(); continue; } // removed here (restored or erased)
+    if (tombs.has(id)) { skip(); continue; } // erased here: it does not come back
+    if (activeIds.has(id)) { skip(); continue; } // in use: not archived
+    if (archivingIds.has(id)) { skip(); out[id] = theirs; continue; } // this device archives its own copy now
+    out[id] = theirs;
+  }
+  return { out, skipFiles, dropFiles, removed };
+}
 
 function archivedIds(localDir) {
   const ids = new Set();
@@ -566,6 +665,31 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
   guard(report.removed_here, local.memories.size, 'from this device');
   guard(report.removed_in_cloud, remote.memories.size, 'from the cloud');
 
+  // The archive index.
+  const tombs = opts.tombs instanceof Set ? opts.tombs : new Set(Array.isArray(opts.tombs) ? opts.tombs : []);
+  const lArch = archiveOf(localDir, null, false) || {};
+  const rArch = archiveOf(remoteDir, remote.files, true);
+  const archivingIds = new Set(archives.map((a) => a.id));
+  const arch = mergeArchive({
+    lArch, rArch, baseArch: hasBase && isPlainObject(base.archive) ? base.archive : null,
+    tombs, activeIds: new Set(merged.keys()), archivingIds,
+  });
+  for (const a of archives) arch.skipFiles.add(`${ARCHIVE_DIR}/${a.entry.path}`);
+  if (!opts.allowDeletions) {
+    const total = Object.keys(lArch).length;
+    if (arch.removed > 5 && arch.removed > Math.ceil(total * 0.2)) {
+      throw new MergeError(
+        `This sync would remove ${arch.removed} of ${total} archived memories from this device, so nothing was changed. ` +
+        'If that is intended, run `brain cloud sync --allow-deletions`.',
+        'MASS_DELETION',
+      );
+    }
+  }
+  const wantedArchiveFiles = new Set();
+  for (const id of Object.keys(arch.out)) if (typeof arch.out[id].archived_path === 'string') wantedArchiveFiles.add(arch.out[id].archived_path.split(path.sep).join('/'));
+  const archiveChanged = stable(arch.out) !== stable(lArch);
+  const carriesArchive = rArch !== null;
+
   // Every other file: three-way by content hash.
   const deletes = [];
   const generic = (rel) => !STRUCTURED.has(fold(rel)) && !memoryPaths.has(rel);
@@ -574,6 +698,12 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
     const rh = remote.files.get(rel);
     const bh = inBase(baseFiles, rel);
     if (rh === undefined) {
+      // An archived file leaves only with its entry, and never because the
+      // store's copy has no archive at all.
+      if (inArchive(rel)) {
+        if (carriesArchive && bh && bh === lh && arch.dropFiles.has(rel)) { deletes.push(rel); report.files_removed_here++; }
+        continue;
+      }
       if (bh && bh === lh) { deletes.push(rel); report.files_removed_here++; }
       continue;
     }
@@ -600,6 +730,8 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
   for (const [rel] of remote.files) {
     if (!generic(rel) || local.files.has(rel)) continue;
     if (inBase(baseFiles, rel)) continue; // removed here
+    if (arch.skipFiles.has(rel)) continue; // an archived copy this device does not take
+    if (inArchive(rel) && !wantedArchiveFiles.has(rel)) continue; // an archived file no entry accounts for
     // Another spelling of a file that exists here would overwrite it on a
     // file system that ignores case.
     if (local.folded.has(fold(rel)) || pathOwner.has(fold(rel))) { report.skipped++; continue; }
@@ -674,8 +806,9 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
     if (mergedLog !== null) text.push({ rel: AUDIT_FILE, data: mergedLog, mode: 0o600 });
   }
 
-  const changesLocal = writes.length + moves.length + archives.length + deletes.length + json.length + text.length > 0;
-  return { localDir, remoteDir, report, writes, moves, archives, deletes, conflicts, json, text, changesLocal, localIndexHash: local.files.get(INDEX_FILE) || null };
+  const archiveIndex = archiveChanged ? arch.out : null;
+  const changesLocal = writes.length + moves.length + archives.length + deletes.length + json.length + text.length + (archiveIndex ? 1 : 0) > 0;
+  return { localDir, remoteDir, report, writes, moves, archives, archiveIndex, deletes, conflicts, json, text, changesLocal, localIndexHash: local.files.get(INDEX_FILE) || null };
 }
 
 // ---------------------------------------------------------------------------
@@ -810,10 +943,14 @@ function applyPlan(plan, opts = {}) {
 
     for (const s of sources) j.write(destFor(localDir, s.rel), s.data);
 
-    if (plan.archives.length > 0) {
+    if (plan.archives.length > 0 || plan.archiveIndex) {
       const archPath = path.join(localDir, '_archived', 'index.json');
       const arch = readJSON(archPath) || { version: 1, archived_count: 0, memories: {} };
       if (!isPlainObject(arch.memories)) arch.memories = {};
+      if (plan.archiveIndex) {
+        arch.memories = {};
+        for (const id of Object.keys(plan.archiveIndex).sort()) if (safeKey(id)) arch.memories[id] = plan.archiveIndex[id];
+      }
       for (const { id, entry } of plan.archives) {
         let archivedPath = null;
         const src = path.join(fs.realpathSync(localDir), ...entry.path.split('/'));
@@ -827,6 +964,8 @@ function applyPlan(plan, opts = {}) {
           j.rename(src, dest);
           archivedPath = rel;
         }
+        // The other side's record of the same removal is kept, so both agree.
+        if (isPlainObject(arch.memories[id])) { arch.memories[id] = { ...arch.memories[id], archived_path: archivedPath }; continue; }
         arch.memories[id] = {
           path: entry.path, archived_path: archivedPath, title: entry.title, type: entry.type,
           cognitive_type: entry.cognitive_type, strength: entry.strength, salience: entry.salience,
@@ -888,6 +1027,8 @@ module.exports = {
   sameContent,
   validBase,
   checkLocalRemovals,
+  archiveOf,
+  mergeArchive,
   fold,
   planMerge,
   applyPlan,

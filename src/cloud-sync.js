@@ -24,7 +24,7 @@ const CONFIG_FILE = 'config.json';
 const DEFAULT_API_URL = 'https://api.brainmemory.ai';
 
 // Files/dirs inside ~/.brain/ that should NOT be synced
-const TAR_EXCLUDES = ['.sync', '.cloud', '.local', '.DS_Store', '_archived'];
+const TAR_EXCLUDES = ['.sync', '.cloud', '.local', '.DS_Store'];
 
 // ---------------------------------------------------------------------------
 // HTTP helpers (zero-dependency, works on Node >= 18)
@@ -619,14 +619,14 @@ function packBrain(brainDir) {
  * written through. A tampered server-side snapshot therefore cannot plant a
  * link that later writes land through, and cannot escape the brain dir.
  */
-function unpackBrain(tarPath, brainDir) {
+function unpackBrain(tarPath, brainDir, opts = {}) {
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-extract-'));
   try {
     execFileSync('tar', ['xzf', tarPath, '-C', staging], {
       stdio: 'pipe',
       timeout: 120000,
     });
-    copyExtracted(staging, brainDir);
+    copyExtracted(staging, brainDir, true, opts.skipTop ? new Set(opts.skipTop) : null);
   } finally {
     try { fs.rmSync(staging, { recursive: true, force: true }); } catch { /* ignore */ }
   }
@@ -636,10 +636,11 @@ function unpackBrain(tarPath, brainDir) {
 // tampered snapshot must not be able to repoint this brain at another server.
 const NEVER_EXTRACTED = new Set(['.cloud', '.sync', '.local']);
 
-function copyExtracted(srcDir, destDir, top = true) {
+function copyExtracted(srcDir, destDir, top = true, skipTop = null) {
   fs.mkdirSync(destDir, { recursive: true });
   for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
     if (top && NEVER_EXTRACTED.has(merge.fold(entry.name))) continue;
+    if (top && skipTop && skipTop.has(merge.fold(entry.name))) continue;
     const srcPath = path.join(srcDir, entry.name);
     const destPath = path.join(destDir, entry.name);
     if (entry.isSymbolicLink()) continue;
@@ -741,7 +742,7 @@ async function push(brainDir, opts = {}) {
       c.last_push = new Date().toISOString();
       if (result.checksum) c.base_checksum = result.checksum;
     });
-    writeBase(brainDir, manifest, result.checksum);
+    writeBase(brainDir, manifest, result.checksum, { uploaded: true });
 
     return { ...result, local_size: tarSize };
   } finally {
@@ -755,6 +756,8 @@ async function push(brainDir, opts = {}) {
 // ---------------------------------------------------------------------------
 
 const BASE_FILE = 'base.json';
+const TOMBS_FILE = 'removed.json';
+const MAX_TOMBS = 20000;
 const BACKUP_DIR = 'backups';
 const MAX_BACKUPS = 5;
 const MAX_SYNC_ATTEMPTS = 4;
@@ -778,9 +781,51 @@ function readBase(brainDir) {
   return null;
 }
 
-function writeBase(brainDir, manifest, checksum) {
+/**
+ * Ids this device removed for good: they were part of the shared state and are
+ * now neither in the index nor in the archive here (a deep erasure, or a
+ * removal accepted from elsewhere). Another device may still hold an archived
+ * copy and upload it; these ids are how this device knows not to take it back.
+ */
+function readTombs(brainDir) {
+  const config = readConfig(brainDir) || {};
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(resolvePaths(brainDir).cloudDir, TOMBS_FILE), 'utf-8'));
+    if (raw && raw.brain_id === (config.brain_id || null) && Array.isArray(raw.ids)) return new Set(raw.ids.filter((x) => typeof x === 'string'));
+  } catch { /* none recorded */ }
+  return new Set();
+}
+
+function recordTombs(brainDir, uploaded) {
+  const { cloudDir } = resolvePaths(brainDir);
+  const config = readConfig(brainDir) || {};
+  let prev = null;
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(cloudDir, BASE_FILE), 'utf-8'));
+    if (raw && raw.brain_id === (config.brain_id || null) && merge.validBase(raw.manifest)) prev = raw.manifest;
+  } catch { /* no earlier shared state */ }
+  if (!prev) return;
+  const tombs = readTombs(brainDir);
+  const before = tombs.size;
+  const has = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+  for (const id of Object.keys(prev.memories).concat(Object.keys(prev.archive || {}))) {
+    if (has(uploaded.memories, id) || has(uploaded.archive, id)) tombs.delete(id);
+    else tombs.add(id);
+  }
+  if (tombs.size === before && before === 0) return;
+  const ids = [...tombs].slice(-MAX_TOMBS);
+  const file = path.join(cloudDir, TOMBS_FILE);
+  fs.mkdirSync(cloudDir, { recursive: true });
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify({ brain_id: config.brain_id || null, ids }), { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
+
+function writeBase(brainDir, manifest, checksum, opts = {}) {
   const { cloudDir } = resolvePaths(brainDir);
   const file = path.join(cloudDir, BASE_FILE);
+  // After an upload the manifest is this device's own state: note what it removed.
+  if (manifest && checksum && opts.uploaded) { try { recordTombs(brainDir, manifest); } catch { /* bookkeeping only */ } }
   if (!manifest || !checksum) {
     try { fs.rmSync(file, { force: true }); } catch { /* ignore */ }
     return;
@@ -848,7 +893,7 @@ async function mergeFromStore(brainDir, config, token, opts = {}) {
     let applied = null;
     let backup = null;
     for (let attempt = 0; ; attempt++) {
-      plan = merge.planMerge({ localDir: brainDir, remoteDir: staging, base, opts: { allowDeletions: !!opts.allowDeletions } });
+      plan = merge.planMerge({ localDir: brainDir, remoteDir: staging, base, opts: { allowDeletions: !!opts.allowDeletions, tombs: readTombs(brainDir) } });
       if (!plan.changesLocal && plan.conflicts.length === 0) break;
       // A safety net only: a failed merge undoes its own steps (below), because
       // putting a whole backup back would also undo what another session wrote.
@@ -924,8 +969,10 @@ async function pull(brainDir, opts = {}) {
     const size = fs.statSync(tmpFile).size;
     const backup = fs.existsSync(path.join(brainDir, 'index.json')) ? backupBrain(brainDir, 'pre-pull') : null;
 
-    // Extract into ~/.brain/
-    unpackBrain(tmpFile, brainDir);
+    // Extract into ~/.brain/. The local archive of forgotten memories is left
+    // as it is: overwriting its index would drop what was only archived here.
+    // The next sync merges the two archives.
+    unpackBrain(tmpFile, brainDir, { skipTop: ['_archived'] });
 
     // Update config, and remember which archive this brain is now based on.
     patchConfig(brainDir, (c) => {
@@ -1027,7 +1074,7 @@ async function sync(brainDir, opts = {}) {
       if (downloaded) fresh.last_pull = fresh.last_push;
       if (result.checksum) fresh.base_checksum = result.checksum;
       writeConfig(brainDir, fresh);
-      writeBase(brainDir, manifest, result.checksum);
+      writeBase(brainDir, manifest, result.checksum, { uploaded: true });
       return {
         status: downloaded ? 'merged' : 'uploaded', report, checksum: result.checksum || null,
         size_bytes: result.size_bytes, file_count: result.file_count, backup, conflicts_dir: conflictsDir, reindexed,
@@ -1044,8 +1091,8 @@ async function sync(brainDir, opts = {}) {
 // ---------------------------------------------------------------------------
 
 // Local entries a cloud restore must never touch: sync/auth infrastructure and
-// _archived/, which is deliberately excluded from cloud pushes (see
-// TAR_EXCLUDES) and so does not exist in the snapshot being restored.
+// _archived/. Rolling back to a snapshot must not lose memories archived since;
+// the snapshot's own archive is merged in by the next sync.
 const RESTORE_PRESERVE = new Set(['.sync', '.cloud', '.local', '.DS_Store', '_archived']);
 
 /**
@@ -1119,7 +1166,7 @@ async function restoreVersion(brainDir, version) {
       if (RESTORE_PRESERVE.has(entry)) continue;
       fs.rmSync(path.join(brainDir, entry), { recursive: true, force: true });
     }
-    unpackBrain(tmpFile, brainDir);
+    unpackBrain(tmpFile, brainDir, { skipTop: ['_archived'] });
     if (auditTrail !== null) fs.writeFileSync(auditPath, auditTrail, { mode: 0o600 });
 
     patchConfig(brainDir, (c) => { c.last_pull = new Date().toISOString(); });

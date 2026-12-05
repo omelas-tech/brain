@@ -111,7 +111,7 @@ describe('cloud-sync: packBrain / unpackBrain', () => {
   beforeEach(setup);
   afterEach(teardown);
 
-  it('round-trips brain files and excludes .sync/.cloud/_archived/.DS_Store', () => {
+  it('round-trips brain files with the archive, and excludes .sync/.cloud/.DS_Store', () => {
     fs.mkdirSync(path.join(brainDir, 'professional'), { recursive: true });
     fs.writeFileSync(path.join(brainDir, 'index.json'), '{"memory_count":1}');
     fs.writeFileSync(path.join(brainDir, 'professional', 'm.md'), 'keepme');
@@ -134,7 +134,7 @@ describe('cloud-sync: packBrain / unpackBrain', () => {
         assert.ok(fs.existsSync(path.join(dest, 'index.json')));
         assert.ok(!fs.existsSync(path.join(dest, '.sync')), '.sync excluded');
         assert.ok(!fs.existsSync(path.join(dest, '.cloud')), '.cloud excluded');
-        assert.ok(!fs.existsSync(path.join(dest, '_archived')), '_archived excluded');
+        assert.equal(fs.readFileSync(path.join(dest, '_archived', 'old.md'), 'utf8'), 'nope', 'the archive of forgotten memories travels');
         assert.ok(!fs.existsSync(path.join(dest, '.DS_Store')), '.DS_Store excluded');
       } finally {
         fs.rmSync(dest, { recursive: true, force: true });

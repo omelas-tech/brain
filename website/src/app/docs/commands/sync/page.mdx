@@ -117,7 +117,8 @@ Memories saved from Claude or ChatGPT land in Brain Cloud, not on your machine, 
 ```
 
 - A memory that exists on one side only ends up on both.
-- A memory you forgot on one device is removed from the cloud. On your other devices it is moved to `_archived/`, where it can be recovered; it is never deleted outright.
+- A memory you forgot on one device is archived everywhere: it moves to `_archived/` on your other devices and in the cloud, where it can be recovered. The archive is part of what syncs, so a memory forgotten in Claude or ChatGPT stays recoverable there too.
+- A memory you erased for good (`/brain:forget --deep`) is removed from the cloud and, over the next syncs, from the archive on your other devices.
 - If both sides changed the same memory, the newer one wins. If both edited its text, the other version is kept in `~/.brain/.cloud/conflicts/`.
 - Before anything local changes, a backup of the brain is written to `~/.brain/.cloud/backups/` (the last five are kept).
 

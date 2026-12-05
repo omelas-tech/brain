@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-05
+
+### Changed
+- **The archive of forgotten memories syncs.** The CLI left `_archived/` out of every upload while the hosted connector included it, so a CLI upload removed the connector's archived copies and a memory forgotten in Claude or ChatGPT could no longer be recovered there. `brain cloud sync`, `push` and `pull` now carry the archive and merge it entry by entry. A store copy with no archive at all (an upload from an older version) never removes anything from the archive on this device, and a sync that would remove more than a fifth of the archived memories stops unless `--allow-deletions` is given. `pull --overwrite` and `restore` leave the local archive as it is. Forgotten memories are therefore stored in the cloud until they are erased with `/brain:forget --deep`.
+- **A deep erasure now reaches the other devices.** A memory erased on one device used to stay archived on the others. It is now removed from the store and, over the following syncs, from their archives, and an archived copy uploaded by another device is not taken back.
+
 ## [0.8.1] - 2026-12-05
 
 ### Fixed

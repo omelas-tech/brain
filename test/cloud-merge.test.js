@@ -194,7 +194,7 @@ describe('merge: memories', () => {
     assert.match(fs.readFileSync(archived, 'utf-8'), /body of mem_gone/);
     const arch = readJSON(path.join(local, '_archived', 'index.json'));
     assert.equal(arch.memories.mem_gone.archived_path, '_archived/professional/mem_gone.md');
-    assert.match(arch.memories.mem_gone.archived_reason, /another device/);
+    assert.equal(arch.memories.mem_gone.title, 'mem_gone', 'the record of the removal is the one the other side made');
     assert.ok(!fs.existsSync(path.join(local, 'professional', 'mem_gone.md')));
   });
 
@@ -606,12 +606,12 @@ describe('merge: the files around the memories', () => {
 
 describe('merge: the other side is untrusted', () => {
   it('path checks', () => {
-    for (const bad of ['../x.md', '/etc/passwd', 'a/../../x.md', '.cloud/config.json', '.sync/x.md', '.local/x.md', '_archived/x.md',
+    for (const bad of ['../x.md', '/etc/passwd', 'a/../../x.md', '.cloud/config.json', '.sync/x.md', '.local/x.md', '.Cloud/x.md',
       'a//b.md', './a.md', 'a/./b.md', 'C:/x.md', 'a\\b.md', 'a/\0b.md', '', 'a/._b.md', 'a/b.lock', 'x'.repeat(2000)]) {
       assert.equal(merge.safeRelPath(bad), false, JSON.stringify(bad.slice(0, 30)));
     }
     for (const good of ['professional/a.md', 'a/b/c/d.md', 'professional/projects/x-y_z/1.md']) assert.equal(merge.safeMemoryPath(good), true, good);
-    for (const bad of ['index.json', 'top.md', 'professional/a.txt', 'audit.log']) assert.equal(merge.safeMemoryPath(bad), false, bad);
+    for (const bad of ['index.json', 'top.md', 'professional/a.txt', 'audit.log', '_archived/professional/a.md', '_Archived/a/b.md']) assert.equal(merge.safeMemoryPath(bad), false, bad);
     for (const bad of ['__proto__', 'constructor', 'prototype', '', 'a b', '../x', 'x'.repeat(200), '.hidden']) assert.equal(merge.safeId(bad), false, bad);
   });
 
@@ -808,6 +808,130 @@ describe('merge: stops before large removals', () => {
     const smallRemote = copyBrain(small, 'r');
     forget(smallRemote, 'mem_00'); forget(smallRemote, 'mem_01');
     assert.equal(merge.planMerge({ localDir: small, remoteDir: smallRemote, base: smallBase }).archives.length, 2);
+  });
+});
+
+describe('merge: the archive of forgotten memories', () => {
+  const arch = (dir) => readJSON(path.join(dir, '_archived', 'index.json')).memories;
+  const archFile = (dir, id) => path.join(dir, '_archived', 'professional', `${id}.md`);
+  /** What a real forget records. */
+  function forgetFull(dir, id, at = '2026-07-01T00:00:00.000Z') {
+    forget(dir, id);
+    const a = readJSON(path.join(dir, '_archived', 'index.json'));
+    a.memories[id] = { ...a.memories[id], archived_path: `_archived/professional/${id}.md`, archived_date: at, archived_reason: 'user forget' };
+    writeJSON(path.join(dir, '_archived', 'index.json'), a);
+  }
+
+  it('a memory forgotten elsewhere before this device ever saw it arrives archived, and recoverable', () => {
+    const local = newBrain('l');
+    add(local, 'mem_a');
+    const base = baseOf(local);
+    const remote = copyBrain(local, 'r');
+    add(remote, 'mem_chat');
+    forgetFull(remote, 'mem_chat');
+    mergeInto(local, remote, base);
+    assert.deepEqual(ids(local), ['mem_a']);
+    assert.equal(arch(local).mem_chat.archived_reason, 'user forget');
+    assert.match(fs.readFileSync(archFile(local, 'mem_chat'), 'utf-8'), /body of mem_chat/);
+    assert.equal(merge.planMerge({ localDir: local, remoteDir: remote, base }).changesLocal, false);
+  });
+
+  it('both sides end with the same archive after a forget, in either direction', () => {
+    const a = newBrain('a');
+    add(a, 'mem_x'); add(a, 'mem_y');
+    const base = baseOf(a);
+    const b = copyBrain(a, 'b');
+    forgetFull(a, 'mem_x');
+    forgetFull(b, 'mem_y', '2026-07-02T00:00:00.000Z');
+    const a0 = copyBrain(a, 'a0');
+    mergeInto(a, b, base);
+    mergeInto(b, a0, base);
+    assert.deepEqual(ids(a), []);
+    assert.deepEqual(ids(b), []);
+    assert.deepEqual(Object.keys(arch(a)).sort(), ['mem_x', 'mem_y']);
+    assert.ok(merge.sameContent(baseOf(a), baseOf(b)), 'nothing left to exchange');
+    for (const dir of [a, b]) for (const id of ['mem_x', 'mem_y']) assert.ok(fs.existsSync(archFile(dir, id)), `${id} is recoverable`);
+  });
+
+  it('a store copy with no archive at all (an older client) never empties the archive here', () => {
+    const local = newBrain('l');
+    add(local, 'mem_a');
+    for (let i = 0; i < 8; i++) { add(local, `mem_old${i}`); forgetFull(local, `mem_old${i}`); }
+    const base = baseOf(local);
+    const remote = copyBrain(local, 'r');
+    fs.rmSync(path.join(remote, '_archived'), { recursive: true });
+    add(remote, 'mem_b');
+    const before = snapshot(path.join(local, '_archived'));
+    const { plan } = mergeInto(local, remote, base);
+    assert.deepEqual(snapshot(path.join(local, '_archived')), before);
+    assert.equal(plan.deletes.length, 0);
+    assert.deepEqual(ids(local), ['mem_a', 'mem_b']);
+  });
+
+  it('a store whose archive lost most of its entries is refused; a few removals go through', () => {
+    const local = newBrain('l');
+    add(local, 'mem_a');
+    for (let i = 0; i < 10; i++) { add(local, `mem_old${i}`); forgetFull(local, `mem_old${i}`); }
+    const base = baseOf(local);
+    const emptied = copyBrain(local, 'r');
+    writeJSON(path.join(emptied, '_archived', 'index.json'), { version: 1, memories: {} });
+    fs.rmSync(path.join(emptied, '_archived', 'professional'), { recursive: true });
+    const before = snapshot(local);
+    assert.throws(() => merge.planMerge({ localDir: local, remoteDir: emptied, base }), (e) => e.code === 'MASS_DELETION' && /archived memories/.test(e.message));
+    assert.deepEqual(snapshot(local), before);
+
+    // One entry erased elsewhere: the erasure reaches this device.
+    const erased = copyBrain(local, 'r2');
+    const ra = readJSON(path.join(erased, '_archived', 'index.json'));
+    delete ra.memories.mem_old3;
+    writeJSON(path.join(erased, '_archived', 'index.json'), ra);
+    fs.rmSync(archFile(erased, 'mem_old3'));
+    mergeInto(local, erased, base);
+    assert.ok(!arch(local).mem_old3 && !fs.existsSync(archFile(local, 'mem_old3')));
+    assert.equal(Object.keys(arch(local)).length, 9);
+  });
+
+  it('a memory erased here does not come back through another device\'s archive', () => {
+    const local = newBrain('l');
+    add(local, 'mem_a'); add(local, 'mem_secret');
+    const remote = copyBrain(local, 'r');
+    // The other device archived it (it saw the removal); this device erased it for good.
+    forgetFull(remote, 'mem_secret');
+    erase(local, 'mem_secret');
+    const base = baseOf(local); // the shared state after this device's erasure was uploaded
+    mergeInto(local, remote, base, { tombs: new Set(['mem_secret']) });
+    assert.deepEqual(ids(local), ['mem_a']);
+    assert.ok(!arch(local).mem_secret);
+    assert.ok(!fs.existsSync(archFile(local, 'mem_secret')), 'the erased text is not written back');
+  });
+
+  it('archived entries and files from the store are checked like everything else', () => {
+    const local = newBrain('l');
+    add(local, 'mem_a');
+    writeJSON(path.join(local, '.cloud', 'config.json'), { api_url: 'https://mine' });
+    const remote = copyBrain(local, 'r');
+    fs.rmSync(path.join(remote, '.cloud'), { recursive: true });
+    fs.mkdirSync(path.join(remote, '_archived', 'professional'), { recursive: true });
+    fs.writeFileSync(path.join(remote, '_archived', 'professional', 'ok.md'), 'archived text');
+    fs.writeFileSync(path.join(remote, '_archived', 'professional', 'orphan.md'), 'no entry names this file');
+    const raw = { version: 1, memories: {
+      mem_ok: { path: 'professional/ok.md', archived_path: '_archived/professional/ok.md', title: 'ok' },
+      mem_escape: { path: 'x.md', archived_path: '../../escape.md', title: 'x' },
+      mem_creds: { path: 'x.md', archived_path: '.cloud/config.json', title: 'x' },
+      mem_a: { path: 'professional/mem_a.md', archived_path: '_archived/professional/ok.md', title: 'in use here' },
+      'bad id': { path: 'x.md' },
+    } };
+    fs.writeFileSync(path.join(remote, '_archived', 'index.json'), JSON.stringify(raw).replace('{"version"', '{"__proto__":{"polluted":true},"version"'));
+    mergeInto(local, remote, null);
+    const got = arch(local);
+    assert.deepEqual(Object.keys(got).sort(), ['mem_creds', 'mem_escape', 'mem_ok']);
+    assert.equal(got.mem_escape.archived_path, null);
+    assert.equal(got.mem_creds.archived_path, null);
+    assert.deepEqual(ids(local), ['mem_a'], 'a memory in use here is not archived by the store saying so');
+    assert.ok(!fs.existsSync(path.join(local, '_archived', 'professional', 'orphan.md')));
+    assert.equal(readJSON(path.join(local, '.cloud', 'config.json')).api_url, 'https://mine');
+    assert.equal({}.polluted, undefined);
+    assert.ok(merge.verifyBrain(local).ok);
   });
 });
 
@@ -1396,6 +1520,64 @@ describe('sync: devices and a chat app sharing one brain', () => {
     assert.equal(body(b, 'mem_x'), 'the new text');
   });
 
+  it('a memory forgotten in a chat app is still recoverable there after the device syncs', async () => {
+    const laptop = await fresh('laptop');
+    add(laptop, 'mem_a'); add(laptop, 'mem_b');
+    await cloud.sync(laptop);
+    const chat = await second('chat', laptop);
+    await cloud.pull(chat);
+    forget(chat, 'mem_b');
+    await cloud.sync(chat);
+
+    add(laptop, 'mem_c');
+    await cloud.sync(laptop);
+    assert.deepEqual(ids(laptop), ['mem_a', 'mem_c']);
+    assert.ok(fs.existsSync(path.join(laptop, '_archived', 'professional', 'mem_b.md')));
+
+    // The chat app works on a fresh copy of what the store holds.
+    const later = await second('chat-later', laptop);
+    await cloud.pull(later);
+    assert.deepEqual(ids(later), ['mem_a', 'mem_c']);
+    assert.match(fs.readFileSync(path.join(later, '_archived', 'professional', 'mem_b.md'), 'utf-8'), /body of mem_b/);
+    assert.ok(readJSON(path.join(later, '_archived', 'index.json')).memories.mem_b);
+    await cloud.sync(chat);
+    assert.equal((await cloud.sync(laptop)).status, 'in_sync');
+  });
+
+  it('an erasure reaches the other devices and the store, and does not come back', async () => {
+    const a = await fresh('a');
+    add(a, 'mem_keep'); add(a, 'mem_secret');
+    await cloud.sync(a);
+    const b = await second('b', a);
+    await cloud.pull(b);
+    await cloud.sync(b);
+    await cloud.sync(a);
+
+    erase(a, 'mem_secret');
+    await cloud.sync(a);
+    await cloud.sync(b); // b sees a removal and archives its copy
+    assert.ok(fs.existsSync(path.join(b, '_archived', 'professional', 'mem_secret.md')));
+    await cloud.sync(a); // a does not take it back, and takes it out of the store
+    assert.ok(!fs.existsSync(path.join(a, '_archived', 'professional', 'mem_secret.md')));
+    await cloud.sync(b); // b lets go of its archived copy
+    assert.ok(!fs.existsSync(path.join(b, '_archived', 'professional', 'mem_secret.md')));
+    assert.ok(!readJSON(path.join(b, '_archived', 'index.json')).memories.mem_secret);
+    assert.equal((await cloud.sync(a)).status, 'in_sync');
+    assert.equal((await cloud.sync(b)).status, 'in_sync');
+    const raw = ref.store.storage.readArchive(ref.store.users.find('conformance-a').id, cloud.readConfig(a).brain_id);
+    assert.ok(!execFileSync('tar', ['tzf', '-'], { input: raw, encoding: 'utf8' }).includes('mem_secret'), 'gone from the store');
+  });
+
+  it('pull --overwrite and restore leave the local archive alone', async () => {
+    const laptop = await fresh('laptop');
+    add(laptop, 'mem_a');
+    await cloud.sync(laptop);
+    add(laptop, 'mem_local'); forget(laptop, 'mem_local');
+    const before = snapshot(path.join(laptop, '_archived'));
+    await cloud.pull(laptop, { overwrite: true });
+    assert.deepEqual(snapshot(path.join(laptop, '_archived')), before);
+  });
+
   it('keeps at most five pre-sync backups', async () => {
     const laptop = await fresh('laptop');
     add(laptop, 'mem_a');
@@ -1427,7 +1609,7 @@ describe('sync: devices and a chat app sharing one brain', () => {
     const raw = ref.store.storage.readArchive(ref.store.users.find('conformance-a').id, cloud.readConfig(laptop).brain_id);
     const listing = execFileSync('tar', ['tzf', '-'], { input: raw, encoding: 'utf8' });
     assert.ok(!listing.includes('.cloud'), listing);
-    assert.ok(!listing.includes('_archived'));
+    assert.ok(listing.includes('_archived/index.json'), 'the archive of forgotten memories is part of the upload');
   });
 
   it('the search index is rebuilt after a merge so new memories can be recalled', async () => {

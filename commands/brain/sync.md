@@ -171,8 +171,10 @@ The everyday command: after it, this device and the cloud hold the same memories
 
 How the merge decides:
 - A memory that exists on one side only is kept on both.
-- A memory forgotten on one side is removed from the cloud and moved to
-  `_archived/` on other devices (recoverable). It is never deleted outright.
+- A memory forgotten on one side is moved to `_archived/` on every device and
+  in the cloud (recoverable). The archive syncs like the rest of the brain.
+- A memory erased for good on one device (`--deep`) leaves the cloud and, over
+  the next syncs, the archive on the other devices.
 - If both sides changed the same memory, the newer one wins. If both edited its
   text, the other version is kept in `~/.brain/.cloud/conflicts/`.
 - A backup of the local brain is written to `~/.brain/.cloud/backups/` before
