@@ -11,6 +11,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { readMemoryFile } = require('./memory-file');
 
 const SEARCH_INDEX_FILE = 'search-index.json';
 
@@ -448,24 +449,11 @@ function rebuildIndex(brainDir, index) {
   if (!index || !index.memories) return searchIndex;
 
   for (const [memoryId, entry] of Object.entries(index.memories)) {
-    // Read the actual memory file for full content
-    const memPath = path.join(brainDir, entry.path);
-    let body = '';
-    let content = '';
-    try {
-      const raw = fs.readFileSync(memPath, 'utf-8');
-      // Extract body from markdown (after frontmatter)
-      const fmEnd = raw.indexOf('---', raw.indexOf('---') + 3);
-      if (fmEnd !== -1) {
-        body = raw.slice(fmEnd + 3).trim();
-      }
-    } catch { /* skip unreadable files */ }
-
+    const file = readMemoryFile(brainDir, memoryId, entry.path);
     addDocument(searchIndex, memoryId, {
       title: entry.title || '',
-      body,
+      body: file?.body || '',
       tags: entry.tags || [],
-      content,
     });
   }
 

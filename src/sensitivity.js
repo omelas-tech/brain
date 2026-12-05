@@ -117,6 +117,7 @@ function sensitivityDecision(mem, config) {
  * unless the user opted in globally or approved this one (`vetted`).
  */
 function isSensitiveHidden(entry, config) {
+  if (entry?.sensitivity === 'blocked') return true;
   if (!entry || entry.sensitivity !== 'sensitive') return false;
   if (config && config.sensitive_topics === true) return false;
   return !entry.vetted;

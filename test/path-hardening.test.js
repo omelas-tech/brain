@@ -7,6 +7,7 @@ const path = require('path');
 const { validateBrainPath, writeIndex, readIndex } = require('../src/index-manager');
 const { exportBrain, importBrain, previewImport } = require('../src/export-import');
 const { setFrontmatterFields } = require('../src/pinning');
+const { readMemoryFile } = require('../src/memory-file');
 
 // Symlink creation needs privileges on Windows — skip those cases there.
 const CAN_SYMLINK = process.platform !== 'win32';
@@ -23,6 +24,29 @@ beforeEach(() => {
 });
 afterEach(() => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+describe('indexed memory file reads', () => {
+  const raw = '---\r\nid: "mem_1"\r\n---\r\nBody\r\n';
+
+  it('accepts a matching regular file and rejects missing, ambiguous or different identities', () => {
+    const file = path.join(brainDir, 'memory.md');
+    fs.writeFileSync(file, raw);
+    assert.deepEqual(readMemoryFile(brainDir, 'mem_1', 'memory.md'), { raw, body: 'Body' });
+    assert.equal(readMemoryFile(brainDir, 'mem_2', 'memory.md'), null);
+    for (const header of ['type: note', 'id: mem_1\nid: mem_2']) {
+      fs.writeFileSync(file, ['---', header, '---', 'Body'].join('\n'));
+      assert.equal(readMemoryFile(brainDir, 'mem_1', 'memory.md'), null);
+    }
+    fs.writeFileSync(file, raw + 'X'.repeat(1024 * 1024));
+    assert.equal(readMemoryFile(brainDir, 'mem_1', 'memory.md'), null);
+  });
+
+  it('checks where the indexed path resolves before reading', { skip: !CAN_SYMLINK }, () => {
+    fs.writeFileSync(path.join(outsideDir, 'memory.md'), raw);
+    fs.symlinkSync(outsideDir, path.join(brainDir, 'linked'));
+    assert.equal(readMemoryFile(brainDir, 'mem_1', 'linked/memory.md'), null);
+  });
 });
 
 describe('validateBrainPath: symlink hardening', () => {

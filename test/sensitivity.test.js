@@ -119,5 +119,6 @@ describe('isSensitiveHidden (read-side gate)', () => {
     assert.equal(isSensitiveHidden({ ...entry, vetted: true }, {}), false);
     assert.equal(isSensitiveHidden({ title: 'plain' }, {}), false);
     assert.equal(isSensitiveHidden(null, {}), false);
+    assert.equal(isSensitiveHidden({ sensitivity: 'blocked', vetted: true }, { sensitive_topics: true }), true);
   });
 });

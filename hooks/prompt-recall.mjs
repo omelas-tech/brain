@@ -18,9 +18,6 @@
  * The block is wrapped in <brain-context> so `brain import` can strip it.
  */
 
-import fs from "node:fs";
-import path from "node:path";
-
 import { brainDir, contextOutput, estimateTokens, hasBrain, isMain, loadModule, projectFromInput, runHook, sessionOf } from "./lib.mjs";
 
 export const MIN_PROMPT_CHARS = 12;
@@ -42,12 +39,9 @@ export function shouldRecall(prompt) {
 
 /** First EXCERPT_CHARS of a memory body (frontmatter removed), single-line. */
 export function excerptOf(fileContent) {
-  let body = String(fileContent || "");
-  if (body.startsWith("---")) {
-    const end = body.indexOf("\n---", 3);
-    if (end !== -1) body = body.slice(end + 4);
-  }
-  body = body.replace(/^#+\s.*$/m, "").replace(/\s+/g, " ").trim();
+  const body = String(fileContent || "")
+    .replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "")
+    .replace(/^#+\s.*$/m, "").replace(/\s+/g, " ").trim();
   if (body.length <= EXCERPT_CHARS) return body;
   const cut = body.slice(0, EXCERPT_CHARS);
   const space = cut.lastIndexOf(" ");
@@ -102,14 +96,6 @@ export function citationWarning(surfaced, session) {
     ". Cite only receipt lines brain returned; if no memory covers the question, say so.</brain-citation-check>";
 }
 
-function readBody(memPath) {
-  try {
-    return fs.readFileSync(path.join(brainDir(), memPath), "utf-8");
-  } catch {
-    return "";
-  }
-}
-
 export async function handlePrompt(input, options = {}) {
   if (!hasBrain()) return {};
   const record = input && typeof input === "object" ? input : {};
@@ -125,7 +111,7 @@ export async function handlePrompt(input, options = {}) {
     query: record.prompt.trim().slice(0, MAX_QUERY_CHARS),
     project: projectFromInput(record),
     top,
-  });
+  }, undefined, excerptOf);
 
   // Citation lock (src/surfaced.js): record what this prompt surfaced, and
   // tell the agent if its last reply cited memories brain never showed it.
@@ -135,8 +121,7 @@ export async function handlePrompt(input, options = {}) {
   if (results.length) surfaced.recordSurfaced(brainDir(), { session, source: "prompt-recall", results });
   if (!results.length) return warning ? contextOutput("UserPromptSubmit", warning) : {};
 
-  const entries = results.map((r) => ({ ...r, excerpt: excerptOf(readBody(r.path)) }));
-  const context = buildContext(entries, { budget });
+  const context = buildContext(results, { budget });
   const text = [warning, context].filter(Boolean).join("\n");
   return text ? contextOutput("UserPromptSubmit", text) : {};
 }

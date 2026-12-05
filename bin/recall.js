@@ -21,7 +21,8 @@
 
 const fs = require('fs');
 const path = require('path');
-const { screenRanked } = require('../src/signing');
+const { screenRanked, trustContext, verifyEntry } = require('../src/signing');
+const { readMemoryFile } = require('../src/memory-file');
 const os = require('os');
 
 const {
@@ -112,9 +113,10 @@ function main() {
  *
  * @param {Object} args - { query, project, task, topics, top, context, asOf, asKnownOf }
  * @param {string} [projectRoot] - Filesystem root whose .brain/ to read
+ * @param {Function} [excerptOf] - format a validated memory file for a prompt hook
  * @returns {Object[]} scored results, best first
  */
-function computeRecall(args, projectRoot) {
+function computeRecall(args, projectRoot, excerptOf) {
   const brainDir = getBrainDir(projectRoot);
   const index = readIndex(projectRoot);
   if (!index || !index.memories || Object.keys(index.memories).length === 0) return [];
@@ -156,10 +158,7 @@ function computeRecall(args, projectRoot) {
   const memories = Object.entries(index.memories)
     .filter(([, entry]) => !hidePending || !entry.quarantined)
     .filter(([, entry]) => !isSensitiveHidden(entry, config))
-    .map(([id, entry]) => ({
-      id,
-      ...entry,
-    }));
+    .map(([id, entry]) => ({ ...entry, id }));
 
   // Load associations for spreading activation
   let associations;
@@ -201,10 +200,21 @@ function computeRecall(args, projectRoot) {
     enough: (list) => list.length >= top && capLowTrust(list, top, config.recall_low_trust_max).kept.length >= top,
   });
   const { kept, suppressed } = capLowTrust(screened.list, top, config.recall_low_trust_max);
+  let signatureContext;
   const results = kept.map((mem) => {
     const title = mem.title || path.basename(mem.path, '.md');
     const origin = mem.origin || DEFAULT_ORIGIN;
+    let excerpt;
+    if (excerptOf) {
+      const file = readMemoryFile(brainDir, mem.id, mem.path);
+      // A file can change after ranking. Only label these bytes as verified
+      // when the signature covers the same snapshot used for the excerpt.
+      if (file && (mem.signature !== 'valid' || verifyEntry(brainDir, mem.id, mem, {
+        ...(signatureContext ||= trustContext(brainDir)), raw: file.raw,
+      }) === 'valid')) excerpt = excerptOf(file.raw);
+    }
     return {
+      ...(excerpt ? { excerpt } : {}),
       id: mem.id,
       title,
       path: mem.path,

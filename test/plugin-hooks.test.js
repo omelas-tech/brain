@@ -244,6 +244,19 @@ describe('hooks/prompt-recall.mjs', () => {
     assert.ok(one === null || !one.includes('(id b)'));
   });
 
+  it('leaves the excerpt empty if the selected file no longer belongs to the result', async () => {
+    const file = path.join(brainDir, 'professional/projects/app/postgres-pooling.md');
+    const original = fs.readFileSync(file, 'utf8');
+    try {
+      fs.writeFileSync(file, '---\nid: another\n---\nUnrelated nebular text\n');
+      const out = await promptRecall.handlePrompt({ prompt: 'why did we pick pgbouncer for postgres pooling?' });
+      assert.match(out.hookSpecificOutput.additionalContext, /Postgres pooling decision/);
+      assert.doesNotMatch(out.hookSpecificOutput.additionalContext, /Unrelated nebular text/);
+    } finally {
+      fs.writeFileSync(file, original);
+    }
+  });
+
   it('injects the matching memory for a relevant prompt and nothing for an unrelated one', async () => {
     const hit = await promptRecall.handlePrompt({ prompt: 'why did we pick pgbouncer for postgres pooling?', cwd: '/x/app' });
     assert.equal(hit.hookSpecificOutput.hookEventName, 'UserPromptSubmit');

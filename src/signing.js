@@ -53,6 +53,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { readMemoryFile, memoryBody } = require('./memory-file');
 
 const SIG_VERSION = 1;
 const LOCAL_DIR = '.local';
@@ -190,7 +191,7 @@ function signFields(key, fields) {
  * @param {string} brainDir
  * @param {string} id
  * @param {Object} entry - index entry (supplies origin/title/type/created/sig)
- * @param {Object} [ctx] - { trust } reuse a trust map across many checks
+ * @param {Object} [ctx] - { trust, raw } reuse a trust map or verify an already-read memory
  * @returns {'valid'|'unsigned'|'invalid'|'untrusted-signer'}
  */
 function verifyEntry(brainDir, id, entry, ctx = {}) {
@@ -211,8 +212,8 @@ function verifyEntry(brainDir, id, entry, ctx = {}) {
   const signer = trust[keyId];
   if (!signer) return 'untrusted-signer';
 
-  let body;
-  try { body = bodyOfFile(fs.readFileSync(path.join(brainDir, entry.path), 'utf-8')); } catch (_) { return 'invalid'; }
+  const body = ctx.raw === undefined ? readMemoryFile(brainDir, id, entry.path)?.body : memoryBody(ctx.raw, id);
+  if (body == null) return 'invalid';
   const payload = canonicalPayload({ id, type: entry.type, origin: entry.origin, created: entry.created, title: entry.title, body, authorization: entry.authorization });
   try {
     const ok = crypto.verify(null, Buffer.from(payload, 'utf-8'), publicKeyFromB64(signer.public_key), Buffer.from(sigB64, 'base64'));
@@ -302,10 +303,11 @@ function screenRanked(brainDir, ranked, config, { hidePending = false, enough = 
 
 /** Re-sign an existing memory from its index entry and file (sign-existing, approve). */
 function signExisting(brainDir, id, entry, key) {
-  const text = fs.readFileSync(path.join(brainDir, entry.path), 'utf-8');
+  const file = readMemoryFile(brainDir, id, entry.path);
+  if (!file) throw new Error('Memory file unavailable or inconsistent with the index');
   return signFields(key, {
     id, type: entry.type, origin: entry.origin, created: entry.created,
-    title: entry.title, body: bodyOfFile(text), authorization: entry.authorization,
+    title: entry.title, body: file.body, authorization: entry.authorization,
   });
 }
 

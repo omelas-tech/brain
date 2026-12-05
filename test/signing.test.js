@@ -63,6 +63,8 @@ describe('signed provenance', () => {
 
     fs.writeFileSync(file, original.replace('Fly.io', 'attacker.example'));
     assert.equal(signing.verifyEntry(brainDir, r.id, entry), 'invalid', 'body edit');
+    assert.equal(signing.verifyEntry(brainDir, r.id, entry, { raw: original }), 'valid', 'verifies the supplied snapshot');
+    assert.equal(signing.verifyEntry(brainDir, r.id, entry, { raw: original.replace(r.id, 'other') }), 'invalid');
     fs.writeFileSync(file, original);
 
     assert.equal(signing.verifyEntry(brainDir, r.id, { ...entry, origin: 'user' }), 'invalid', 'origin upgrade in index.json');

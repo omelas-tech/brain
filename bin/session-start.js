@@ -55,6 +55,7 @@ const {
   getBrainDir,
 } = require('../src/index-manager');
 
+const { readMemoryFile } = require('../src/memory-file');
 const { rankMemories } = require('../src/scorer');
 const { advertisedSummaries } = require('../src/skills');
 const { receiptFor } = require('../src/receipt');
@@ -103,19 +104,6 @@ function edgeOrder(arr) {
   const back = [];
   arr.forEach((item, i) => { if (i % 2 === 0) front.push(item); else back.unshift(item); });
   return front.concat(back);
-}
-
-/** Read a memory file's body (content after the frontmatter block). */
-function readMemoryBody(brainDir, memPath) {
-  try {
-    const content = fs.readFileSync(path.join(brainDir, memPath), 'utf-8');
-    const first = content.indexOf('---');
-    const second = content.indexOf('---', first + 3);
-    if (first !== -1 && second !== -1) return content.slice(second + 3).trim();
-    return content.trim();
-  } catch (_) {
-    return '';
-  }
 }
 
 function buildContextQuery(args) {
@@ -308,7 +296,7 @@ function computeSessionStart(projectRoot, args = {}) {
     // Consent: sensitive-topic memories stay out of working memory until the
     // user opts in or approves them one by one.
     .filter(([, entry]) => !isSensitiveHidden(entry, config))
-    .map(([id, entry]) => ({ id, ...entry }));
+    .map(([id, entry]) => ({ ...entry, id }));
 
   let associations = null;
   try { associations = readAssociations(projectRoot); } catch (_) { associations = null; }
@@ -344,9 +332,6 @@ function computeSessionStart(projectRoot, args = {}) {
     // Same for an unbacked authorization claim: pinMemory refuses it, but a
     // synced index could still carry the pin.
     if (!authorizationPinnable(entry)) continue;
-    // Signed provenance, enforce mode: a pin is loaded into every session, so
-    // one whose signature does not check out (a pinned:true typed into
-    // index.json, a forged origin) is never loaded.
     if (signatureMode(config) === 'enforce' && verifyEntry(brainDir, id, entry, sigCtx()) !== 'valid') continue;
     // Bitemporal: the pinned tier is presented to the agent as always-apply
     // active constraints, and a fact whose validity window has closed is not a
@@ -375,10 +360,13 @@ function computeSessionStart(projectRoot, args = {}) {
     const receipt = receiptFor(c.entry);
     const est = estimateTokens(c.entry) + receiptTokens(receipt);
     if (pinnedTokens + est > pinCap && pinned.length > 0) { pinnedExcluded++; continue; }
+    const file = readMemoryFile(brainDir, c.id, c.entry.path);
+    if (signatureMode(config) === 'enforce' &&
+        (!file || verifyEntry(brainDir, c.id, c.entry, { ...sigCtx(), raw: file.raw }) !== 'valid')) continue;
     pinned.push({
       id: c.id,
       title: c.entry.title,
-      content: readMemoryBody(brainDir, c.entry.path),
+      content: file?.body || '',
       scope: c.scope,
       priority: c.priority,
       tokens: est,

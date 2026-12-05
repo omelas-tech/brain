@@ -446,6 +446,13 @@ describe('rebuildIndex', () => {
     assert.ok(scores['mem_test_001'] > 0);
   });
 
+  it('indexes only metadata when the file belongs to another id', () => {
+    const index = { memories: { other: { path: 'professional/learning/test.md', title: 'titleonly' } } };
+    const rebuilt = rebuildIndex(path.join(tmpDir, '.brain'), index);
+    assert.ok(search(rebuilt, 'titleonly').other > 0);
+    assert.equal(search(rebuilt, 'parameterized').other, undefined);
+  });
+
   it('handles missing memory files gracefully', () => {
     const brainDir = path.join(tmpDir, '.brain');
     const index = {

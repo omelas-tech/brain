@@ -260,11 +260,13 @@ describe('computeSessionStart pinned tier', () => {
   it('reads a pinned body from disk and tolerates a pin whose file is missing', () => {
     seed({
       present: entry({ title: 'Present', pinned: true, pin_scope: 'global', path: 'present.md' }),
+      mismatch: entry({ pinned: true, path: 'present.md' }),
       gone: entry({ title: 'Gone', pinned: true, pin_scope: 'global', path: 'gone.md' }),
     });
     fs.writeFileSync(path.join(getBrainDir(tmpDir), 'present.md'), '---\nid: present\n---\nVISIBLE BODY\n');
     const pinned = computeSessionStart(tmpDir, {}).pinned;
     assert.equal(pinned.find((p) => p.id === 'present').content, 'VISIBLE BODY');
+    assert.equal(pinned.find((p) => p.id === 'mismatch').content, '');
     assert.equal(pinned.find((p) => p.id === 'gone').content, '', 'missing file → empty body, no throw');
   });
 });
