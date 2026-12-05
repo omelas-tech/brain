@@ -523,7 +523,8 @@ describe('merge: the files around the memories', () => {
     mergeInto(local, remote, null);
     const lines = fs.readFileSync(path.join(local, 'audit.log'), 'utf-8').trim().split('\n').map((l) => JSON.parse(l).id);
     assert.deepEqual(lines, ['a', 'b', 'c']);
-    assert.equal(fs.statSync(path.join(local, 'audit.log')).mode & 0o777, 0o600);
+    // Windows has no owner-only file mode to check.
+    if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(local, 'audit.log')).mode & 0o777, 0o600);
     // A shorter log on the other side never truncates this one.
     fs.writeFileSync(path.join(remote, 'audit.log'), '');
     const plan = merge.planMerge({ localDir: local, remoteDir: remote, base: null });
@@ -1408,7 +1409,7 @@ describe('sync: devices and a chat app sharing one brain', () => {
       await new Promise((r) => setTimeout(r, 5));
     }
     assert.equal(backups(laptop).length, 5);
-    for (const name of backups(laptop)) assert.equal(fs.statSync(path.join(laptop, '.cloud', 'backups', name)).mode & 0o077, 0, 'backups are private');
+    if (process.platform !== 'win32') for (const name of backups(laptop)) assert.equal(fs.statSync(path.join(laptop, '.cloud', 'backups', name)).mode & 0o077, 0, 'backups are private');
   });
 
   it('backups, the base record and conflict copies are never uploaded', async () => {
