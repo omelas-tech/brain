@@ -114,8 +114,19 @@ async function main() {
     const issuerRes = await fetch(atIssuer, { redirect: "manual" });
     const callback = issuerRes.headers.get("location")!;
     const done = await fetch(callback, { redirect: "manual" });
-    assert.equal(done.status, 302);
-    const toClient = new URL(done.headers.get("location")!);
+    assert.equal(done.status, 200);
+    assert.equal(done.headers.get("x-frame-options"), "DENY");
+    const page = await done.text();
+    assert.ok(page.includes(reg.client_id) && page.includes("brain.read brain.write") && page.includes(new URL(redirectUri).origin));
+    const consent = /name="consent" value="([^"]+)"/.exec(page)![1];
+    const decide = (id: string, decision: string, origin = base) => fetch(base + "/oidc/consent", {
+      method: "POST", redirect: "manual", headers: { origin }, body: new URLSearchParams({ consent: id, decision }),
+    });
+    assert.equal((await decide(consent, "allow", "https://unrelated.example")).status, 400);
+    const approved = await decide(consent, "allow");
+    assert.equal(approved.status, 303);
+    assert.equal((await decide(consent, "allow")).status, 400);
+    const toClient = new URL(approved.headers.get("location")!);
     assert.equal(toClient.origin + toClient.pathname, redirectUri);
     assert.equal(toClient.searchParams.get("state"), "client-state");
     const tok = await exchange(toClient.searchParams.get("code")!, verifier);
@@ -150,6 +161,15 @@ async function main() {
     assert.equal(cancelled.status, 302);
     assert.equal(new URL(cancelled.headers.get("location")!).searchParams.get("error"), "access_denied");
     log("⑤ cancelled at the issuer → client gets access_denied");
+
+    const denyFlow = await toIssuer();
+    const atCallback = await fetch(denyFlow.atIssuer, { redirect: "manual" });
+    const denyPage = await (await fetch(atCallback.headers.get("location")!)).text();
+    const denyId = /name="consent" value="([^"]+)"/.exec(denyPage)![1];
+    const denied = new URL((await decide(denyId, "deny")).headers.get("location")!);
+    assert.equal(denied.searchParams.get("error"), "access_denied");
+    assert.equal(denied.searchParams.has("code"), false);
+    assert.equal((await decide(denyId, "allow")).status, 400);
 
     // ⑥ silent refresh
     const renewed: any = await (await refresh(tok.refresh_token)).json();

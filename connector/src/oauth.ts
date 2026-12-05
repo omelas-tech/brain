@@ -73,11 +73,14 @@ interface AuthCode {
 interface PendingLogin {
   clientId: string; redirectUri: string; codeChallenge: string;
   resource: string; scope: string; state?: string; exp: number;
+  clientName?: string;
   attempts: number; // failed completions so far (see IdentityProvider.maxAttempts)
   carry?: Record<string, string>; // redirect-style providers: PKCE verifier + nonce, server-side only
 }
 const authCodes = new Map<string, AuthCode>();
 const pendingLogins = new Map<string, PendingLogin>(); // login_id → validated OAuth params
+// Only an explicit decision on the connector origin may finish a federated login.
+const pendingConsents = new Map<string, { login: PendingLogin; verified: VerifiedLogin; issuer: string }>();
 const LOGIN_TTL_MS = 600_000;
 const MAX_CLIENTS = 50_000; // bound the open-DCR registry against memory exhaustion
 
@@ -85,6 +88,7 @@ const MAX_CLIENTS = 50_000; // bound the open-DCR registry against memory exhaus
 export function sweepExpired(now = Date.now()): void {
   for (const [k, v] of authCodes) if (v.exp < now) authCodes.delete(k);
   for (const [k, v] of pendingLogins) if (v.exp < now) pendingLogins.delete(k);
+  for (const [k, v] of pendingConsents) if (v.login.exp < now) pendingConsents.delete(k);
   sweepGrants(now);
 }
 
@@ -95,6 +99,21 @@ function callbackUrl(redirectUri: string, issuer: string, params: Record<string,
   if (state) u.searchParams.set("state", state);
   u.searchParams.set("iss", issuer); // RFC 9207
   return u.toString();
+}
+
+function renderConsent(login: PendingLogin, consentId: string): string {
+  const escape = (text: string) => text.replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+  const permissions = login.scope.split(" ").map(scope =>
+    scope === "brain.read" ? "Read your memories" : "Write to your memories");
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect to Brain Memory</title><main><h1>Allow access to your brain?</h1>
+<p>Application: <strong>${escape(login.clientName || login.clientId)}</strong></p>
+<p>Client ID: ${escape(login.clientId)}<br>Return destination: ${escape(login.redirectUri)}</p>
+<p>Requested permissions: ${permissions.join(", ")} (${escape(login.scope)}).</p>
+<p>This application can renew access after you leave.</p>
+<form action="/oidc/consent" method="post"><input type="hidden" name="consent" value="${consentId}">
+<button name="decision" value="deny">Cancel</button> <button name="decision" value="allow">Allow access</button></form></main></html>`;
 }
 
 function mintAuthCode(p: { clientId: string; redirectUri: string; codeChallenge: string; resource: string; scope: string; userId: string; brainId?: string; idToken?: string; fbRefreshToken?: string; identityNote?: string }): string {
@@ -269,7 +288,7 @@ export function registerOAuthRoutes(app: Express): void {
       // Redirect-style provider: the issuer hosts the login. Our login id travels
       // as `state`; the PKCE verifier and nonce stay here, never in the browser.
       idp.startRedirect({ callbackUrl: `${issuer}/oidc/callback`, state: loginId }).then((started) => {
-        pendingLogins.set(loginId, { ...params, state: q.state, exp: Date.now() + LOGIN_TTL_MS, attempts: 0, carry: started.carry });
+        pendingLogins.set(loginId, { ...params, clientName: client.name, state: q.state, exp: Date.now() + LOGIN_TTL_MS, attempts: 0, carry: started.carry });
         res.redirect(302, started.url);
       }, (e: Error) => {
         console.error(`[connector] identity provider unavailable: ${e.message}`);
@@ -309,10 +328,35 @@ export function registerOAuthRoutes(app: Express): void {
     if (q.error || !q.code) return back("access_denied", q.error ? `sign-in was not completed (${q.error})` : "no authorization code");
     try {
       const verified = await idp.finishRedirect({ callbackUrl: `${issuer}/oidc/callback`, code: q.code, carry: login.carry });
-      res.redirect(302, await finishLogin(login, verified, issuer));
+      const consentId = rand();
+      pendingConsents.set(consentId, { login, verified, issuer });
+      res.set({
+        "Cache-Control": "no-store",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "same-origin",
+        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+      });
+      res.type("html").send(renderConsent(login, consentId));
     } catch (e: any) {
       back("access_denied", `login failed: ${e.message}`);
     }
+  });
+
+  app.post("/oidc/consent", async (req, res) => {
+    const { consent, decision } = req.body ?? {};
+    const pending = typeof consent === "string" ? pendingConsents.get(consent) : undefined;
+    if (!pending || pending.login.exp <= Date.now() || issuerOf(req) !== pending.issuer ||
+        req.get("origin") !== pending.issuer || (decision !== "allow" && decision !== "deny")) {
+      res.status(400).send("Invalid or expired decision. Start again from your client.");
+      return;
+    }
+    pendingConsents.delete(consent);
+    res.set("Cache-Control", "no-store");
+    if (decision === "deny") {
+      res.redirect(303, callbackUrl(pending.login.redirectUri, pending.issuer, { error: "access_denied" }, pending.login.state));
+      return;
+    }
+    res.redirect(303, await finishLogin(pending.login, pending.verified, pending.issuer));
   });
 
   // Completes a login: verify what the provider's page posted, resolve the brain
