@@ -1,23 +1,16 @@
 // Resource-server side of the connector's auth (OAuth 2.1).
 //
-// Holds the issued-token store + the Bearer guard + RFC 9728 metadata. The
+// Holds the token issuer + the Bearer guard + RFC 9728 metadata. The
 // authorization SERVER (authorize/token/register/PKCE/DCR) lives in oauth.ts and
-// mints tokens into this store via `issueToken`.
+// mints tokens via `issueToken`. The tokens themselves are kept by persist.ts.
 
 import crypto from "node:crypto";
 
-export interface Session {
-  userId: string;
-  brainDir: string; // the user's brain working copy (BRAIN_DIR for the engine)
-  scope: string;
-  aud: string; // RFC 8707 audience — the MCP resource this token is bound to
-  exp: number;
-  brainId?: string; // brain-cloud brain id — for sync-back after writes (Phase 2)
-  idToken?: string; // Firebase ID token from login — auths the sync-back push
-  identityNote?: string; // hygiene hint computed at login (e.g. wrong/empty account)
-}
+import { putSession, getSession, takeExpiredSessions, liveSessions, type AccessSession } from "./persist.js";
 
-const tokens = new Map<string, Session>();
+/** A live access token's session. Stored by persist.ts so it survives a restart. */
+export type Session = AccessSession;
+
 export const TOKEN_TTL_MS = 3600_000;
 
 /** Mint an access token bound to a user, their brain dir, and an audience. */
@@ -27,7 +20,7 @@ export function issueToken(
   opts: { scope?: string; aud: string; brainId?: string; idToken?: string; identityNote?: string },
 ): string {
   const token = "at_" + crypto.randomBytes(24).toString("base64url");
-  tokens.set(token, {
+  putSession(token, {
     userId,
     brainDir,
     scope: opts.scope ?? "brain.read",
@@ -49,16 +42,11 @@ export function issueToken(
  */
 export function sweepExpiredTokens(now = Date.now()): string[] {
   const candidates = new Set<string>();
-  for (const [k, v] of tokens) {
-    if (v.exp < now) {
-      candidates.add(v.brainDir);
-      tokens.delete(k);
-    }
-  }
+  for (const v of takeExpiredSessions(now)) candidates.add(v.brainDir);
   const orphaned: string[] = [];
   for (const dir of candidates) {
     let stillLive = false;
-    for (const v of tokens.values()) {
+    for (const v of liveSessions()) {
       if (v.brainDir === dir && v.exp >= now) { stillLive = true; break; }
     }
     if (!stillLive) orphaned.push(dir);
@@ -70,7 +58,7 @@ export function sweepExpiredTokens(now = Date.now()): string[] {
 export function authenticate(authHeader: string | undefined): Session | null {
   const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
   if (!token) return null;
-  const s = tokens.get(token);
+  const s = getSession(token);
   if (!s || s.exp < Date.now()) return null;
   return s;
 }

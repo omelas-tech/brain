@@ -2,8 +2,7 @@
 // each user's choice of brain (small, and lost choices would surprise users).
 //
 // Why this exists: everything else in the AS is in-memory on purpose (auth codes
-// and pending logins live seconds; access tokens live an hour and a restart just
-// triggers a silent refresh). But refresh grants ARE the login — if they die with
+// and pending logins live seconds). But refresh grants ARE the login — if they die with
 // the process, every deploy logs every user out and even invalidates claude.ai's
 // registered client_id. So these two stores survive restarts on disk.
 //
@@ -13,6 +12,11 @@
 // encrypted at rest (AES-256-GCM) with CONNECTOR_STATE_KEY (64 hex chars), or a
 // key file auto-generated next to the data (0600) when the env key is unset.
 // With no CONNECTOR_STATE_DIR at all, everything stays in-memory (dev/tests).
+//
+// Access tokens are kept here too. Some hosts (ChatGPT) do not refresh after a
+// 401: they show the user a "reconnect" prompt, so a token lost in a restart
+// logged those users out on every deploy. Tokens are stored hashed, like refresh
+// tokens, and the identity token a session carries is encrypted at rest.
 
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -46,6 +50,18 @@ export interface RefreshGrant {
   revoked?: boolean;
 }
 
+/** What an access token resolves to (auth.ts calls this a Session). */
+export interface AccessSession {
+  userId: string;
+  brainDir: string; // the user's brain working copy (BRAIN_DIR for the engine)
+  scope: string;
+  aud: string; // RFC 8707 audience — the MCP resource this token is bound to
+  exp: number;
+  brainId?: string; // brain-cloud brain id — for sync-back after writes (Phase 2)
+  idToken?: string; // identity token from login — decrypted in memory, encrypted at rest
+  identityNote?: string; // hygiene hint computed at login (e.g. wrong/empty account)
+}
+
 const STATE_FILE = "oauth-state.json";
 const KEY_FILE = "state.key";
 
@@ -58,6 +74,7 @@ const grants = new Map<string, RefreshGrant>(); // key: hashToken(refresh token)
 // Which Brain Cloud brain each user chose to serve (brain_use). Absent → the
 // account's oldest brain. Keyed by brain user id; survives restarts like a login.
 const brainChoices = new Map<string, string>();
+const sessions = new Map<string, AccessSession>(); // key: hashToken(access token)
 
 export const hashToken = (token: string) =>
   crypto.createHash("sha256").update(token).digest("base64url");
@@ -116,6 +133,7 @@ export function initOAuthState(opts?: { dir?: string | null; key?: string | null
   clients.clear();
   grants.clear();
   brainChoices.clear();
+  sessions.clear();
   loaded = true;
   stateDir = opts?.dir !== undefined ? opts.dir : process.env.CONNECTOR_STATE_DIR || null;
   stateKey = null;
@@ -143,6 +161,18 @@ export function initOAuthState(opts?: { dir?: string | null; key?: string | null
           continue;
         }
         grants.set(hash, grant);
+      }
+      const now = Date.now();
+      for (const [hash, a] of Object.entries<any>(raw.sessions ?? {})) {
+        const { idTokenEnc, ...rest } = a;
+        const session: AccessSession = rest;
+        if (!(session.exp > now)) continue; // expired while we were down
+        try {
+          if (idTokenEnc) session.idToken = decryptSecret(idTokenEnc, stateKey);
+        } catch {
+          continue; // key changed — the client refreshes or reconnects
+        }
+        sessions.set(hash, session);
       }
       if (dropped) console.error(`[connector] dropped ${dropped} refresh grant(s) that no longer decrypt (state key changed?) — those users must reconnect`);
     }
@@ -176,6 +206,12 @@ function persistNow(): void {
         }),
       ),
       brainChoices: Object.fromEntries(brainChoices),
+      sessions: Object.fromEntries(
+        [...sessions].map(([hash, a]) => {
+          const { idToken, ...rest } = a;
+          return [hash, idToken && stateKey ? { ...rest, idTokenEnc: encryptSecret(idToken, stateKey) } : rest];
+        }),
+      ),
     };
     const file = path.join(stateDir, STATE_FILE);
     const tmp = `${file}.tmp`;
@@ -218,6 +254,40 @@ export function setBrainChoice(userId: string, brainId: string | undefined): voi
   if (brainId) brainChoices.set(userId, brainId);
   else brainChoices.delete(userId);
   persistNow();
+}
+
+// ---- access tokens ---------------------------------------------------------------
+
+/** Keep an access token's session. Only the token's hash is stored. */
+export function putSession(token: string, session: AccessSession): void {
+  ensureLoaded();
+  sessions.set(hashToken(token), session);
+  persistNow();
+}
+
+export function getSession(token: string): AccessSession | undefined {
+  ensureLoaded();
+  return sessions.get(hashToken(token));
+}
+
+/** Remove expired sessions and return them (auth.ts decides what to purge). */
+export function takeExpiredSessions(now = Date.now()): AccessSession[] {
+  ensureLoaded();
+  const expired: AccessSession[] = [];
+  for (const [hash, a] of sessions) {
+    if (a.exp < now) {
+      expired.push(a);
+      sessions.delete(hash);
+    }
+  }
+  if (expired.length) persistNow();
+  return expired;
+}
+
+/** Every session still held, live or not yet swept. */
+export function liveSessions(): Iterable<AccessSession> {
+  ensureLoaded();
+  return sessions.values();
 }
 
 // ---- refresh grants ------------------------------------------------------------

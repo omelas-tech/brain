@@ -165,6 +165,23 @@ async function main() {
     assert.equal(r4.status, 200, "rotated grant survives a second restart");
     log(`⑥ restart → client registration + refresh grants survive (no forced re-login)`);
 
+    // ⑦ an access token issued before a restart still works after it (ChatGPT does
+    // not refresh on a 401, so a lost token meant a "reconnect" prompt on every
+    // deploy), and neither the token nor the identity token is on disk in the clear
+    const access = r4.body.access_token;
+    initOAuthState({ dir: stateDir });
+    assert.notEqual(await mcpStatus(base, access), 401, "access token survives a restart");
+    assert.equal(await mcpStatus(base, "at_not-a-real-token"), 401, "an unknown token is still refused");
+    const onDisk = fs.readFileSync(path.join(stateDir, "oauth-state.json"), "utf-8");
+    assert.ok(!onDisk.includes(access), "access token is stored hashed, not in the clear");
+    assert.ok(!/"idToken"\s*:/.test(onDisk), "identity token is never written unencrypted");
+    const state = JSON.parse(onDisk);
+    for (const h of Object.keys(state.sessions)) state.sessions[h].exp = Date.now() - 1000;
+    fs.writeFileSync(path.join(stateDir, "oauth-state.json"), JSON.stringify(state));
+    initOAuthState({ dir: stateDir });
+    assert.equal(await mcpStatus(base, access), 401, "a token that expired while the server was down is not restored");
+    log(`⑦ restart → live access tokens survive (stored hashed), expired ones do not`);
+
     console.log(`\n✅ REFRESH GRANT: silent renewal, rotation + theft detection, restart-proof logins.`);
   } finally {
     srv.close();

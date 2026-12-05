@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 ### Added
 - **Claude apps plugin** (`integrations/claude-skill`): the hosted connector plus a skill, packaged as `brain-memory-plugin.zip` for **Plugins → Add → Upload plugin** on claude.ai. With it a plain "remember that…" is saved to Brain Memory, and a decision or preference mentioned in passing gets a one-line offer to save it.
 
+### Fixed
+- **Connector: a restart no longer signs ChatGPT users out.** Access tokens were held in memory, and ChatGPT asks the user to reconnect instead of refreshing after a 401. Live tokens are now kept with the rest of the sign-in state (stored hashed; the identity token they carry is encrypted at rest) and tokens that expired while the server was down are not restored.
+
 ### Changed
 - **Connector recall returns each memory's text.** `brain_recall` used to return titles and scores only, because a CLI agent opens the file next; Claude and ChatGPT cannot, so they never saw the reasons behind a memory. Each result now carries `content` (up to 1,600 characters per memory and 12,000 per reply, marked `content_truncated` when shortened), read only from the memory's own file inside the brain.
 - **Connector: the review queue is its own read tool.** `brain_pending` lists

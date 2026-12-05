@@ -35,7 +35,7 @@ connector's environment, and the connector serves it at
 
 ## Before submitting
 
-- `review.demo_recording_url` is empty. Record a walkthrough on the reviewer account and fill it in.
+- `review.demo_recording_url` points at a walkthrough recorded on the reviewer account. Record a new one when the flow changes.
 - Reviewers sign in with Google, so they need a dedicated Google account with no 2-step
   verification that holds a small synthetic brain. The test cases expect that brain's data
   (the `acme-api` demo project). Put the credentials only in the portal, never in this package.
