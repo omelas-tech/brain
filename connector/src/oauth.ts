@@ -491,7 +491,7 @@ async function handleRefreshGrant(b: Record<string, string>, res: Response): Pro
     }
     const n = revokeFamily(grant.familyId);
     console.error(`[connector] refresh-token reuse detected for ${grant.userId} — revoked ${n} grant(s) in family`);
-    return invalid("refresh token reuse detected — all sessions for this login were revoked");
+    return invalid("Refresh token reuse detected. Refresh tokens for this login were revoked. Existing access tokens remain valid until they expire (up to one hour).");
   }
   return renewSession(hash, grant, { rotate: true, presentedToken: b.refresh_token }, res);
 }
@@ -543,6 +543,11 @@ async function renewSession(
   }
   const brainId = store.brainId ?? grant.brainId;
   const identityNote = store.identity?.note ?? grant.identityNote;
+
+  // Revocation can happen while identity renewal or store provisioning awaits I/O.
+  // Read the current grant again before issuing or persisting any new credential.
+  const current = lookupGrant(opts.presentedToken)?.grant;
+  if (!current || current.revoked || current.exp <= Date.now()) return invalid("refresh token revoked or expired");
 
   let refresh_token: string;
   if (opts.rotate) {

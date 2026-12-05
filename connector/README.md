@@ -35,6 +35,10 @@ Two things to know in production:
   (`brain cloud sync` or `push`) reach an active session automatically via a **TTL re-pull**
   (`CONNECTOR_REPULL_TTL_MS`, default 120s) — it re-pulls only when the cloud checksum changed and
   never over an unsynced local write.
+  If the connector detects refresh-token reuse after the grace window, it revokes every refresh
+  token for that login. Previously issued access tokens can still access the connector until
+  their individual expiration, up to one hour after issuance. Account for that window when
+  investigating a reuse alert.
 
 `npm test` typechecks and proves the whole path end-to-end **in one server** — the
 complete OAuth 2.1 handshake through to real scored recall (token request is **form-urlencoded**,

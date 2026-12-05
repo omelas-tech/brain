@@ -126,6 +126,8 @@ async function main() {
     });
     assert.equal(replay.status, 400);
     assert.equal(replay.body.error, "invalid_grant", "post-grace replay rejected");
+    assert.match(replay.body.error_description, /Existing access tokens remain valid until they expire \(up to one hour\)/);
+    assert.notEqual(await mcpStatus(base, r1.body.access_token), 401, "existing access is valid for its remaining lifetime");
     const afterReplay = await tokenRequest(base, {
       grant_type: "refresh_token", refresh_token: r1.body.refresh_token, client_id: reg.client_id,
     });
