@@ -282,11 +282,11 @@ This is a personal chat connection for the builder. Your published app’s users
 
 ### n8n
 
-[Download the weekly brief workflow](/downloads/brain-weekly-brief.n8n.json). It runs manually and calls `brain_recall` once for up to five relevant memories. It formats the results into a dated brief with source IDs. You can review that context before sending anything to another service.
+[Download the weekly brief workflow](/downloads/brain-weekly-brief.n8n.json). In live mode it runs manually and calls `brain_recall` once for up to five relevant memories. To try it without credentials, enable **use_example** in **Choose brief inputs** and run the worked example. It formats the results into a dated brief with source IDs. You can review that context before sending anything to another service.
 
 1. In n8n, use **Import from File** and select the downloaded JSON. The template uses the built-in **MCP Client** node (version 1.1).
 2. Open **Recall project context** and create an **MCP OAuth2 API** credential. With **Register Client Automatically** enabled, enter `https://mcp.brainmemory.ai/mcp` in both **Server URL** and **Resource URL**. Review the permissions on Brain’s consent screen. n8n 2.50.7 requests both read and write access during automatic registration, even though this workflow only calls recall. If your credential must be read-only, use a registered OAuth client with PKCE and set **Scope** to `brain.read` before connecting.
-3. In the node’s **JSON** input, replace the sample query with your brief topic. You can add a `project` string to favor relevant memories. Project matching affects ranking across the account’s selected brain.
+3. In **Choose brief inputs**, switch **use_example** off and enter your brief topic in **query**. You can add a `project` string to the recall node’s JSON input to favor relevant memories. Project matching affects ranking across the account’s selected brain.
 4. Select **Execute workflow** and open **Format weekly brief**. The `brief` field contains the matching memories and their source IDs, or a message if the search returned no matches. To run it weekly, replace the manual trigger with a **Schedule Trigger** and set the day and time before activating.
 
 The template contains no credentials, saved results, or automatic delivery step. [n8n MCP Client](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-langchain.mcpclient/) · [n8n MCP OAuth settings](https://docs.n8n.io/integrations/builtin/credentials/mcp/)
