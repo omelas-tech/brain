@@ -81,20 +81,21 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 2
+          fetch-depth: 0
 
       - name: Check for website changes
         id: changes
+        working-directory: .
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-            echo "Manual dispatch — deploying regardless of diff"
-          elif git diff --name-only HEAD~1 HEAD | grep -qE '^website/'; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "No website changes — skipping deploy"
+          changed=true
+          if [ "$GITHUB_EVENT_NAME" = push ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            if git diff --quiet "$BEFORE" HEAD -- website/ integrations/claude-skill/ CHANGELOG.md .github/workflows/ci.yml; then
+              changed=false
+            fi
           fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v5
         if: steps.changes.outputs.changed == 'true'
@@ -107,7 +108,11 @@ jobs:
 
       - name: Build
         if: steps.changes.outputs.changed == 'true'
-        run: npx next build
+        run: npm run build
+
+      - name: Verify published plugin downloads against source
+        if: steps.changes.outputs.changed == 'true'
+        run: python3 scripts/verify-downloads.py
 
       - name: Deploy to Cloudflare
         if: steps.changes.outputs.changed == 'true'
