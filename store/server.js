@@ -13,7 +13,7 @@
 const crypto = require('crypto');
 const http = require('http');
 const { UserStore } = require('./lib/auth');
-const { Storage, PreconditionFailed, NotFound, UUID_RE } = require('./lib/storage');
+const { Storage, PreconditionFailed, NotFound, QuotaExceeded, UUID_RE } = require('./lib/storage');
 const { inspectArchive, ArchiveError } = require('./lib/tar');
 const { createVerifier, looksLikeJwt, OidcError } = require('./lib/oidc');
 
@@ -163,9 +163,9 @@ function createStore(opts) {
   const storage = new Storage(opts.dataDir, {
     encryptionKey: opts.encryptionKey || null,
     versionRetention: opts.versionRetention,
+    maxUserBytes: opts.maxUserBytes,
   });
   const maxUploadBytes = opts.maxUploadBytes || 50 * 1024 * 1024;
-  const maxUserBytes = opts.maxUserBytes || 0;
   const maxBrains = opts.maxBrains == null ? 10 : opts.maxBrains;
   const pick = (value, fallback) => (value == null ? fallback : value);
   const limits = {
@@ -282,10 +282,6 @@ function createStore(opts) {
           throw new HttpError(409,
             `refused: this push has 0 memories but your brain has ${meta.file_count}. ` +
             'Retry with ?force=true to overwrite.');
-        }
-        if (maxUserBytes) {
-          const projected = storage.userBytes(user.id) - meta.size_bytes + archive.length;
-          if (projected > maxUserBytes) throw new HttpError(413, 'storage quota exceeded');
         }
       },
     });
@@ -429,6 +425,8 @@ function createStore(opts) {
           error: 'precondition failed: the stored archive has changed. Pull, then push again.',
           current_checksum: err.currentChecksum,
         }, err.currentChecksum ? { ETag: `"${err.currentChecksum}"` } : {});
+      } else if (err instanceof QuotaExceeded) {
+        send(res, 413, { error: err.message }, { Connection: 'close' });
       } else if (err instanceof NotFound) {
         send(res, 404, { error: err.message });
       } else {

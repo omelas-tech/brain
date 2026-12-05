@@ -47,6 +47,12 @@ class NotFound extends Error {
   }
 }
 
+class QuotaExceeded extends Error {
+  constructor() {
+    super('storage quota exceeded');
+  }
+}
+
 /** Accept a 32-byte key as 64 hex characters or as base64. */
 function parseKey(text) {
   if (!text) return null;
@@ -80,10 +86,12 @@ class Storage {
    * @param {Object} [opts]
    * @param {Buffer|null} [opts.encryptionKey] 32-byte master key
    * @param {number} [opts.versionRetention=5] snapshots kept per brain
+   * @param {number} [opts.maxUserBytes=0] per-user file bytes, zero for unlimited
    */
   constructor(dataDir, opts = {}) {
     this.root = path.join(dataDir, 'brains');
     this.masterKey = opts.encryptionKey || null;
+    this.maxUserBytes = opts.maxUserBytes || 0;
     this.versionRetention = opts.versionRetention == null ? 5 : opts.versionRetention;
     this.locks = new Map();
     fs.mkdirSync(this.root, { recursive: true });
@@ -155,8 +163,12 @@ class Storage {
 
   writeAtomic(file, data, mode = 0o600) {
     const tmp = file + '.' + crypto.randomBytes(6).toString('hex') + '.tmp';
-    fs.writeFileSync(tmp, data, { mode });
-    fs.renameSync(tmp, file);
+    try {
+      fs.writeFileSync(tmp, data, { mode });
+      fs.renameSync(tmp, file);
+    } finally {
+      fs.rmSync(tmp, { force: true });
+    }
   }
 
   readMeta(userId, brainId) {
@@ -166,13 +178,6 @@ class Storage {
       if (err instanceof NotFound || err.code === 'ENOENT') return null;
       throw err;
     }
-  }
-
-  writeMeta(meta) {
-    this.writeAtomic(
-      path.join(this.brainDir(meta.user_id, meta.id), 'meta.json'),
-      JSON.stringify(meta, null, 2) + '\n'
-    );
   }
 
   listBrains(userId) {
@@ -200,8 +205,11 @@ class Storage {
       checksum: null,
       created_at: new Date().toISOString(),
     };
-    fs.mkdirSync(path.join(this.brainDir(userId, meta.id), 'versions'), { recursive: true, mode: 0o700 });
-    this.writeMeta(meta);
+    const dir = this.brainDir(userId, meta.id);
+    const json = JSON.stringify(meta, null, 2) + '\n';
+    this.checkQuota(userId, Buffer.byteLength(json));
+    fs.mkdirSync(path.join(dir, 'versions'), { recursive: true, mode: 0o700 });
+    this.writeAtomic(path.join(dir, 'meta.json'), json);
     return meta;
   }
 
@@ -221,7 +229,10 @@ class Storage {
     let total = 0;
     const walk = (dir) => {
       let entries;
-      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (err) {
+        if (err.code === 'ENOENT') return;
+        throw err;
+      }
       for (const e of entries) {
         const p = path.join(dir, e.name);
         if (e.isDirectory()) walk(p);
@@ -230,6 +241,12 @@ class Storage {
     };
     walk(this.userDir(userId));
     return total;
+  }
+
+  checkQuota(userId, change) {
+    if (this.maxUserBytes && this.userBytes(userId) + change > this.maxUserBytes) {
+      throw new QuotaExceeded();
+    }
   }
 
   // -- archives ------------------------------------------------------------
@@ -271,35 +288,59 @@ class Storage {
 
       const dir = this.brainDir(userId, brainId);
       const live = path.join(dir, 'current.bin');
-      this.snapshot(dir, live);
-
-      this.writeAtomic(live, this.seal(userId, args.archive));
-
+      const metaFile = path.join(dir, 'meta.json');
+      const previous = fs.statSync(live, { throwIfNoEntry: false });
+      const versions = path.join(dir, 'versions');
+      const { snapshot, prune } = previous ? this.planSnapshot(versions) : { snapshot: null, prune: [] };
+      const stored = this.seal(userId, args.archive);
       meta.size_bytes = args.archive.length;
       meta.file_count = args.fileCount;
       meta.checksum = crypto.createHash('sha256').update(args.archive).digest('hex');
       meta.last_synced_at = new Date().toISOString();
-      this.writeMeta(meta);
+      const json = JSON.stringify(meta, null, 2) + '\n';
+      if (this.maxUserBytes) {
+        // The live file is replaced, but its bytes remain if it becomes a snapshot.
+        let change = stored.length + Buffer.byteLength(json) - fs.statSync(metaFile).size;
+        if (previous && !snapshot) change -= previous.size;
+        for (const file of prune) change -= fs.statSync(file).size;
+        this.checkQuota(userId, change);
+      }
+      if (snapshot) {
+        fs.mkdirSync(versions, { recursive: true, mode: 0o700 });
+        fs.copyFileSync(live, snapshot);
+      }
+      try {
+        this.writeAtomic(live, stored);
+      } catch (err) {
+        if (snapshot) fs.unlinkSync(snapshot);
+        throw err;
+      }
+      this.writeAtomic(metaFile, json);
+      for (const file of prune) fs.unlinkSync(file);
       return meta;
     });
   }
 
-  /** Move the live archive into versions/ under a fresh timestamped name, then prune. */
-  snapshot(dir, live) {
-    if (!fs.existsSync(live)) return;
-    const versions = path.join(dir, 'versions');
-    fs.mkdirSync(versions, { recursive: true, mode: 0o700 });
+  /** Plan exactly which snapshot files the commit will create and remove. */
+  planSnapshot(versions) {
+    let names;
+    try { names = fs.readdirSync(versions).filter((n) => VERSION_RE.test(n)); } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+      names = [];
+    }
     let when = new Date();
     let name = versionName(when);
-    while (fs.existsSync(path.join(versions, name))) {
+    while (names.includes(name)) {
       when = new Date(when.getTime() + 1);
       name = versionName(when);
     }
-    fs.copyFileSync(live, path.join(versions, name));
-    const names = fs.readdirSync(versions).filter((n) => VERSION_RE.test(n)).sort();
-    while (names.length > this.versionRetention) {
-      fs.rmSync(path.join(versions, names.shift()), { force: true });
-    }
+    names.push(name);
+    names.sort();
+    const discarded = names.slice(0, Math.max(0, names.length - this.versionRetention));
+    return {
+      snapshot: discarded.includes(name) ? null : path.join(versions, name),
+      prune: discarded.filter((n) => n !== name).map((n) => path.join(versions, n)),
+    };
   }
 
   listVersions(userId, brainId) {
@@ -330,4 +371,4 @@ class Storage {
   }
 }
 
-module.exports = { Storage, PreconditionFailed, NotFound, parseKey, UUID_RE, VERSION_RE };
+module.exports = { Storage, PreconditionFailed, NotFound, QuotaExceeded, parseKey, UUID_RE, VERSION_RE };

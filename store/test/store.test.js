@@ -163,6 +163,45 @@ describe('storage', () => {
     }
   });
 
+  it('charges retained snapshots, sealed bytes and metadata against the quota', async () => {
+    const dir = tmpDir('brain-store-quota-');
+    try {
+      const opts = { encryptionKey: crypto.randomBytes(32), versionRetention: 1 };
+      const storage = new Storage(dir, opts);
+      const user = 'usr_quota';
+      const brain = storage.createBrain(user, 'default');
+      const commit = (store, byte) => store.commitArchive(user, brain.id, {
+        archive: Buffer.alloc(100, byte), fileCount: 1,
+      });
+      const emptyBytes = storage.userBytes(user);
+      const tight = new Storage(dir, { ...opts, maxUserBytes: emptyBytes + storage.seal(user, Buffer.alloc(100)).length });
+      await assert.rejects(commit(tight, 1), /quota/); // checksum and timestamp also grow
+      assert.equal(storage.userBytes(user), emptyBytes);
+      await commit(storage, 1);
+      const storedSize = fs.statSync(path.join(storage.brainDir(user, brain.id), 'current.bin')).size;
+      assert.ok(storedSize > 100);
+      const boundary = storage.userBytes(user) + storedSize;
+      const below = new Storage(dir, { ...opts, maxUserBytes: boundary - 1 });
+      const before = below.readMeta(user, brain.id);
+      await assert.rejects(commit(below, 2), /quota/);
+      assert.deepEqual(below.readMeta(user, brain.id), before);
+      assert.deepEqual(below.listVersions(user, brain.id), []);
+      assert.deepEqual(below.readArchive(user, brain.id), Buffer.alloc(100, 1));
+
+      const exact = new Storage(dir, { ...opts, maxUserBytes: boundary });
+      await commit(exact, 2);
+      assert.equal(exact.userBytes(user), boundary);
+      await commit(exact, 3); // the oldest snapshot is pruned
+      assert.equal(exact.userBytes(user), boundary);
+      const versions = exact.listVersions(user, brain.id);
+      assert.equal(versions.length, 1);
+      assert.deepEqual(exact.readVersion(user, brain.id, versions[0].version), Buffer.alloc(100, 2));
+      assert.throws(() => exact.createBrain(user, 'second'), /quota/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('parses keys as hex or base64 and rejects the wrong length', () => {
     const raw = crypto.randomBytes(32);
     assert.ok(parseKey(raw.toString('hex')).equals(raw));
