@@ -23,6 +23,18 @@ RuntimeDirectory=brain-connector brain-connector-tmp
 RuntimeDirectoryMode=0700
 Environment=CONNECTOR_BRAIN_BASE=/run/brain-connector
 Environment=TMPDIR=/run/brain-connector-tmp
+
+# --- Resource ceilings -------------------------------------------------------
+# The box also runs brain-cloud, so the connector must not be able to starve it.
+# Files the service writes to the /run tmpfs (working copies, staged archives)
+# are charged to this unit's memory, so MemoryMax bounds them together with the
+# heap, and MemorySwapMax=0 keeps plaintext memory content out of swap. TasksMax
+# backs up the in-app engine slot limit (src/limits.ts). Size these to the host.
+MemoryHigh=1280M
+MemoryMax=1536M
+MemorySwapMax=0
+TasksMax=128
+CPUQuota=200%
 # Login continuity: refresh-token grants + the DCR client registry persist here
 # so a deploy/restart doesn't log every connected user out. This holds CREDENTIALS
 # (our refresh tokens hashed; Firebase refresh tokens encrypted with

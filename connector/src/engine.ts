@@ -9,12 +9,23 @@
 // Phase 1 honest and trivially correct.)
 
 import { execFile } from "node:child_process";
+import { ENGINE_TIMEOUT_MS, withEngineSlot } from "./limits.js";
 import { promisify } from "node:util";
 import { readFileSync, existsSync, statSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const execFileAsync = promisify(execFile);
+
+/** Run an engine CLI under the per-brain and global slot limits, with a hard deadline. */
+function runEngine(args: string[], brainDir: string): Promise<{ stdout: string }> {
+  return withEngineSlot(brainDir, () => execFileAsync(process.execPath, args, {
+    env: { ...process.env, BRAIN_DIR: brainDir },
+    maxBuffer: 8 * 1024 * 1024,
+    timeout: ENGINE_TIMEOUT_MS,
+    killSignal: "SIGKILL",
+  }));
+}
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "..", ".."); // brain/connector/src -> brain/
@@ -88,10 +99,7 @@ export async function recall(
   if (opts.asOf) args.push("--as-of", opts.asOf);
   if (opts.asKnownOf) args.push("--as-known-of", opts.asKnownOf);
 
-  const { stdout } = await execFileAsync(process.execPath, args, {
-    env: { ...process.env, BRAIN_DIR: brainDir },
-    maxBuffer: 8 * 1024 * 1024,
-  });
+  const { stdout } = await runEngine(args, brainDir);
   const parsed = JSON.parse(stdout || "[]");
   if (parsed && parsed.error) throw new Error(parsed.error);
   return Array.isArray(parsed) ? parsed : (parsed.results ?? []);
@@ -119,9 +127,6 @@ const REVIEW_BIN = path.join(REPO_ROOT, "bin", "review.js");
 
 /** Deterministic maintenance proposals for a user's brain (bin/review.js). Read-only. */
 export async function review(brainDir: string): Promise<Record<string, unknown>> {
-  const { stdout } = await execFileAsync(process.execPath, [REVIEW_BIN], {
-    env: { ...process.env, BRAIN_DIR: brainDir },
-    maxBuffer: 8 * 1024 * 1024,
-  });
+  const { stdout } = await runEngine([REVIEW_BIN], brainDir);
   return JSON.parse(stdout || "{}");
 }

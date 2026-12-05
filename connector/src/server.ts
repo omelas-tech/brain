@@ -73,6 +73,7 @@ function toolCalls(body: unknown): string[] {
 }
 import { INSPECTOR_URI, INSPECTOR_MIME, INSPECTOR_TOOL_META, inspectorHtml } from "./inspector.js";
 import { attachSkills, brainSkillCatalog, skillsCapabilities } from "./skills.js";
+import { MCP_MAX_BATCH } from "./limits.js";
 
 /**
  * A tool result the client MUST NOT act on because the token lacks the write
@@ -602,7 +603,7 @@ export function createApp() {
   // Per-IP rate limits (in-memory). Tightest on open DCR; generous on /mcp tool
   // traffic, which is Bearer-authenticated. Must precede the route registrations.
   app.use("/register", rateLimit({ windowMs: 60_000, max: 10 }));
-  app.use(["/authorize", "/authorize/complete", "/oidc/callback"], rateLimit({ windowMs: 60_000, max: 30 }));
+  app.use(["/authorize", "/authorize/complete", "/oidc/callback", "/oidc/consent"], rateLimit({ windowMs: 60_000, max: 30 }));
   app.use("/token", rateLimit({ windowMs: 60_000, max: 60 }));
   app.use("/mcp", rateLimit({ windowMs: 60_000, max: 300 }));
 
@@ -651,6 +652,14 @@ export function createApp() {
         .status(401)
         .set("WWW-Authenticate", wwwAuthenticate(issuerOf(req), "token audience mismatch", "invalid_token"))
         .json({ error: "invalid_token" });
+      return;
+    }
+
+    // A JSON-RPC batch fans out into one engine subprocess per call. Clients send
+    // one message per POST; refuse large batches outright (the engine slots in
+    // limits.ts bound whatever is left).
+    if (Array.isArray(req.body) && req.body.length > MCP_MAX_BATCH) {
+      res.status(400).json({ jsonrpc: "2.0", error: { code: -32600, message: `batch too large (max ${MCP_MAX_BATCH})` }, id: null });
       return;
     }
 

@@ -16,6 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { execFileSync } from "node:child_process";
+import { ENGINE_TIMEOUT_MS, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_ENTRIES, MAX_EXTRACTED_BYTES } from "./limits.js";
 import { fileURLToPath } from "node:url";
 import * as tar from "tar";
 import { getBrainChoice } from "./persist.js";
@@ -425,6 +426,20 @@ function notLocalState(p: string): boolean {
  *   • archived mode bits are ignored, so no setuid/setgid is ever restored.
  */
 export async function extractBrainTar(file: string, dest: string): Promise<void> {
+  // Bound what an archive may inflate to before writing any of it: working copies
+  // live on a RAM-backed tmpfs shared by every user of this process.
+  let bytes = 0, entries = 0;
+  await tar.t({
+    file,
+    onReadEntry: (entry) => {
+      entries++;
+      bytes += entry.size || 0;
+      entry.resume();
+    },
+  });
+  if (entries > MAX_ARCHIVE_ENTRIES || bytes > MAX_EXTRACTED_BYTES) {
+    throw new Error(`brain archive too large (${entries} entries, ${bytes} bytes)`);
+  }
   await tar.x({
     file,
     cwd: dest,
@@ -432,6 +447,25 @@ export async function extractBrainTar(file: string, dest: string): Promise<void>
     noChmod: true,        // ignore archived permission bits (drops setuid/setgid)
     filter: (_p, entry) => "type" in entry && (entry.type === "File" || entry.type === "Directory"),
   });
+}
+
+/** Read a response body, refusing it once it passes `max` bytes (declared or actual). */
+async function readCapped(res: Response, max: number): Promise<Buffer> {
+  const declared = Number(res.headers?.get("content-length") ?? NaN);
+  if (Number.isFinite(declared) && declared > max) throw new Error(`brain archive too large (${declared} bytes)`);
+  if (!res.body) {
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.byteLength > max) throw new Error(`brain archive too large (${buf.byteLength} bytes)`);
+    return buf;
+  }
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+    total += chunk.byteLength;
+    if (total > max) throw new Error(`brain archive too large (over ${max} bytes)`);
+    chunks.push(Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks);
 }
 
 function ensureLocalLink(brainDir: string, src: string) {
@@ -497,7 +531,7 @@ async function pullFromBrainCloud(
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "brain-pull-"));
   const tmp = path.join(work, "brain.tar.gz");
   try {
-    fs.writeFileSync(tmp, Buffer.from(await dl.arrayBuffer()));
+    fs.writeFileSync(tmp, await readCapped(dl, MAX_ARCHIVE_BYTES));
     fs.mkdirSync(brainDir, { recursive: true });
     await extractBrainTar(tmp, brainDir);
   } finally {
@@ -523,7 +557,7 @@ function initEmptyBrain(brainDir: string) {
   fs.writeFileSync(path.join(brainDir, "review-queue.json"), '{"version":1,"items":[]}');
   fs.writeFileSync(path.join(brainDir, "_archived", "index.json"), '{"version":1,"archived_count":0,"memories":{}}');
   // Build a valid (empty) search index via the real engine so recall never errors.
-  try { execFileSync(process.execPath, [RECALL_BIN, "--reindex"], { env: { ...process.env, BRAIN_DIR: brainDir } }); } catch { /* best-effort */ }
+  try { execFileSync(process.execPath, [RECALL_BIN, "--reindex"], { env: { ...process.env, BRAIN_DIR: brainDir }, timeout: ENGINE_TIMEOUT_MS, killSignal: "SIGKILL" }); } catch { /* best-effort */ }
 }
 
 function readMemoryCount(brainDir: string): number {

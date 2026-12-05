@@ -6,19 +6,30 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ENGINE_TIMEOUT_MS, withEngineSlot } from "./limits.js";
 
 const BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "bin");
 
 function run(file: string, args: string[], brainDir: string, input?: string): Promise<any> {
+  return withEngineSlot(brainDir, () => spawnEngine(file, args, brainDir, input));
+}
+
+const MAX_OUTPUT = 8 * 1024 * 1024;
+
+function spawnEngine(file: string, args: string[], brainDir: string, input?: string): Promise<any> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [path.join(BIN, file), ...args], {
       env: { ...process.env, BRAIN_DIR: brainDir },
     });
-    let out = "", err = "";
-    child.stdout.on("data", (d) => (out += d));
-    child.stderr.on("data", (d) => (err += d));
-    child.on("error", reject);
+    let out = "", err = "", killed = "";
+    const kill = (why: string) => { if (!killed) { killed = why; child.kill("SIGKILL"); } };
+    const timer = setTimeout(() => kill(`${file} timed out after ${ENGINE_TIMEOUT_MS} ms`), ENGINE_TIMEOUT_MS);
+    child.stdout.on("data", (d) => { out += d; if (out.length > MAX_OUTPUT) kill(`${file} output too large`); });
+    child.stderr.on("data", (d) => { if (err.length < 64 * 1024) err += d; });
+    child.on("error", (e) => { clearTimeout(timer); reject(e); });
     child.on("close", (code) => {
+      clearTimeout(timer);
+      if (killed) return reject(new Error(killed));
       const text = out || err;
       let parsed: any = null;
       try { parsed = JSON.parse(text); } catch { /* non-JSON */ }

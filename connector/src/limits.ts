@@ -1,0 +1,81 @@
+// Engine subprocess limits.
+//
+// Every tool call runs the brain engine as a Node subprocess. Without a bound, one
+// authenticated request carrying a JSON-RPC batch could start hundreds of them at
+// once on a host that also runs other services. Each call therefore waits for a
+// slot: at most PER_USER engines per brain and GLOBAL across the process, with a
+// short per-brain queue beyond which the call is refused, and a hard deadline
+// after which the child is killed.
+
+const int = (name: string, fallback: number) => {
+  const n = Number(process.env[name]);
+  return Number.isInteger(n) && n > 0 ? n : fallback;
+};
+
+export const ENGINE_PER_USER = int("CONNECTOR_ENGINE_PER_USER", 2);
+export const ENGINE_GLOBAL = int("CONNECTOR_ENGINE_GLOBAL", 8);
+export const ENGINE_QUEUE_PER_USER = int("CONNECTOR_ENGINE_QUEUE_PER_USER", 16);
+export const ENGINE_TIMEOUT_MS = int("CONNECTOR_ENGINE_TIMEOUT_MS", 30_000);
+/** Brain archive bounds for a pull: compressed download, inflated size, entry count. */
+export const MAX_ARCHIVE_BYTES = int("CONNECTOR_MAX_ARCHIVE_BYTES", 64 * 1024 * 1024);
+export const MAX_EXTRACTED_BYTES = int("CONNECTOR_MAX_EXTRACTED_BYTES", 512 * 1024 * 1024);
+export const MAX_ARCHIVE_ENTRIES = int("CONNECTOR_MAX_ARCHIVE_ENTRIES", 200_000);
+/** Largest JSON-RPC batch /mcp accepts in one POST. */
+export const MCP_MAX_BATCH = int("CONNECTOR_MCP_MAX_BATCH", 8);
+
+export class EngineBusyError extends Error {
+  constructor() { super("too many requests for this brain at once; retry shortly"); }
+}
+
+let active = 0;
+const activeByKey = new Map<string, number>();
+const waitingByKey = new Map<string, number>();
+const queue: Array<{ key: string; start: () => void }> = [];
+
+const bump = (m: Map<string, number>, key: string, d: number) => {
+  const n = (m.get(key) ?? 0) + d;
+  if (n > 0) m.set(key, n); else m.delete(key);
+};
+const hasRoom = (key: string) => active < ENGINE_GLOBAL && (activeByKey.get(key) ?? 0) < ENGINE_PER_USER;
+
+function take(key: string) {
+  active++;
+  bump(activeByKey, key, 1);
+}
+
+function drain() {
+  for (let i = 0; i < queue.length && active < ENGINE_GLOBAL; ) {
+    const item = queue[i];
+    if (hasRoom(item.key)) {
+      queue.splice(i, 1);
+      bump(waitingByKey, item.key, -1);
+      take(item.key); // count the slot now, before the waiter resumes
+      item.start();
+    } else {
+      i++;
+    }
+  }
+}
+
+/** Run `fn` once an engine slot for `key` (the brain directory) is free. */
+export async function withEngineSlot<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  if (hasRoom(key)) {
+    take(key);
+  } else {
+    if ((waitingByKey.get(key) ?? 0) >= ENGINE_QUEUE_PER_USER) throw new EngineBusyError();
+    bump(waitingByKey, key, 1);
+    await new Promise<void>((resolve) => queue.push({ key, start: resolve })); // slot taken by drain()
+  }
+  try {
+    return await fn();
+  } finally {
+    active--;
+    bump(activeByKey, key, -1);
+    drain();
+  }
+}
+
+/** For tests: current slot usage. */
+export function engineUsage() {
+  return { active, queued: queue.length };
+}

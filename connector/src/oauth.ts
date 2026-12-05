@@ -297,11 +297,12 @@ export function registerOAuthRoutes(app: Express): void {
       return;
     }
     pendingLogins.set(loginId, { ...params, state: q.state, exp: Date.now() + LOGIN_TTL_MS, attempts: 0 });
-    if (idp.name === "static") {
-      // This page takes a credential: never let another site frame it.
-      res.setHeader("X-Frame-Options", "DENY");
-      res.setHeader("Cache-Control", "no-store");
-    }
+    // Every login page asks for a credential or a consent click: never let
+    // another site frame it, whichever provider renders it.
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'none'; object-src 'none'");
+    res.setHeader("Referrer-Policy", "same-origin");
+    res.setHeader("Cache-Control", "no-store");
     res.type("html").send(idp.loginPage({
       action: "/authorize/complete",
       loginId,
@@ -356,7 +357,14 @@ export function registerOAuthRoutes(app: Express): void {
       res.redirect(303, callbackUrl(pending.login.redirectUri, pending.issuer, { error: "access_denied" }, pending.login.state));
       return;
     }
-    res.redirect(303, await finishLogin(pending.login, pending.verified, pending.issuer));
+    try {
+      res.redirect(303, await finishLogin(pending.login, pending.verified, pending.issuer));
+    } catch (e) {
+      // Provisioning failed after the user approved: tell the client, as the
+      // callback path does, instead of leaving the browser on a bare 500 page.
+      console.error(`[connector] login failed after consent: ${(e as Error).message}`);
+      res.redirect(303, callbackUrl(pending.login.redirectUri, pending.issuer, { error: "temporarily_unavailable", error_description: "sign-in could not be completed; try again" }, pending.login.state));
+    }
   });
 
   // Completes a login: verify what the provider's page posted, resolve the brain
@@ -548,6 +556,24 @@ async function renewSession(
   // Read the current grant again before issuing or persisting any new credential.
   const current = lookupGrant(opts.presentedToken)?.grant;
   if (!current || current.revoked || current.exp <= Date.now()) return invalid("refresh token revoked or expired");
+  // Two refreshes with one token can both pass the checks above before either
+  // rotates (they await the identity provider in parallel). Whichever finishes
+  // second must not mint a second live chain: it either joins the first one's
+  // successor (the burst race rotateGrant already tolerates) or, outside the grace
+  // window or if that successor moved on, it is treated as reuse.
+  if (current.rotatedTo) {
+    const raced = current.successorToken != null && current.rotatedAt != null
+      && Date.now() - current.rotatedAt <= refreshGraceMs() ? lookupGrant(current.successorToken) : null;
+    if (!opts.rotate || !raced || raced.grant.revoked || raced.grant.rotatedTo || raced.grant.exp <= Date.now()) {
+      const n = revokeFamily(grant.familyId);
+      console.error(`[connector] concurrent refresh-token reuse for ${grant.userId} — revoked ${n} grant(s) in family`);
+      return invalid("Refresh token reuse detected. Refresh tokens for this login were revoked. Existing access tokens remain valid until they expire (up to one hour).");
+    }
+    updateGrant(raced.hash, { brainId, identityNote, fbRefreshToken, lastUsedAt: now });
+    const access_token = issueToken(grant.userId, brainDir, { scope: grant.scope, aud: grant.aud, brainId, idToken, identityNote });
+    res.json({ access_token, token_type: "Bearer", expires_in: ACCESS_TOKEN_TTL_S, refresh_token: current.successorToken, scope: grant.scope });
+    return;
+  }
 
   let refresh_token: string;
   if (opts.rotate) {

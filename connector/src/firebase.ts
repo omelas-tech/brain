@@ -142,6 +142,17 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<FirebaseId
  * request (the OAuth client, what it asked for, and the host shown in the trust
  * footer); all are optional so the demo page renders with sensible defaults.
  */
+/** Escape text for an HTML element or a quoted attribute. */
+export function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+}
+
+/** JSON for an inline <script>: `<` and line separators cannot end the script or break the literal. */
+function scriptJson(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+}
+
 export function loginPageHtml(opts: {
   action: string;
   loginId?: string;
@@ -151,11 +162,14 @@ export function loginPageHtml(opts: {
   origin?: string;
 }): string {
   const cfg = firebaseConfig();
-  const clientLabel = opts.clientName || "An MCP client";
+  // Every value below can come from an untrusted party (a self-registered
+  // client's name, the request's Host header), so all of it is escaped.
+  const clientLabel = escapeHtml(opts.clientName || "An MCP client");
   const scopes = (opts.scope || "brain.read brain.write").split(/\s+/).filter(Boolean);
   const canWrite = scopes.includes("brain.write");
   const verb = canWrite ? "read and write" : "read";
-  const origin = opts.origin || "mcp.brainmemory.ai";
+  const origin = escapeHtml(opts.origin || "mcp.brainmemory.ai");
+  const title = escapeHtml(opts.title);
 
   // The "Neon glow" brand mark (palette multi, style glow) in 256-space — the
   // same icon as the website/app favicon (website/scripts/gen-icon.mjs). Defs and
@@ -209,7 +223,7 @@ export function loginPageHtml(opts: {
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>${opts.title}</title>
+<title>${title}</title>
 <link rel="icon" type="image/svg+xml" href="${favicon}" />
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
@@ -388,7 +402,7 @@ svg { display: block; }
 
   <div class="lede">
     <div class="eyebrow">Authorize connection</div>
-    <h1>${opts.title}</h1>
+    <h1>${title}</h1>
     <p><b>${clientLabel}</b> wants to ${verb} memories in your Brain Memory store.</p>
     <p class="hint">New here? Signing in creates a free Brain Memory account with an empty brain. Already have one? Use the account your brain is on.</p>
     ${canWrite ? `<p class="hint">Once connected, start a new chat and say: &ldquo;Use Brain Memory to remember that I prefer short answers.&rdquo;</p>` : ""}
@@ -503,7 +517,7 @@ svg { display: block; }
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-const app = initializeApp(${JSON.stringify(cfg)});
+const app = initializeApp(${scriptJson(cfg)});
 const auth = getAuth(app);
 const out = document.getElementById('out'), msg = document.getElementById('msg'), btn = document.getElementById('btn');
 const pw = document.getElementById('pw'), pwbtn = document.getElementById('pwbtn');
@@ -520,9 +534,9 @@ async function finish(cred) {
   msg.textContent = 'Verifying with the connector…';
   // The Firebase REFRESH token lets the connector renew the (1-hour) ID token
   // server-side, so the session doesn't force a new sign-in every hour.
-  const res = await fetch(${JSON.stringify(opts.action)}, {
+  const res = await fetch(${scriptJson(opts.action)}, {
     method:'POST', headers:{'content-type':'application/json'},
-    body: JSON.stringify({ login_id: ${JSON.stringify(opts.loginId ?? null)}, id_token, refresh_token: cred.user.refreshToken })
+    body: JSON.stringify({ login_id: ${scriptJson(opts.loginId ?? null)}, id_token, refresh_token: cred.user.refreshToken })
   });
   const data = await res.json();
   if (data.redirect) { msg.textContent = 'Connected — redirecting…'; window.location = data.redirect; return; }

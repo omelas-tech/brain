@@ -184,6 +184,19 @@ async function main() {
     const afterOutage: any = await (await refresh(renewed.refresh_token)).json();
     assert.ok(afterOutage.access_token, "the same refresh token still works once the issuer is back");
 
+    // ⑨ Two refreshes with ONE token in flight at once (a thief racing the real
+    //    client). Both pass the early checks while the issuer renewal is awaited;
+    //    the second to finish must not mint a second live refresh chain.
+    {
+      const [r1, r2] = await Promise.all([refresh(afterOutage.refresh_token), refresh(afterOutage.refresh_token)]);
+      const b1: any = await r1.json(), b2: any = await r2.json();
+      const chains = new Set([b1.refresh_token, b2.refresh_token].filter(Boolean));
+      assert.ok(chains.size <= 1, `one token must not fork into ${chains.size} live refresh chains`);
+      log(`⑨ concurrent refresh with one token → ${chains.size} successor chain (statuses ${r1.status}/${r2.status})`);
+      if (b1.refresh_token) afterOutage.refresh_token = b1.refresh_token;
+      else if (b2.refresh_token) afterOutage.refresh_token = b2.refresh_token;
+    }
+
     idp.state.refreshTokens.clear(); // the issuer revokes the login
     const dead = await refresh(afterOutage.refresh_token);
     assert.equal(dead.status, 400);
