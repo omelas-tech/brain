@@ -1,6 +1,6 @@
 {
   "name": "openclaw-brain-memory",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Brain Memory for OpenClaw — neuroscience-inspired persistent memory (deterministic recall, spreading activation, spaced reinforcement, model-driven capture) as the OpenClaw memory slot.",
   "license": "MIT",
   "type": "module",

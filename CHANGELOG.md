@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.8.4] - 2026-12-05
+
+This release tightens memory access in OpenClaw and local hooks, adds explicit OIDC app consent, and updates the self-hosted store and release pipelines.
+
+### Security
+- OpenClaw 0.1.1 uses the CLI to read visible, indexed memories. Upgrade the plugin and the CLI together. Local hooks verify file identity and size before including a memory. Startup diagnostics show titles only for memories already visible to that session.
+- Portable imports check destinations before writing. Cloud sync keeps credentials and uploads on the configured store origin.
+- The connector passes caller-declared sensitivity through to the engine. OIDC sign-in asks for approval of the downstream app and its permissions. Refresh-token reuse guidance describes the remaining lifetime of issued access tokens.
+- The self-hosted store keeps removed OIDC subjects blocked and counts retained snapshots toward storage quotas. For OIDC users removed before this upgrade, repeat removal by user ID to record the block.
+- The connector stages temporary archives under its private systemd runtime directory. VPS releases use committed files. Website releases use a locked deployment tool and verify both downloadable plugins against their sources.
+
 ## [0.8.3] - 2026-12-05
 
 ### Security

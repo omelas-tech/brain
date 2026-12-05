@@ -1,5 +1,22 @@
 [
   {
+    "version": "0.8.4",
+    "date": "2026-12-05",
+    "sections": [
+      {
+        "category": "Security",
+        "items": [
+          "OpenClaw 0.1.1 uses the CLI to read visible, indexed memories. Upgrade the plugin and the CLI together. Local hooks verify file identity and size before including a memory. Startup diagnostics show titles only for memories already visible to that session.",
+          "Portable imports check destinations before writing. Cloud sync keeps credentials and uploads on the configured store origin.",
+          "The connector passes caller-declared sensitivity through to the engine. OIDC sign-in asks for approval of the downstream app and its permissions. Refresh-token reuse guidance describes the remaining lifetime of issued access tokens.",
+          "The self-hosted store keeps removed OIDC subjects blocked and counts retained snapshots toward storage quotas. For OIDC users removed before this upgrade, repeat removal by user ID to record the block.",
+          "The connector stages temporary archives under its private systemd runtime directory. VPS releases use committed files. Website releases use a locked deployment tool and verify both downloadable plugins against their sources."
+        ]
+      }
+    ],
+    "note": "This release tightens memory access in OpenClaw and local hooks, adds explicit OIDC app consent, and updates the self-hosted store and release pipelines."
+  },
+  {
     "version": "0.8.3",
     "date": "2026-12-05",
     "sections": [
@@ -29,7 +46,7 @@
         ]
       }
     ],
-    "note": "An export file no longer carries your Brain Cloud login, device settings are never taken from the cloud or an import, and `brain forget` works. The docs were reviewed end to end."
+    "note": null
   },
   {
     "version": "0.8.2",
@@ -43,7 +60,7 @@
         ]
       }
     ],
-    "note": "Forgotten memories stay recoverable everywhere, including in Claude and ChatGPT, and a deep erasure now reaches your other devices."
+    "note": null
   },
   {
     "version": "0.8.1",
@@ -56,7 +73,7 @@
         ]
       }
     ],
-    "note": "Fixes the CLI asking you to log in again shortly after a push."
+    "note": null
   },
   {
     "version": "0.8.0",
@@ -70,12 +87,9 @@
         ]
       },
       {
-        "category": "Changed",
+        "category": "Security",
         "items": [
-          "**Connector recall returns each memory's text.** `brain_recall` used to return titles and scores only, because a CLI agent opens the file next; Claude and ChatGPT cannot, so they never saw the reasons behind a memory. Each result now carries `content` (up to 1,600 characters per memory and 12,000 per reply, marked `content_truncated` when shortened), read only from the memory's own file inside the brain.",
-          "**Connector: the review queue is its own read tool.** `brain_pending` lists memories waiting for review; `brain_verify` now only approves or rejects, and no longer accepts `action: \"list\"`. A tool that both read and wrote could not carry one accurate read-only hint.",
-          "**Connector: tool descriptions say when to use each tool,** in plain words, and the server instructions open with what Brain Memory is. Applications that load tools on demand choose them from this text.",
-          "**Connector sign-in page** tells a first-time visitor that signing in creates a free account with an empty brain, and what to say first."
+          "**An archive can no longer replace credentials or device-local state.** Extracting a downloaded snapshot (`cloud pull`, `restore --from cloud`) skips `.cloud/`, `.sync/` and `.local/` if a tampered archive carries them. During a merge the store's copy is untrusted input: unsafe ids and paths are skipped, links are never followed or written through, and `config.json` (quarantine and consent settings) is never taken from the store."
         ]
       },
       {
@@ -85,13 +99,16 @@
         ]
       },
       {
-        "category": "Security",
+        "category": "Changed",
         "items": [
-          "**An archive can no longer replace credentials or device-local state.** Extracting a downloaded snapshot (`cloud pull`, `restore --from cloud`) skips `.cloud/`, `.sync/` and `.local/` if a tampered archive carries them. During a merge the store's copy is untrusted input: unsafe ids and paths are skipped, links are never followed or written through, and `config.json` (quarantine and consent settings) is never taken from the store."
+          "**Connector recall returns each memory's text.** `brain_recall` used to return titles and scores only, because a CLI agent opens the file next; Claude and ChatGPT cannot, so they never saw the reasons behind a memory. Each result now carries `content` (up to 1,600 characters per memory and 12,000 per reply, marked `content_truncated` when shortened), read only from the memory's own file inside the brain.",
+          "**Connector: the review queue is its own read tool.** `brain_pending` lists memories waiting for review; `brain_verify` now only approves or rejects, and no longer accepts `action: \"list\"`. A tool that both read and wrote could not carry one accurate read-only hint.",
+          "**Connector: tool descriptions say when to use each tool,** in plain words, and the server instructions open with what Brain Memory is. Applications that load tools on demand choose them from this text.",
+          "**Connector sign-in page** tells a first-time visitor that signing in creates a free account with an empty brain, and what to say first."
         ]
       }
     ],
-    "note": "Cloud sync now merges memory by memory, so a memory saved from Claude or ChatGPT no longer blocks or overwrites the ones saved on your computer."
+    "note": null
   },
   {
     "version": "0.7.0",
