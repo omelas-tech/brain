@@ -87,6 +87,8 @@ Or if globally installed:
 brain reinforce <mem_id1> <mem_id2> ...
 ```
 
+Where brain's plugin hooks run (Claude Code, Codex), the Stop hook already reinforces every memory whose receipt appears in your reply, once per session, and skips any you already reinforced. So this step matters most on hosts without those hooks, and for memories you presented but did not receipt.
+
 This deterministically applies:
 - **Spaced reinforcement** — strength boost based on time since last access
 - **Decay rate improvement** — memories become more forgetting-resistant

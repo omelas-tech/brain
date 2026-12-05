@@ -49,7 +49,9 @@ codex mcp add brain --url https://mcp.brainmemory.ai/mcp
   "https://mcp.brainmemory.ai/mcp"`). OAuth starts automatically on first connect.
 - **Antigravity** — set `serverUrl` to `https://mcp.brainmemory.ai/mcp` in `mcp_config.json`.
 - **Claude.ai / ChatGPT apps** — add a custom connector (URL + OAuth) in **Settings →
-  Connectors**. See [Use Brain in the Claude apps](/docs/getting-started/claude-apps/) for the full walkthrough.
+  Connectors**. See [Use Brain in the Claude apps](/docs/getting-started/claude-apps/) for the full walkthrough
+  and the optional Claude apps plugin (connector plus a skill), and
+  [Use Brain in ChatGPT](/docs/getting-started/chatgpt/).
 - **Grok Build (Cursor), VS Code Copilot, Gemini CLI, Devin Desktop (Windsurf), Zed, Cline and
   more** — each spells the config keys differently; see
   [Connect other agents](/docs/getting-started/other-agents/) for a snippet per agent.
@@ -58,7 +60,9 @@ codex mcp add brain --url https://mcp.brainmemory.ai/mcp
 
 <Callout type="tip">
   The connector needs a [Brain Cloud](https://app.brainmemory.ai) account so your brain is
-  reachable from any host. OAuth is handled automatically — leave any client ID / secret blank.
+  reachable from any host. Sign in with Google or with email and password; if you have no account,
+  signing in creates a free one with an empty brain. OAuth is handled automatically — leave any
+  client ID / secret blank.
 </Callout>
 
 ## The local-first native plugin
@@ -132,8 +136,9 @@ brain --all --global
   does the same through Kilo's plugin system.
 </Callout>
 
-`brain --codex` also registers Brain's three hooks — `SessionStart`, `UserPromptSubmit`,
-`SessionEnd` — in `~/.codex/hooks.json`. The merge is non-destructive (your other hooks
+`brain --codex` also registers Brain's four hooks — `SessionStart`, `UserPromptSubmit`,
+`Stop`, `SessionEnd` — in `~/.codex/hooks.json`. `Stop` checks the memory receipts in a reply
+and reinforces the memories it cites. The merge is non-destructive (your other hooks
 stay), and Codex asks you to trust them once: run `/hooks` inside Codex. The scripts are
 the same ones the plugin ships and run the engine in-process, so they work without the
 `brain` binary on `PATH`. Codex caps hook context at roughly 2,500 tokens, below Brain's
@@ -150,7 +155,7 @@ and ChatGPT workspaces. It lists two plugins:
 
 | Plugin | What it installs |
 |---|---|
-| `brain` | Local-first: the `/brain:*` commands, three deterministic hooks (`SessionStart`, `UserPromptSubmit`, `SessionEnd`), and the bundled `brain` CLI via a `bin/brain` shim — no npm install needed. |
+| `brain` | Local-first: the `/brain:*` commands, four deterministic hooks (`SessionStart`, `UserPromptSubmit`, `Stop`, `SessionEnd`), and the bundled `brain` CLI via a `bin/brain` shim — no npm install needed. |
 | `brain-cloud` | Only the hosted MCP connector (`https://mcp.brainmemory.ai/mcp`), for hosts without a local `~/.brain/`. Local-CLI users are never pushed into cloud OAuth. |
 
 ### Claude Code
@@ -164,6 +169,7 @@ claude plugin install brain-cloud@brain-memory    # optional: the hosted MCP con
 The plugin is named `brain`, so commands stay `/brain:*`. This is the hook path for Claude
 Code — `SessionStart` injects the budget-bounded session payload as context and
 `UserPromptSubmit` runs prompt-time recall, with nothing for the model to remember to run.
+`Stop` checks the memory receipts in each reply and reinforces the memories it cites.
 
 ### OpenAI Codex CLI
 
@@ -188,7 +194,7 @@ The installer copies two things to your agent's configuration directory (three f
 
 1. **Command prompts** — Slash command definitions (e.g., `/brain:memorize`, `/brain:remember`) that teach the agent how to use the memory system
 2. **Prompt section** — Instructions appended to your agent's main prompt file (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, `copilot-instructions.md`, or Kilo's `rules/brain-memory.md`) that enable session lifecycle behavior (auto-loading memories at start, suggesting memorization at end)
-3. **Hooks** (Codex CLI only) — `SessionStart`, `UserPromptSubmit`, and `SessionEnd` entries merged into `~/.codex/hooks.json`, pointing at the package's `hooks/*.mjs`
+3. **Hooks** (Codex CLI only) — `SessionStart`, `UserPromptSubmit`, `Stop`, and `SessionEnd` entries merged into `~/.codex/hooks.json`, pointing at the package's `hooks/*.mjs`
 
 Your actual memories live in `~/.brain/`, which the installer creates for you (it's also auto-created on your first `/brain:memorize` or `/brain:sync`).
 
@@ -227,10 +233,10 @@ cat prompts/openai.md >> ~/.codex/AGENTS.md
 
 ```bash
 # Copy commands
-cp -r commands/brain/ ~/.config/opencode/command/brain/
+cp -r commands/brain/ ~/.config/opencode/commands/brain/
 
 # Append prompt section to AGENTS.md
-cat prompts/openai.md >> ~/.config/opencode/AGENTS.md
+cat prompts/opencode.md >> ~/.config/opencode/AGENTS.md
 ```
 
 ### GitHub Copilot CLI
@@ -274,7 +280,7 @@ for f in commands/brain/*.md; do
 done
 
 # Append prompt section to GEMINI.md
-cat prompts/gemini.md >> ~/.gemini/GEMINI.md
+cat prompts/antigravity.md >> ~/.gemini/GEMINI.md
 ```
 
 ## Update

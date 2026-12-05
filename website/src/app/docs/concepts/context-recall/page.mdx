@@ -22,7 +22,10 @@ encoding_context:
   project: project-alpha
   topics: [architecture, scaling, kafka]
   task_type: designing
+  agent: claude-code
 ```
+
+The CLI also records `agent`, the host that wrote the memory. It is not part of context matching.
 
 ### Project
 
@@ -47,9 +50,13 @@ The kind of work being done. Common task types include:
 
 When you run `/brain:remember`, the agent determines the current session's context (project, topics, task type) and compares it to each candidate memory's encoding context. The context match score (0.0 to 1.0) is computed based on overlap:
 
-- **Project match** — If the current project matches the memory's project, this contributes strongly to the context match score
-- **Topic overlap** — The number of shared topics between the current session and the encoding context, normalized by total unique topics
-- **Task type match** — If the current task type matches the memory's encoding task type
+```
+context_match = 0.3 * project_match + 0.4 * topic_overlap + 0.3 * task_match
+```
+
+- **Project match** — 1 if the current project matches the memory's project, otherwise 0
+- **Topic overlap** — The number of shared topics between the current session and the encoding context, divided by the total unique topics across both
+- **Task type match** — 1 if the current task type matches the memory's encoding task type, otherwise 0
 
 The context match score is weighted at **0.14** (14%) in the [scoring formula](/docs/advanced/scoring-formula/):
 
@@ -64,25 +71,25 @@ score = 0.38 * relevance
 
 ## Example
 
-You are working on **project-alpha**, discussing **kafka** and **event-driven architecture**, while **designing** a new feature. The agent computes context match for two candidate memories:
+You are working on **project-alpha**, with session topics **kafka**, **architecture** and **event-sourcing**, while **designing** a new feature. The agent computes context match for two candidate memories:
 
 **Memory A** — Encoded while working on project-alpha, topics: [architecture, kafka, scaling], task: designing
 - Project match: yes
 - Topic overlap: 2 of 4 unique topics (kafka, architecture)
 - Task match: yes
-- Context score: high (~0.85)
+- Context score: `0.3 * 1 + 0.4 * 0.5 + 0.3 * 1 = 0.80`
 
 **Memory B** — Encoded while working on project-beta, topics: [react, components, testing], task: implementing
 - Project match: no
 - Topic overlap: 0
 - Task match: no
-- Context score: low (~0.05)
+- Context score: 0.00
 
 Memory A gets a significant scoring boost from context matching, even if its raw relevance score is similar to Memory B.
 
 ## Session Context Tracking
 
-The agent automatically saves session context to `~/.brain/contexts.json` at the end of each session, keeping the last 20 entries. This serves two purposes:
+The agent automatically saves session context to `~/.brain/contexts.json` at the end of each session, keeping the last 100 entries. This serves two purposes:
 
 1. **Context-dependent recall** — The accumulated context history helps the agent understand patterns in your work
 2. **Session continuity** — When you start a new session, the agent can reference what you were working on recently
@@ -91,11 +98,15 @@ The agent automatically saves session context to `~/.brain/contexts.json` at the
 {
   "sessions": [
     {
-      "timestamp": "2026-02-14T09:00:00Z",
+      "session_id": "20260214093000",
+      "started": "2026-02-14T08:10:00Z",
+      "ended": "2026-02-14T09:30:00Z",
       "project": "project-alpha",
       "topics": ["architecture", "kafka", "event-sourcing"],
       "task_type": "designing",
-      "summary": "Designed event-driven architecture for notification system"
+      "memories_created": ["mem_20260214_a3f2c1"],
+      "memories_recalled": ["mem_20260210_b4e5d6"],
+      "notable_unsaved": ["Chose Kafka over RabbitMQ for replay"]
     }
   ]
 }

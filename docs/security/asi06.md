@@ -46,8 +46,9 @@ A guardrail on agent memory can do four things to a write or a read: **allow** i
 | `brain reinforce` | write | Strength and association weights only. |
 | `brain forget` | write | Archives; `--deep` erases every reference. |
 | `brain import` | read | Emits a digest of past transcripts; the agent then writes through `brain memorize`, so every gate applies. |
-| `brain cloud sync`, `cloud pull`, `cloud push` when the store moved, sync pull | write | Bulk. Merged memories keep the origin and flags they were written with. The store's copy is treated as untrusted input: ids and paths are validated, links are never followed or written through, and credentials and device settings (`config.json`) are never taken from it. Archived memories are merged under the same checks: an entry cannot archive a memory in use here, and an archive file is taken only when a checked entry names it. A merge that would remove more than a fifth of the brain stops. |
-| `brain restore` | write | Replaces the whole brain with a snapshot. The audit log is carried forward. |
+| `brain cloud sync`, `cloud pull`, `cloud push` when the store moved | write | Bulk. Merged memories keep the origin and flags they were written with. The store's copy is treated as untrusted input: ids and paths are validated, links are never followed or written through, and credentials and device settings (`config.json`) are never taken from it. Archived memories are merged under the same checks: an entry cannot archive a memory in use here, and an archive file is taken only when a checked entry names it. A merge that would remove more than a fifth of the brain stops. |
+| Git sync pull (`/brain:sync pull`), `/brain:sync import` | write | Bulk. Files from the user's own repository or export file are written over the local ones with no per-memory checks. Neither writes `.cloud/`, `.sync/` or `.local/`, and neither follows links. An import never writes `config.json`; a Git pull does take `config.json` from the repository. |
+| `brain restore` | write | Replaces the brain with a snapshot. The audit log is carried forward. A restore from the cloud leaves `_archived/` and `config.json` as they are; a restore from Git replaces them. |
 | `brain pin` | promote | Refused for pending memories and for unbacked authorization claims. |
 | `brain unpin` | write | |
 | `brain verify approve` | promote / **grant** | Grant when the memory is an authorization claim. The agent prompts forbid approving anything the user has not reviewed. |
@@ -55,13 +56,14 @@ A guardrail on agent memory can do four things to a write or a read: **allow** i
 
 ### MCP connector tools
 
-All seven carry MCP annotations (`connector/src/server.ts`): read tools are `readOnlyHint: true`,
+All ten carry MCP annotations (`connector/src/server.ts`): read tools are `readOnlyHint: true`,
 and every write tool is `destructiveHint: true`.
 
 | Tool | Effect |
 |---|---|
 | `brain_recall` | read |
 | `brain_status` | read |
+| `brain_review` | read (maintenance proposals; changes nothing) |
 | `brain_pending` | read (the review queue) |
 | `brain_use` | redirect (which brain later reads and writes reach; changes no memory) |
 | `brain_memorize` | write |

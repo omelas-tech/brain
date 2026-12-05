@@ -2,7 +2,7 @@
  * contexts — session-context tracking for `~/.brain/contexts.json`.
  *
  * Ports the brain session-end contract: every session boundary appends one
- * summary entry and the file keeps only the most recent 20 entries. The pure
+ * summary entry and the file keeps only the most recent 100 entries. The pure
  * append/trim logic is separated from the fs read/write so it can be
  * unit-tested without touching a real brain directory.
  */

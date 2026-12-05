@@ -43,7 +43,7 @@ The split is the whole design: **the CLI harvests, the agent distills.**
   </Step>
 
   <Step title="Mark (incremental)">
-    The agent records which sessions it read in `~/.brain/.import/state.json`, so re-running only offers new ones.
+    The agent records which sessions it read with `brain import --mark <id> [<id>...]`, which writes them to `~/.brain/.import/state.json`, so re-running only offers new ones.
   </Step>
 </Steps>
 

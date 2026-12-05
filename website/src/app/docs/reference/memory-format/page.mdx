@@ -22,13 +22,10 @@ type: decision
 cognitive_type: semantic
 created: 2026-02-13T14:30:00Z
 last_accessed: 2026-02-14T09:00:00Z
-access_count: 3
-recall_history:
-  - "2026-02-13T14:30:00Z"
-  - "2026-02-13T18:00:00Z"
-  - "2026-02-14T09:00:00Z"
-strength: 0.92
-decay_rate: 0.995
+access_count: 1
+recall_history: [{"at":"2026-02-14T09:00:00.000Z","days_since_last":0.77,"strength_before":0.85,"strength_after":0.941}]
+strength: 0.941
+decay_rate: 0.9954
 salience: 0.8
 confidence: 0.9
 tags:
@@ -37,6 +34,7 @@ tags:
   - scaling
 related:
   - mem_20260210_b4e5d6
+origin: user
 source: project-alpha-session
 encoding_context:
   project: project-alpha
@@ -45,6 +43,7 @@ encoding_context:
     - scaling
     - kafka
   task_type: designing
+  agent: claude-code
 ---
 
 # Chose Event-Driven Architecture for Project Alpha
@@ -79,7 +78,7 @@ we identified the 10x burst pattern in notification traffic.
 |---|---|:---:|---|
 | `id` | string | Yes | Unique identifier. Format: `mem_<date>_<hash>` |
 | `type` | string | Yes | Memory type. One of: `decision`, `insight`, `goal`, `experience`, `learning`, `relationship`, `preference`, `observation` |
-| `cognitive_type` | string | Yes | Cognitive classification. One of: `episodic`, `semantic`, `procedural` |
+| `cognitive_type` | string | Yes | Cognitive classification. One of: `episodic`, `semantic`, `procedural`. Written as `semantic` when the write does not name one |
 
 ### Temporal Fields
 
@@ -88,7 +87,7 @@ we identified the 10x burst pattern in notification traffic.
 | `created` | ISO 8601 | Yes | When the memory was created |
 | `last_accessed` | ISO 8601 | Yes | When the memory was last recalled or accessed |
 | `access_count` | integer | Yes | Total number of times the memory has been recalled |
-| `recall_history` | array of ISO 8601 | Yes | Timestamps of each recall event |
+| `recall_history` | array of objects | Yes | One row per reinforcement: `at` (ISO 8601), `days_since_last`, `strength_before`, `strength_after`. Starts empty; the newest 50 rows are kept |
 
 ### Strength Fields
 
@@ -103,8 +102,8 @@ See [Strength & Decay](/docs/concepts/strength-decay/) for how these values inte
 
 | Field | Type | Required | Description |
 |---|---|:---:|---|
-| `salience` | float (0.0-1.0) | Yes | Emotional/motivational significance. >= 0.7 prevents auto-pruning |
-| `confidence` | float (0.0-1.0) | Yes | Epistemic certainty. < 0.5 triggers low-confidence warnings |
+| `salience` | float (0.0-1.0) | Yes | Emotional/motivational significance. >= 0.7 prevents auto-pruning. Written as 0.5 when the write does not give one |
+| `confidence` | float (0.0-1.0) | Yes | Epistemic certainty. < 0.5 triggers low-confidence warnings. Written as 0.7 when the write does not give one |
 
 See [Salience & Confidence](/docs/concepts/salience-confidence/) for details.
 
@@ -126,8 +125,56 @@ Tags are used to create automatic association links (when 2+ tags overlap with a
 | `encoding_context.project` | string | Yes | Project name when the memory was created |
 | `encoding_context.topics` | array of strings | Yes | Active topics during the session |
 | `encoding_context.task_type` | string | Yes | Type of work being done |
+| `encoding_context.agent` | string | Yes | The host agent that wrote the memory, set by the CLI |
 
 See [Context-Dependent Recall](/docs/concepts/context-recall/) for how encoding context is used.
+
+### Provenance Fields
+
+| Field | Type | Required | Description |
+|---|---|:---:|---|
+| `origin` | string | Yes | Where the content came from. One of: `user`, `agent-inferred` (the default), `tool-output`, `external` |
+| `sig` | string | No | Signature over the id, type, origin, created time, title, body and authorization marker: `ed25519:<key id>:<base64>`. Written unless `signature_mode` is `off` |
+| `authorization` | boolean | No | `true` when the content grants the agent a permission (an authorization claim) |
+| `authorized_by` | string | No | JSON-encoded object holding the user's own words (`quote`, optional `session_id`) that back an authorization claim |
+
+See [Provenance & Trust](/docs/concepts/provenance-trust/) for what each origin may claim.
+
+### Pinning Fields
+
+Written only when set.
+
+| Field | Type | Required | Description |
+|---|---|:---:|---|
+| `pinned` | boolean | No | `true` when the memory is in the always-present tier |
+| `pin_scope` | string | No | `global` or `project:<name>`. Written with `pinned` |
+| `pin_priority` | integer | No | Higher loads first when pins exceed the budget. Written with `pinned` |
+| `stable` | boolean | No | `true` exempts the memory from decay without pinning it |
+
+See [Pinned Memory](/docs/concepts/pinned-memory/).
+
+### Verification Fields
+
+Written while a memory is pending verification, and replaced on approval.
+
+| Field | Type | Required | Description |
+|---|---|:---:|---|
+| `quarantined` | boolean | No | `true` while the memory is pending verification |
+| `quarantine_reasons` | array of strings | No | Why it was held, e.g. `origin:external`, `lint:<rule>`, `authz:unbacked`, `authz:no-source`, `sensitive_opt_out`, `requeued` |
+| `quarantine_flagged` | ISO 8601 | No | When it was flagged |
+| `vetted` | boolean | No | `true` after `brain verify approve`. The three fields above are removed |
+| `vetted_at` | ISO 8601 | No | When it was approved |
+
+### Validity Fields
+
+Written only when set.
+
+| Field | Type | Required | Description |
+|---|---|:---:|---|
+| `valid_from` | ISO 8601 | No | When the fact started being true |
+| `valid_until` | ISO 8601 | No | When the fact stopped being true. Stamped on a memory when a newer one supersedes it |
+| `supersedes` | array of strings | No | IDs of the memories this one replaces |
+| `superseded_by` | string | No | ID of the memory that replaced this one |
 
 ### Consent Field
 
@@ -178,6 +225,8 @@ Memory files are named with a URL-friendly slug derived from the title:
 - Spaces replaced with hyphens
 - Special characters removed
 - Truncated to a reasonable length
+
+If another memory already uses that path, the new file gets the last part of its ID appended: `<name>-<id suffix>.md`.
 
 Examples:
 - `chose-event-driven-architecture.md`

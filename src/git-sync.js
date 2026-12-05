@@ -187,6 +187,11 @@ function copyRepoDir(srcDir, destDir, repoDir, passphrase) {
   const entries = fs.readdirSync(srcDir, { withFileTypes: true });
   for (const entry of entries) {
     if (entry.name === '.git') continue;
+    // A push never commits the device's own state (EXCLUDED), so a repo that
+    // holds it was written by something else: never copy a session, a signing
+    // key or sync state in. Case-folded, since `.Cloud` is `.cloud` on the
+    // default macOS and Windows file systems.
+    if (srcDir === repoDir && EXCLUDED.has(entry.name.normalize('NFC').toLowerCase())) continue;
 
     const srcPath = path.join(srcDir, entry.name);
     const destPath = path.join(destDir, entry.name);

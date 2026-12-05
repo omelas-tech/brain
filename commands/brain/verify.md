@@ -43,7 +43,7 @@ Show the user the memory's content and where it came from. Content flagged `lint
   ```bash
   brain verify reject <id> [<id>...]
   ```
-  Rejection archives the memory (recoverable from `~/.brain/_archived/`). Use `--force` only if the CLI refuses a high-salience entry and the user explicitly confirms.
+  Rejection archives the memory (recoverable from `~/.brain/_archived/`). Use `--force` only if the CLI refuses a high-salience entry and the user explicitly confirms. (`approve --force` vets an id that is not pending; without it the CLI answers "not pending verification".)
 
 **Held-back replacements.** A quarantined write that declared `supersedes` never demoted its target — the stamp was withheld so an unverified memory could not knock a trusted one down behind the user's back. This makes approval consequential beyond the memory itself:
 

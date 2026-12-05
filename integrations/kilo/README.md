@@ -40,7 +40,7 @@ What you get:
   injection per session; subagent sessions are skipped.
 - **Session tracking** (`event` hook) — on `session.idle` /
   `session.deleted` the plugin upserts one session-boundary entry per
-  session into `~/.brain/contexts.json` (newest 20 kept), feeding
+  session into `~/.brain/contexts.json` (newest 100 kept), feeding
   context-dependent recall in future sessions.
 - **Agent labeling** (`shell.env` hook) — every shell command the agent runs
   gets `BRAIN_AGENT=kilo`, so all `brain` CLI calls record their host agent.
@@ -91,8 +91,8 @@ server. Merge `mcp/kilo-mcp.snippet.json` into your `kilo.jsonc`
 ```
 
 Kilo supports OAuth 2.0 for remote MCP servers and starts the flow
-automatically on first connect. For a static credential instead, add
-`"headers": { "Authorization": "Bearer YOUR-BRAIN-CLOUD-TOKEN" }`.
+automatically on first connect. The connector accepts only the tokens it
+issues through that sign-in: a static Brain Cloud token in a header is refused.
 
 Your brain lives in Brain Cloud; nothing to install or sync locally.
 
@@ -149,9 +149,8 @@ The legacy `.kilocode/plugin/` directory also works.
 `.md`) is the slash command name.
 
 **Remote MCP won't authenticate** — Kilo starts the OAuth flow automatically
-when the server supports it. Behind a proxy that blocks the browser
-callback, use the static `headers` bearer-token form, or set
-`"oauth": false` and rely on headers only.
+when the server supports it. The connector has no static-token alternative,
+so a proxy that blocks the browser callback has to allow it.
 
 ## Development
 

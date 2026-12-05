@@ -8,7 +8,7 @@
  * https://docs.github.com/en/copilot/reference/hooks-reference).
  *
  * The hook appends a session-boundary entry to `~/.brain/contexts.json`
- * (keeping the newest 20), which feeds context-dependent recall in future
+ * (keeping the newest 100), which feeds context-dependent recall in future
  * sessions. A hook process only knows the boundary facts (session id,
  * project, timestamps) — the richer fields (topics, memories created and
  * recalled, notable unsaved items) are written by the model itself when the

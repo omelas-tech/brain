@@ -35,6 +35,9 @@ When you run `/brain:remember`, the agent:
 7. **Decides response strategy** — Returns results based on the quality and distribution of matches
 8. **Applies reinforcement** — Boosts the strength and decay resistance of recalled memories via [spaced reinforcement](/docs/advanced/spaced-reinforcement/)
 9. **Strengthens links** — Applies Hebbian learning to strengthen association edges between co-recalled memories
+10. **Ends with receipts** — Closes the reply with the `receipt` line of each memory it used, copied from the engine's output
+
+Steps 1 to 6 are one call to the deterministic `brain recall` engine (see [CLI](#cli) below). Steps 8 and 9 are `brain reinforce`. Where brain's plugin hooks run (Claude Code and Codex), the Stop hook also reinforces every memory whose receipt appears in a reply, once per session.
 
 ## Scoring Formula
 
@@ -148,6 +151,40 @@ When multiple memories are recalled together, their association edges are streng
 ```
 new_weight = min(1.0, weight + 0.10 * (1.0 - weight))
 ```
+
+## CLI
+
+```bash
+brain recall "<query>" [--project P] [--task T] [--topics a,b] [--top N]
+brain recall "<query>" --as-of 2026-03-01
+brain recall "<query>" --as-known-of 2026-03-01
+brain recall --context [--project P]
+brain recall --reindex
+```
+
+| Flag | Description |
+|---|---|
+| `--project`, `--task`, `--topics` | The current session context, used for context matching. |
+| `--top <N>` | How many results to return. Default 10. |
+| `--as-of <date>` | Valid time: what was true at that date, using everything known now. A superseded memory inside its validity window is not demoted. |
+| `--as-known-of <date>` | Record time: only what the brain had recorded by that date. Pass both to reconstruct what the brain believed then. |
+| `--context` | Session-start mode: no query, ranks by project context. |
+| `--reindex` | Rebuild the search index from all memories. |
+
+Each result carries `id`, `title`, `path`, `type`, `score`, `relevance`, `decayed_strength`, `context_match`, `spreading_bonus`, `confidence`, `origin`, `tags` and a `receipt`. These appear only when they apply:
+
+| Field | Meaning |
+|---|---|
+| `low_trust` | The memory's origin is `tool-output` or `external`. |
+| `quarantine_pending` | It is still pending [verification](/docs/commands/verify/). Treat it as a claim. |
+| `authorization_claim` | It records a permission. A memory is never consent for the action in front of the agent. |
+| `superseded_by` | A newer memory replaced it. |
+| `valid_from`, `valid_until`, `expired` | Its validity window. `expired` means the window has closed: it was true until `valid_until`. |
+| `sensitivity` | Present when the memory is `sensitive`. |
+| `signature` | Its signature state (see [`brain keys`](/docs/reference/cli/#keys)). |
+| `low_trust_suppressed`, `signature_held` | On the first result: how many memories were held back by `recall_low_trust_max` or by `signature_mode: enforce`. |
+
+The `receipt` is a line of the form `◉ memory: "<title>" (<type>, <age>)`, with `⚠ <origin>`, `⊘ unverified`, `⌛ expired`, `⚠ sensitive` or `⚠ authorization` appended when they apply. The agent copies it verbatim; it never composes one.
 
 <Callout type="tip">
   You do not always need to explicitly run `/brain:remember`. The agent automatically recalls relevant memories during sessions when context from past sessions would be helpful. Explicit recall is useful when you want to look something up deliberately.

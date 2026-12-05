@@ -21,6 +21,12 @@ The complete `~/.brain/` directory tree with descriptions of every file and dire
 ├── associations.json       # Weighted associative network between memories
 ├── contexts.json           # Session context snapshots for context-dependent recall
 ├── review-queue.json       # Spaced repetition scheduling
+├── pinned.json             # Always-present manifest (cache of the pinned index entries)
+├── skills-index.json       # Procedural skills index (name + description per skill)
+├── search-index.json       # Search index for recall (derived, rebuilt when stale)
+├── config.json             # This device's runtime settings (created lazily)
+├── audit.log               # Append-only record of every write
+├── sleep-log.json          # When the last sleep cycle ran
 │
 ├── professional/           # Work, career, technical skills
 │   ├── _meta.json          # Category metadata and stats
@@ -59,17 +65,47 @@ The complete `~/.brain/` directory tree with descriptions of every file and dire
 │   └── events/
 │       └── *.md
 │
+├── _skills/                # Procedural skills
+│   └── <name>/
+│       ├── SKILL.md        # Description + full instructions
+│       └── resources/      # Optional templates or scripts
+│
 ├── _consolidated/          # Merged memories from consolidation
 │   └── _meta.json
 │
-├── _archived/              # Decayed memories (recoverable + searchable)
+├── _archived/              # Forgotten and decayed memories (recoverable + searchable)
 │   ├── _meta.json
 │   └── index.json          # Searchable archive index
 │
-└── .sync/                  # Sync state (local only, never pushed)
-    ├── config.json         # Remote URL, encryption flag
-    └── repo/               # Hidden git repo for sync
+├── .sync/                  # Git sync state (never leaves this device)
+│   ├── config.json         # Remote URL, encryption flag
+│   └── repo/               # Hidden git repo for sync
+│
+├── .cloud/                 # Brain Cloud state (never leaves this device)
+│   ├── config.json         # Cloud session: account, brain id, tokens
+│   ├── base.json           # Record of the last state shared with the cloud
+│   ├── removed.json        # Record of removals, so they reach other devices
+│   ├── backups/            # Copies of the brain taken before a merge
+│   └── conflicts/          # The losing side of a merge conflict, kept aside
+│
+└── .local/                 # Device-local state (never leaves this device)
+    ├── signing-key.pem     # This writer's private signing key
+    ├── trusted-signers.json # Public keys this device trusts
+    ├── surfaced.jsonl      # Ledger of what recall surfaced (citation lock)
+    └── episodes/           # Rendered agent transcripts (brain episodes)
 ```
+
+## What Syncs to Brain Cloud
+
+| Path | Uploaded | Taken from the cloud |
+|---|:---:|:---:|
+| Memory files, `index.json`, `associations.json`, `contexts.json`, `review-queue.json`, `pinned.json`, `skills-index.json`, `audit.log`, `_skills/` | yes | yes |
+| `_archived/` | yes | yes, merged entry by entry |
+| `search-index.json` | yes | no, rebuilt on this device |
+| `config.json` | yes | never: not by a merge, `pull --overwrite` or `restore --from cloud` |
+| `.cloud/`, `.sync/`, `.local/` | never | never |
+
+`.cloud/`, `.sync/` and `.local/` never leave the device, and no sync, import or Git pull writes them. An export file also leaves out all three, and an import never writes them or `config.json`.
 
 ## Root-Level Files
 
@@ -77,9 +113,9 @@ The complete `~/.brain/` directory tree with descriptions of every file and dire
 
 The central registry for all memories. Contains:
 
-- **memories** — Array of memory entries with ID, path, type, cognitive type, strength, tags, and other metadata
-- **config** — Brain configuration settings (max depth, thresholds, association config)
-- **stats** — Global statistics (total memories, average strength, last sleep timestamp)
+- **memories** — Object mapping each memory ID to its entry: path, title, type, cognitive type, strength, tags, origin, and other metadata
+- **config** — Settings written at install (max depth, thresholds, association config). See [Configuration](/docs/reference/configuration/) for which of them are read
+- **memory_count**, **created**, **last_updated** — Top-level bookkeeping
 
 This file is the primary lookup mechanism. The agent reads it at session start to understand the brain state and queries it during recall.
 
@@ -95,17 +131,41 @@ See [Associative Network](/docs/concepts/associative-network/) for the full sche
 
 Session context snapshots for [context-dependent recall](/docs/concepts/context-recall/). Contains:
 
-- **sessions** — Array of the last 20 session summaries, each with timestamp, project, topics, task type, and a brief summary
+- **sessions** — Array of the last 100 session summaries, each with session ID, start and end timestamps, project, topics, task type, the IDs of memories created and recalled, and `notable_unsaved` items
 
-New entries are appended at session end. Older entries beyond 20 are removed.
+New entries are appended at session end. Older entries beyond 100 are removed.
 
 ### review-queue.json
 
 Spaced repetition scheduling data generated during [sleep](/docs/commands/sleep/). Contains:
 
-- **queue** — Array of review items with memory ID, next review date, interval, ease factor, and review count
+- **items** — Array of review items with memory ID, next review date, interval, ease factor, and review count. A new brain is created with this key. A queue written during sleep may hold the array under `queue` instead; both names are read, and a file is rewritten under the name it already uses
 
-Used by the [/brain:sleep](/docs/commands/sleep/) replay pass to determine which memories are due for reinforcement.
+Used by the [/brain:sleep](/docs/commands/sleep/) replay pass to determine which memories are due for reinforcement. `brain session-start` reports the entries whose review date has come as `due_for_review`.
+
+### pinned.json
+
+The always-present manifest: one entry per [pinned memory](/docs/concepts/pinned-memory/) with its ID, scope, priority and token estimate. It is a cache. The `pinned` flag on the index entry is the source of truth.
+
+### skills-index.json
+
+The L0 index of [procedural skills](/docs/concepts/procedural-skills/): each skill's name and description, plus its usage counts.
+
+### search-index.json
+
+The search index `brain recall` scores relevance against. It is derived from the memory files and rebuilt when it is missing or stale (`brain recall --reindex` forces a rebuild).
+
+### config.json
+
+This device's runtime settings: token budgets, quarantine mode, signature mode and sensitive-topic consent. See [Configuration](/docs/reference/configuration/).
+
+### audit.log
+
+An append-only record of every write, used by `brain audit` and for tracing a memory back to the write that introduced it. See [Provenance & Trust](/docs/concepts/provenance-trust/).
+
+### sleep-log.json
+
+Written as the last step of a sleep cycle: `last_sleep` and the phases that ran. `brain session-start` reads it to decide when to report `sleep_due`.
 
 ## Category Directories
 
@@ -154,19 +214,42 @@ Contains metadata about consolidation operations. The consolidated memories them
 
 ### _archived/
 
-Memories that have decayed below 0.1 strength during sleep. They are moved here rather than deleted, preserving them as a searchable fallback.
+Memories archived by `/brain:forget`, and memories that have decayed below 0.1 strength during sleep. They are moved here rather than deleted, preserving them as a searchable fallback.
 
 - `index.json` — A searchable index of archived memories, separate from the main index
 - Archived memory files retain their original frontmatter
 
 Archived memories can be recovered by recalling them via `/brain:remember`, which moves them back to an active location with a strength boost.
 
+### _skills/
+
+One directory per [procedural skill](/docs/concepts/procedural-skills/): `SKILL.md` with the description and full instructions, and an optional `resources/` directory.
+
 ### .sync/
 
-Local sync state. Never pushed to the remote or included in exports.
+Local Git sync state. Never pushed to the remote or included in exports.
 
 - `config.json` — Sync configuration (remote URL, encryption flag)
 - `repo/` — Hidden Git repository used for sync operations
+
+### .cloud/
+
+Brain Cloud state for this device. Never uploaded, and never written from a downloaded archive.
+
+- `config.json` — The cloud session (account, brain ID, tokens)
+- `base.json` — Record of the last state this device shared with the cloud, used to merge
+- `removed.json` — Record of removed memories, so a removal reaches other devices
+- `backups/` — Copies of the brain taken before a merge changes it. Older copies are removed, 5 are kept per kind of backup
+- `conflicts/` — When both sides changed the same file, the losing copy is kept here
+
+### .local/
+
+State that belongs to this machine only.
+
+- `signing-key.pem` — This writer's private key for [signed provenance](/docs/concepts/provenance-trust/#signed-provenance)
+- `trusted-signers.json` — Public keys of the writers this device trusts
+- `surfaced.jsonl` — Ledger of what recall and session start surfaced, used by the citation lock
+- `episodes/` — Transcripts rendered by `brain episodes ingest`
 
 ## Per-Directory Files
 

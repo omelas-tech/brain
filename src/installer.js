@@ -39,7 +39,7 @@ const RUNTIMES = {
     promptSource: 'openai.md',
     commandStyle: 'skills',
     skillName: true,
-    // Codex hooks engine (0.148+): SessionStart / UserPromptSubmit / SessionEnd
+    // Codex hooks engine (0.148+): SessionStart / UserPromptSubmit / Stop / SessionEnd
     // command hooks pointing at this package's hooks/*.mjs. Merged into the
     // host's hooks.json non-destructively; the user trusts them via /hooks.
     hooksFile: 'hooks.json',

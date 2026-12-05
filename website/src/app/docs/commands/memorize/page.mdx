@@ -23,7 +23,7 @@ Analyze the current session and extract significant decisions, learnings, insigh
 - `[topic]` — (Optional) Focus area for memorization. If provided, the agent focuses on memories related to that topic. If omitted, the agent analyzes the entire session.
 
 **Flags:**
-- `--sync` — Automatically push to Brain Cloud or Git after storing. Eliminates the need for a separate `/brain:sync push` step.
+- `--sync` — Push after storing: to Brain Cloud when this device is logged in (`brain cloud push`, which merges first if the cloud changed), otherwise to the Git remote. Eliminates the need for a separate `/brain:sync` step.
 - `--confirm` — Ask for confirmation before writing. By default, memories are stored immediately — the user said "memorize", so no confirmation is needed.
 
 ## What It Does
@@ -183,10 +183,37 @@ EOF
 
 Add `"sensitivity": "sensitive"` (or `"blocked"`) to a memory to classify it; omit the field for `standard`. Each stored memory in the result reports `sensitivity` when it is not `standard`, plus `sensitive_opt_out: true` — alongside `quarantine_pending: true` and `quarantine_reasons` — when the write was held for consent. A `blocked` memory is not stored; the CLI returns an error naming the category.
 
-Add `--sync` to auto-push after storing:
+Other optional fields on a memory:
+
+| Field | Purpose |
+|---|---|
+| `origin` | Where the fact came from: `user`, `agent-inferred` (default), `tool-output` or `external`. Low-trust origins get capped salience and confidence, and their writes wait in [`/brain:verify`](/docs/commands/verify/). See [Provenance & Trust](/docs/concepts/provenance-trust/). |
+| `supersedes` | Ids of older memories this one replaces. Each gets `superseded_by` and a `valid_until`, and is demoted at recall, not deleted. For two memories that are both already stored, use [`brain supersede`](/docs/reference/cli/#supersede). |
+| `valid_from`, `valid_until` | When the fact was true, as a half-open window. Omit both for a fact that is simply true. An inverted or unparseable window is rejected. |
+| `pinned`, `pin_scope`, `pin_priority`, `stable` | Pin the memory or exempt it from decay at write time. Requires `origin: "user"`. |
+| `authorized_by` | `{ "quote": "<the user's words>" }`, for a memory that grants the agent a standing permission. Without it such a memory waits for review. |
+| `related`, `strength_adjustment`, `source`, `encoding_context` | Links to other memories, a small adjustment to base strength, and where and in what context the memory was recorded. |
+
+The result lists each stored memory with its `id`, `path`, computed `strength` and `decay_rate`, and `edges_created`. These appear when they apply:
+
+| Result field | Meaning |
+|---|---|
+| `duplicate: true` | The write repeats one from the last ten minutes (same title, type, origin, path and content). The memory already stored is returned and nothing new is written. |
+| `quarantine_pending`, `quarantine_reasons`, `lint_flags` | The write is held for verification, and why. |
+| `provenance_clamps` | Values the origin policy lowered. |
+| `potential_conflicts` | Existing memories the new one may contradict, each with a `proposed_valid_until`. |
+| `supersede_pending` | The write is held for verification, so the older memories it names are not demoted until it is approved. |
+| `authorization_claim` | The memory grants the agent a permission. |
+| `pin_dropped` | A requested pin was dropped because the write is pending verification. |
+
+Every memory written this way is signed with this device's key (see [`brain keys`](/docs/reference/cli/#keys)).
+
+Add `--sync` to auto-push after storing. Setting `"auto_sync": true` at the top level of the payload does the same:
 
 ```bash
 brain memorize --sync <<'EOF'
 ...
 EOF
 ```
+
+The result then carries `sync` with a `method` (`cloud`, `git` or `none`) and `success`.

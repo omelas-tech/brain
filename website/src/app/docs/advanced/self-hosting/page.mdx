@@ -18,13 +18,13 @@ There are two pieces, and you can stop after the first.
 
 | Piece | What it gives you | Needs |
 |---|---|---|
-| **`brain-store`** | Sync between your machines with `brain cloud push` and `pull` | Node.js 18+, or Docker |
+| **`brain-store`** | Sync between your machines with `brain cloud sync`, `push` and `pull` | Node.js 18+, or Docker |
 | **The connector** | The same brain inside MCP-only hosts: Claude.ai, ChatGPT, Goose and others | Docker, two DNS names, ports 80 and 443 |
 
 The store never reads your memories. It keeps each brain as one archive, exactly as the client sent it.
 
 <Callout type="info">
-  The store contract is a **draft**, open for comment in [issue #6](https://github.com/omelas-tech/brain/issues/6) until at least 25 September 2026. It may still change.
+  The store contract is a **draft**, open for comment in [issue #6](https://github.com/omelas-tech/brain/issues/6). It may still change.
 </Callout>
 
 ## The store by itself
@@ -128,6 +128,8 @@ This runs the store, the MCP connector and [Caddy](https://caddyserver.com), whi
 </Steps>
 
 The connector holds no memories of its own. At login it pulls the user's brain from the store into memory, answers recall from that copy, writes changes back, and discards the copy after fifteen idle minutes or when the session ends.
+
+It uploads after every write, without being asked. When its copy is older than 120 seconds (`CONNECTOR_REPULL_TTL_MS`; `0` turns this off), the next request checks the store and downloads the brain again if it changed. If the store changed between the connector's download and its upload, the connector discards its copy, downloads the current brain, applies the same write again and uploads.
 
 ## Signing in through your identity provider
 

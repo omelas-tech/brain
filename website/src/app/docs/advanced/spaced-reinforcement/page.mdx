@@ -11,7 +11,7 @@ export const metadata = docMeta("/docs/advanced/spaced-reinforcement", {
 
 # Spaced Reinforcement
 
-Every time a memory is recalled, it receives a strength boost. The size of the boost depends on two factors: how long it has been since the last recall (spacing effect) and how many times the memory has been recalled before (diminishing returns). This models the well-established spacing effect from cognitive psychology — distributed practice is more effective than massed practice.
+Every time a memory is reinforced, it receives a strength boost. A memory is reinforced when the agent runs `brain reinforce` after using it, or when a reply cites it with a `◉ memory:` receipt that matches what brain surfaced (see [How Reinforcement Is Triggered](#how-reinforcement-is-triggered)). The size of the boost depends on two factors: how long it has been since the last recall (spacing effect) and how many times the memory has been recalled before (diminishing returns). This models the well-established spacing effect from cognitive psychology — distributed practice is more effective than massed practice.
 
 ## The Boost Formula
 
@@ -33,7 +33,8 @@ spacingMultiplier = min(3.0, 1.0 + log2(1 + daysSinceLastAccess))
 |---:|---:|
 | 0 (same day) | 1.00 |
 | 1 | 2.00 |
-| 3 | 2.58 |
+| 2 | 2.58 |
+| 3 | 3.00 (capped) |
 | 7 | 3.00 (capped) |
 | 14 | 3.00 (capped) |
 | 30 | 3.00 (capped) |
@@ -92,15 +93,15 @@ Each recall also improves the memory's decay rate, making it more resistant to f
 new_decay_rate = decay_rate + 0.10 * (0.999 - decay_rate)
 ```
 
-This formula asymptotically approaches 0.999 (the slowest possible decay). The improvement is proportional to how far the current rate is from the maximum.
+This formula moves the rate toward 0.999. The improvement is proportional to how far the current rate is from 0.999. The stored rate is rounded to four decimals.
 
 | Current Decay Rate | New Decay Rate | Improvement |
 |---:|---:|---:|
 | 0.950 | 0.955 | +0.005 |
 | 0.985 | 0.986 | +0.001 |
 | 0.990 | 0.991 | +0.001 |
-| 0.995 | 0.995 | +0.0004 |
-| 0.998 | 0.998 | +0.0001 |
+| 0.995 | 0.9954 | +0.0004 |
+| 0.998 | 0.9981 | +0.0001 |
 
 Memories with lower decay rates (faster forgetting) benefit more from each recall. Over many recalls, even an observation (initial decay 0.950) can approach the permanence of an insight (0.997).
 
@@ -112,15 +113,24 @@ Over multiple recalls, spaced reinforcement produces compounding benefits:
 2. **Decay slows** — Each recall improves the decay rate
 3. **Effective half-life extends** — The combination of higher strength and slower decay means the memory persists much longer
 
-A decision memory (strength 0.85, decay 0.995) recalled 5 times over 2 months might have:
-- Strength: ~0.92 (after boosts minus decay between recalls)
-- Decay rate: ~0.997 (improved from 0.995)
-- Effective half-life: ~8 months (up from ~4.5 months)
+A decision memory (strength 0.85, decay 0.995) reinforced 5 times, 12 days apart, ends with:
+- Strength: 1.00 (the boosts outweigh the decay between recalls, and strength is capped)
+- Decay rate: ~0.9966 (improved from 0.995)
+- Effective half-life: ~6.9 months (up from ~4.6 months)
 
 <Callout type="tip">
   The spaced repetition review system reinforces due memories at optimal intervals, maximizing the spacing effect. It runs automatically during the `/brain:sleep` cycle — no manual step needed.
 </Callout>
 
+## How Reinforcement Is Triggered
+
+Surfacing a memory does not reinforce it. `brain recall` and `brain session-start` only read. Strength changes in two ways:
+
+- **Explicit** — the agent runs `brain reinforce <id> [<id>...]` for the memories it used. `/brain:remember` does this as its last step.
+- **Receipts** — under the Claude Code and Codex plugin hooks, when a reply cites a memory with a `◉ memory:` receipt that checks out against what brain surfaced, the `Stop` hook reinforces it, once per session.
+
+Either way, memories reinforced together also get their mutual [association links](/docs/concepts/associative-network/) strengthened. Each reinforcement appends a row to the memory's `recall_history` (the newest 50 are kept).
+
 <Callout type="info">
-  Spaced reinforcement is applied automatically during any recall — whether through explicit `/brain:remember`, automatic session-start loading, or the `/brain:sleep` cycle. You do not need to do anything special to benefit from it.
+  A memory that is shown at session start but never used keeps decaying. Only use counts.
 </Callout>

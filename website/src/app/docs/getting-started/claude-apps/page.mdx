@@ -25,7 +25,8 @@ not need the CLI plugin: a free account is created the first time you sign in.
   asks before a write unless you chose **Always allow** for that tool. **Forget memory** archives a
   memory (recoverable: it moves to your archive, it isn't permanently deleted). **Pending
   memories** lists memories waiting for your review, and **Verify memories** approves them or
-  rejects them into the archive.
+  rejects them into the archive. **Recall memories** returns each memory's stored text (long ones
+  are shortened) and can answer as of a past date.
 </Callout>
 
 ## Add the connector
@@ -45,7 +46,7 @@ not need the CLI plugin: a free account is created the first time you sign in.
   </Step>
   <Step title="Sign in">
     Click **Connect** on the Brain Memory page that opens. Claude shows the Brain Memory sign-in
-    page: **Sign in with Google** (or email) and you are sent back to Claude, where the page now
+    page: **Sign in with Google** (or with email and password) and you are sent back to Claude, where the page now
     says **Connected** and offers a **Try in chat** button.
 
     New to Brain Memory? Signing in creates a free account with an empty brain. Already use the
@@ -79,17 +80,19 @@ not need the CLI plugin: a free account is created the first time you sign in.
 
 ## Already use the CLI plugin?
 
-Push your local brain to Brain Cloud before you connect, so Claude opens it instead of an empty one:
+Sync your local brain with Brain Cloud before you connect, so Claude opens it instead of an empty one:
 
 ```bash
-brain cloud login     # sign in (use the Google account you'll use on the sign-in page)
-brain cloud push      # upload ~/.brain to the cloud
+brain cloud login     # sign in (use the account you'll use on the sign-in page)
+brain cloud sync      # merge ~/.brain and the cloud copy, both ways
 ```
 
 <Callout type="warning">
   **Use one identity.** The connector serves the brain of whichever account you choose on the
   Brain Memory sign-in page. Make sure it is the **same account** you used for `brain cloud login`;
-  otherwise the connector opens an empty brain.
+  otherwise the connector opens an empty brain. If the account has several brains, the connector
+  serves the one chosen with **Use brain**, otherwise the oldest, and the CLI syncs the one chosen
+  with `brain cloud use`; `brain cloud brains` lists them.
 </Callout>
 
 ## Make it automatic
@@ -139,10 +142,11 @@ recall happen without a prompt. Nothing is stored without your yes.
 
 Memories you **write from the apps sync back to Brain Cloud automatically** — capture on your phone,
 recall on your laptop. For memories you create **locally** (CLI `/brain:memorize`), run a
-`brain cloud push` (or `/brain:memorize --sync`); they then appear in an **active Claude session
+`brain cloud sync` (or `/brain:memorize --sync`); they then appear in an **active Claude session
 within a couple of minutes**, automatically — the connector re-pulls your brain when the cloud copy
 changes, so you don't need to re-add or re-authorize the connector. It also pulls a fresh copy each
-time you sign in.
+time you sign in. `brain cloud sync` merges memory by memory in both directions, so it also brings
+what you saved in the apps down to `~/.brain`, including the archive of forgotten memories.
 
 ## Troubleshooting
 
@@ -150,7 +154,8 @@ time you sign in.
   browser (or clear its DNS cache) and retry the connect.
 - **Recall looks empty** — if you have not saved anything yet, that is expected: save a first
   memory. If you use the CLI plugin, you likely signed in with a different account than the one
-  holding your brain, or a `brain cloud push` is due.
+  holding your brain, the connector is serving another of the account's brains (ask Claude for
+  your *brain status*), or a `brain cloud sync` is due.
 - **Claude won't use it** — check **+ → Connectors** shows **Brain Memory** switched on for this
   chat, and say *"use Brain Memory"* in your message.
 - **No "Add custom connector" option** — see the plan limits above.

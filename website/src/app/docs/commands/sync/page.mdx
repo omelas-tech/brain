@@ -26,6 +26,8 @@ Sync your brain across devices using Brain Cloud, Git remote push/pull, or file-
 - `cloud push` — Upload `~/.brain/` to Brain Cloud (merges first if the cloud changed)
 - `cloud pull` — Merge Brain Cloud's changes into `~/.brain/`
 - `cloud status` — Show connection info
+- `cloud brains` — List the account's brains
+- `cloud use <name>` — Sync with another brain
 - `cloud logout` — Clear stored credentials
 
 **Git Sync:**
@@ -124,7 +126,7 @@ Memories saved from Claude or ChatGPT land in Brain Cloud, not on your machine, 
 
 A sync that would remove more than a fifth of the brain stops and changes nothing, because that usually means one copy is damaged. If the removal is intended, run `brain cloud sync --allow-deletions`.
 
-Two commands still replace one side with the other, and say so: `brain cloud push --force` overwrites the cloud (the store keeps a snapshot, so `brain restore --from cloud` can undo it), and `brain cloud pull --overwrite` writes the cloud's files over the local ones.
+Two commands still replace one side with the other, and say so: `brain cloud push --force` overwrites the cloud (the store keeps a snapshot, so `brain restore --from cloud` can undo it), and `brain cloud pull --overwrite` writes the cloud's files over the local ones. Both `pull --overwrite` and `brain restore --from cloud` leave `_archived/` and `config.json` as they are: memories you archived on this device are kept, and this device's quarantine and consent settings are never taken from the cloud.
 
 The first sync after upgrading from a version without merging has no record of the last shared state, so it keeps everything from both sides and removes nothing. A memory forgotten in a chat app before the upgrade can reappear once; forget it again and it stays gone.
 
@@ -211,7 +213,9 @@ For one-off transfers without setting up a Git remote.
 /brain:sync export
 ```
 
-Packs the entire `~/.brain/` directory into a single file. The output file is saved to a location you specify (or a default like `~/brain-export-<timestamp>.tar.gz`).
+Packs `~/.brain/` into a single file. The output file is saved to the path you give, or to `.brain-export` in the current directory.
+
+An export never contains `.cloud/`, `.sync/` or `.local/`. Those hold the Brain Cloud session, the Git sync state and this device's signing key, and they stay on the device.
 
 ### Import
 
@@ -221,13 +225,16 @@ Packs the entire `~/.brain/` directory into a single file. The output file is sa
 
 Imports a previously exported brain file. Supports two modes:
 
-- **Merge mode** (default) — Only imports files that are newer than existing ones. Existing memories that were modified more recently on the local machine are preserved.
-- **Overwrite mode** — Replaces all local brain files with the imported ones.
+- **Overwrite mode** (default) — Replaces every matching local file with the imported one.
+- **Merge mode** — Only imports files that are newer than the local ones. Memories modified more recently on this machine are preserved.
+
+The agent shows a preview and asks which mode to use before it writes anything.
 
 ```
-/brain:sync import ~/brain-export-20260215.tar.gz
-/brain:sync import ~/brain-export-20260215.tar.gz --overwrite
+/brain:sync import ~/.brain-export
 ```
+
+An import never writes `.cloud/`, `.sync/`, `.local/` or `config.json`, whatever the file holds, so an export from someone else cannot plant a session or change this device's quarantine and consent settings. The preview lists such entries as `ignoredFiles`.
 
 ## Encryption
 
@@ -252,7 +259,7 @@ For exports:
 And when importing an encrypted file:
 
 ```
-/brain:sync import ~/brain-export-encrypted.tar.gz
+/brain:sync import ~/.brain-export
 ```
 
 The agent will prompt for the passphrase.
@@ -277,11 +284,11 @@ This directory is local-only and is never pushed to the remote.
 
 | Feature | Description |
 |---|---|
-| **Brain Cloud** | One-command sync via `cloud push` / `cloud pull` — no Git required |
-| **Non-interactive push** | Push executes immediately — no confirmation step. Pull/import still confirm before overwriting. |
-| **Manual sync** | No background watchers, no auto-sync. You control when data moves. |
+| **Brain Cloud** | One-command sync via `cloud sync`, which merges both sides. No Git required |
+| **No confirmation for merges** | `cloud sync`, `cloud push`, a plain `cloud pull` and Git push run immediately. Git pull, import and `cloud pull --overwrite` confirm before overwriting. |
+| **Manual sync** | No background watchers. Nothing syncs by itself: data moves when you run a sync command or pass `--sync` to `/brain:memorize`. |
 | **Optional encryption** | AES-256-GCM with user-provided passphrase (Git sync and export) |
-| **Merge mode** | Import only newer files, preserving local changes |
+| **Merge mode** | Import can take only newer files, preserving local changes |
 | **Zero dependencies** | Uses Node.js built-in `https` and `crypto`, and the system `git` and `tar` binaries |
 | **Any Git host** | Git sync works with GitHub, GitLab, Codeberg, or self-hosted servers |
 
@@ -290,5 +297,5 @@ This directory is local-only and is never pushed to the remote.
 </Callout>
 
 <Callout type="info">
-  Sync is always manual by design. Your brain data never leaves your machine unless you explicitly push or export.
+  Sync is manual by design. Your brain data never leaves your machine unless you run a sync command, export, or pass `--sync` to `/brain:memorize`.
 </Callout>

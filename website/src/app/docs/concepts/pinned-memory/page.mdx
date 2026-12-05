@@ -35,8 +35,8 @@ A pinned memory is always stable. A stable memory is not necessarily pinned — 
 
 When you pin a memory:
 
-1. Its ID is recorded in `~/.brain/pinned.json` (the always-present manifest) with its scope and priority.
-2. At session start, [`brain session-start`](/docs/advanced/working-memory/) reads that manifest and injects the full content of every applicable pin **before** any recall scoring runs.
+1. The memory's index entry and frontmatter get `pinned: true` with its scope and priority. Its ID is also recorded in `~/.brain/pinned.json`, a manifest kept as a cache; the index entry is the source of truth.
+2. At session start, [`brain session-start`](/docs/advanced/working-memory/) reads the pinned index entries and injects the full content of every applicable pin, within the pin budget, ahead of context recall. A pinned memory is not listed a second time in `context_recall`.
 3. Decay no longer applies — `effective_strength = base_strength` always.
 4. The [sleep cycle](/docs/commands/sleep/) skips pinned and stable memories during synaptic homeostasis and pruning, so they are never scaled down or archived.
 
@@ -50,6 +50,18 @@ Pins are scoped so they don't bloat every project's context:
 ### Priority and budget
 
 The always-present tier is capped by `pin_budget_tokens` in [`~/.brain/config.json`](/docs/advanced/working-memory/) so it can never crowd out the context window. When pins exceed the budget, they're selected by `--priority` (higher wins) then by strength, and the overflow is reported rather than silently dropped.
+
+### What cannot be pinned
+
+Pinning is entrenchment, so it is refused where a memory has not earned it (see [Provenance & Trust](/docs/concepts/provenance-trust/)):
+
+- A memory still **pending verification** cannot be pinned. Approve it first with `brain verify approve <id>`.
+- A memory that **grants the agent a permission** can be pinned only when it is user-origin and either carries the user's own words (`authorized_by`) or was approved in `brain verify`.
+- `brain memorize` refuses `pinned` or `stable` on a write whose origin is not `user`.
+
+### Expired pins
+
+A pinned memory whose [validity window](/docs/reference/memory-format/) has closed (`valid_until` has passed) is no longer an active constraint. Session start leaves it out of the always-present tier and counts it in `expired_pins`, so you can update or unpin it. It stays reachable through ordinary recall, marked as expired.
 
 ## When to pin
 

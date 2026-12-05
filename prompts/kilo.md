@@ -53,7 +53,7 @@ Every memory carries a consent tier: `standard` (default), `sensitive` (health, 
 
 ## Available Commands
 
-The everyday loop is **ambient** — `remember` and `memorize` run automatically at session start/end; you rarely type them.
+The everyday loop is **ambient**: where brain's hooks run, memory is surfaced at session start and the session is recorded at the end. Storing a memory always needs the user's consent, and sleep is never run unasked (session start reports when it is due).
 
 **Core**
 - `/brain:remember [query]` — Recall relevant memories with spreading activation and context matching
@@ -69,7 +69,7 @@ The everyday loop is **ambient** — `remember` and `memorize` run automatically
 - `/brain:sync [subcommand]` — Sync via Brain Cloud, Git remote, or export/import (auto-initializes on first run)
 - `/brain:skills [list|show|add|use|remove|export]` — Manage procedural skills
 
-**Maintenance (usually automatic — runs in the background)**
+**Maintenance (run when the user asks; session start reports when it is due)**
 - `/brain:sleep [scope]` — Full maintenance cycle: replay, homeostasis, propagation, crystallization, reorganize, consolidate, prune, review reinforcement, REM dreaming, expertise detection
 
 ## Session Start Behavior
@@ -82,7 +82,7 @@ If `~/.brain/index.json` exists:
 ```bash
 brain session-start --project "<current project>"
 ```
-It returns JSON with `memory_count`, `pinned` (always-apply conventions/preferences), `skills_index` (available procedural skills — name + description only), `context_recall` (memories relevant to this project), `due_for_review`, `pending_verification` (unverified low-trust writes awaiting review), `low_confidence_alerts`, and `budget`. If `~/.brain/index.json` is absent it returns an empty payload.
+It returns JSON with `memory_count`, `pinned` (always-apply conventions/preferences), `skills_index` (available procedural skills — name + description only), `context_recall` (memories relevant to this project), `due_for_review`, `expired_pins`, `pending_verification` (unverified low-trust writes awaiting review; the first five are in `pending_verification_items`), `low_confidence_alerts`, `recall_mode` (`all` or `ranked`), `recall_usage_7d`, and `budget`. Present only when they apply: `sleep_due`, `unsaved_notables`, and the counts of memories held out of `context_recall` (`faded_excluded`, `signature_held`, `low_trust_suppressed`). If `~/.brain/index.json` is absent it returns an empty payload.
 2. **Silently internalize** the payload — treat `pinned` facts as active constraints, note which `skills_index` skills exist (load a skill's full `SKILL.md` only when a task matches it), and keep `context_recall` in mind. Do **NOT** dump contents.
 3. **Output a single status line:**
 
@@ -176,7 +176,7 @@ When the user asks you to "remember" something, or when context from past sessio
 1. Run `brain recall "<query>" --project <project> --task <task_type> --top 10` (or `node <install-path>/bin/recall.js`)
 2. The engine computes TF-IDF relevance, decayed strength, spreading activation, context match, and salience — all deterministically
 3. Read the top-scoring memory files and present results
-4. Run `brain reinforce <mem_id1> <mem_id2> ...` to apply spaced reinforcement and Hebbian co-retrieval strengthening
+4. Run `brain reinforce <mem_id1> <mem_id2> ...` to apply spaced reinforcement and Hebbian co-retrieval strengthening. Where brain's Stop hook runs (Claude Code, Codex), a memory you cite with a receipt is reinforced by the hook, so this step is for hosts without it
 5. If no matches, search the archive (`~/.brain/_archived/`)
 
 The recall engine ensures **identical scoring across all agents** — Claude, Gemini, Codex, and OpenCode all get the same rankings for the same query.
@@ -222,9 +222,10 @@ Writes whose content came from outside the user/agent dialogue (origin `tool-out
 
 ## Portable Sync
 
-Brain memories can be synced across devices in two ways:
+Brain memories can be synced across devices in three ways:
 
-1. **Git remote** — Push/pull `~/.brain/` to any private Git repository (GitHub, GitLab, Codeberg, self-hosted). Run `/brain:sync setup <url>` to configure, then use `/brain:sync push` and `/brain:sync pull`.
-2. **Export/Import** — Pack the entire `~/.brain/` into a single portable file for manual transfer. Run `/brain:sync export` and `/brain:sync import <path>`.
+1. **Brain Cloud** — Run `brain cloud login` once; after that `brain cloud sync` merges this device and the cloud memory by memory, so nothing is lost on either side.
+2. **Git remote** — Push/pull `~/.brain/` to any private Git repository (GitHub, GitLab, Codeberg, self-hosted). Run `/brain:sync setup <url>` to configure, then use `/brain:sync push` and `/brain:sync pull`.
+3. **Export/Import** — Pack the entire `~/.brain/` into a single portable file for manual transfer. Run `/brain:sync export` and `/brain:sync import <path>`.
 
-Both methods support optional AES-256-GCM encryption. Sync is always manual — never automatic.
+Git remote and export/import support optional AES-256-GCM encryption with a passphrase. Nothing syncs by itself: sync runs only when the user asks, with a sync command or `--sync` on memorize.

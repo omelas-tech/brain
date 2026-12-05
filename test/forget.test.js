@@ -126,6 +126,26 @@ describe('forget CLI: archive + cleanup', () => {
     assert.equal(readJson('search-index.json').documents[id], undefined);
   });
 
+  it('is reachable as `brain forget`, and clears the review queue under either list name', () => {
+    initBrain();
+    const id = seed([baseMem()]).stored[0].id;
+    for (const field of ['queue', 'items']) {
+      fs.writeFileSync(path.join(brainDir, 'review-queue.json'), JSON.stringify({ version: 1, [field]: [{ memory_id: id }, { memory_id: 'mem_other' }] }));
+      if (field === 'queue') {
+        const out = execFileSync('node', [path.join(__dirname, '..', 'bin', 'brain.js'), 'forget', id], {
+          env: { ...process.env, BRAIN_DIR: brainDir }, encoding: 'utf-8',
+        });
+        assert.equal(JSON.parse(out).archived, true);
+      } else {
+        const { removeFromReviewQueue } = require('../src/index-manager');
+        const q = JSON.parse(fs.readFileSync(path.join(brainDir, 'review-queue.json'), 'utf8'));
+        fs.writeFileSync(path.join(brainDir, 'review-queue.json'), JSON.stringify(removeFromReviewQueue(q, id)));
+      }
+      const left = JSON.parse(fs.readFileSync(path.join(brainDir, 'review-queue.json'), 'utf8'))[field];
+      assert.deepEqual(left.map((q) => q.memory_id), ['mem_other'], field);
+    }
+  });
+
   it('exits non-zero for an unknown memory id', () => {
     initBrain();
     const r = forget(['mem_does_not_exist']);

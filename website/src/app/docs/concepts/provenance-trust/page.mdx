@@ -44,7 +44,7 @@ Three properties fall out of this table:
 
 - **Untrusted memories stay collectable.** Salience >= 0.7 protects a memory from auto-pruning, and every non-user ceiling sits below it — an unattended planted memory can always be garbage-collected.
 - **Entrenchment requires a human.** `pinned` (loaded every session) and `stable` (decay-exempt) are refused outright for non-user origins, not silently capped.
-- **Planted facts lose over time.** Non-user origins decay faster, so a fact absorbed from untrusted content fades and loses to a genuine one even if nothing ever detects it as an attack.
+- **Planted facts lose over time.** `tool-output` and `external` memories decay faster: the daily decay rate for their type is multiplied by 0.997 and 0.99 respectively. A fact absorbed from untrusted content fades and loses to a genuine one even if nothing ever detects it as an attack.
 
 Downgrades are never silent — `brain memorize` reports every value it lowered under `provenance_clamps`, and every write is appended to the tamper trail at `~/.brain/audit.log` before the caller sees success.
 
@@ -119,9 +119,30 @@ Resolution is always the user's call — `brain verify` never approves on the ag
 brain verify list                 # pending memories
 brain verify approve <id>         # clear the flag (origin + trust weighting stay)
 brain verify reject  <id>         # archive it
+brain verify requeue <id>         # undo an approve: back to pending
 ```
 
-Approval clears the flag and marks the memory `vetted`; it does **not** promote it to `user` trust.
+Approval clears the flag and marks the memory `vetted`; it does **not** promote it to `user` trust. `requeue` removes `vetted` and flags the memory again with the reason `requeued`. A pinned memory must be unpinned first, because a pending memory can never be pinned. See the [CLI reference](/docs/reference/cli/) for every `brain verify` subcommand.
+
+## Signed provenance
+
+`origin` is a word in a Markdown file and in `index.json`. Anything able to write either file could give a memory `user` trust by typing that word. Signing binds the label to the writer that stored it.
+
+Every memory `brain memorize` writes is signed with an Ed25519 key kept on this machine at `~/.brain/.local/signing-key.pem` (`.local/` never syncs). The signature covers the id, type, origin, created time, title, body and the authorization marker, and is stored in the `sig` frontmatter field. Editing any of those outside a write path breaks it.
+
+Each device keeps its own list of trusted signers in `~/.brain/.local/trusted-signers.json`. Its own key is always trusted. A second device or the hosted connector is trusted by adding its public key with `brain keys trust <public-key>`.
+
+Recall checks each result and reports one of four states: `valid`, `unsigned`, `invalid` (changed since signing) or `untrusted-signer`. What happens next is set by `signature_mode` in `~/.brain/config.json`:
+
+| Mode | Behavior |
+|---|---|
+| `off` | Nothing is signed or checked |
+| `flag` (default) | Each result carries its `signature` state; ranking is unchanged |
+| `enforce` | A result whose signature is not `valid` is treated as origin `external` for that read (its stated origin is kept as `claimed_origin`). Under quarantine `enforce` it is held out of recall and session start instead, and counted in `signature_held` |
+
+`flag` is the default so a brain with years of unsigned memories can adopt signing without anything vanishing. `brain keys sign-existing` signs every memory that is unsigned or signed by an untrusted key, as your statement that the brain as it stands is yours. Memories with an `invalid` signature are reported and never re-signed. `brain keys status` counts memories by signature state. See the [CLI reference](/docs/reference/cli/) for the full `brain keys` surface.
+
+A signature proves who wrote a memory, not that the writer told the truth. A writer that holds a trusted key can still state the wrong origin.
 
 ## Consent tier: sensitive topics
 
@@ -171,7 +192,7 @@ Findings are ordered by authority: a pinned, user-origin memory is the first lin
 | Trust-aware retrieval | Trust-weighted scoring + activation damping |
 | Behavioral monitoring | `brain audit` anomaly detection |
 | Forensic capabilities | Append-only audit log + `brain restore` |
-| *(Store-phase integrity)* | SHA-256 content baselines + `brain audit --rebaseline` |
+| *(Store-phase integrity)* | SHA-256 content baselines + `brain audit --rebaseline`; signed provenance |
 
 ## Honest Limitations
 

@@ -14,7 +14,7 @@ export default function PrivacyPage() {
     <div className="min-h-dvh">
       <Header />
 
-      <PageShell title="Privacy" meta="last updated · june 2026" current="privacy">
+      <PageShell title="Privacy" meta="last updated · december 2026" current="privacy">
 
         <div className="space-y-8 text-[var(--text-secondary)] leading-relaxed text-[0.9375rem]">
           <section>
@@ -59,9 +59,12 @@ export default function PrivacyPage() {
             <ul className="list-disc pl-5 space-y-1.5 mt-3">
               <li>
                 <strong className="text-[var(--text-primary)]">What we store:</strong> only the
-                brain you sync (your Markdown memory files and their index) and the minimum
-                account identity needed to sign you in — your Google account, via Firebase
-                authentication. We do <strong>not</strong> collect your Claude conversations,
+                brain you sync and the minimum account identity needed to sign you in — your
+                Google account or your email address, via Firebase authentication. A sync uploads
+                your whole brain folder except the device&apos;s own state (sign-in tokens, local
+                backups and signing keys): your Markdown memory files, their index, the links
+                between memories, short session summaries, the audit log, the settings file, and
+                the archive of forgotten memories. We do <strong>not</strong> collect your Claude conversations,
                 chat history, prompts, or other files. The{" "}
                 <code className="font-mono text-xs bg-[var(--surface-2)] border border-[var(--border)] px-1.5 py-0.5 rounded">brain_memorize</code>{" "}
                 tool stores only the specific content you ask to remember — never the whole
@@ -123,7 +126,8 @@ export default function PrivacyPage() {
               </li>
               <li>
                 <strong className="text-[var(--text-primary)]">Google Firebase Authentication</strong>{" "}
-                — sign-in (your Google account identity only).
+                — sign-in (your account identity only: your Google account, or your email address
+                and password).
               </li>
               <li>
                 <strong className="text-[var(--text-primary)]">Stripe</strong> — payment processing
@@ -178,6 +182,19 @@ export default function PrivacyPage() {
               cloud, and deleting from the cloud never touches your local copy.
             </p>
             <p className="mt-3">
+              Archiving and erasing are different. Archiving a memory with{" "}
+              <code className="font-mono text-xs bg-[var(--surface-2)] border border-[var(--border)] px-1.5 py-0.5 rounded">/brain:forget</code>{" "}
+              keeps it recoverable: it moves to an archive inside your brain, and if you sync, that
+              archive is stored in Brain Cloud with the rest of your brain. To remove a memory from
+              Brain Cloud, erase it (
+              <code className="font-mono text-xs bg-[var(--surface-2)] border border-[var(--border)] px-1.5 py-0.5 rounded">/brain:forget --deep</code>
+              , or the permanent-delete option) and sync. The memory then leaves your stored brain
+              and, over the following syncs, the archive on your other devices. Brain Cloud keeps
+              the five most recent earlier versions of a synced brain so that a mistaken upload can
+              be undone; an erased memory can remain in those versions until later uploads replace
+              them, and in our encrypted backups for up to 30 days.
+            </p>
+            <p className="mt-3">
               We keep your synced brain for as long as your account is active. When you delete a brain
               or your account, it is removed from our live systems right away and purged from our
               encrypted backups within 30 days (our backup-retention window). We may retain limited
@@ -192,7 +209,7 @@ export default function PrivacyPage() {
               The{" "}
               <code className="font-mono text-xs bg-[var(--surface-2)] border border-[var(--border)] px-1.5 py-0.5 rounded">brain-memory</code>{" "}
               npm package collects no telemetry, usage data, or analytics. It operates entirely
-              offline using local file I/O.
+              offline using local file I/O unless you turn on sync.
             </p>
           </section>
 

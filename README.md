@@ -53,7 +53,8 @@ for details.
 ### Hosted connector
 
 Memories are stored in Brain Cloud and are available in any application that supports remote MCP
-servers, including Claude.ai and ChatGPT. An account is required.
+servers, including Claude.ai and ChatGPT. An account is required. Sign in with Google or with email
+and password. If you have no account, signing in creates a free one with an empty brain.
 
 The connector address is `https://mcp.brainmemory.ai/mcp`.
 
@@ -69,6 +70,12 @@ For other applications, add the address as a custom connector and sign in when a
 (formerly Cursor), GitHub Copilot, Gemini CLI, Devin Desktop (formerly Windsurf), Zed, Cline and
 more. Apps on OpenRouter or another OpenAI-compatible API can use
 [`integrations/openrouter`](integrations/openrouter/).
+
+For the Claude apps there is also a plugin that adds a skill to the connector, so Claude knows when
+to recall and when to offer to save. The Claude apps page has the download.
+
+If you also use the local installation, `brain cloud login` followed by `brain cloud sync` merges
+`~/.brain/` and the cloud copy in both directions.
 
 ## Usage
 
@@ -87,6 +94,16 @@ new ones at the end. The following commands are also available in the agent:
 | `/brain:sync` | Synchronise memories between machines. |
 | `/brain:skills` | Manage stored procedures. |
 | `/brain:sleep` | Run maintenance on the memory store. |
+
+Some command-line commands are used directly:
+
+| Command | Purpose |
+|---|---|
+| `brain cloud sync` | Merge `~/.brain/` and Brain Cloud, memory by memory, in both directions. |
+| `brain review` | List duplicates, likely replaced memories, faded memories and signature problems. Changes nothing. |
+| `brain keys` | Show this machine's signing key and manage trusted signers. |
+| `brain episodes` | Ingest, search and read past Claude Code and Codex sessions. They stay on this machine. |
+| `brain port` | Export memories to, or import them from, another memory system. |
 
 Run `brain help` for the full list of command-line commands.
 

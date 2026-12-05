@@ -30,7 +30,7 @@ brain verify requeue <id> [<id>…]    # undo an approve: back to pending
 ## What approval, rejection and requeue do
 
 - **Approve** clears the quarantine flag and marks the memory `vetted`. Its `origin`, write-time caps, and recall trust weighting all **stay** — approval means "a human looked; this is not an injection," not "this is now user-asserted." To fully trust it, re-store it with `origin: user` or pin it explicitly.
-- **Reject** archives the memory to `~/.brain/_archived/` (recoverable). Pass `--force` only if the CLI refuses a high-salience entry and you're sure.
+- **Reject** archives the memory to `~/.brain/_archived/` (recoverable). Pass `--force` only if the CLI refuses a high-salience entry and you're sure. On `approve`, `--force` marks a memory `vetted` even though it is not pending.
 - **Requeue** is the undo for an approve. It puts the memory back into pending verification with reason `requeued` and clears `vetted` — which also withdraws per-item consent, so a sensitive memory goes back to hidden. It refuses a pinned memory (unpin it first), and it does **not** take back a replacement the approval released: the older memory stays demoted, and the CLI reports it under `supersession_kept`.
 
 Every approve, reject and requeue is written to the append-only audit log.

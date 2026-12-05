@@ -297,7 +297,9 @@ function reinforceStrength(currentStrength, daysSinceLastAccess, recallCount) {
  * @returns {number} Improved decay rate (approaches 0.999 asymptotically)
  */
 function improveDecayRate(decayRate) {
-  return decayRate + 0.10 * (0.999 - decayRate);
+  // A rate already above the 0.999 ceiling (a memory created near-permanent)
+  // is left alone: moving it toward the ceiling would make it fade faster.
+  return Math.max(decayRate, decayRate + 0.10 * (0.999 - decayRate));
 }
 
 /**

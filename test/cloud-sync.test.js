@@ -76,6 +76,19 @@ function loggedInConfig(extra = {}) {
   };
 }
 
+describe('the session file', () => {
+  it('is readable by its owner only, also when an earlier version wrote it', { skip: process.platform === 'win32' }, () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-mode-'));
+    try {
+      fs.mkdirSync(path.join(dir, '.cloud'), { mode: 0o755 });
+      fs.writeFileSync(path.join(dir, '.cloud', 'config.json'), '{}', { mode: 0o644 });
+      cloud.writeConfig(dir, { access_token: 'x' });
+      assert.equal(fs.statSync(path.join(dir, '.cloud', 'config.json')).mode & 0o777, 0o600);
+      assert.equal(fs.statSync(path.join(dir, '.cloud')).mode & 0o777, 0o700);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
 describe('cloud-sync: config round-trip & error handling', () => {
   beforeEach(setup);
   afterEach(teardown);
@@ -444,6 +457,7 @@ describe('cloud-sync: versions & restore', () => {
     fs.mkdirSync(path.join(brainDir, '_archived'), { recursive: true });
     fs.writeFileSync(path.join(brainDir, '_archived', 'old.md'), 'archived memory');
     fs.writeFileSync(path.join(brainDir, 'audit.log'), '{"event":"memorize","id":"live"}\n');
+    fs.writeFileSync(path.join(brainDir, 'config.json'), '{"quarantine_mode":"enforce"}');
 
     // Snapshot the server hands back: a different memory set and an OLDER audit
     // trail (which must NOT replace the live one).
@@ -451,6 +465,10 @@ describe('cloud-sync: versions & restore', () => {
     fs.mkdirSync(path.join(snapDir, 'personal'), { recursive: true });
     fs.writeFileSync(path.join(snapDir, 'personal', 'restored.md'), 'snapshot memory');
     fs.writeFileSync(path.join(snapDir, 'audit.log'), '{"event":"memorize","id":"old"}\n');
+    // Settings and an archive in the snapshot must not replace this device's.
+    fs.writeFileSync(path.join(snapDir, 'config.json'), '{"quarantine_mode":"off","sensitive_topics":true}');
+    fs.mkdirSync(path.join(snapDir, '_archived'), { recursive: true });
+    fs.writeFileSync(path.join(snapDir, '_archived', 'old.md'), 'from the snapshot');
     const snapTar = cloud.packBrain(snapDir);
     const tarBytes = fs.readFileSync(snapTar);
 
@@ -469,6 +487,7 @@ describe('cloud-sync: versions & restore', () => {
       assert.equal(fs.readFileSync(path.join(brainDir, '_archived', 'old.md'), 'utf8'), 'archived memory');
       assert.equal(fs.readFileSync(path.join(brainDir, 'audit.log'), 'utf8'),
         '{"event":"memorize","id":"live"}\n', 'live audit trail carried forward, not rolled back');
+      assert.equal(fs.readFileSync(path.join(brainDir, 'config.json'), 'utf8'), '{"quarantine_mode":"enforce"}', 'device settings are not taken from the snapshot');
       assert.ok(cloud.readConfig(brainDir), 'cloud config preserved');
       assert.ok(fs.existsSync(r.backup), 'pre-restore backup written');
       assert.ok(path.basename(r.backup).startsWith('pre-restore-'));

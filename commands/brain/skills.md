@@ -53,6 +53,11 @@ brain skill remove <name>
 brain skill export <name> [--target claude|gemini]
 ```
 
+**Served** — show which skills the MCP connector would publish to hosts, and why the rest are withheld:
+```bash
+brain skill served
+```
+
 ## Guidance
 
 - Advertise skills with a **crisp, matchable description** — that single line is all the agent sees at L0, so it must convey when to reach for the skill.

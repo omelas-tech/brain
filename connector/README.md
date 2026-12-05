@@ -19,8 +19,9 @@ iPhone**. Tools: `brain_recall`, `brain_review`, `brain_status`, `brain_pending`
 hosts gate them behind confirmation) + `brain_use` (switch between the account's brains).
 
 Two things to know in production:
-- **One brain ↔ one Google account** — the connector serves the brain of whatever **Firebase
-  (Google)** identity signs in, so the brain must be pushed to *that* brain-cloud account. See
+- **One brain ↔ one account** — the connector serves the brain of whatever **Firebase** identity
+  signs in (Google, or email and password with a confirmed address), so the brain must be synced
+  to *that* brain-cloud account. A first sign-in creates a free account with an empty brain. See
   [Identity & accounts](#identity--accounts) below for how the connector now surfaces a wrong /
   empty / multi-brain account instead of silently serving a phantom brain.
 - **Sessions renew silently for ~a month** — access tokens live 1 h, but the token endpoint issues
@@ -31,7 +32,7 @@ Two things to know in production:
   Firebase ID-token window. Grants + the DCR client registry persist under `CONNECTOR_STATE_DIR`
   (systemd `StateDirectory`; Firebase refresh tokens encrypted at rest via `CONNECTOR_STATE_KEY`,
   our tokens stored hashed), so **deploys/restarts no longer log users out**. Local CLI memories
-  (`brain cloud push`) reach an active session automatically via a **TTL re-pull**
+  (`brain cloud sync` or `push`) reach an active session automatically via a **TTL re-pull**
   (`CONNECTOR_REPULL_TTL_MS`, default 120s) — it re-pulls only when the cloud checksum changed and
   never over an unsynced local write.
 
@@ -69,7 +70,8 @@ npm start         # serve MCP on http://localhost:8788
 
 | Tool | Kind | Description |
 |------|------|-------------|
-| `brain_recall` | read (`readOnlyHint`) | Ranked recall for a query, scored by the brain engine. |
+| `brain_recall` | read (`readOnlyHint`) | Ranked recall for a query, scored by the brain engine. Each result carries the memory's stored text in `content` (up to 1,600 characters per memory and 12,000 per reply, marked `content_truncated` when shortened). Takes `as_of` / `as_known_of` for dated questions. |
+| `brain_review` | read (`readOnlyHint`) | Maintenance proposals: duplicates, likely supersessions, faded memories and signature problems. Changes nothing. |
 | `brain_status` | read (`readOnlyHint`) | Memory count + last-updated for the user's brain, and the account's brains with the one in use marked `active`. |
 | `brain_use` | write (`idempotentHint`) | Switch which of the account's brains the connector serves, by name or id. Remembered across sessions; copies nothing between brains. |
 | `brain_memorize` | write (`destructiveHint`) | Store the **explicit content** provided (never the conversation); immediately recallable. |
@@ -81,13 +83,16 @@ npm start         # serve MCP on http://localhost:8788
 Writes reuse the deterministic CLIs (`memorize.js` / `pin.js` / `unpin.js` / `forget.js`) and then
 `syncBack()` to brain-cloud.
 
+With `CONNECTOR_ENABLE_SKILLS=1` the connector also serves the brain's verified skills over the MCP
+skills extension (`src/skills.ts`). It is off by default.
+
 ## Identity & accounts
 
-**One brain ↔ one Google account.** The connector has no idea which laptop you're on — it serves the
-brain belonging to whatever Firebase (Google) identity completes the sign-in. The verified `uid` maps
+**One brain ↔ one account.** The connector has no idea which laptop you're on — it serves the
+brain belonging to whatever Firebase identity completes the sign-in (Google, or email and password). The verified `uid` maps
 deterministically to a brain user (`resolveBrainUserId`), and that user's canonical brain is pulled
 from brain-cloud: the brain the user chose with `brain_use`, or else the account's oldest. So the
-rule is simple: **connect with the same Google account your CLI's `brain cloud` syncs to, and use
+rule is simple: **connect with the same account your CLI's `brain cloud` syncs to, and use
 the same brain** (`brain cloud brains` shows which one the CLI is linked to).
 
 To keep that rule from failing silently, `ensureUserBrain` returns an `identity` signal that the
@@ -95,12 +100,12 @@ tools surface to you:
 
 | Situation | `identity.status` | What you see |
 |-----------|-------------------|--------------|
-| Account has **no** brain in Brain Cloud | `no-cloud-brain` | A note (in `brain_status`, and in `brain_recall` when it finds nothing) telling you this account is empty — most likely you signed in with the wrong Google account, or you're brand new. |
+| Account has **no** brain in Brain Cloud | `no-cloud-brain` | A note (in `brain_status`, and in `brain_recall` when it finds nothing) telling you this account is empty — most likely you signed in with the wrong account, or you're brand new. |
 | Account has exactly **one** brain | `ok` | Nothing — the common, unambiguous case. |
 | Account has **several** brains | `multiple-brains` | A note naming the brain in use. `brain_status` lists them all; `brain_use` switches, and the choice (kept with the OAuth state, per user) holds for later sessions. A chosen brain that is later deleted falls back to the oldest. |
 
 This is *guidance, not enforcement* — a genuinely new user with no brain yet still gets a usable
-empty brain. **Account-linking** (letting one Google identity span several brains at once) is
+empty brain. **Account-linking** (letting one identity span several brains at once) is
 deliberately deferred; choosing one brain at a time is `brain_use`.
 
 ## Auth
@@ -125,7 +130,7 @@ If `FIREBASE_*` env is **not** set, `/authorize` falls back to a fixed dev user
 cp .env.example .env      # fill in FIREBASE_API_KEY / AUTH_DOMAIN / PROJECT_ID
 npm start                 # http://localhost:8788
 # then connect an MCP client (e.g. Claude) to http://localhost:8788/mcp —
-# the OAuth flow opens the branded Google sign-in page from /authorize
+# the OAuth flow opens the branded sign-in page (Google, or email and password) from /authorize
 ```
 
 Signing in through `/authorize` shows the branded consent/login page and, on success, resolves
@@ -160,7 +165,8 @@ brain, re-applies the write and pushes again, so nobody's memories are overwritt
 Who is logging in, and what the connector presents to the store for them, sits behind one
 interface. Select with `CONNECTOR_IDP`:
 
-- **`firebase`** (the default when `FIREBASE_*` is set) — Google sign-in. The store credential
+- **`firebase`** (the default when `FIREBASE_*` is set) — Google sign-in, or email and password
+  (the address must be confirmed first). The store credential
   is the Firebase ID token, renewed from the Firebase refresh token.
 - **`static`** — for a self-hosted store. The sign-in page takes the token the store's operator
   issued (`brain-store user add`); the store decides who the user is. Requires

@@ -47,7 +47,7 @@ brain skill use <name>            # succeeded — strengthens the skill
 brain skill use <name> --failed   # produced a bad outcome — weakens it
 ```
 
-A skill that fails too often **demotes itself out of the advertised L0 index**, so the agent stops reaching for workflows that don't work. Always record the outcome so this feedback loop stays accurate.
+A success moves the skill's strength 5% of the way to 1.0; a failure lowers it by 0.10. A skill with at least 3 recorded uses of which more than half failed **demotes itself out of the advertised L0 index**, so the agent stops reaching for workflows that don't work. It stays on disk. Always record the outcome so this feedback loop stays accurate.
 
 ## Learned, not just authored
 
@@ -61,7 +61,10 @@ A Brain skill can be exported into your host agent's native skill format so it b
 
 ```bash
 brain skill export <name> --target claude   # writes .claude/skills/<name>/SKILL.md
+brain skill export <name> --target gemini   # writes .gemini/skills/<name>/SKILL.md
 ```
+
+The file is written under the directory you run the command in.
 
 Brain remains the *brain* — it stores, distills, and decides which procedures are worth keeping — while the host agent is the *hands* that executes them.
 
@@ -72,4 +75,8 @@ See the [`/brain:skill`](/docs/commands/skill/) command for the full `list | sho
 ```bash
 brain skill list                          # advertised skills (L0)
 brain skill show structured-code-review   # full instructions (L1)
+brain skill verify structured-code-review # check its declared preconditions (read-only)
+brain skill served                        # which skills the hosted connector publishes, and why the rest are withheld
 ```
+
+See the [CLI reference](/docs/reference/cli/) for every `brain skill` subcommand.

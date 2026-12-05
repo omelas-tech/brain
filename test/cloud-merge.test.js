@@ -483,6 +483,18 @@ describe('merge: the files around the memories', () => {
     assert.deepEqual(queue.map((q) => [q.memory_id, q.interval_days]), [['mem_a', 4], ['mem_c', 1]]);
   });
 
+  it('review queue merges under either name for its list, keeping this device\'s', () => {
+    const local = pair();
+    writeJSON(path.join(local, 'review-queue.json'), { version: 1, items: [{ memory_id: 'mem_a', interval_days: 1 }] });
+    const remote = copyBrain(local, 'r');
+    const base = baseOf(local);
+    writeJSON(path.join(remote, 'review-queue.json'), { version: 1, queue: [{ memory_id: 'mem_a', interval_days: 4 }, { memory_id: 'mem_c', interval_days: 1 }] });
+    mergeInto(local, remote, base);
+    const merged = readJSON(path.join(local, 'review-queue.json'));
+    assert.deepEqual(merged.items.map((q) => [q.memory_id, q.interval_days]), [['mem_a', 4], ['mem_c', 1]]);
+    assert.equal(merged.queue, undefined);
+  });
+
   it('associations: edges from both sides, the more recently used weight, none to a removed memory', () => {
     const local = pair();
     writeJSON(path.join(local, 'associations.json'), { version: 1, edges: { mem_a: { mem_b: { weight: 0.2, last_activated: '2026-06-01T00:00:00.000Z' } } } });
@@ -1378,8 +1390,8 @@ describe('sync: devices and a chat app sharing one brain', () => {
         assert.ok(!fs.existsSync(path.join(target, '.sync')) && !fs.readdirSync(target).includes('.SYNC'), `${how}: sync settings not planted`);
         assert.ok(!fs.existsSync(path.join(path.dirname(target), 'escape.md')), `${how}: nothing outside the brain`);
         assert.ok(!fs.existsSync(path.join(path.dirname(path.dirname(target)), 'escape.md')), `${how}: nothing outside the brain`);
+        assert.ok(!fs.existsSync(path.join(target, 'config.json')), `${how}: settings not taken from the store`);
         if (how !== 'overwrite') {
-          assert.ok(!fs.existsSync(path.join(target, 'config.json')), `${how}: settings not taken from the store`);
           assert.ok(ids(target).includes('mem_ok') && !ids(target).includes('mem_escape'), how);
           assert.ok(merge.verifyBrain(target).ok);
         }
@@ -1566,6 +1578,21 @@ describe('sync: devices and a chat app sharing one brain', () => {
     assert.equal((await cloud.sync(b)).status, 'in_sync');
     const raw = ref.store.storage.readArchive(ref.store.users.find('conformance-a').id, cloud.readConfig(a).brain_id);
     assert.ok(!execFileSync('tar', ['tzf', '-'], { input: raw, encoding: 'utf8' }).includes('mem_secret'), 'gone from the store');
+  });
+
+  it('pull --overwrite keeps this device\'s settings, whatever the store holds', async () => {
+    const laptop = await fresh('laptop');
+    add(laptop, 'mem_a');
+    writeJSON(path.join(laptop, 'config.json'), { quarantine_mode: 'off', sensitive_topics: true });
+    await cloud.sync(laptop); // the store now holds permissive settings
+    const desktop = await second('desktop', laptop);
+    writeJSON(path.join(desktop, 'config.json'), { quarantine_mode: 'enforce' });
+    await cloud.pull(desktop, { overwrite: true });
+    assert.deepEqual(readJSON(path.join(desktop, 'config.json')), { quarantine_mode: 'enforce' });
+    assert.deepEqual(ids(desktop), ['mem_a']);
+    const fresh2 = await second('new-device', laptop);
+    await cloud.pull(fresh2, { overwrite: true });
+    assert.ok(!fs.existsSync(path.join(fresh2, 'config.json')), 'a new device starts from the defaults');
   });
 
   it('pull --overwrite and restore leave the local archive alone', async () => {

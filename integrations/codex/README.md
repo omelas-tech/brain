@@ -4,8 +4,8 @@ Brain reaches OpenAI Codex CLI three ways. They share one `~/.brain/`.
 
 | Path | What Codex gets | Install |
 |------|-----------------|---------|
-| **Plugin** (recommended) | `SessionStart` context injection, `UserPromptSubmit` recall, `SessionEnd` tracking, the `brain-memory` skill | `codex /plugins` → add marketplace `omelas-tech/brain` → install `brain`. Also how ChatGPT workspace admins distribute it (Admin → Plugins → Import marketplace). |
-| **Installer** | The same three hooks (registered in `~/.codex/hooks.json`), `AGENTS.md` prompt, `brain-*` skills in `~/.agents/skills/` | `npm i -g brain-memory && brain --codex --global`, then `/hooks` once inside Codex to trust them |
+| **Plugin** (recommended) | `SessionStart` context injection, `UserPromptSubmit` recall, `Stop` receipt check, `SessionEnd` tracking, the `brain-memory` skill | `codex /plugins` → add marketplace `omelas-tech/brain` → install `brain`. Also how ChatGPT workspace admins distribute it (Admin → Plugins → Import marketplace). |
+| **Installer** | The same four hooks (registered in `~/.codex/hooks.json`), `AGENTS.md` prompt, `brain-*` skills in `~/.agents/skills/` | `npm i -g brain-memory && brain --codex --global`, then `/hooks` once inside Codex to trust them |
 | **Hosted connector** | `brain_recall` / `brain_memorize` / … over MCP, no local brain | `codex mcp add brain --url https://mcp.brainmemory.ai/mcp` (or the `brain-cloud` plugin) |
 
 ## The hooks
@@ -24,8 +24,11 @@ soft: any error is one stderr line, `{}` on stdout, exit 0.
 - **`UserPromptSubmit`** → deterministic recall against the prompt; top
   `prompt_recall_top` (3) memories within `prompt_recall_budget_tokens` (600), with
   receipts and a short excerpt. Unrelated prompts inject nothing (relevance floor);
-  short prompts, slash commands and acknowledgements are skipped. Nothing is
-  reinforced by the hook — only by the model, when it actually uses a memory.
+  short prompts, slash commands and acknowledgements are skipped. This hook
+  reinforces nothing.
+- **`Stop`** → checks every `◉ memory:` receipt in the reply against what brain
+  surfaced in the session, and reinforces the memories whose receipts check out
+  (once per session).
 - **`SessionEnd`** → one boundary entry in `~/.brain/contexts.json` (Codex allows 1 s
   here, so this is a single in-process write).
 

@@ -12,8 +12,20 @@ const fs = require('fs');
 const path = require('path');
 const { encrypt, decrypt } = require('./crypto');
 
-// Directories inside ~/.brain/ to skip during export
-const EXCLUDED = new Set(['.sync', '.local', '.DS_Store']);
+// Top-level entries that never leave this device in an export: the Git sync
+// state, the Brain Cloud session (tokens, backups) and the signing key.
+const EXCLUDED = new Set(['.sync', '.cloud', '.local', '.DS_Store']);
+
+// Top-level entries an import never writes, whatever the file holds: the three
+// above, and config.json (this device's quarantine and consent settings). An
+// export file may come from someone else, so it must not be able to plant a
+// session or switch quarantine off. Compared case-folded, because the default
+// file systems on macOS and Windows treat `.Cloud` and `.cloud` as one name.
+const NEVER_IMPORTED = new Set(['.sync', '.cloud', '.local', 'config.json']);
+
+function neverImported(relPath) {
+  return NEVER_IMPORTED.has(relPath.split('/')[0].normalize('NFC').toLowerCase());
+}
 
 /**
  * Export the entire ~/.brain/ directory to a single file.
@@ -138,6 +150,10 @@ function importBrain(inputPath, brainDir, passphrase, options = {}) {
   for (const [relPath, content] of Object.entries(payload.files)) {
     // Convert forward-slash paths to OS-native, refusing traversal
     const nativePath = safeNativePath(relPath);
+    if (neverImported(relPath)) {
+      skipped++;
+      continue;
+    }
     const destPath = path.join(brainDir, nativePath);
 
     if (mode === 'merge' && fs.existsSync(destPath)) {
@@ -165,7 +181,7 @@ function importBrain(inputPath, brainDir, passphrase, options = {}) {
  * @param {string} inputPath - Path to the export file
  * @param {string} brainDir - Absolute path to ~/.brain/
  * @param {string|null} [passphrase] - Decryption passphrase
- * @returns {{ totalFiles: number, newFiles: string[], existingFiles: string[], exportedAt: string }}
+ * @returns {{ totalFiles: number, newFiles: string[], existingFiles: string[], ignoredFiles: string[], exportedAt: string }}
  */
 function previewImport(inputPath, brainDir, passphrase) {
   const raw = fs.readFileSync(inputPath);
@@ -195,11 +211,16 @@ function previewImport(inputPath, brainDir, passphrase) {
   const files = Object.keys(payload.files);
   const newFiles = [];
   const existingFiles = [];
+  const ignoredFiles = [];
 
   for (const relPath of files) {
     // Same traversal guard as importBrain — the preview is what the agent
     // shows the user, so a hostile export must fail here too, not look benign.
     const nativePath = safeNativePath(relPath);
+    if (neverImported(relPath)) {
+      ignoredFiles.push(relPath);
+      continue;
+    }
     const destPath = path.join(brainDir, nativePath);
     if (fs.existsSync(destPath)) {
       existingFiles.push(relPath);
@@ -212,6 +233,7 @@ function previewImport(inputPath, brainDir, passphrase) {
     totalFiles: files.length,
     newFiles,
     existingFiles,
+    ignoredFiles,
     exportedAt: payload.exportedAt,
   };
 }

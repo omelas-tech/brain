@@ -37,7 +37,21 @@ The simplest option — push your brain to [Brain Cloud](https://app.brainmemory
 
 Free tier includes 20MB of storage. See the [sync command docs](/docs/commands/sync) for full details.
 
-A push never overwrites work it has not seen. If another device pushed since you last pulled, the upload is refused and you are told to pull first.
+A push never overwrites work it has not seen. If another device or a chat app changed the cloud copy since this device last synced, `push` merges both sides memory by memory and then uploads. Before anything local changes, a backup of the brain is written to `~/.brain/.cloud/backups/`. When both sides edited the text of the same memory, the newer one wins and the other version is kept in `~/.brain/.cloud/conflicts/`.
+
+| Command | What it does |
+|---|---|
+| `brain cloud pull --overwrite` | Writes the cloud's files over the local ones instead of merging. `_archived/` and `config.json` on this device are left as they are. |
+| `brain cloud push --force` | Uploads without merging and replaces what the cloud holds. |
+| `--allow-deletions` | A sync or push that would remove more than a fifth of the memories stops and changes nothing. This flag lets it through. |
+| `brain cloud brains` | Lists the account's brains. |
+| `brain cloud use <name>` | Syncs this device with another brain. `brain cloud login --brain <name>` picks one at login. |
+
+**What is uploaded.** Everything in `~/.brain/` except `.cloud/`, `.sync/`, `.local/` and `.DS_Store`. The archive of forgotten memories (`_archived/`) is uploaded and merged like the rest. `config.json`, which holds this device's quarantine and consent settings, is uploaded but never taken back from the cloud: not by a merge, not by `pull --overwrite` and not by `brain restore --from cloud`.
+
+Brain Cloud encrypts stored brains at rest with keys the service holds. If no server may read your memories, use Git sync or an export with a passphrase.
+
+The [sync command docs](/docs/commands/sync/) and the [CLI reference](/docs/reference/cli/) list every command and flag.
 
 ## Your Own Store
 
@@ -59,10 +73,10 @@ Push and pull your brain to any private Git repository. This is the recommended 
 ### Why Git?
 
 - **Version history** — See how your memories evolve over time
-- **Conflict resolution** — Git handles merge conflicts if two machines edit the same memory
+- **Merging** — Git merges changes made on two machines when they touch different files
 - **Existing auth** — Uses your existing SSH keys or Git credentials
 - **Any host** — Works with GitHub, GitLab, Codeberg, or self-hosted Git servers
-- **Selective sync** — Only changed files are transferred
+- **Selective sync** — Only changed files are transferred (with encryption on, every file is rewritten on each push)
 
 ### Setup
 
@@ -121,20 +135,26 @@ Push and pull your brain to any private Git repository. This is the recommended 
 /brain:sync push
 ```
 
-Sync is always manual. There are no background watchers, no auto-sync, and no cloud dependencies.
+Nothing on your machine syncs by itself: there are no background watchers and no hooks that sync. Two things push or pull without a sync command, and only when you use them:
+
+- `brain memorize --sync` pushes after storing, to Brain Cloud if this device is logged in, otherwise to the Git remote.
+- The hosted connector, when you use it, uploads its copy after each write. When its copy is older than 120 seconds, the next request checks the cloud copy and downloads it if it changed.
+
+A pull writes the repository's files over the local ones. Local edits that were never pushed are replaced, so push before you pull. A file deleted on the other machine is not deleted here.
 
 ### Conflict Resolution
 
 Conflicts are rare because two machines rarely edit the same memory simultaneously. If a conflict occurs:
 
-1. The agent detects the conflict during pull
-2. Shows both versions of the conflicting memory
-3. Asks you to choose which version to keep or how to merge them
-4. Commits the resolution
+1. The pull stops and reports how many files conflict
+2. The merge is aborted, so nothing in `~/.brain/` changes
+3. Nothing is resolved for you: resolve the conflict in the hidden repository at `~/.brain/.sync/repo/` with Git, then pull again
 
 ## Export / Import
 
 For one-off transfers without a Git remote — useful for air-gapped machines, USB transfers, or sharing with someone.
+
+An export leaves out this device's own state: `.cloud/` (the Brain Cloud session), `.sync/` and `.local/`. An import never writes those three or `config.json`, whatever the file contains, and the import preview lists any such entries as ignored.
 
 ### Export
 
@@ -142,22 +162,22 @@ For one-off transfers without a Git remote — useful for air-gapped machines, U
 /brain:sync export
 ```
 
-Packs the entire `~/.brain/` directory into a single compressed file. Default location: `~/brain-export-<timestamp>.tar.gz`.
+Packs the `~/.brain/` directory into a single JSON file. It is not compressed. Default location: `.brain-export` in the current directory, or the path you give.
 
 ### Import
 
 ```
-/brain:sync import ~/brain-export-20260215.tar.gz
+/brain:sync import ~/.brain-export
 ```
 
 Imports a previously exported brain. Two modes are available:
 
 | Mode | Command | Behavior |
 |---|---|---|
-| **Merge** (default) | `/brain:sync import <path>` | Only imports files newer than existing ones |
-| **Overwrite** | `/brain:sync import <path> --overwrite` | Replaces all local files |
+| **Overwrite** (default) | `/brain:sync import <path>` | Writes every file in the export over the local file with the same path |
+| **Merge** | Choose merge when the agent asks for the import mode | Skips a file when the local copy was modified after the export was made |
 
-Merge mode is safe for combining brains from two machines — it preserves whichever version of each file is more recent.
+The agent shows a preview and asks for the mode before it writes anything. Merge compares the time the export was made with each local file's modification time. It does not compare versions file by file, and it does not merge indexes.
 
 ## Restore — an Undo Button for Your Whole Brain
 
@@ -175,7 +195,14 @@ Two sources of restore points:
 | Source | Restore points | Safety net |
 |---|---|---|
 | `git` (default) | One per `/brain:sync push` | Current state is committed as a safety snapshot first — even unsynced work survives in history |
-| `cloud` | One per `brain cloud push` (taken server-side before each overwrite) | A local pre-restore backup is written under `~/.brain/.cloud/` |
+| `cloud` | One per upload: a `brain cloud push`, a `brain cloud sync` that uploads, or a write through the connector (taken server-side before each overwrite) | A local pre-restore backup is written under `~/.brain/.cloud/` |
+
+What a restore leaves alone:
+
+| Source | Replaced | Left as it is |
+|---|---|---|
+| `git` | Everything else in `~/.brain/`, including `_archived/` and `config.json` | `.sync/`, `.cloud/`, `.local/`, and the audit log |
+| `cloud` | Everything else in `~/.brain/` | `_archived/`, `config.json`, `.sync/`, `.cloud/` (credentials), `.local/`, and the audit log |
 
 Every restore is therefore undoable with another restore. The append-only `~/.brain/audit.log` is carried *forward* through restores — the tamper trail records history through a rollback, never gets rolled back by one — and each restore is itself logged there.
 
@@ -192,8 +219,9 @@ Both sync methods support optional AES-256-GCM encryption with a user-provided p
 ```
 
 When encryption is enabled:
-- All files are encrypted before being committed to the Git repository
-- The remote repository contains only encrypted blobs — unreadable without the passphrase
+- The contents of every file are encrypted before being committed to the Git repository
+- File and folder names are not encrypted. A memory's file name is derived from its title, so the remote can see titles and the folder structure
+- Every file is encrypted again with a new salt on each push, so each push rewrites every file in the repository
 - Pulling on another machine requires the same passphrase
 - Encryption is handled by Node.js built-in `crypto` module — no additional dependencies
 
@@ -206,7 +234,7 @@ When encryption is enabled:
 The exported file is encrypted with AES-256-GCM. When importing:
 
 ```
-/brain:sync import ~/brain-export-encrypted.tar.gz
+/brain:sync import ~/.brain-export
 ```
 
 The agent prompts for the passphrase.
@@ -225,7 +253,7 @@ Sync configuration is stored locally and never pushed to the remote:
 └── repo/                # Hidden git repo for sync operations
 ```
 
-The `.sync/` directory is excluded from exports and Git pushes to prevent sync metadata from propagating.
+The `.sync/` directory is excluded from exports and Git pushes to prevent sync metadata from propagating. So are `.cloud/` (the Brain Cloud session and local backups) and `.local/` (the signing key and episodes). A Git pull never copies those three out of the repository either.
 
 ## Architecture
 
@@ -244,7 +272,6 @@ Machine A                    Git Remote                   Machine B
 Sync uses only:
 - **System `git` binary** — for push/pull operations
 - **Node.js built-in `crypto`** — for AES-256-GCM encryption
-- **Node.js built-in `zlib`** — for compression during export
 
 No additional packages or OAuth apps needed for Git sync and export/import. Cloud sync uses the Brain Cloud API.
 

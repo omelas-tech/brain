@@ -75,31 +75,26 @@ The user must explicitly choose an action. Default to **archive** (safest).
 
 ### 5. Execute
 
-**Archive:**
-- Move memory files to `~/.brain/_archived/<original-path>/`
-- Add entry to `~/.brain/_archived/index.json` with all original metadata:
-  ```json
-  {
-    "<memory_id>": {
-      "path": "<original path>",
-      "archived_path": "<path in _archived/>",
-      "title": "<title>",
-      "type": "<type>",
-      "cognitive_type": "<cognitive_type>",
-      "strength": <strength at archival>,
-      "salience": <salience>,
-      "confidence": <confidence>,
-      "tags": ["<tags>"],
-      "archived_date": "<ISO timestamp>",
-      "archived_reason": "<user-specified or auto>"
-    }
-  }
-  ```
-- Remove entries from `index.json` `memories`
-- Remove from `review-queue.json` if present
-- Remove association edges involving this memory from `associations.json`
-- Decrement `memory_count` in index and relevant `_meta.json` files
-- Update `last_updated`
+**Archive:** run the CLI once per memory. It does every step in one go, so nothing is left half-done:
+
+```bash
+brain forget <memory_id>
+```
+
+It moves the file under `~/.brain/_archived/`, records the memory in `_archived/index.json`
+with its original metadata, and removes it from `index.json`, `associations.json`,
+`review-queue.json` and the search index. It writes a `forget` event to `audit.log`, and a
+memory this one had superseded is current again. It prints JSON: `archived: true` with the new
+`memory_count`, or an `error`.
+
+- A memory with salience >= 0.7 is refused (`protected: true`). Add `--force` only after the
+  user has confirmed that specific memory.
+- If the `brain` CLI is not installed, say so and stop: do not archive by hand.
+- Afterwards, decrement `memory_count` in the affected `_meta.json` files.
+
+If the user syncs with Brain Cloud, an archived memory is kept in the cloud archive and moved
+to `_archived/` on their other devices at the next sync. Only erasing it (Delete permanently
+or `--deep`) removes it from the cloud.
 
 **Accelerate decay:**
 - Set `decay_rate` to 0.90 in the memory file's frontmatter

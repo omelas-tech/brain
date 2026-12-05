@@ -11,21 +11,33 @@ export const metadata = docMeta("/docs/advanced/sleep-cycle", {
 
 # Sleep Cycle
 
-The `/brain:sleep` command runs a 9-phase maintenance cycle inspired by neuroscience research on how the human brain consolidates, reorganizes, and maintains memories during sleep. Each phase maps to a specific brain mechanism.
+The `/brain:sleep` command runs an integrity sweep followed by a 9-phase maintenance cycle inspired by neuroscience research on how the human brain consolidates, reorganizes, and maintains memories during sleep. Each numbered phase maps to a specific brain mechanism. Two of them have a second step (4b and 6b).
 
 ## Phase Overview
 
 | Phase | Name | Neuroscience Basis |
 |:---:|---|---|
+| 0 | Integrity Sweep | None: a deterministic check for poisoned writes |
 | 1 | Replay | Memory replay during slow-wave sleep |
 | 2 | Synaptic Homeostasis | Tononi & Cirelli's SHY hypothesis |
 | 3 | Knowledge Propagation | Memory reconsolidation |
 | 4 | Semantic Crystallization | Episodic-to-semantic transformation |
+| 4b | Procedural Crystallization | Repeated procedures becoming skills |
 | 5 | Reorganize | Hippocampal-cortical transfer |
 | 6 | Consolidate | Memory integration during sleep |
+| 6b | Supersession Sweep | None: truth maintenance for facts a newer memory replaced |
 | 7 | Prune | Synaptic pruning and forgetting |
 | 8 | REM Dreaming | REM sleep and creative association |
 | 9 | Expertise Detection | Schema formation and expertise |
+
+## Phase 0: Integrity Sweep
+
+**What it does:**
+- Runs `brain audit --window 7d` before any strength or structure changes
+- The audit scans `audit.log`, the index and the association graph for write bursts per origin, co-tagged cliques of low-trust memories, and unverified low-trust memories accumulating reinforcement
+- If it finds something, runs `brain audit --window 7d --apply` to quarantine the proposed memories (capped per run) and reports what was flagged
+
+Sleep never approves or rejects a quarantined memory. That stays with you, through [`/brain:verify`](/docs/commands/verify/). Quarantined memories are left out of crystallization (Phase 4) and consolidation (Phase 6). See [Provenance & Trust](/docs/concepts/provenance-trust/).
 
 ## Phase 1: Replay
 
@@ -40,9 +52,9 @@ The `/brain:sleep` command runs a 9-phase maintenance cycle inspired by neurosci
 
 | Tier | Strength Range | Status |
 |---|:---:|---|
-| Strong | > 0.7 | Healthy, well-reinforced |
-| Moderate | 0.4 - 0.7 | Active but fading |
-| Weak | 0.1 - 0.4 | Consolidation candidates |
+| Strong | >= 0.6 | Healthy, no action needed |
+| Moderate | 0.3 - 0.6 | Consolidation candidates |
+| Weak | 0.1 - 0.3 | Urgent: consolidate or lose |
 | Fading | < 0.1 | Archive candidates |
 
 The replay results feed into all subsequent phases.
@@ -53,11 +65,12 @@ The replay results feed into all subsequent phases.
 
 **What it does:**
 1. Calculates the mean strength across all memories
-2. If mean strength exceeds 0.5, applies proportional downscaling to ALL memories
+2. If mean strength exceeds 0.5, multiplies every memory's strength by `max(0.85, 0.5 / mean_strength)`. [Pinned and stable](/docs/concepts/pinned-memory/) memories are exempt
 3. After downscaling, selectively re-boosts important memories:
-   - High-salience memories (salience >= 0.7)
-   - Recently-accessed memories (within last 7 days)
-   - Frequently-recalled memories (access_count >= 5)
+   - High-salience memories (salience >= 0.7): +0.05
+   - Recently-accessed memories (within last 7 days): +0.03
+   - Frequently-recalled memories (access_count >= 5): +0.02
+4. Applies the same scaling factor to association weights, and prunes links that fall below `link_prune_threshold` (default: 0.05)
 
 **Why it matters:** Without homeostasis, frequently used memories would all approach strength 1.0 over time, making the scoring system meaningless. Homeostasis ensures that relative differences in strength remain informative.
 
@@ -82,7 +95,7 @@ The replay results feed into all subsequent phases.
 **Neuroscience basis:** Over time, episodic memories (event-specific) are transformed into semantic memories (abstract knowledge) as the hippocampus transfers knowledge to the neocortex.
 
 **What it does:**
-1. Finds episodic memories that have been recalled 3 or more times
+1. Finds episodic memories that have been recalled 3 or more times and still have an effective strength of at least 0.4
 2. Identifies common patterns across related episodic memories
 3. Extracts the generalizable principle into a new semantic memory
 4. Creates association links between the new semantic memory and its episodic sources
@@ -97,6 +110,14 @@ Three episodic memories:
 
 Crystallizes into:
 - "Deploy failures consistently stem from skipping pre-deploy verification. Three critical gates: env variable check, staging validation, migration review."
+
+## Phase 4b: Procedural Crystallization
+
+**What it does:**
+1. Clusters `procedural` and `experience` memories by tag overlap and association links
+2. Looks for the same kind of task solved the same way across 3 or more memories
+3. Proposes a [skill](/docs/concepts/procedural-skills/) for each such cluster: a name, a one-line description, triggers and the step-by-step instructions
+4. Creates the skill with `brain skill add` only after you approve it
 
 ## Phase 5: Reorganize
 
@@ -117,7 +138,7 @@ After: Creates `professional/skills/typescript/` and `professional/skills/react/
 **Neuroscience basis:** During sleep, the brain integrates new memories with existing knowledge structures, strengthening important connections and merging related traces.
 
 **What it does:**
-- Groups weak memories (strength < consolidation threshold) by relatedness
+- Takes the Moderate and Weak tier memories (effective strength < 0.6) that Phases 3 and 4 did not already update, and groups them by relatedness
 - Merges each group into a single consolidated memory
 - Applies the consolidation formula:
 
@@ -131,12 +152,24 @@ consolidated_decay    = min(source_decay_rates)          (slowest decay wins)
 
 Consolidation runs as a phase of this sleep cycle — there is no separate command.
 
+## Phase 6b: Supersession Sweep
+
+Decay retires memories that fade. It does not retire a memory that is still strong but no longer true: after a migration, a rebrand or a price change, the old memory keeps asserting the old state.
+
+**What it does:**
+1. Groups live memories (not superseded, no `valid_until`) by project, then by subject
+2. Looks for incompatible current-state claims within a group: two domains, two deploy commands, "X is live" against "X was retired"
+3. Presents each conflict with the newer accurate memory as the successor
+4. On approval, applies it with `brain supersede <old_id> --by <new_id>`, which stamps `superseded_by` and `valid_until` on the old memory, records `supersedes` on the new one, and links the pair
+
+A superseded memory is demoted at recall, not removed (see [Scoring Formula](/docs/advanced/scoring-formula/)). Two facts that coexist are not a supersession.
+
 ## Phase 7: Prune
 
 **Neuroscience basis:** Synaptic pruning removes weak neural connections, improving the signal-to-noise ratio of the neural network.
 
 **What it does:**
-- Identifies memories with effective strength below 0.1
+- Identifies memories with effective strength below 0.1, plus clusters whose project has been absent from recent sessions (never pinned memories), which are proposed for archiving and need your confirmation
 - Checks salience — memories with salience >= 0.7 are exempt from pruning
 - Moves qualifying memories to `_archived/`
 - Transfers their index entries to `_archived/index.json`
@@ -189,8 +222,12 @@ Archived memories remain searchable as a fallback during recall.
    - Contributing memories
 5. Populates the spaced repetition review queue (`review-queue.json`) with memories that would benefit from review
 
+## Recording the Run
+
+As its last step, sleep writes `~/.brain/sleep-log.json` with the time it ran and the phases it ran. `brain session-start` reads that file and reports `sleep_due` when 7 days have passed since the last sleep and at least 10 memories were written since, or when 40 were written at any age.
+
 <Callout type="tip">
-  Run `/brain:sleep` about once a week for optimal brain health. You can also target specific areas with a scope argument — for example, `/brain:sleep professional/skills` runs all 9 phases only on your skills subtree.
+  Run `/brain:sleep` about once a week for optimal brain health. You can also target specific areas with a scope argument — for example, `/brain:sleep professional/skills` runs the phases only on your skills subtree.
 </Callout>
 
 <Callout type="info">

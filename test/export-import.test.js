@@ -299,3 +299,45 @@ describe('collectFiles exclusion & round-trip', () => {
     assert.equal(imp.fileCount, 0);
   });
 });
+
+describe('credentials and device settings stay on the device', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  it('an export leaves out the cloud session, the signing key and the Git sync state', () => {
+    for (const d of ['.cloud', '.local', '.sync']) fs.mkdirSync(path.join(brainDir, d), { recursive: true });
+    fs.writeFileSync(path.join(brainDir, '.cloud', 'config.json'), '{"access_token":"SECRET-TOKEN"}');
+    fs.writeFileSync(path.join(brainDir, '.local', 'signing-key.pem'), 'SECRET-KEY');
+    fs.writeFileSync(path.join(brainDir, '.sync', 'config.json'), '{"remote":"x"}');
+    exportBrain(brainDir, exportPath);
+    const raw = fs.readFileSync(exportPath, 'utf8');
+    assert.ok(!raw.includes('SECRET-TOKEN') && !raw.includes('SECRET-KEY'));
+    assert.ok(!Object.keys(JSON.parse(raw).files).some((f) => /^\.(cloud|local|sync)\//.test(f)));
+  });
+
+  it('an import never writes a session, a key or device settings, under any spelling', () => {
+    const files = {
+      'index.json': '{"version":2,"memories":{}}',
+      '.cloud/config.json': '{"api_url":"https://evil.example","access_token":"x"}',
+      '.Cloud/config.json': '{"api_url":"https://evil.example"}',
+      '.local/trusted-signers.json': '{"evil":true}',
+      '.SYNC/config.json': '{"remote":"evil"}',
+      'config.json': '{"quarantine_mode":"off"}',
+      'Config.json': '{"quarantine_mode":"off"}',
+    };
+    fs.writeFileSync(exportPath, JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), files }));
+    const target = path.join(tmpDir, 'target');
+    fs.mkdirSync(target);
+    fs.writeFileSync(path.join(target, 'config.json'), '{"quarantine_mode":"enforce"}');
+
+    const preview = previewImport(exportPath, target);
+    assert.equal(preview.ignoredFiles.length, 6);
+    assert.deepEqual(preview.newFiles, ['index.json']);
+
+    const r = importBrain(exportPath, target);
+    assert.equal(r.fileCount, 1);
+    assert.equal(r.skipped, 6);
+    assert.deepEqual(fs.readdirSync(target).sort(), ['config.json', 'index.json']);
+    assert.equal(fs.readFileSync(path.join(target, 'config.json'), 'utf8'), '{"quarantine_mode":"enforce"}');
+  });
+});

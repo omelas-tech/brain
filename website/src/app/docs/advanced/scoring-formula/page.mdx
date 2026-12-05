@@ -21,23 +21,27 @@ score = ( 0.38 * relevance
         + 0.08 * recency_bonus
         + 0.14 * spreading_bonus
         + 0.14 * context_match
-        + 0.08 * salience ) * trust_factor(origin)
+        + 0.08 * salience ) * trust_factor(origin) * temporal_factor
 ```
 
 All six factors are normalized to the range 0.0 - 1.0 before weighting. The
 weighted composite is then multiplied by an [origin trust
-factor](/docs/concepts/provenance-trust/) (0.75 - 1.0).
+factor](/docs/concepts/provenance-trust/) (0.75 - 1.0) and by a
+temporal factor (0.25 for a memory
+that is superseded or expired, otherwise 1.0).
 
 ## Factor Breakdown
 
 ### Relevance (weight: 0.38)
 
-The largest factor. Measures how well the memory's content matches the recall query. This is a semantic match — not just keyword matching, but understanding the meaning of the query and the memory.
+The largest factor. Measures how well the memory's content matches the recall query. `brain recall` computes it deterministically from a search index (`~/.brain/search-index.json`), so every agent gets the same number for the same query.
 
 **How it is calculated:**
-- The agent compares the query against the memory's title, content, tags, and category path
-- Exact keyword matches, semantic similarity, and topical relevance all contribute
-- A memory about "Kafka architecture" has high relevance for the query "event-driven design" even without exact keyword overlap
+- The query and each memory are tokenized into stemmed terms with stopwords removed
+- Each memory gets a term-match score, normalized to 0.0 - 1.0
+- The score is scaled by how much of the query's informative terms the memory matched, so a memory matching one term of a four-term query stays low however strong that one match is
+
+**Relevance floor:** for a query, a memory is dropped when its relevance and its spreading bonus are both below 0.05. Strength, recency and salience alone cannot carry an unrelated memory into the results.
 
 ### Decayed Strength (weight: 0.18)
 
@@ -73,10 +77,10 @@ This provides a mild boost to recently touched memories without dominating the s
 Activation received from linked memories in the [associative network](/docs/concepts/associative-network/). When a candidate memory is connected to other matching memories, it receives a spreading activation bonus.
 
 ```
-spreading_bonus = sum(activation from connected memories)
+spreading_bonus = max over paths of ( source_score * edge_weight * 0.5^hop )
 ```
 
-Activation spreads up to 2 hops from source memories, decaying by 50% per hop. The spreading bonus is capped at 1.0. Each source's activation strength is damped by its [origin trust factor](/docs/concepts/provenance-trust/), so a cluster of untrusted memories spreads less activation than an equally connected cluster of user-stated ones.
+Activation spreads up to 2 hops from source memories: it is multiplied by 0.5 at the first hop and by 0.25 at the second, and a second-hop bonus builds on the first-hop bonus. A memory reached by several paths takes the largest bonus, not the sum. Only sources scoring above 0.3 spread, and for a query only memories at or above the relevance floor act as sources. The spreading bonus is capped at 1.0. Each source's activation strength is damped by its [origin trust factor](/docs/concepts/provenance-trust/), so a cluster of untrusted memories spreads less activation than an equally connected cluster of user-stated ones.
 
 This factor surfaces memories that are part of a cluster of related knowledge, even if their direct relevance to the query is moderate.
 
@@ -84,9 +88,13 @@ This factor surfaces memories that are part of a cluster of related knowledge, e
 
 How similar the memory's [encoding context](/docs/concepts/context-recall/) is to the current session context. Compares project, topics, and task type:
 
-- **Project match** — Strong contribution if the memory was encoded in the same project
-- **Topic overlap** — Number of shared topics, normalized
-- **Task type match** — Contribution if the current task type matches the encoding task type
+```
+context_match = 0.3 * project_match + 0.4 * topic_overlap + 0.3 * task_match
+```
+
+- **Project match** — 1 if the memory was encoded in the same project, otherwise 0
+- **Topic overlap** — Shared topics divided by all unique topics across both contexts (Jaccard)
+- **Task type match** — 1 if the current task type matches the encoding task type, otherwise 0
 
 ### Salience (weight: 0.08)
 
@@ -107,6 +115,20 @@ After the six weighted factors are combined, the composite is multiplied by a tr
 
 Unlike the weighted factors, trust is a multiplier: it bounds how far a memory's score can reach rather than contributing its own signal. A fact planted by a web page must be *substantially* more relevant than a user-stated fact to outrank it — it can never get there on volume or clique amplification alone.
 
+### Temporal Factor (multiplier: 0.25 or 1.0)
+
+A memory that is no longer current is demoted, not dropped:
+
+| State | Temporal factor |
+|---|:---:|
+| Current | 1.00 |
+| Superseded (`superseded_by` is set) | 0.25 |
+| Expired (`valid_until` has passed) | 0.25 |
+
+A memory that is both superseded and expired is multiplied by 0.25 once, not twice. The newer fact wins, and "this was true until X" stays answerable.
+
+With `brain recall --as-of <date>` the question changes to what was true at that instant: memories outside their validity window at that date are filtered out, and a superseded memory still inside its window ranks at 1.0. `--as-known-of <date>` filters out memories recorded after that date.
+
 ## Weight Rationale
 
 The weights reflect a hierarchy of importance for memory retrieval:
@@ -120,7 +142,7 @@ The weights reflect a hierarchy of importance for memory retrieval:
 | Recency bonus | 0.08 | Mild preference for recent information |
 | Salience | 0.08 | Mild preference for personally important memories |
 
-The weights sum to 1.0, producing a final score between 0.0 and 1.0.
+The weights sum to 1.0, producing a final score between 0.0 and 1.0 before the two multipliers, which can only lower it.
 
 ## Response Strategies
 

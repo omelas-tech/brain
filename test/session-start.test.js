@@ -400,3 +400,21 @@ describe('model_budgets', () => {
     assert.equal(computeSessionStart(tmpDir, { model: 'small-model', budget: 500 }).budget.cap, 500, 'the tighter of the two');
   });
 });
+
+describe('due for review', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  it('counts entries whose date has come, under either name for the list', () => {
+    writeIndex(makeIndex({ mem_a: entry() }), tmpDir);
+    const past = new Date(Date.now() - 86400000).toISOString();
+    const future = new Date(Date.now() + 86400000).toISOString();
+    for (const field of ['items', 'queue']) {
+      fs.writeFileSync(path.join(tmpDir, '.brain', 'review-queue.json'), JSON.stringify({
+        version: 1,
+        [field]: [{ memory_id: 'a', next_review: past }, { memory_id: 'b', next_review: future }, { memory_id: 'c' }],
+      }));
+      assert.equal(computeSessionStart(tmpDir, {}).due_for_review, 2, field);
+    }
+  });
+});

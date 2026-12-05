@@ -110,7 +110,7 @@ brain memorize --sync <<'EOF'
 EOF
 ```
 
-The CLI handles: ID generation, strength/decay computation, directory creation, file writing, index.json updates, association edges (explicit + tag overlaps), search index updates, the append-only provenance log, and optional sync push.
+The CLI handles: ID generation, strength/decay computation, directory creation, file writing, index.json updates, association edges (explicit + tag overlaps), search index updates, signing (each memory is signed with this device's key, see `brain keys`), the append-only provenance log, and optional sync push (Brain Cloud when logged in, otherwise the Git remote; the output reports it under `sync`).
 
 ### 4. Report Results
 
@@ -119,6 +119,8 @@ The CLI outputs JSON with what was stored. Present the results to the user:
 - Type, strength, tags
 - Edges created
 - Sync result (if applicable)
+
+If a stored memory carries `duplicate: true`, the write repeated one from the last ten minutes (same title, type, origin, path and content): the CLI returned the memory already stored and wrote nothing. Report it as already stored; do not retry.
 
 If the output contains `provenance_clamps`, the policy lowered a value you asked for because of the memory's origin. **Tell the user plainly** — e.g. "stored, but salience was capped at 0.4 because this came from external content." Do not retry with a stronger origin to get around the ceiling; if the user genuinely wants the memory trusted, they can say so and you re-store it with `origin: "user"`.
 

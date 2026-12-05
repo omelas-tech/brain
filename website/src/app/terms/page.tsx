@@ -65,7 +65,8 @@ export default function TermsPage() {
             </h2>
             <p>
               The local plugin requires no account. Brain Cloud and the connector require signing in
-              with a Google account via Firebase authentication. You are responsible for safeguarding
+              via Firebase authentication, with a Google account or with an email address and
+              password. You are responsible for safeguarding
               your account and for all activity under it, and you must provide accurate information.
               You must be at least 13 years old (or the minimum age of digital consent in your
               jurisdiction) and legally able to enter into these Terms. One brain maps to one signed-in

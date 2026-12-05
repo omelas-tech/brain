@@ -208,9 +208,32 @@ send `If-None-Match` and treat `304` as "nothing to do". Remember the checksum
 of what was pulled as the brain's *base*.
 
 **Push.** Upload with `If-Match: "<base>"`. On `200`, the returned checksum
-becomes the new base. On `412`, pull first, then push again. A client that
-writes small changes (a single new memory) SHOULD do this automatically; a
-client acting on a whole directory SHOULD tell the user and let them decide.
+becomes the new base. On `412` the store holds an archive the client has not
+seen. The client SHOULD download it, combine it with its own changes, and
+upload the result with `If-Match` naming the checksum it downloaded. If that
+upload is refused in turn, it repeats. A client SHOULD do this without asking
+the user. A client that keeps a brain directory SHOULD copy it aside before it
+changes local files. A client that writes small changes (a single new memory) MAY instead
+discard its copy, download, apply the same change again and upload. A client
+omits the precondition only when the user has asked to replace what the store
+holds.
+
+How a client combines two archives is outside this contract. The reference
+clients behave as follows. The `brain` command line merges memory by memory: a
+memory present on one side is kept on both, and when both sides changed a
+memory the newer one wins. The MCP connector discards its working copy and
+applies its write again to the archive it downloads.
+
+**Archive contents.** The archive holds the brain directory: the memory files,
+the index files and the archive of forgotten memories (`_archived/`). A client
+MUST NOT put its own device state into an archive. In the reference clients
+that is three top-level entries: `.cloud/` (the token and session for the
+store), `.sync/` (other sync state) and `.local/` (files that stay on the
+device, such as a signing key). A client MUST skip those entries when it unpacks
+an archive, whoever wrote it. The device's settings file (`config.json`, which
+holds quarantine and consent settings) is part of the archive, but a client
+MUST NOT take it from an archive it downloaded: an archive is untrusted input
+and must not be able to change those settings.
 
 **First push.** With no base, either upload unconditionally or, to be safe
 against a concurrent first writer, send `If-None-Match: *`.
@@ -228,6 +251,10 @@ brain directory.
   `If-None-Match` on download, `If-Match` and `If-None-Match: *` on upload and
   restore, `current_checksum` in the `412` body, and archive validation. A
   version 1 client works unchanged against a 1.1 store.
+
+The rules for what a client puts into an archive and takes out of one
+([Archive contents](#6-what-a-client-does)) bind clients only. They change nothing
+a store must do, so they carry no version number of their own.
 
 A per-memory interface, where a client reads and writes single files with
 content-hash preconditions instead of whole archives, is planned as a separate

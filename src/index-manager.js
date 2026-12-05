@@ -531,9 +531,25 @@ function removeEdgesForMemory(associations, memoryId) {
  * @returns {Object} Updated queue
  */
 function removeFromReviewQueue(queue, memoryId) {
-  if (!queue || !Array.isArray(queue.items)) return queue;
-  queue.items = queue.items.filter((item) => item.memory_id !== memoryId);
+  const field = reviewQueueField(queue);
+  if (!field) return queue;
+  queue[field] = queue[field].filter((item) => !item || item.memory_id !== memoryId);
   return queue;
+}
+
+/**
+ * The name of the array that holds the review queue's entries. A new brain is
+ * created with `items`; a queue written during sleep has used `queue`. Both are
+ * read everywhere, and a file is rewritten under the name it already uses.
+ *
+ * @param {Object} queue - The parsed review-queue.json
+ * @returns {'items'|'queue'|null}
+ */
+function reviewQueueField(queue) {
+  if (!queue || typeof queue !== 'object') return null;
+  const has = (f) => Array.isArray(queue[f]);
+  if (has('items') && has('queue')) return queue.queue.length > queue.items.length ? 'queue' : 'items';
+  return has('items') ? 'items' : has('queue') ? 'queue' : null;
 }
 
 // --- Search Index (TF-IDF) ---
@@ -695,6 +711,7 @@ module.exports = {
   // Deep erasure utilities
   removeEdgesForMemory,
   removeFromReviewQueue,
+  reviewQueueField,
   // Security utilities
   atomicWriteSync,
   validateBrainPath,

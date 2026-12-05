@@ -20,14 +20,16 @@ in every other one:
 https://mcp.brainmemory.ai/mcp
 ```
 
-Claude Code, Codex CLI, OpenCode, Copilot CLI, Kilo and Antigravity also have a local install with
-session hooks; see [Installation](/docs/getting-started/installation/). This page is for everything
+Claude Code, Codex CLI, OpenCode, Copilot CLI, Kilo and Antigravity also have a local install that
+keeps the brain on your machine; see [Installation](/docs/getting-started/installation/). This page is for everything
 else, and for those agents when you want them on the hosted brain instead.
 
 ## What you need
 
-- A [Brain Cloud](https://app.brainmemory.ai) account. If you already use Brain locally, run
-  `brain cloud login` and `brain cloud push` first so the connector serves your existing memories.
+- A [Brain Cloud](https://app.brainmemory.ai) account. Signing in to the connector creates a free
+  one with an empty brain if you have none. If you already use Brain locally, run `brain cloud login`
+  and `brain cloud sync` first so the connector serves your existing memories; run `brain cloud sync`
+  again whenever you want the two sides brought together.
 - An agent that supports **remote MCP over Streamable HTTP with OAuth**. The connector supports
   both ways clients register for OAuth (dynamic client registration and client ID metadata
   documents), so there is no client ID or key to copy. The agent opens a browser, you sign in with
@@ -35,7 +37,9 @@ else, and for those agents when you want them on the hosted brain instead.
 
 <Callout type="warning" title="one identity">
   The connector serves the brain of the account you sign in with on its consent page. Use the same
-  account in every agent, or one of them will see an empty brain.
+  account in every agent, or one of them will see an empty brain. An account can hold several brains:
+  the connector serves the one chosen with `brain_use` (otherwise the oldest), and the CLI the one
+  chosen with `brain cloud use`. `brain cloud brains` and the agent's brain status show which.
 </Callout>
 
 ### The config keys differ
@@ -96,7 +100,7 @@ projects.
 
 The older `.vscode/mcp.json` still loads but is deprecated; it uses `servers` instead of
 `mcpServers`. Instructions: `.github/copilot-instructions.md` or `AGENTS.md`. For Copilot CLI with
-local session hooks instead, use `brain --copilot` ([Installation](/docs/getting-started/installation/)).
+a local brain instead, use `brain --copilot` ([Installation](/docs/getting-started/installation/)).
 
 ### Gemini CLI
 
@@ -127,7 +131,7 @@ In `opencode.jsonc`:
 { "mcp": { "brain": { "type": "remote", "url": "https://mcp.brainmemory.ai/mcp" } } }
 ```
 
-Then `opencode mcp auth brain`. For a local install with session plugins, use `brain --opencode`.
+Then `opencode mcp auth brain`. For a local install, use `brain --opencode`.
 
 ### Devin Desktop and Devin CLI (formerly Windsurf)
 
@@ -150,7 +154,7 @@ In `~/.config/kilo/kilo.jsonc` or a project `kilo.jsonc`:
 { "mcp": { "brain": { "type": "remote", "url": "https://mcp.brainmemory.ai/mcp", "enabled": true } } }
 ```
 
-Sign-in starts on its own. For the Kilo CLI with session hooks, use `brain --kilo`.
+Sign-in starts on its own. For the Kilo CLI with a local brain, use `brain --kilo`.
 
 ### Cline
 

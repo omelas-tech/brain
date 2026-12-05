@@ -39,7 +39,7 @@ What you get:
   current project, procedural-skills index) into the session via the hook's
   `additionalContext` output. Ambient recall with zero prompting.
 - **`sessionEnd` hook** — appends a session-boundary entry to
-  `~/.brain/contexts.json` (newest 20 kept), feeding context-dependent recall
+  `~/.brain/contexts.json` (newest 100 kept), feeding context-dependent recall
   in future sessions.
 - **Skills** — `brain-remember`, `brain-memorize`, `brain-status` (see below).
   Copilot loads a skill's instructions automatically when your request
@@ -88,12 +88,9 @@ server. Merge `mcp/mcp-config.snippet.json` into `~/.copilot/mcp-config.json`:
 
 Copilot CLI supports OAuth for remote streamable-HTTP MCP servers — run
 `/mcp` (or `/mcp auth brain-memory`) inside a session to complete the browser
-sign-in; the CLI registers itself via Dynamic Client Registration. If you
-prefer a static credential, add a Brain Cloud token instead:
-
-```json
-"headers": { "Authorization": "Bearer YOUR-BRAIN-CLOUD-TOKEN" }
-```
+sign-in; the CLI registers itself via Dynamic Client Registration. The
+connector accepts only the tokens it issues through that sign-in: a static
+Brain Cloud token in a header is refused.
 
 Your brain lives in Brain Cloud; nothing to install or sync locally.
 
@@ -162,8 +159,8 @@ install omelas-tech/brain:integrations/copilot/plugin`. Hook configs are also
 only re-read when the CLI starts.
 
 **Remote MCP won't authenticate** — re-run the OAuth flow with
-`/mcp auth brain-memory`. Corporate proxies that block the browser callback
-can use the static `headers` bearer-token form instead.
+`/mcp auth brain-memory`. The connector has no static-token alternative, so
+a proxy that blocks the browser callback has to allow it.
 
 ## Development
 

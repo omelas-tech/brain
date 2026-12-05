@@ -23,7 +23,7 @@ No arguments required.
 
 ## What It Does
 
-`/brain:status` reads your brain's index, associations, review queue, and directory structure to generate a health overview. It covers six areas:
+`/brain:status` reads your brain's index, associations, review queue, sync configuration, and directory structure to generate a health overview. It covers six areas:
 
 ### 1. Memory Inventory
 
@@ -123,10 +123,12 @@ The status dashboard uses these indicators to flag concerns:
 |---|---|---|
 | Memories due for review | Review queue has due items | Run `/brain:sleep` (reinforces due memories) |
 | Weak memories accumulating | More than 5 memories below 0.3 | Run `/brain:sleep` (consolidates them) |
-| Stale brain | Last sleep more than 7 days ago | Run `/brain:sleep` |
+| Sleep due | Last sleep 7 or more days ago, with 10 or more memories created since | Run `/brain:sleep` |
 | Orphaned memories | Memories with no association links | Recall related memories together to build links |
 | Low-confidence frequent memories | access_count >= 3 and confidence < 0.5 | Verify and update confidence |
-| Strength inflation | Mean strength > 0.6 | Run `/brain:sleep` for homeostasis |
+| Strength inflation | Mean strength > 0.5 | Run `/brain:sleep` for homeostasis |
+| Unverified backlog | More than 5 memories pending verification | Run [`/brain:verify`](/docs/commands/verify/) |
+| Sync stale | Last push more than 7 days ago | Run `/brain:sync cloud sync` (or `/brain:sync push` for Git) |
 
 <Callout type="tip">
   Check `/brain:status` at the start of your work week to see if any maintenance is needed. The recommendations section will tell you exactly what to do.

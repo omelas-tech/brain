@@ -15,7 +15,7 @@
  *   brain recall "<query>" [--project P] [--task T] [--top N] [--context] [--reindex]
  *   brain memorize [--sync]          Store memories from a JSON payload on stdin
  *   brain reinforce <id> [<id>...]   Spaced reinforcement + Hebbian co-retrieval
- *   brain cloud <login|logout|sync|push|pull|status>
+ *   brain cloud <login|logout|sync|push|pull|status|brains|use>
  *   brain --help | brain --version
  */
 
@@ -34,6 +34,7 @@ const DELEGATED = {
   'session-start': 'session-start.js',
   pin: 'pin.js',
   unpin: 'unpin.js',
+  forget: 'forget.js',
   skill: 'skill.js',
   import: 'import.js',
   restore: 'restore.js',
@@ -75,6 +76,7 @@ Memory
   pin <id> [--scope global|project:<name>] [--priority N]
                               Pin a memory into the always-present tier
   unpin <id>                  Remove a memory from the always-present tier
+  forget <id> [--force]       Archive a memory (recoverable; --force for salience >= 0.7)
   skill <list|served|show|use|add|remove|export>
                               Manage procedural skills (progressive disclosure)
   session-start [--project P] [--task T] [--top N] [--model ID]
@@ -114,7 +116,8 @@ Portability
                               memory dirs) with the command to import each
 
 Sync
-  cloud <login|logout|sync|push|pull|status>
+  cloud <login|logout|sync|push|pull|status|brains|use>
+                              Brain Cloud or a self-hosted store; sync merges both ways
   restore --list [--from git|cloud]
                               List restore points (Git history or Cloud snapshots)
   restore --to <point> [--from git|cloud]

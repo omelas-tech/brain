@@ -22,7 +22,9 @@ effective_strength = base_strength * (decay_rate ^ days_since_last_access)
 Where:
 - **base_strength** — The stored strength value in the memory's frontmatter (0.0 to 1.0)
 - **decay_rate** — A per-day retention factor (e.g., 0.995 means 99.5% retained each day)
-- **days_since_last_access** — Calendar days since the memory was last recalled or accessed
+- **days_since_last_access** — Days since the memory was last recalled or accessed (fractions of a day count)
+
+[Pinned and stable](/docs/concepts/pinned-memory/) memories are exempt: their effective strength always equals their base strength.
 
 ## How Strength Is Set at Creation
 
@@ -40,6 +42,14 @@ For example:
 - A semantic decision: `0.85 + 0.00 = 0.85`
 - A procedural learning: `0.70 - 0.10 = 0.60`
 
+The initial decay rate is set the same way, by multiplication:
+
+```
+initial_decay_rate = min(0.9999, type_decay_rate * cognitive_multiplier * origin_multiplier)
+```
+
+The cognitive multiplier is 0.995 for episodic, 1.0 for semantic and 1.003 for procedural. The [origin](/docs/concepts/provenance-trust/) multiplier is 1.0 for `user` and `agent-inferred`, 0.997 for `tool-output` and 0.99 for `external`. The result is capped at 0.9999 so a memory can never grow stronger by being left alone.
+
 ## Example Decay Calculations
 
 Consider a **decision** memory (base strength 0.85, decay rate 0.995):
@@ -49,9 +59,9 @@ Consider a **decision** memory (base strength 0.85, decay rate 0.995):
 | 0 | 0.850 | `0.85 * 0.995^0` |
 | 7 | 0.820 | `0.85 * 0.995^7` |
 | 30 | 0.731 | `0.85 * 0.995^30` |
-| 90 | 0.542 | `0.85 * 0.995^90` |
-| 180 | 0.346 | `0.85 * 0.995^180` |
-| 365 | 0.141 | `0.85 * 0.995^365` |
+| 90 | 0.541 | `0.85 * 0.995^90` |
+| 180 | 0.345 | `0.85 * 0.995^180` |
+| 365 | 0.136 | `0.85 * 0.995^365` |
 
 Now compare with an **observation** (base strength 0.40, decay rate 0.950):
 
@@ -71,7 +81,7 @@ Strength is not static. Several mechanisms modify it:
 
 ### Reinforcement Through Recall
 
-Every time a memory is recalled via `/brain:remember`, it receives a strength boost:
+Every time a memory is reinforced (after `/brain:remember`, with `brain reinforce`, or when a reply cites it with a verified receipt), it receives a strength boost:
 
 ```
 new_strength = min(1.0, strength + boost)
@@ -87,7 +97,7 @@ Each recall also improves the memory's decay rate, making it more resistant to f
 new_decay_rate = decay_rate + 0.10 * (0.999 - decay_rate)
 ```
 
-This means frequently recalled memories gradually become nearly permanent. The decay rate asymptotically approaches 0.999 (the slowest possible decay).
+This means frequently recalled memories gradually become nearly permanent. The decay rate moves toward 0.999 with each recall. A memory created with a rate above 0.999 (the creation cap is 0.9999) moves down toward 0.999 by the same formula.
 
 ### Synaptic Homeostasis During Sleep
 
@@ -95,7 +105,7 @@ During the [sleep cycle](/docs/advanced/sleep-cycle/), if the mean strength acro
 
 ### Consolidation
 
-When memories decay below the consolidation threshold (default: 0.3), they become candidates for merging. Related weak memories are combined into a single stronger memory:
+During sleep, memories whose effective strength is below 0.6 become candidates for merging. Related weak memories are combined into a single stronger memory:
 
 ```
 consolidated_strength = max(source_strengths) + 0.15   (capped at 1.0)
@@ -127,5 +137,6 @@ Consolidation runs during the [sleep cycle](/docs/commands/sleep/) — see its c
 |-----------|:---:|---|
 | Strong memory | > 0.7 | Returned as a confident single match |
 | Moderate memory | 0.4 - 0.7 | Included in synthesized responses |
-| Consolidation candidate | < 0.3 | Eligible for merging with related memories |
+| Consolidation candidate | < 0.6 | Eligible for merging with related memories during sleep |
+| Ambient recall floor | < 0.05 | No longer offered at session start; an explicit recall can still reach it |
 | Archive threshold | < 0.1 | Moved to `_archived/` during sleep (unless salience >= 0.7) |

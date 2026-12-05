@@ -18,24 +18,29 @@ server at `https://mcp.brainmemory.ai/mcp`. A memory you save in ChatGPT is reca
 your phone and by your coding agents, and the other way round.
 
 <Callout type="info">
-  **What ChatGPT can do with it.** Recall memories (also as of a past date), show brain status and
-  switch brains (read); memorize, pin, unpin, archive and verify held memories (write). ChatGPT asks
+  **What ChatGPT can do with it.** Recall memories with their stored text (also as of a past date),
+  show brain status, review maintenance proposals and list memories held for review (read);
+  memorize, pin, unpin, archive, verify held memories and switch brains (write). ChatGPT asks
   before every write. Archiving is recoverable, and nothing is hard-deleted from ChatGPT.
 </Callout>
 
 ## Before you start
 
-You need a [Brain Cloud](https://app.brainmemory.ai) account with your brain pushed to it:
+You need a [Brain Cloud](https://app.brainmemory.ai) account. If you don't have one, signing in
+from ChatGPT creates a free account with an empty brain. If you already use Brain locally, sync
+your brain to the cloud first:
 
 ```bash
-brain cloud login     # sign in with the Google account you'll use in ChatGPT
-brain cloud push      # upload ~/.brain to the cloud
+brain cloud login     # sign in with the account you'll use in ChatGPT
+brain cloud sync      # merge ~/.brain and the cloud copy, both ways
 ```
 
 <Callout type="warning">
-  **Use one identity.** The connector serves the brain of the **Google account** you sign in with
+  **Use one identity.** The connector serves the brain of the **account** you sign in with
   on its consent page. Use the same account you logged into Brain Cloud with, or ChatGPT will see an
-  empty brain.
+  empty brain. If the account has several brains, the connector serves the one chosen with
+  `brain_use`, otherwise the oldest, and the CLI syncs the one chosen with `brain cloud use`;
+  `brain cloud brains` lists them.
 </Callout>
 
 ## Add Brain to ChatGPT
@@ -48,8 +53,8 @@ brain cloud push      # upload ~/.brain to the cloud
     `https://mcp.brainmemory.ai/mcp` and **OAuth** authentication.
   </Step>
   <Step title="Sign in">
-    ChatGPT opens Brain's sign-in page. Choose **Sign in with Google** with the account that holds
-    your brain, then approve.
+    ChatGPT opens Brain's sign-in page. Choose **Sign in with Google**, or sign in with email and
+    password, using the account that holds your brain, then approve.
   </Step>
   <Step title="Use it">
     Ask naturally, for example:
@@ -89,12 +94,13 @@ Nothing is stored without your yes.
 ## Keeping it current
 
 Writes from ChatGPT sync to Brain Cloud straight away. Memories you create locally reach an active
-ChatGPT session within a couple of minutes after `brain cloud push`. You don't need to reconnect.
+ChatGPT session within a couple of minutes after `brain cloud sync`, which also brings what you
+saved in ChatGPT down to `~/.brain`. You don't need to reconnect.
 
 ## Troubleshooting
 
-- **Recall is empty**: you're signed in with a different Google account than the one holding your
-  brain, or a `brain cloud push` is due. Ask ChatGPT for your *Brain status* to see which brain it
+- **Recall is empty**: you're signed in with a different account than the one holding your
+  brain, or a `brain cloud sync` is due. Ask ChatGPT for your *Brain status* to see which brain it
   is serving.
 - **"Couldn't connect"**: remove the app or connector and add it again; the sign-in link expires
   after ten minutes.

@@ -20,28 +20,37 @@ It's the same brain you use in Claude, Codex and other agents, synced through
 | Tool | Kind | What it does |
 |------|------|--------------|
 | `brain_recall` | read | Ranked recall for a query, scored by the brain engine (relevance, decayed strength, spreading activation). |
-| `brain_status` | read | Memory count and last update for your brain. |
+| `brain_status` | read | Memory count and last update for your brain, and the account's brains with the one in use marked. |
+| `brain_review` | read | Maintenance proposals: duplicates, likely replaced memories, faded memories, signature problems. Changes nothing. |
+| `brain_pending` | read | List memories held for your review. |
 | `brain_memorize` | write | Store an explicit statement; recallable immediately. |
 | `brain_pin` / `brain_unpin` | write | Move a memory in or out of the always-present tier. |
 | `brain_forget` | write | Archive a memory. It can be restored. |
+| `brain_verify` | write | Approve or reject memories held for review, by id. |
+| `brain_use` | write | Switch which of the account's brains the connector serves. |
 
 ## Setup
 
 1. Install **Brain Memory** from the Cursor Marketplace.
 2. The first time the agent uses a tool, Cursor opens a browser window to sign
-   in. Use the same account your brain syncs to. A new account starts with an
-   empty brain on the free plan.
+   in, with Google or with email and password. Use the same account your brain
+   syncs to. A new account starts with an empty brain on the free plan.
 3. Ask the agent something like *"What do you remember about this project?"*
 
 ### Already using the `brain` CLI?
 
-If you use Brain Memory locally (`npm i -g brain-memory`), push your local
-brain to the cloud once so Cursor sees it:
+If you use Brain Memory locally (`npm i -g brain-memory`), sync your local
+brain with the cloud so Cursor sees it:
 
 ```bash
 brain cloud login
-brain cloud push
+brain cloud sync
 ```
+
+`sync` merges both ways, so memories saved from Cursor also reach `~/.brain`.
+If the account has several brains, the connector serves the one chosen with
+`brain_use`, otherwise the oldest; `brain cloud brains` lists them and
+`brain cloud use` picks the one the CLI syncs.
 
 ### Manual setup without the plugin
 

@@ -657,3 +657,11 @@ describe('computeContextMatch — composition', () => {
     assert.equal(computeContextMatch({}, null), 0);
   });
 });
+
+describe('improveDecayRate above the ceiling', () => {
+  it('never makes a near-permanent memory fade faster', () => {
+    const { improveDecayRate } = require('../src/scorer');
+    assert.equal(improveDecayRate(0.9999), 0.9999);
+    assert.ok(improveDecayRate(0.99) > 0.99);
+  });
+});

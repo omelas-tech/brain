@@ -23,7 +23,7 @@ Manage [procedural memory](/docs/concepts/procedural-skills/) — reusable *how 
 ## Usage
 
 ```
-/brain:skill [list|show|add|use|remove|export] [args]
+/brain:skill [list|show|add|use|verify|served|remove|export] [args]
 ```
 
 ## Actions
@@ -76,10 +76,28 @@ brain skill remove <name>
 
 ### export
 
-Export a skill into the host agent's native format so it becomes directly executable (writes `.claude/skills/<name>/SKILL.md`, or the equivalent for Codex / OpenCode / Antigravity, in the current project):
+Export a skill into the host agent's native format so it becomes directly executable. It writes `.claude/skills/<name>/SKILL.md` in the current project, or `.gemini/skills/<name>/SKILL.md` with `--target gemini`. `claude` is the default and these are the only two targets:
 
 ```bash
-brain skill export <name> [--target claude|codex|opencode|antigravity]
+brain skill export <name> [--target claude|gemini]
+```
+
+### verify
+
+Check a skill's declared preconditions against the current directory. Nothing is executed:
+
+```bash
+brain skill verify <name>
+```
+
+A skill declares preconditions as a `verify` array when it is added. The available checks are `file_exists`, `file_absent`, `file_contains`, `command_available` and `env_set`. The result is `passed`, `failed` or `unverifiable` (the skill has no `verify` block). A pass does not raise the skill's strength. A failure weakens it the same way a failed use does.
+
+### served
+
+Show which skills the hosted MCP connector would publish to hosts, and why the others are withheld:
+
+```bash
+brain skill served
 ```
 
 ## Guidance

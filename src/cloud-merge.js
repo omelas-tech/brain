@@ -235,7 +235,9 @@ function keyedHashes(list, keyOf) {
 }
 
 const pinsOf = (dir) => { const j = readJSON(path.join(dir, PINNED_FILE)); return j && Array.isArray(j.pins) ? j : null; };
-const queueOf = (dir) => { const j = readJSON(path.join(dir, QUEUE_FILE)); return j && Array.isArray(j.queue) ? j : null; };
+// The queue's entries live under `items` (a new brain) or `queue` (written during sleep).
+const queueField = (j) => (Array.isArray(j.items) && Array.isArray(j.queue) ? (j.queue.length > j.items.length ? 'queue' : 'items') : Array.isArray(j.items) ? 'items' : Array.isArray(j.queue) ? 'queue' : null);
+const queueOf = (dir) => { const j = readJSON(path.join(dir, QUEUE_FILE)); return j && isPlainObject(j) && queueField(j) ? j : null; };
 const skillsOf = (dir) => { const j = readJSON(path.join(dir, SKILLS_FILE)); return j && Array.isArray(j.skills) ? j : null; };
 
 /**
@@ -272,7 +274,7 @@ function manifestOf(side) {
     archive,
     carries_archive: arch !== null,
     pins: keyedHashes(pins && pins.pins, (p) => p.id),
-    queue: keyedHashes(queue && queue.queue, (q) => q.memory_id),
+    queue: keyedHashes(queue && queue[queueField(queue)], (q) => q.memory_id),
     skills: keyedHashes(skills && skills.skills, (s) => s.name),
     aux: {
       edges: hashOf(assoc && isPlainObject(assoc.edges) ? assoc.edges : {}),
@@ -792,11 +794,15 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
     const l = reader(localDir);
     const r = remote.files.has(file) ? reader(remoteDir) : null;
     if (!l && !r) return;
-    const mergedList = mergeKeyedList(hasBase ? baseHashes : null, l && l[field], r && r[field], keyOf, keep);
-    if (!l || stable(l[field]) !== stable(mergedList)) json.push({ rel: file, data: { ...(l || r), [field]: mergedList } });
+    // `field` may be a function of the file, for the one list with two names;
+    // the result keeps the name this device's file already uses.
+    const nameIn = (j) => (typeof field === 'function' ? field(j) : field);
+    const mergedList = mergeKeyedList(hasBase ? baseHashes : null, l && l[nameIn(l)], r && r[nameIn(r)], keyOf, keep);
+    const out = nameIn(l || r);
+    if (!l || stable(l[out]) !== stable(mergedList)) json.push({ rel: file, data: { ...(l || r), [out]: mergedList } });
   };
   keyed(PINNED_FILE, 'pins', pinsOf, (p) => p.id, hasBase ? base.pins : null, (p) => liveIds.has(p.id));
-  keyed(QUEUE_FILE, 'queue', queueOf, (q) => q.memory_id, hasBase ? base.queue : null, (q) => liveIds.has(q.memory_id));
+  keyed(QUEUE_FILE, queueField, queueOf, (q) => q.memory_id, hasBase ? base.queue : null, (q) => liveIds.has(q.memory_id));
   keyed(SKILLS_FILE, 'skills', skillsOf, (s) => s.name, hasBase ? base.skills : null, null);
 
   if (remote.files.has(AUDIT_FILE)) {

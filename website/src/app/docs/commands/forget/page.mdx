@@ -28,11 +28,7 @@ Deliberately decay, archive, or remove a memory. Use this when information is ou
 
 ### 1. Decay
 
-Reduce the memory's strength significantly, accelerating its natural decline. The memory remains in its current location but will be a weaker candidate for recall.
-
-```
-decayed_strength = strength * 0.3
-```
+Make the memory fade fast. Its `decay_rate` is set to 0.90 per day (most memories sit between 0.95 and 0.998), so its effective strength roughly halves every week it goes unrecalled. The memory stays where it is and its stored strength is not changed.
 
 This is useful when a memory is not wrong but is losing relevance. It will naturally fade further and eventually be archived during sleep.
 
@@ -40,7 +36,11 @@ This is useful when a memory is not wrong but is losing relevance. It will natur
 
 Move the memory to `_archived/`. The memory is removed from the active hierarchy but remains searchable as a fallback during recall. It can be recovered if needed.
 
-The memory's entry is removed from `index.json` and added to `_archived/index.json`. Association links pointing to the memory are preserved but deactivated.
+The memory's entry is removed from `index.json` and added to `_archived/index.json`. Its association links, its review-queue entry and its search-index entry are removed, and the archival is recorded in `audit.log`. The agent does this with one CLI call, which you can also run yourself:
+
+```bash
+brain forget <memory_id>
+```
 
 ### 3. Remove
 
@@ -59,20 +59,20 @@ Agent: Found 1 matching memory:
    Salience: 0.3 | Confidence: 0.5
 
 How would you like to forget this?
-  1. Decay — reduce strength to 0.10, let it fade naturally
+  1. Decay — set a fast decay rate, let it fade naturally
   2. Archive — move to _archived/ (recoverable, searchable)
   3. Remove — permanently delete
 
 User: 2
 
 Agent: ✅ Archived: db-schema-v1.md → _archived/db-schema-v1.md
-Association links deactivated (2 links).
+Association links removed (2 links).
 Index updated.
 ```
 
 ## Forgetting High-Salience Memories
 
-Memories with salience >= 0.7 are protected from automatic pruning during sleep. However, `/brain:forget` can still decay, archive, or remove them — this is the explicit forgetting mechanism.
+Memories with salience >= 0.7 are protected from automatic pruning during sleep. `/brain:forget` can still decay, archive, or remove them, but only after you confirm that specific memory. On the command line, `brain forget <id>` refuses such a memory unless you add `--force`.
 
 The agent will warn you when forgetting a high-salience memory:
 
@@ -82,6 +82,25 @@ from automatic pruning because it was marked as emotionally/motivationally
 significant. Are you sure you want to forget it?
 ```
 
+## Other modes
+
+| Invocation | What it does |
+|---|---|
+| `/brain:forget --prune [threshold]` | Lists every memory whose decayed strength is below the threshold (default 0.2) and archives the ones you confirm. |
+| `/brain:forget <category/path>` | The same choice (decay, archive, remove) for a whole folder of memories. |
+| `/brain:forget --deep <target>` | Forensic erasure, described below. |
+
+## Forgetting and Brain Cloud
+
+If you sync with Brain Cloud, what happens there follows what you chose here:
+
+| You chose | On this device | In Brain Cloud after the next sync | On your other devices |
+|---|---|---|---|
+| Archive | Moved to `_archived/` | Kept in the brain's archive, recoverable | Moved to `_archived/` |
+| Remove, or `--deep` | Deleted | Removed from the stored brain | Removed from their archive over the next syncs |
+
+An archived memory stays in the cloud until you erase it. An erased memory can remain in the five earlier versions Brain Cloud keeps for `brain restore --from cloud` until later uploads replace them.
+
 ## Standard forget vs. `--deep` (forensic erasure)
 
 By default `/brain:forget` handles a single memory. If you need to erase all traces of a topic — including references in other memories, association links, and index entries — add the `--deep` flag for **forensic erasure**.
@@ -89,10 +108,12 @@ By default `/brain:forget` handles a single memory. If you need to erase all tra
 | Feature | `/brain:forget` | `/brain:forget --deep` |
 |---|---|---|
 | Scope | Single memory | All traces of a topic |
-| Association cleanup | Deactivates links to target | Traces and removes all references |
+| Association cleanup | Removes links to target | Traces and removes all references |
 | Other memories | Unchanged | References in other memories are edited |
 | Index cleanup | Removes target entry | Removes all related entries |
 | Use case | Outdated single memory | Complete topic erasure (e.g. leaked secrets) |
+
+Deep mode flags: `--dry-run` shows what would be touched and changes nothing, `--cascade` also removes memories derived from the target without asking about each, `--sensitive` overwrites the file's content before deleting it (for credentials), `--reason "<text>"` records why, and `--no-trace` skips the entry that is otherwise written to `_erased.json`.
 
 <Callout type="warning">
   The "Remove" option permanently deletes the memory file. If your `~/.brain/` is not tracked by Git, this cannot be undone. Consider using "Archive" instead — archived memories can always be recovered.

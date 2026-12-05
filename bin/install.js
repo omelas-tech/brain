@@ -125,7 +125,7 @@ function warnIfManualRegistration(result, config) {
   }
   const hooks = result.hooks;
   if (hooks && hooks.registered) {
-    console.log(`    Hooks registered in ${hooks.path} (SessionStart, UserPromptSubmit, SessionEnd).`);
+    console.log(`    Hooks registered in ${hooks.path} (SessionStart, UserPromptSubmit, Stop, SessionEnd).`);
     console.log('      Run /hooks inside Codex once to review and trust them.');
   } else if (hooks && hooks.manual) {
     console.log(`    ⚠ Could not edit ${hooks.path} safely (${hooks.reason}).`);
@@ -242,9 +242,10 @@ async function runInstall(flags) {
     /brain:forget        Decay, archive, or forensically erase (--deep) memories
     /brain:sync          Sync via Brain Cloud, Git remote, or export/import
     /brain:skills        Manage procedural skills
-    /brain:sleep         Full maintenance cycle (usually automatic)
+    /brain:sleep         Full maintenance cycle (session start says when it is due)
 
-  Your brain is ready — recall and memorize happen automatically. Just start working,
+  Your brain is ready — memory is recalled as you work, and the agent offers to store
+  what is worth keeping. Just start working,
   or run /brain:status to see an overview.
     `);
     warnIfVersionManaged();

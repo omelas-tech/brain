@@ -317,12 +317,20 @@ export const docPages = [
     order: 2,
   },
   {
+    title: "CLI Reference",
+    description:
+      "The brain CLI commands that have no slash command: supersede, review, audit, keys, episodes, port, restore, session-start, reinforce, unpin and cloud.",
+    href: "/docs/reference/cli",
+    category: "Reference",
+    order: 3,
+  },
+  {
     title: "Changelog",
     description:
       "Release history and version notes for the Brain Memory plugin.",
     href: "/docs/reference/changelog",
     category: "Reference",
-    order: 3,
+    order: 4,
   },
 
   // Benchmarks

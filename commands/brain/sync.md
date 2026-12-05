@@ -5,10 +5,10 @@ argument-hint: "[subcommand]"
 
 # /brain:sync — Portable Sync
 
-You are managing synchronization for the Brain Memory system. This enables manual push/pull of `~/.brain/` memories via any Git remote, plus encrypted single-file export/import for portable transfers.
+You are managing synchronization for the Brain Memory system. This covers Brain Cloud sync (`brain cloud`), manual push/pull of `~/.brain/` memories via any Git remote, and encrypted single-file export/import for portable transfers.
 
 **CRITICAL RULES:**
-- NEVER auto-sync — always require explicit user action
+- NEVER auto-sync — always require explicit user action (a sync subcommand, or `--sync` on `/brain:memorize`)
 - NEVER silently overwrite files on import or `cloud pull --overwrite` — show a preview first
 - NEVER display passphrases or secrets in output
 - Push operations execute immediately (no confirmation) — the user said "push"
@@ -46,12 +46,14 @@ requested subcommand.
 Parse the user's input to determine the subcommand:
 
 **Cloud Sync (Brain Cloud API):**
-- `cloud login [--api-url URL]` → Authenticate via device code flow
+- `cloud login [--api-url URL] [--brain NAME|ID]` → Authenticate via device code flow; `--brain` links that brain (created if no brain has that name), otherwise the account's first brain
 - `cloud login --api-url URL --token-stdin` → Authenticate to a self-hosted `brain-store` with a token
 - `cloud sync` → Merge ~/.brain/ and Brain Cloud so both hold everything (the everyday command)
 - `cloud push` → Upload ~/.brain/ to Brain Cloud (merges first if the cloud changed)
 - `cloud pull` → Merge Brain Cloud's changes into ~/.brain/ without uploading
 - `cloud status` → Show cloud connection info
+- `cloud brains` → List the account's brains (`*` marks the linked one)
+- `cloud use NAME|ID [--create]` → Sync with another brain; `~/.brain/` is left as it is
 - `cloud logout` → Clear stored credentials
 
 **Git Sync (any Git remote):**
@@ -112,7 +114,7 @@ host; do not add `--allow-http` unless the user says the network is trusted.
 5. **Show result:**
    ```
    ✓ Logged in as <email>
-     Brain ID: <brain_id>
+     Brain:    "<brain_name>" (<brain_id>)
      API: <api_url>
    ```
 
@@ -211,7 +213,24 @@ was changed locally. Offer `brain restore --list --from cloud`.
         only on this device will drop out of the index.
    ```
    Ask for confirmation, then run it. A backup is written to
-   `~/.brain/.cloud/backups/` first.
+   `~/.brain/.cloud/backups/` first. `_archived/` and `config.json` are left as
+   they are (so is `brain restore --from cloud`): locally archived memories are
+   kept, and this device's quarantine and consent settings are never taken from
+   the cloud.
+
+---
+
+## `/brain:sync cloud brains` / `cloud use <name>`
+
+An account can hold more than one brain.
+
+1. **`brain cloud brains`** lists them; `*` marks the one this device syncs with.
+2. **`brain cloud use <name|id>`** switches (names match ignoring case). Add
+   `--create` only when the user asks for a new brain.
+3. Switching changes only which brain this device syncs with: `~/.brain/` is
+   unchanged. Relay the CLI's next steps and let the user choose:
+   `brain cloud sync` merges the local memories with that brain,
+   `brain cloud pull --overwrite` replaces them (confirm first, as above).
 
 ---
 
@@ -382,6 +401,9 @@ was changed locally. Offer `brain restore --list --from cloud`.
    Transfer this file to another machine and run /brain:sync import <path>
    ```
 
+The export never contains `.cloud/`, `.sync/` or `.local/` (cloud session, Git sync
+state, signing key).
+
 ---
 
 ## `/brain:sync import <path>`
@@ -398,7 +420,11 @@ was changed locally. Offer `brain restore --list --from cloud`.
      Total files: <count>
      New:         <count> (will be created)
      Existing:    <count> (will be overwritten)
+     Ignored:     <count> (never imported)
    ```
+   `ignoredFiles` are entries under `.cloud/`, `.sync/`, `.local/` or `config.json`.
+   An import never writes them, whatever the file holds. If any are listed, say so:
+   an ordinary export does not contain the first three.
 
 2. **Ask for import mode:**
    - **Overwrite** (default): Replace all matching files with the imported versions.

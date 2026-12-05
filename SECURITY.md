@@ -16,6 +16,7 @@ Brain Memory handles sensitive data in several areas:
 - **AES-256-GCM encryption** — Optional encryption for Git-synced and exported memory files using a user-provided passphrase (PBKDF2-SHA512, 100K iterations)
 - **File system access** — Reads and writes to the `.brain/` directory tree
 - **Git operations** — When sync is configured, pushes/pulls to a user-specified Git remote using the system `git` binary and the user's existing Git/SSH authentication
+- **Store sync** — When the user logs in with `brain cloud login`, uploads and downloads the brain as one archive to Brain Cloud or a self-hosted store over HTTPS, and keeps the token for that store on disk (see Design Principles)
 
 ## Memory poisoning (OWASP ASI06)
 
@@ -67,6 +68,24 @@ including through symlinks (realpath checks); sync/import/export refuse `..`
 traversal and never follow symlinks out of the tree; cloud snapshots are
 extracted through a staging directory that drops symlink members.
 
+Anything that arrives from a remote is untrusted input:
+
+- **Device state never comes in.** A downloaded archive, a Git pull and an
+  import never write `.cloud/` (the store token), `.sync/` or `.local/` (the
+  signing key), whatever the remote holds. An export and every upload leave them
+  out.
+- **Device settings.** `config.json` holds this device's quarantine and consent
+  settings. A cloud merge, `brain cloud pull --overwrite`, `brain restore --from
+  cloud` and an import never take it from the remote. A Git pull and a Git
+  restore do take it, from the user's own repository.
+- **A cloud merge validates the store's copy.** Unsafe ids and paths are
+  skipped. A sync or push that would remove more than a fifth of the memories
+  stops unless `--allow-deletions` is given, and a backup is written to
+  `.cloud/backups/` before local files change.
+- **Git encryption covers contents only.** With a passphrase, file contents are
+  encrypted before they are committed. File and folder names, which are derived
+  from memory titles, are not.
+
 ## Hosted service: Brain Cloud & the connector
 
 Brain Memory is **local-first** — by default your memories are plain files on your
@@ -89,8 +108,10 @@ is how your data is protected:
 - **Revocable sessions.** CLI sessions use **rotating refresh tokens with
   automatic reuse detection** — a replayed (stolen) token revokes the whole
   session family. You can log out a device, or **all** devices, at any time.
-- **Verified-identity sign-in.** Connector and dashboard login is Google OAuth via
-  Firebase; account-linking requires a **verified** email.
+- **Verified-identity sign-in.** Connector and dashboard login is through
+  Firebase, with Google or with an email address and password. An
+  email-and-password account is refused until its address is confirmed, and
+  account-linking requires a **verified** email.
 - **Least privilege.** The connector runs as an unprivileged, sandboxed service
   (systemd hardening: no new privileges, read-only filesystem, private tmp).
 
@@ -142,11 +163,11 @@ framed. The token is kept with the refresh grant encrypted under
 
 | Version | Supported |
 |---------|-----------|
-| 0.3.x | Yes |
-| < 0.3 | No — please upgrade |
+| 0.8.x | Yes |
+| < 0.8 | No — please upgrade |
 
 ## Design Principles
 
 - **No runtime dependencies** — Reduces supply chain attack surface
 - **Local-first** — Sensitive data stays on disk by default; sync is opt-in
-- **No stored credentials** — Git sync relies on the user's existing SSH keys or Git credential helpers; Brain Memory never stores auth tokens
+- **Few stored credentials** — Git sync relies on the user's existing SSH keys or Git credential helpers and stores none. After `brain cloud login`, the token for Brain Cloud or a self-hosted store is kept in `~/.brain/.cloud/config.json`, readable by its owner only (mode `0600`, where the platform has file modes). That directory is never uploaded, never exported, and never written from a remote

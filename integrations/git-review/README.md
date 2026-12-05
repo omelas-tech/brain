@@ -1,6 +1,6 @@
 # Memory, reviewed in a pull request
 
-Brain's git sync (`/brain:sync setup <url>`, then `brain sync push`) keeps `~/.brain/` in a
+Brain's git sync (`/brain:sync setup <url>`, then `/brain:sync push`) keeps `~/.brain/` in a
 private repository. Every memory is a Markdown file, so a change to what your agents remember is
 an ordinary diff.
 

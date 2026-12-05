@@ -207,8 +207,12 @@ function readConfig(brainDir) {
 
 function writeConfig(brainDir, config) {
   const { cloudDir, configPath } = resolvePaths(brainDir);
-  fs.mkdirSync(cloudDir, { recursive: true });
-  fs.writeFileSync(configPath, JSON.stringify(config, null, 2) + '\n');
+  fs.mkdirSync(cloudDir, { recursive: true, mode: 0o700 });
+  // The file holds the session tokens: readable by the owner only. `mode` on a
+  // write applies to a new file, so one written by an earlier version is
+  // tightened here too. Windows has no such mode and ignores both.
+  fs.writeFileSync(configPath, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
+  try { fs.chmodSync(configPath, 0o600); fs.chmodSync(cloudDir, 0o700); } catch (_) { /* not supported here */ }
 }
 
 function deleteConfig(brainDir) {
@@ -972,7 +976,9 @@ async function pull(brainDir, opts = {}) {
     // Extract into ~/.brain/. The local archive of forgotten memories is left
     // as it is: overwriting its index would drop what was only archived here.
     // The next sync merges the two archives.
-    unpackBrain(tmpFile, brainDir, { skipTop: ['_archived'] });
+    // Device settings (config.json: quarantine and consent choices) are this
+    // device's own and never come from the store, as in a merge.
+    unpackBrain(tmpFile, brainDir, { skipTop: ['_archived', 'config.json'] });
 
     // Update config, and remember which archive this brain is now based on.
     patchConfig(brainDir, (c) => {
@@ -1093,7 +1099,9 @@ async function sync(brainDir, opts = {}) {
 // Local entries a cloud restore must never touch: sync/auth infrastructure and
 // _archived/. Rolling back to a snapshot must not lose memories archived since;
 // the snapshot's own archive is merged in by the next sync.
-const RESTORE_PRESERVE = new Set(['.sync', '.cloud', '.local', '.DS_Store', '_archived']);
+// config.json holds this device's quarantine and consent settings: a snapshot
+// from the store must not be able to switch them.
+const RESTORE_PRESERVE = new Set(['.sync', '.cloud', '.local', '.DS_Store', '_archived', 'config.json']);
 
 /**
  * List cloud restore points — pre-overwrite snapshots Brain Cloud takes
@@ -1166,7 +1174,7 @@ async function restoreVersion(brainDir, version) {
       if (RESTORE_PRESERVE.has(entry)) continue;
       fs.rmSync(path.join(brainDir, entry), { recursive: true, force: true });
     }
-    unpackBrain(tmpFile, brainDir, { skipTop: ['_archived'] });
+    unpackBrain(tmpFile, brainDir, { skipTop: ['_archived', 'config.json'] });
     if (auditTrail !== null) fs.writeFileSync(auditPath, auditTrail, { mode: 0o600 });
 
     patchConfig(brainDir, (c) => { c.last_pull = new Date().toISOString(); });

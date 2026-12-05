@@ -11,7 +11,7 @@ export const metadata = docMeta("/docs/reference/configuration", {
 
 # Configuration
 
-Brain configuration lives in `~/.brain/index.json` under the `config` key. All settings have sensible defaults set when the brain is created (at install, or on first sync).
+Brain keeps settings in two places. `~/.brain/config.json` holds everything the CLI and hooks read at runtime (see Runtime Config below). `~/.brain/index.json` also carries a `config` key, written once when the brain is created. The CLI does not read that key today: the values it describes are fixed in the code, and only the [`/brain:sleep`](/docs/commands/sleep/) prompt reads three of its keys.
 
 ## Environment Variables
 
@@ -19,7 +19,9 @@ Brain configuration lives in `~/.brain/index.json` under the `config` key. All s
 |----------|---------|-------------|
 | `BRAIN_DIR` | `~/.brain` | Location of the brain folder. Point it at a synced folder (Google Drive, Dropbox, iCloud Drive, OneDrive, Syncthing) or a git working copy to sync across devices with no account. A leading `~/` is expanded; honored everywhere — recall, memorize, init, and Cloud sync. |
 
-## Full Configuration
+## The `config` Key in `index.json`
+
+Written at install with these values:
 
 ```json
 {
@@ -43,30 +45,34 @@ Brain configuration lives in `~/.brain/index.json` under the `config` key. All s
 
 ## Core Settings
 
-| Setting | Type | Default | Description |
-|---|---|:---:|---|
-| `max_depth` | integer | 6 | Maximum directory nesting depth for memory placement. Higher values allow more specific categorization but deeper paths. |
-| `consolidation_threshold` | float | 0.3 | Strength below which memories become candidates for consolidation. Lower values wait longer before consolidating. |
-| `decay_check_interval_days` | integer | 7 | How often (in days) to suggest decay maintenance. The agent will remind you to run `/brain:sleep` after this many days. |
-| `strength_boost_on_recall` | float | 0.05 | Base strength increase per recall event, before spacing and diminishing adjustments are applied. |
-| `auto_consolidate` | boolean | true | Whether to suggest consolidation when candidates are found during recall. Set to false to only consolidate via `/brain:sleep`. |
-| `propagation_window_days` | integer | 7 | How far back (in days) to look for recent memories during Knowledge Propagation in sleep. Recent memories within this window are evaluated against the existing hierarchy. |
+| Setting | Type | Default | Read today | Description |
+|---|---|:---:|:---:|---|
+| `max_depth` | integer | 6 | sleep prompt | Maximum directory nesting depth. The sleep cycle never creates directories deeper than this when it reorganizes. |
+| `propagation_window_days` | integer | 7 | sleep prompt | How far back (in days) the sleep cycle looks for recent memories during Knowledge Propagation. |
+| `consolidation_threshold` | float | 0.3 | no | Not read. The sleep cycle picks consolidation candidates from its own strength tiers (see [Sleep Cycle](/docs/advanced/sleep-cycle/)). |
+| `decay_check_interval_days` | integer | 7 | no | Not read. Session start reports `sleep_due` on a fixed rule instead: 7 days since the last sleep with at least 10 new memories, or 40 new memories at any age. |
+| `strength_boost_on_recall` | float | 0.05 | no | Not read. The base boost is fixed at 0.05 in the reinforcement formula (see [Spaced Reinforcement](/docs/advanced/spaced-reinforcement/)). |
+| `auto_consolidate` | boolean | true | no | Not read. Consolidation runs only as a phase of `/brain:sleep`. |
 
 ## Association Config
 
 Settings for the [Associative Network](/docs/concepts/associative-network/):
 
-| Setting | Type | Default | Description |
-|---|---|:---:|---|
-| `co_retrieval_boost` | float | 0.10 | Hebbian reinforcement increment for co-retrieved memories. When two memories are recalled together, their edge weight increases by this factor times the remaining distance to 1.0. |
-| `link_decay_rate` | float | 0.998 | Daily decay factor for association edge weights. An unused link retains 99.8% of its weight each day. |
-| `link_prune_threshold` | float | 0.05 | Minimum weight before an association link is pruned during sleep. Links below this weight are removed. |
-| `spreading_activation_depth` | integer | 2 | Maximum number of hops for spreading activation during recall. Higher values surface more distantly related memories. |
-| `spreading_activation_decay` | float | 0.5 | Activation decay factor per hop. At depth 2 with decay 0.5, activation at the second hop is 25% of the original. |
+| Setting | Type | Default | Read today | Description |
+|---|---|:---:|:---:|---|
+| `link_prune_threshold` | float | 0.05 | sleep prompt | Edge weight below which the sleep cycle removes an association link. |
+| `co_retrieval_boost` | float | 0.10 | no | Not read. The Hebbian increment is fixed at 0.10: each co-retrieval adds 10% of the remaining distance to 1.0. |
+| `spreading_activation_depth` | integer | 2 | no | Not read. Spreading activation always runs 2 hops. |
+| `spreading_activation_decay` | float | 0.5 | no | Not read. Activation is always multiplied by 0.5 per hop: 0.5 at the first hop, 0.25 at the second. |
+| `link_decay_rate` | float | 0.998 | no | Not read by the CLI or the sleep prompt. Recall uses each edge's stored weight as it is. |
+
+<Callout type="warning">
+  Editing a key marked "no" changes nothing: `brain recall`, `brain reinforce` and `brain session-start` use the fixed values above. The keys stay in `index.json` because the installer writes them.
+</Callout>
 
 ## Runtime Config (`~/.brain/config.json`)
 
-A second, smaller file — `~/.brain/config.json`, created lazily — holds what the CLI and hooks read at runtime: token budgets, quarantine mode, prompt-time recall, and sensitive-topic consent. Missing keys fall back to these defaults:
+A second, smaller file — `~/.brain/config.json`, created lazily — holds what the CLI and hooks read at runtime: token budgets, quarantine mode, signature mode, prompt-time recall, and sensitive-topic consent. Missing keys fall back to these defaults:
 
 ```json
 {
@@ -82,53 +88,50 @@ A second, smaller file — `~/.brain/config.json`, created lazily — holds what
 }
 ```
 
+Four more keys are read when present. They are not written to the file by default:
+
+```json
+{
+  "signature_mode": "flag",
+  "ambient_min_strength": 0.05,
+  "small_store_inject_all": 12,
+  "model_budgets": { "claude": 3000, "claude-haiku": 1200 }
+}
+```
+
+The first three show their built-in defaults. `model_budgets` has no default; the map above is an example.
+
 | Setting | Type | Default | Description |
 |---|---|:---:|---|
 | `prompt_recall_top` | integer | 3 | Maximum memories the `UserPromptSubmit` hook injects alongside a prompt. `0` disables prompt-time recall. |
 | `prompt_recall_budget_tokens` | integer | 600 | Token cap for that injection. The weakest matches are dropped first. |
 | `recall_low_trust_max` | integer | 1 | Most low-trust (`tool-output` / `external`) memories one recall result set or session-start payload may hold, approved or not. Extra ones are skipped and counted as `low_trust_suppressed`. `0` keeps them out entirely. |
+| `signature_mode` | string | `flag` | How recall treats [signed provenance](/docs/concepts/provenance-trust/#signed-provenance). `off`: no checks. `flag`: each result carries `signature` (`valid`, `unsigned`, `invalid` or `untrusted-signer`); ranking is unchanged. `enforce`: a result whose signature is not valid is treated as origin `external` for that read. An unknown value falls back to `flag`. |
+| `ambient_min_strength` | float | 0.05 | Session start only offers memories whose decayed strength is at or above this value. Pinned and stable memories are decay-exempt and always pass. An explicit `brain recall` is not affected. |
+| `small_store_inject_all` | integer | 12 | When the brain holds this many current memories or fewer (not superseded, not expired) and they fit the recall budget, session start lists all of them instead of a ranked top-N. `0` turns this off. |
+| `model_budgets` | object | none | Maps a model-id prefix to a token cap for `brain session-start --model <id>`. The longest matching prefix wins, and the result can only lower `working_memory_budget_tokens`, never raise it. |
 | `sensitive_topics` | boolean | false | Opt in to storing `sensitive` memories (health, race, ethnicity, religious beliefs, politics, gender identity or sexual orientation). While `false`, such writes are quarantined as `sensitive_opt_out` and hidden until approved one by one with `brain verify approve`. Never retroactive. |
 
 The four `*_budget_tokens` keys are described in [Working Memory](/docs/advanced/working-memory/#the-budget) and `quarantine_mode` in [Provenance & Trust](/docs/concepts/provenance-trust/#quarantine-untrusted-writes-wait-for-review).
 
-## Tuning Guide
+## What You Can Tune
 
-### Making Memories Last Longer
+In `~/.brain/config.json`:
 
-To slow down decay and keep memories active longer:
-- Increase `consolidation_threshold` (e.g., 0.4) — memories are consolidated sooner, preserving knowledge before it fades too much
-- Decrease `decay_check_interval_days` (e.g., 3) — more frequent reminders to run sleep
+- Raise or lower the four `*_budget_tokens` keys to change how much loads at session start (see [Working Memory](/docs/advanced/working-memory/#the-budget)).
+- Set `prompt_recall_top` to `0` to disable prompt-time recall.
+- Set `recall_low_trust_max` to `0` to keep low-trust memories out of results entirely.
+- Set `quarantine_mode`, `signature_mode` and `sensitive_topics` to choose how strict the trust and consent checks are.
 
-### More Aggressive Association Discovery
+In `~/.brain/index.json`, under `config`:
 
-To surface more related memories during recall:
-- Increase `spreading_activation_depth` to 3 — allows 3-hop traversal (more distant connections)
-- Increase `co_retrieval_boost` (e.g., 0.15) — faster link strengthening through Hebbian learning
-- Decrease `link_prune_threshold` (e.g., 0.03) — keeps weaker links alive longer
-
-### More Conservative Association
-
-To reduce noise and only surface strongly related memories:
-- Decrease `spreading_activation_depth` to 1 — only direct neighbors
-- Increase `spreading_activation_decay` (e.g., 0.7) — faster activation falloff per hop
-- Increase `link_prune_threshold` (e.g., 0.10) — more aggressively prune weak links
-
-### Deeper Hierarchy
-
-To allow more specific categorization:
-- Increase `max_depth` (e.g., 8) — allows deeper nesting for very specific memories
-- Note: deeper hierarchies can make manual browsing harder
+- Raise `max_depth` (e.g., 8) to let the sleep cycle nest memories deeper. Deeper hierarchies can make manual browsing harder.
+- Change `propagation_window_days` to widen or narrow the window Knowledge Propagation looks at.
+- Raise `link_prune_threshold` (e.g., 0.10) to prune weak links more aggressively during sleep, or lower it (e.g., 0.03) to keep them longer.
 
 ## Editing Configuration
 
-You can edit the configuration directly in `~/.brain/index.json`, or ask the agent to update it:
-
-```
-You: Change the consolidation threshold to 0.4
-
-Agent: Updated consolidation_threshold from 0.3 to 0.4 in ~/.brain/index.json.
-Memories with strength between 0.3 and 0.4 will no longer be consolidation candidates.
-```
+Both files are plain JSON and can be edited by hand. `config.json` is this device's own settings file: it is uploaded with a sync but never taken back from the cloud, so each device keeps its own quarantine and consent choices.
 
 <Callout type="warning">
   Be careful when editing `index.json` directly — it contains the full memory inventory alongside the config. Make a backup before making manual edits.

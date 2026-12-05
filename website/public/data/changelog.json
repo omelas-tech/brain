@@ -1,5 +1,37 @@
 [
   {
+    "version": "0.8.3",
+    "date": "2026-12-05",
+    "sections": [
+      {
+        "category": "Security",
+        "items": [
+          "**`brain cloud pull --overwrite` and `brain restore --from cloud` no longer take device settings from the store.** `config.json` holds this device's quarantine and consent settings (`quarantine_mode`, `sensitive_topics`). Both commands used to write the store's copy over the local one, so a tampered or simply different archive could switch quarantine off. They now leave it as it is, as a merge already did. A new device starts from the defaults.",
+          "**An export file no longer contains the Brain Cloud session.** `/brain:sync export` left out `.sync/` and `.local/` but packed `.cloud/`, which holds the login tokens for Brain Cloud or a self-hosted store, along with local backups. It now leaves all three out. If you have shared or stored an export file made while logged in to Brain Cloud, run `brain cloud logout` and `brain cloud login` to retire the tokens it holds.",
+          "**The Brain Cloud session file is readable by its owner only.** `~/.brain/.cloud/config.json` holds the login tokens and was written with the default file mode, which on most systems lets other accounts on the same machine read it. It is now written as `0600` inside a `0700` folder, and an existing file is tightened the next time any cloud command runs.",
+          "**An import never writes a session, a signing key or device settings.** Entries under `.cloud/`, `.sync/` or `.local/`, and `config.json`, are skipped whatever the file holds, under any spelling of the name, and the preview lists them as ignored. A Git pull likewise never copies `.cloud/`, `.sync/` or `.local/` out of the repository."
+        ]
+      },
+      {
+        "category": "Fixed",
+        "items": [
+          "**`brain forget <id>` works.** The command existed and its own usage text named it, but the `brain` CLI did not route it, so it answered \"Unknown command\". The `/brain:forget` guide now archives through it instead of editing the index by hand, which also updates the search index and the audit log.",
+          "**The review queue is read under both names its list has had.** A new brain is created with `items`; a queue written during sleep used `queue`. Session start and `brain forget` read only the first and a sync merged only the second, so the count of memories due for review stayed at zero for some brains and a queue could go unmerged. All three now read both. The due count is also the number of entries whose review date has come, where it used to be every entry.",
+          "**Recalling a near-permanent memory no longer makes it fade faster.** Reinforcement moves a memory's decay rate toward 0.999; a memory created above that (up to 0.9999) was moved down to it.",
+          "`brain --help` lists `forget` and the `brains` and `use` subcommands of `brain cloud`."
+        ]
+      },
+      {
+        "category": "Changed",
+        "items": [
+          "**Documentation review.** Pages across the docs site, the READMEs, the command guides and the agent prompts were checked against the code and corrected, and a CLI reference page was added.",
+          "**Privacy page and forget docs say what syncing does with forgotten memories:** an archived memory stays in the cloud archive until it is erased; an erased one leaves the stored brain on the next sync."
+        ]
+      }
+    ],
+    "note": "An export file no longer carries your Brain Cloud login, device settings are never taken from the cloud or an import, and `brain forget` works. The docs were reviewed end to end."
+  },
+  {
     "version": "0.8.2",
     "date": "2026-12-05",
     "sections": [

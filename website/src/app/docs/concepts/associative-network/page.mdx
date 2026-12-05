@@ -28,7 +28,7 @@ The associative network is stored in `~/.brain/associations.json` as a weighted 
         "origin": "co_retrieval"
       },
       "mem_20260215_c7d8e9": {
-        "weight": 0.20,
+        "weight": 0.10,
         "co_retrievals": 0,
         "last_activated": "2026-02-13T14:30:00Z",
         "origin": "tag_overlap"
@@ -42,23 +42,25 @@ Each edge connects two memory IDs and tracks:
 - **weight** (0.0 to 1.0) — How strongly the memories are associated
 - **co_retrievals** — Number of times both memories were recalled together
 - **last_activated** — When the link was last used
-- **origin** — How the link was created (`tag_overlap`, `explicit_relation`, `co_retrieval`, `consolidation`)
+- **origin** — How the link was created: `tag_overlap`, `manual` (a `related` reference or a supersession), `co_retrieval`, or `creative` (a connection found during the sleep cycle's REM Dreaming phase)
 
 ## Spreading Activation
 
 When you recall a memory, activation spreads outward along its association edges:
 
-1. The recalled memory (source) has activation = 1.0
-2. Each directly connected memory receives activation proportional to the edge weight
-3. From those memories, activation spreads one more hop, decaying further
-4. Memories with high accumulated activation are surfaced alongside the direct match
+1. Every memory that matches the query well enough (a base score above 0.3) acts as a source, with its score as its activation
+2. Each directly connected memory receives the source's activation times the edge weight times 0.5
+3. From those memories, activation spreads one more hop: the first-hop value times the edge weight times 0.25
+4. A memory reached by several paths keeps the largest value, capped at 1.0
 
 **Key parameters:**
 
 | Parameter | Default | Description |
 |-----------|:---:|---|
-| `spreading_activation_depth` | 2 | Maximum hops from the source memory |
-| `spreading_activation_decay` | 0.5 | Activation decay factor per hop (50%) |
+| Depth | 2 | Maximum hops from the source memory |
+| Decay | 0.5 | Activation is multiplied by 0.5 per hop: 0.5 at hop 1, 0.25 at hop 2 |
+
+Both values are fixed in the code.
 
 **Example:**
 
@@ -66,23 +68,23 @@ You recall memory A. It has edges to B (weight 0.6) and C (weight 0.3):
 
 ```
 A (activation = 1.0)
-├── B receives: 1.0 * 0.6 = 0.60
-│   └── D receives: 0.60 * 0.5 * 0.4 = 0.12  (hop 2, edge B→D weight 0.4)
-└── C receives: 1.0 * 0.3 = 0.30
-    └── E receives: 0.30 * 0.5 * 0.5 = 0.075 (hop 2, edge C→E weight 0.5)
+├── B receives: 1.0 * 0.6 * 0.5 = 0.30
+│   └── D receives: 0.30 * 0.4 * 0.25 = 0.03    (hop 2, edge B→D weight 0.4)
+└── C receives: 1.0 * 0.3 * 0.5 = 0.15
+    └── E receives: 0.15 * 0.5 * 0.25 = 0.01875 (hop 2, edge C→E weight 0.5)
 ```
 
-Memory B gets a spreading bonus of 0.60, D gets 0.12, C gets 0.30, and E gets 0.075. These bonuses are factored into the [scoring formula](/docs/advanced/scoring-formula/) to determine which memories appear in the recall results.
+Memory B gets a spreading bonus of 0.30, D gets 0.03, C gets 0.15, and E gets 0.01875. These bonuses are factored into the [scoring formula](/docs/advanced/scoring-formula/) to determine which memories appear in the recall results.
 
 ## Hebbian Learning
 
 "Neurons that fire together wire together." When multiple memories are recalled together in the same session, their mutual edge weights are strengthened:
 
 ```
-new_weight = min(1.0, weight + co_retrieval_boost * (1.0 - weight))
+new_weight = min(1.0, weight + 0.10 * (1.0 - weight))
 ```
 
-With the default `co_retrieval_boost` of 0.10, each co-retrieval increases the edge weight by 10% of the remaining distance to 1.0.
+Each co-retrieval increases the edge weight by 10% of the remaining distance to 1.0.
 
 **Example progression:**
 
@@ -93,8 +95,8 @@ With the default `co_retrieval_boost` of 0.10, each co-retrieval increases the e
 | 2 | 0.27 |
 | 3 | 0.34 |
 | 5 | 0.47 |
-| 10 | 0.65 |
-| 20 | 0.88 |
+| 10 | 0.69 |
+| 20 | 0.89 |
 
 Frequently co-recalled memories develop strong associations over time.
 
@@ -104,18 +106,20 @@ Association links are created automatically in several situations:
 
 - **Tag overlap** — When two memories share 2 or more tags, a link is created with an initial weight of 0.10
 - **Explicit relation** — When a memory's `related` field references another memory ID, a link is created with weight 0.20
-- **Co-retrieval** — When two memories are recalled in the same session and both score above the recall threshold
+- **Supersession** — When a memory supersedes another, the pair is linked with weight 0.20
+- **Co-retrieval** — When two memories are reinforced together (`brain reinforce` with both IDs, or both cited with receipts in one reply), a link is created with weight 0.20 if none exists
 - **Consolidation** — When memories are merged during consolidation, links from all source memories are transferred to the consolidated memory
+- **REM Dreaming** — Connections the sleep cycle finds between unrelated memories are linked with weight 0.15
 
 ## Link Decay and Pruning
 
-Association links also decay over time, modeling how unused neural connections weaken:
+Association links are meant to decay over time, modeling how unused neural connections weaken:
 
 ```
 decayed_weight = weight * (link_decay_rate ^ days_since_last_activated)
 ```
 
-With the default `link_decay_rate` of 0.998, an unused link loses about 0.2% of its weight per day. Links that fall below the `link_prune_threshold` (default: 0.05) are removed during the [sleep cycle](/docs/advanced/sleep-cycle/).
+At a `link_decay_rate` of 0.998, an unused link loses about 0.2% of its weight per day. The recall engine does not apply this decay: spreading activation uses each edge's stored weight as it is. Stored weights go down during the [sleep cycle](/docs/advanced/sleep-cycle/), which scales them in its Synaptic Homeostasis phase and removes links that fall below the `link_prune_threshold` (default: 0.05).
 
 **Decay timeline for an unused link starting at weight 0.20:**
 
@@ -135,7 +139,7 @@ With the default `link_decay_rate` of 0.998, an unused link loses about 0.2% of 
 
 ## Configuration
 
-All association parameters are configurable in `~/.brain/index.json` under the `association_config` key:
+`~/.brain/index.json` carries an `association_config` block, written at install:
 
 ```json
 {
@@ -151,14 +155,14 @@ All association parameters are configurable in `~/.brain/index.json` under the `
 }
 ```
 
-| Setting | Default | Description |
-|---------|:---:|---|
-| `co_retrieval_boost` | 0.10 | Hebbian reinforcement increment for co-retrieved memories |
-| `link_decay_rate` | 0.998 | Daily decay factor for edge weights |
-| `link_prune_threshold` | 0.05 | Minimum weight before an edge is pruned |
-| `spreading_activation_depth` | 2 | Maximum hops for spreading activation |
-| `spreading_activation_decay` | 0.5 | Activation decay factor per hop |
+Only `link_prune_threshold` is read today, by the sleep cycle. The other four describe values that are fixed in the code:
 
-<Callout type="tip">
-  Increasing `spreading_activation_depth` to 3 will surface more distantly related memories, but may introduce noise. The default of 2 provides a good balance between discovery and relevance.
-</Callout>
+| Setting | Value | Status |
+|---------|:---:|---|
+| `link_prune_threshold` | 0.05 | Read by `/brain:sleep` when it prunes links |
+| `co_retrieval_boost` | 0.10 | Fixed. Editing the key has no effect |
+| `spreading_activation_depth` | 2 | Fixed. Editing the key has no effect |
+| `spreading_activation_decay` | 0.5 | Fixed. Editing the key has no effect |
+| `link_decay_rate` | 0.998 | Not read by the CLI or the sleep prompt |
+
+See [Configuration](/docs/reference/configuration/) for the full list.

@@ -17,6 +17,8 @@ Also read (if they exist):
 - `~/.brain/review-queue.json` — for review schedule info
 - `~/.brain/_archived/index.json` — for archive stats
 - `~/.brain/.sync/config.json` — for git sync configuration
+- `~/.brain/.cloud/config.json` — for Brain Cloud sync (`brain cloud status` prints it; never display the tokens it holds)
+- `~/.brain/sleep-log.json` — for when sleep last ran (`last_sleep`)
 
 ### 2. Compute Statistics
 
@@ -115,6 +117,7 @@ Calculate aggregate stats:
   ...
 
 ## Sync
+  Brain Cloud:  <linked brain name and last push/pull, or "not connected">
   Remote:       <remote URL or "not configured">
   Encryption:   <enabled/disabled>
   Last Push:    <timestamp or "never">
@@ -137,5 +140,6 @@ Analyze the brain's health and provide recommendations:
 - **"Low confidence"** — More than 30% of memories have confidence < 0.5. Suggest reviewing and validating uncertain memories.
 - **"Review overdue"** — More than 10 memories are past their review date. Suggest `/brain:sleep` (its replay pass reinforces them)
 - **"Unverified backlog"** — More than 5 memories are pending verification. Suggest `/brain:verify` — an unreviewed queue weakens the poisoning defense.
-- **"Sync available"** — Git sync is not configured. Suggest `/brain:sync setup` for cross-device access.
-- **"Sync stale"** — Last push was more than 7 days ago. Suggest `/brain:sync push`.
+- **"Sleep due"** — `sleep-log.json` shows the last sleep was 7 or more days ago and 10 or more memories were created since (the rule `brain session-start` uses for `sleep_due`). Suggest `/brain:sleep`.
+- **"Sync available"** — Neither Brain Cloud nor Git sync is configured. Suggest `/brain:sync cloud login` or `/brain:sync setup` for cross-device access.
+- **"Sync stale"** — Last push was more than 7 days ago. Suggest `/brain:sync cloud sync` when Brain Cloud is configured, otherwise `/brain:sync push`.

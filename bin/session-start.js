@@ -49,6 +49,7 @@ const {
   readIndex,
   readAssociations,
   readReviewQueue,
+  reviewQueueField,
   readConfig,
   readContexts,
   getBrainDir,
@@ -459,11 +460,19 @@ function computeSessionStart(projectRoot, args = {}) {
     used += est;
   }
 
-  // --- Due for review (matches the existing "has items" heuristic) ---
+  // --- Due for review: entries whose review date has come. An entry without a
+  // readable date counts, as every entry did before dates were looked at. ---
   let dueForReview = 0;
   try {
     const queue = readReviewQueue(projectRoot);
-    if (queue && Array.isArray(queue.items)) dueForReview = queue.items.length;
+    const field = reviewQueueField(queue);
+    if (field) {
+      const nowMs = Date.now();
+      dueForReview = queue[field].filter((q) => {
+        const at = Date.parse(q && q.next_review);
+        return Number.isNaN(at) || at <= nowMs;
+      }).length;
+    }
   } catch (_) { dueForReview = 0; }
 
   // --- Pending verification (ASI06 quarantine) — count over the FULL index ---

@@ -11,7 +11,7 @@ export const metadata = docMeta("/docs/commands/sleep", {
 
 # /brain:sleep
 
-Run a full 9-phase maintenance cycle inspired by how the human brain reorganizes memories during sleep. This is the most comprehensive brain maintenance command.
+Run a full maintenance cycle (an integrity sweep plus nine phases) inspired by how the human brain reorganizes memories during sleep. This is the most comprehensive brain maintenance command.
 
 ## Usage
 
@@ -24,7 +24,11 @@ Run a full 9-phase maintenance cycle inspired by how the human brain reorganizes
 
 ## What It Does
 
-`/brain:sleep` runs nine sequential phases that mirror neuroscience research on memory consolidation during sleep:
+`/brain:sleep` runs an integrity sweep, then nine sequential phases that mirror neuroscience research on memory consolidation during sleep. Phases 4 and 6 each have a second step (4b, 6b).
+
+### Phase 0: Integrity Sweep
+
+Runs [`brain audit --window 7d`](/docs/reference/cli/#audit) before anything else. If the scan finds anomalous writes (write bursts, co-tagged low-trust cliques, quietly reinforced low-trust memories), it runs again with `--apply` and quarantines the proposed memories. They wait for you in [`/brain:verify`](/docs/commands/verify/); sleep never approves or rejects them. Quarantined memories are left out of crystallization and consolidation.
 
 ### Phase 1: Replay
 
@@ -64,6 +68,10 @@ Finds frequently-recalled episodic memories and extracts generalizable principle
 
 For example, three episodic memories about deploy failures might crystallize into one semantic memory: "Deploy failures consistently stem from skipping the pre-deploy checklist."
 
+### Phase 4b: Procedural Crystallization
+
+When the same kind of task has been solved the same way in three or more memories, the agent drafts a [skill](/docs/commands/skill/) from them and proposes it. A skill is created with `brain skill add` only after you approve it.
+
 ### Phase 5: Reorganize
 
 Detects flat clusters — 3 or more related memories at the same directory level — and restructures them into deeper subcategories automatically. This keeps the hierarchy clean and meaningful as your brain grows.
@@ -79,11 +87,19 @@ consolidated_decay    = min(source_decay_rates)
 
 Consolidation runs as part of this sleep phase — there is no separate command.
 
+### Phase 6b: Supersession Sweep
+
+Decay retires memories that fade. This step looks for memories that are still strong but no longer true: an older fact that a newer memory replaced (a migration, a changed decision, a goal that was since completed). The agent lists each pair and, with your approval, bounds the older one with [`brain supersede`](/docs/reference/cli/#supersede). The old memory is kept and demoted, not deleted.
+
 ### Phase 7: Prune
 
 Archives memories that have faded below 0.1 strength by moving them to `_archived/`. Their index entries are transferred to `_archived/index.json` and they remain searchable as a fallback.
 
-Memories with salience >= 0.7 are exempt from pruning — they must be explicitly forgotten via `/brain:forget`.
+Memories with salience >= 0.7 are exempt from pruning — they must be explicitly forgotten via `/brain:forget`. Pinned and stable memories are never pruned either.
+
+### After the last phase
+
+Sleep records the run in `~/.brain/sleep-log.json`. `brain session-start` reads it to decide when to report that sleep is due: seven days after the last run with 10 or more new memories since.
 
 ### Phase 8: REM Dreaming
 
@@ -161,7 +177,7 @@ Phase 9/9: Expertise Detection
 ```
 
 <Callout type="tip">
-  Run `/brain:sleep` about once a week for optimal brain health. It is safe to run more frequently — the phases are idempotent and adaptive.
+  Run `/brain:sleep` about once a week for optimal brain health. Sleep never runs by itself: session start tells you when it is due. It is safe to run more frequently — the phases are idempotent and adaptive.
 </Callout>
 
 <Callout type="info">
