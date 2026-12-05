@@ -167,6 +167,16 @@ describe('computeSessionStart', () => {
     assert.ok(p.budget.used <= 42, `used ${p.budget.used} must be <= recall cap 42`);
   });
 
+  it('counts hidden pending records without surfacing their titles in diagnostics', () => {
+    seed({ hidden: entry({ title: 'Private fixture title', sensitivity: 'sensitive',
+      quarantined: true, confidence: 0.2, access_count: 7 }) });
+    const payload = computeSessionStart(tmpDir, {});
+    assert.equal(payload.pending_verification, 1);
+    assert.deepEqual(payload.pending_verification_items, []);
+    assert.deepEqual(payload.low_confidence_alerts, []);
+    assert.ok(!JSON.stringify(payload).includes('Private fixture title'));
+  });
+
   it('flags low-confidence, frequently-used memories', () => {
     seed({
       mem_lo: entry({ title: 'Shaky fact', path: 'lo.md', access_count: 5, confidence: 0.3 }),

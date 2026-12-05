@@ -55,7 +55,7 @@ Fields that appear only when they have something to report:
 | `sleep_due` | Maintenance is overdue: 7 days since the last sleep with at least 10 new memories, or 40 new memories at any age |
 | `unsaved_notables` | Items recent sessions listed in `notable_unsaved` that no later write picked up |
 
-`expired_pins` counts pinned memories whose validity window has closed; they are left out of `pinned`. `pending_verification` counts memories waiting in [quarantine](/docs/concepts/provenance-trust/#quarantine-untrusted-writes-wait-for-review), with up to five `{id, title, origin}` stubs in `pending_verification_items`. `recall_mode` is `all` when a small store was listed whole (see below), otherwise `ranked`. Individual `context_recall` entries also carry `low_trust`, `quarantine_pending`, `authorization_claim` or `expired` when they apply.
+`expired_pins` counts pinned memories whose validity window has closed; they are left out of `pinned`. `pending_verification` counts memories waiting in [quarantine](/docs/concepts/provenance-trust/#quarantine-untrusted-writes-wait-for-review), with up to five already-visible `{id, title, origin}` stubs in `pending_verification_items`. `recall_mode` is `all` when a small store was listed whole (see below), otherwise `ranked`. Individual `context_recall` entries also carry `low_trust`, `quarantine_pending`, `authorization_claim` or `expired` when they apply.
 
 The agent treats `pinned` facts as active constraints, notes which `skills_index` skills exist (loading full instructions only on a match), and keeps `context_recall` in mind — all without dumping any of it to the user.
 

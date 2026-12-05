@@ -475,25 +475,19 @@ function computeSessionStart(projectRoot, args = {}) {
     }
   } catch (_) { dueForReview = 0; }
 
-  // --- Pending verification (ASI06 quarantine) — count over the FULL index ---
-  // Cheapest possible surface: a count plus up to five {id, title, origin}
-  // stubs, so the agent can say "N memories are awaiting review" and route the
-  // user to `brain verify list` without spending budget on bodies.
-  const pendingAll = [];
-  for (const [id, entry] of Object.entries(index.memories)) {
-    if (entry.quarantined) pendingAll.push({ id, title: entry.title, origin: entry.origin });
-  }
-
-  // --- Low-confidence-but-frequently-used alerts ---
+  // Counts may include hidden records. Diagnostic details may only name
+  // memories already admitted to this session's context by all read gates.
+  const pendingCount = Object.values(index.memories).filter(entry => entry.quarantined).length;
+  const pendingItems = [];
   const low_confidence_alerts = [];
-  for (const [id, entry] of Object.entries(index.memories)) {
+  for (const { id } of [...pinned, ...context_recall]) {
+    const entry = index.memories[id];
+    if (!entry) continue;
+    if (entry.quarantined && pendingItems.length < 5) {
+      pendingItems.push({ id, title: entry.title, origin: entry.origin });
+    }
     if ((entry.access_count || 0) >= 3 && (entry.confidence ?? 1) < 0.5) {
-      low_confidence_alerts.push({
-        id,
-        title: entry.title,
-        confidence: entry.confidence,
-        access_count: entry.access_count,
-      });
+      low_confidence_alerts.push({ id, title: entry.title, confidence: entry.confidence, access_count: entry.access_count });
     }
   }
 
@@ -506,8 +500,8 @@ function computeSessionStart(projectRoot, args = {}) {
     // Pins whose validity window has closed — held out of the always-apply
     // tier above, and worth telling the user so they can update or unpin.
     expired_pins: expiredPins,
-    pending_verification: pendingAll.length,
-    pending_verification_items: pendingAll.slice(0, 5),
+    pending_verification: pendingCount,
+    pending_verification_items: pendingItems,
     low_confidence_alerts,
     // 'all': the store was small enough that every current memory is listed;
     // 'ranked': the top-N by score.

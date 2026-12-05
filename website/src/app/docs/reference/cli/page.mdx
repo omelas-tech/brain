@@ -177,7 +177,7 @@ The payload:
 | `recall_mode` | `all` when the brain is small enough that every current memory is listed, otherwise `ranked`. |
 | `due_for_review` | How many memories are due for review. |
 | `expired_pins` | Pins whose validity window has closed. They are left out of `pinned`. |
-| `pending_verification`, `pending_verification_items` | How many memories wait in quarantine, and the first five. |
+| `pending_verification`, `pending_verification_items` | How many memories wait in quarantine, and up to five already visible in this session. |
 | `low_confidence_alerts` | Low-confidence memories that are used often. |
 | `faded_excluded` | Present when memories were left out because their decayed strength is below `ambient_min_strength`. |
 | `signature_held` | Present when memories were held back under `signature_mode: enforce`. |
