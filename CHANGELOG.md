@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 ## [Unreleased]
 
 ### Security
+- **The connector refuses every private address when it fetches a client's metadata or keys.** Addresses are compared as numbers, not by their spelling, so IPv4-mapped IPv6 in hex form (`::ffff:7f00:1`), NAT64, 6to4 and Teredo addresses no longer pass. The connection is made to the exact addresses that were checked, so DNS rebinding cannot swap in a private one. Reported privately by Ugur Celik (ucsurf).
 - **Connector sign-in page escapes every value it shows.** A self-registered OAuth client's name, the page title and the host name are escaped, and data passed to the page script cannot close it. Every sign-in page, whichever provider renders it, now refuses to be framed by another site and is not cached.
 - **One request can no longer start an unbounded number of engine processes.** The connector refuses JSON-RPC batches over 8 messages, runs at most 2 engine processes per brain and 8 in total (more calls wait in a short queue, then are refused), and kills any engine process after 30 seconds. The systemd unit sets memory, swap, task and CPU ceilings, which also bound the archives staged on the `/run` tmpfs. All limits can be tuned with `CONNECTOR_ENGINE_*`, `CONNECTOR_MCP_MAX_BATCH` and `CONNECTOR_MAX_*` variables.
 - **Brain archives pulled by the connector are size-checked.** A download over 64 MiB, or an archive that would inflate past 512 MiB or 200,000 entries, is refused before anything is written.

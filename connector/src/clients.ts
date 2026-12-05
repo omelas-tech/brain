@@ -16,6 +16,8 @@
 
 import crypto from "node:crypto";
 import dns from "node:dns/promises";
+import type { LookupAddress } from "node:dns";
+import https from "node:https";
 import net from "node:net";
 
 import { getClient, type RegisteredClient } from "./persist.js";
@@ -41,41 +43,127 @@ export class ClientError extends Error {
 
 type JsonFetcher = (url: string) => Promise<unknown>;
 
-function privateAddress(ip: string): boolean {
-  if (net.isIPv4(ip)) {
-    const [a, b] = ip.split(".").map(Number);
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+/** Parse an IPv6 literal (optionally with an embedded dotted IPv4 tail and a
+ * zone id) into its eight 16-bit groups; null if it is not one. */
+function ipv6Groups(ip: string): number[] | null {
+  let s = ip.toLowerCase().replace(/%.*$/, "");
+  if (!net.isIPv6(s)) return null;
+  const v4 = s.match(/(\d+\.\d+\.\d+\.\d+)$/);
+  if (v4) {
+    const [a, b, c, d] = v4[1].split(".").map(Number);
+    s = s.slice(0, -v4[1].length) + ((a << 8) | b).toString(16) + ":" + ((c << 8) | d).toString(16);
   }
-  const v6 = ip.toLowerCase();
-  if (v6.startsWith("::ffff:")) return privateAddress(v6.slice(7));
-  return v6 === "::" || v6 === "::1" || v6.startsWith("fc") || v6.startsWith("fd") || v6.startsWith("fe80");
+  const [head, tail] = s.includes("::") ? s.split("::") : [s, undefined];
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const fill = tail === undefined ? [] : new Array(8 - h.length - t.length).fill("0");
+  const groups = [...h, ...fill, ...t].map((g) => parseInt(g, 16));
+  return groups.length === 8 && groups.every((g) => g >= 0 && g <= 0xffff) ? groups : null;
 }
 
-async function defaultFetcher(url: string): Promise<unknown> {
+function privateIPv4(ip: string): boolean {
+  const [a, b, c] = ip.split(".").map(Number);
+  return a === 0 || a === 10 || a === 127 || a >= 224 ||
+    (a === 100 && b >= 64 && b <= 127) || // carrier-grade NAT
+    (a === 169 && b === 254) || // link-local, cloud metadata
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 192 && b === 0 && (c === 0 || c === 2)) || // IETF, TEST-NET-1
+    (a === 198 && (b === 18 || b === 19)) || // benchmarking
+    (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113); // TEST-NET-2/3
+}
+
+/**
+ * True unless `ip` is a public unicast address. IPv6 is decided on the parsed
+ * groups, not the spelling: anything outside global unicast 2000::/3 is
+ * refused, which covers loopback, unspecified, IPv4-mapped in every spelling
+ * (::ffff:7f00:1 is 127.0.0.1), NAT64 64:ff9b::/96, ULA and link-local. Inside
+ * 2000::/3 the transition prefixes that can lead back to an IPv4 address
+ * (6to4 2002::/16, Teredo 2001:0::/32) and documentation 2001:db8::/32 are
+ * refused too. Anything that does not parse is treated as private.
+ */
+export function privateAddress(ip: string): boolean {
+  if (net.isIPv4(ip)) return privateIPv4(ip);
+  const g = ipv6Groups(ip);
+  if (!g) return true;
+  if ((g[0] & 0xe000) !== 0x2000) return true; // outside 2000::/3
+  if (g[0] === 0x2002) return true; // 6to4
+  if (g[0] === 0x2001 && (g[1] === 0 || g[1] === 0x0db8)) return true; // Teredo, documentation
+  return false;
+}
+
+/**
+ * dns.lookup replacement for outbound connections: resolves, refuses if ANY
+ * address is private, and hands the socket exactly the addresses it checked.
+ * The check and the connection therefore use the same answer, so a DNS
+ * rebinding (public on the check, private on the connect) cannot slip through.
+ */
+export function guardedLookup(
+  hostname: string,
+  options: { all?: boolean },
+  callback: (err: NodeJS.ErrnoException | null, address: string | LookupAddress[], family?: number) => void,
+): void {
+  dns.lookup(hostname, { all: true }).then(
+    (addrs) => {
+      if (addrs.length === 0 || addrs.some((a) => privateAddress(a.address))) {
+        callback(Object.assign(new Error(`${hostname} resolves to a non-public address`), { code: "ENONPUBLIC" }), "");
+        return;
+      }
+      if (options.all) callback(null, addrs);
+      else callback(null, addrs[0].address, addrs[0].family);
+    },
+    (err) => callback(err, ""),
+  );
+}
+
+/** Fetch a small JSON document from a public https URL only (exported for tests). */
+export function fetchPublicJson(url: string): Promise<unknown> {
   const u = new URL(url);
-  if (u.protocol !== "https:") throw new Error("only https is fetched");
+  if (u.protocol !== "https:") return Promise.reject(new Error("only https is fetched"));
   const host = u.hostname.replace(/^\[|\]$/g, "");
-  const addrs = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true });
-  if (addrs.length === 0 || addrs.some((a) => privateAddress(a.address))) {
-    throw new Error("host resolves to a non-public address");
-  }
-  const res = await fetch(url, {
-    redirect: "error", // a metadata document must be served at its own URL
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    headers: { accept: "application/json" },
+  // An IP literal never reaches the lookup, so it is checked here.
+  if (net.isIP(host) && privateAddress(host)) return Promise.reject(new Error("host is a non-public address"));
+  return new Promise((resolve, reject) => {
+    const req = https.get(u, {
+      lookup: guardedLookup as unknown as typeof import("node:dns").lookup,
+      headers: { accept: "application/json" },
+      timeout: FETCH_TIMEOUT_MS,
+    }, (res) => {
+      // A metadata document must be served at its own URL: no redirects.
+      if (res.statusCode !== 200) {
+        res.resume();
+        reject(new Error(`HTTP ${res.statusCode}`));
+        return;
+      }
+      let size = 0;
+      const chunks: Buffer[] = [];
+      res.on("data", (c: Buffer) => {
+        size += c.length;
+        if (size > MAX_DOC_BYTES) {
+          req.destroy(new Error("document too large"));
+          return;
+        }
+        chunks.push(c);
+      });
+      res.on("end", () => {
+        try {
+          resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+        } catch (e) {
+          reject(e);
+        }
+      });
+      res.on("error", reject);
+    });
+    req.on("timeout", () => req.destroy(new Error("timed out")));
+    req.on("error", reject);
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const text = await res.text();
-  if (text.length > MAX_DOC_BYTES) throw new Error("document too large");
-  return JSON.parse(text);
 }
 
-let fetcher: JsonFetcher = defaultFetcher;
+let fetcher: JsonFetcher = fetchPublicJson;
 
 /** Tests only: replace the outbound fetch (no network, http allowed). */
 export function setJsonFetcher(f: JsonFetcher | null): void {
-  fetcher = f ?? defaultFetcher;
+  fetcher = f ?? fetchPublicJson;
   metadataCache.clear();
   jwksCache.clear();
 }
