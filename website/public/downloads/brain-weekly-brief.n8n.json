@@ -1,7 +1,22 @@
 {
-  "name": "Brain Memory – weekly brief context",
+  "name": "Recall project decisions from Brain Memory for a weekly brief",
   "active": false,
   "nodes": [
+    {
+      "id": "ac1e4fd3-de55-4665-8a8b-74e52f40f7af",
+      "name": "Set up and run",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -470
+      ],
+      "parameters": {
+        "width": 640,
+        "height": 420,
+        "content": "### How it works\nRun the workflow manually to retrieve up to five saved decisions for a weekly project brief. The last node creates a dated brief with a source ID for each memory. Review it before sharing.\n\n### Setup\nUse a Brain account with a saved project decision.\n\n1. Open **Recall project context** and select an **MCP OAuth2 API** credential. For automatic registration use `https://mcp.brainmemory.ai/mcp` as both **Server URL** and **Resource URL**. Review the consent screen. Automatic registration can request read and write access. For a read-only credential use a registered PKCE client with scope `brain.read`.\n2. Edit the JSON query to name your project or topic.\n3. Execute the workflow. Open **Format weekly brief** and copy the **brief** field. If no memories match, edit the query and run again."
+      }
+    },
     {
       "id": "3bb2c46b-1134-47b6-9ea1-a935d685607b",
       "name": "Run manually",
@@ -35,6 +50,29 @@
         "jsonInput": "{\n  \"query\": \"Project decisions, open questions and next steps for the weekly brief\",\n  \"limit\": 5\n}",
         "options": {}
       }
+    },
+    {
+      "id": "d8304081-c230-4314-a6f1-8c530d82a109",
+      "name": "Format weekly brief",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        520,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e430498d-8be8-48ef-a7f5-95fc66890089",
+              "name": "brief",
+              "type": "string",
+              "value": "=Weekly project brief · {{ $now.toISODate() }}\n\n{{ $json.structuredContent.results.length ? $json.structuredContent.results.map(m => [\n  (m.expired ? '[Historical] ' : '') + (m.quarantine_pending || m.low_trust ? '[Verify source] ' : '') + m.title,\n  m.content || 'Open the source memory for the full text.',\n  'Source: ' + m.id\n].join('\\n')).join('\\n\\n') : 'No matching memories. Check the connected Brain account or refine the project query and run again.' }}"
+            }
+          ]
+        },
+        "options": {}
+      }
     }
   ],
   "connections": {
@@ -43,6 +81,17 @@
         [
           {
             "node": "Recall project context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recall project context": {
+      "main": [
+        [
+          {
+            "node": "Format weekly brief",
             "type": "main",
             "index": 0
           }

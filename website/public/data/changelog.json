@@ -46,7 +46,7 @@
         ]
       }
     ],
-    "note": null
+    "note": "An export file no longer carries your Brain Cloud login, device settings are never taken from the cloud or an import, and `brain forget` works. The docs were reviewed end to end."
   },
   {
     "version": "0.8.2",
@@ -60,7 +60,7 @@
         ]
       }
     ],
-    "note": null
+    "note": "Forgotten memories stay recoverable everywhere, including in Claude and ChatGPT, and a deep erasure now reaches your other devices."
   },
   {
     "version": "0.8.1",
@@ -73,7 +73,7 @@
         ]
       }
     ],
-    "note": null
+    "note": "Fixes the CLI asking you to log in again shortly after a push."
   },
   {
     "version": "0.8.0",
@@ -108,7 +108,7 @@
         ]
       }
     ],
-    "note": null
+    "note": "Cloud sync now merges memory by memory, so a memory saved from Claude or ChatGPT no longer blocks or overwrites the ones saved on your computer."
   },
   {
     "version": "0.7.0",

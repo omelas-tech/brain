@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Security
+- **Connector sign-in page escapes every value it shows.** A self-registered OAuth client's name, the page title and the host name are escaped, and data passed to the page script cannot close it. Every sign-in page, whichever provider renders it, now refuses to be framed by another site and is not cached.
+- **One request can no longer start an unbounded number of engine processes.** The connector refuses JSON-RPC batches over 8 messages, runs at most 2 engine processes per brain and 8 in total (more calls wait in a short queue, then are refused), and kills any engine process after 30 seconds. The systemd unit sets memory, swap, task and CPU ceilings, which also bound the archives staged on the `/run` tmpfs. All limits can be tuned with `CONNECTOR_ENGINE_*`, `CONNECTOR_MCP_MAX_BATCH` and `CONNECTOR_MAX_*` variables.
+- **Brain archives pulled by the connector are size-checked.** A download over 64 MiB, or an archive that would inflate past 512 MiB or 200,000 entries, is refused before anything is written.
+- **Two refreshes with one refresh token no longer create two logins.** When both requests pass the checks before either rotates the token, the second now receives the same successor as the first inside the grace window, and is treated as token reuse outside it.
+- **A failure after OIDC approval returns to the client.** It used to leave the browser on an error page. The approval endpoint is also rate-limited.
+
+### Fixed
+- The website changelog shows the release notes for 0.8.0 to 0.8.3 again; they had been dropped when CI started rebuilding the changelog from this file.
+
 ## [0.8.4] - 2026-12-05
 
 This release tightens memory access in OpenClaw and local hooks, adds explicit OIDC app consent, and updates the self-hosted store and release pipelines.
@@ -18,6 +28,8 @@ This release tightens memory access in OpenClaw and local hooks, adds explicit O
 - The connector stages temporary archives under its private systemd runtime directory. VPS releases use committed files. Website releases use a locked deployment tool and verify both downloadable plugins against their sources.
 
 ## [0.8.3] - 2026-12-05
+
+An export file no longer carries your Brain Cloud login, device settings are never taken from the cloud or an import, and `brain forget` works. The docs were reviewed end to end.
 
 ### Security
 - **`brain cloud pull --overwrite` and `brain restore --from cloud` no longer take device settings from the store.** `config.json` holds this device's quarantine and consent settings (`quarantine_mode`, `sensitive_topics`). Both commands used to write the store's copy over the local one, so a tampered or simply different archive could switch quarantine off. They now leave it as it is, as a merge already did. A new device starts from the defaults.
@@ -38,16 +50,22 @@ This release tightens memory access in OpenClaw and local hooks, adds explicit O
 
 ## [0.8.2] - 2026-12-05
 
+Forgotten memories stay recoverable everywhere, including in Claude and ChatGPT, and a deep erasure now reaches your other devices.
+
 ### Changed
 - **The archive of forgotten memories syncs.** The CLI left `_archived/` out of every upload while the hosted connector included it, so a CLI upload removed the connector's archived copies and a memory forgotten in Claude or ChatGPT could no longer be recovered there. `brain cloud sync`, `push` and `pull` now carry the archive and merge it entry by entry. A store copy with no archive at all (an upload from an older version) never removes anything from the archive on this device, and a sync that would remove more than a fifth of the archived memories stops unless `--allow-deletions` is given. `pull --overwrite` and `restore` leave the local archive as it is. Forgotten memories are therefore stored in the cloud until they are erased with `/brain:forget --deep`.
 - **A deep erasure now reaches the other devices.** A memory erased on one device used to stay archived on the others. It is now removed from the store and, over the following syncs, from their archives, and an archived copy uploaded by another device is not taken back.
 
 ## [0.8.1] - 2026-12-05
 
+Fixes the CLI asking you to log in again shortly after a push.
+
 ### Fixed
 - **`brain cloud push` no longer ends the session it just renewed.** A cloud session is renewed every fifteen minutes, and each renewal replaces the saved refresh token. `push`, `pull --overwrite`, `restore` and `use` wrote back the copy of the config they had read before renewing, so the used token was saved over the new one. The next command was then refused with "Token refresh failed. Run cloud login again", and the server ended the session. Every such write now starts from the config on disk.
 
 ## [0.8.0] - 2026-12-05
+
+Cloud sync now merges memory by memory, so a memory saved from Claude or ChatGPT no longer blocks or overwrites the ones saved on your computer.
 
 ### Added
 - **`brain cloud sync`: push and pull now merge.** Sync used to move the whole brain as one archive, so whichever side wrote last replaced the other: a memory saved from Claude or ChatGPT made the next `brain cloud push` fail, and the two ways out both lost data (`pull` dropped local memories from the index, `push --force` discarded the chat app's). Sync now merges memory by memory. A memory on one side only ends up on both; a memory forgotten on one side is removed from the store and moved to `_archived/` on other devices; when both sides changed a memory the newer one wins, and if both edited its text the other version is kept in `.cloud/conflicts/`. `brain cloud push` merges by itself when the store has moved, `brain cloud pull` merges instead of overwriting (`--overwrite` keeps the old behaviour, now with a backup first), and `brain cloud sync` does both directions in one step. A backup is written to `.cloud/backups/` before anything local changes, and a merge that fails part-way undoes its own steps. A memory moved or rewritten on one device and only recalled on another keeps the move and the rewrite. A sync or push that would remove more than a fifth of the brain, on either side, stops unless `--allow-deletions` is given. The first sync after upgrading has no record of the last shared state, so it keeps everything from both sides and removes nothing.
