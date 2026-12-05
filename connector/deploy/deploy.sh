@@ -9,12 +9,11 @@ VPS="${VPS:?set VPS=user@host (the box running brain-cloud)}"
 DEST=/opt/brain-connector
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"   # brain repo root
 
-# This script ships the WORKING TREE, not a commit. Refuse to send uncommitted
-# changes to production by accident. Deploy from a clean checkout instead:
-#   git worktree add /tmp/brain-deploy HEAD && VPS=... bash /tmp/brain-deploy/connector/deploy/deploy.sh
-# ALLOW_DIRTY=1 overrides.
+# Only files from the selected commit are eligible for deployment. Warn about
+# pending changes by default; ALLOW_DIRTY=1 still ships the committed bytes.
+revision="$(git -C "$REPO" rev-parse --verify 'HEAD^{commit}')"
 if [ "${ALLOW_DIRTY:-0}" != "1" ]; then
-  dirty="$(git -C "$REPO" status --porcelain -- bin src connector store/lib 2>/dev/null || true)"
+  dirty="$(git -C "$REPO" status --porcelain -- bin src connector store/lib)"
   if [ -n "$dirty" ]; then
     echo "Refusing to deploy: uncommitted changes under bin/, src/, connector/ or store/lib/:" >&2
     echo "$dirty" >&2
@@ -23,12 +22,16 @@ if [ "${ALLOW_DIRTY:-0}" != "1" ]; then
   fi
 fi
 
-echo "→ syncing engine + connector to $VPS:$DEST"
-rsync -az --delete "$REPO/bin/" "$VPS:$DEST/bin/"
-rsync -az --delete "$REPO/src/" "$VPS:$DEST/src/"
-rsync -az --delete --exclude node_modules --exclude .env "$REPO/connector/" "$VPS:$DEST/connector/"
+stage="$(mktemp -d)"
+trap 'rm -rf -- "$stage"' EXIT
+git -C "$REPO" archive "$revision" -- bin src connector store/lib | tar -xf - -C "$stage"
+
+echo "→ syncing $revision to $VPS:$DEST"
+rsync -az --delete "$stage/bin/" "$VPS:$DEST/bin/"
+rsync -az --delete "$stage/src/" "$VPS:$DEST/src/"
+rsync -az --delete --exclude node_modules --exclude .env --exclude '.env.*' "$stage/connector/" "$VPS:$DEST/connector/"
 ssh "$VPS" "mkdir -p $DEST/store/lib"
-rsync -az --delete "$REPO/store/lib/" "$VPS:$DEST/store/lib/"
+rsync -az --delete "$stage/store/lib/" "$VPS:$DEST/store/lib/"
 
 echo "→ installing deps + (re)starting service"
 ssh "$VPS" bash -s <<'REMOTE'
