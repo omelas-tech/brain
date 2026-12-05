@@ -135,7 +135,7 @@ hook's `HOOK.md` for its table.
 | Tool             | What it does                                                                              |
 | ---------------- | ----------------------------------------------------------------------------------------- |
 | `memory_search`  | Deterministic recall over `~/.brain` via `brain recall`; auto-reinforces returned memories |
-| `memory_get`     | Bounded excerpt read of a memory file by its relative brain path                           |
+| `memory_get`     | Bounded excerpt of a currently visible memory by ID or exact indexed path (requires a CLI with `read-memory`)                           |
 | `brain_memorize` | Store classified memories (type, cognitive type, life-domain path, salience, tags)         |
 
 ## Troubleshooting

@@ -13,8 +13,6 @@
  * convention memory-core uses — and the plugin logs a single warning.
  */
 
-import fs from "node:fs/promises";
-import path from "node:path";
 import type {
   AgentToolResult,
   AnyAgentTool,
@@ -24,12 +22,12 @@ import type {
 import type { BrainPluginConfig } from "./config.js";
 import type { SessionTracker } from "./session-tracker.js";
 import {
+  runBrain,
   runMemorize,
   runRecall,
   runReinforce,
   shouldWarnUnavailable,
 } from "./lib/brain-exec.mjs";
-import { resolveBrainDir } from "./lib/contexts.mjs";
 import { MEMORIZE_TOOL_SCHEMA, validateMemorizePayload } from "./lib/memorize-schema.mjs";
 import { mapRecallResults } from "./lib/recall-map.mjs";
 
@@ -74,11 +72,12 @@ const MEMORY_SEARCH_SCHEMA = {
 const MEMORY_GET_SCHEMA = {
   type: "object",
   properties: {
+    id: { type: "string" },
     path: { type: "string" },
     from: { type: "integer", minimum: 1 },
     lines: { type: "integer", minimum: 1 },
   },
-  required: ["path"],
+  anyOf: [{ required: ["id"] }, { required: ["path"] }],
   additionalProperties: false,
 } as const;
 
@@ -163,50 +162,24 @@ export function createMemoryGetTool(deps: ToolDeps): AnyAgentTool {
     label: "Memory Get (Brain)",
     name: "memory_get",
     description:
-      "Read a memory file from the user's brain by the relative path returned by memory_search (e.g. personal/routines/morning.md). Returns a bounded excerpt with truncation info; pass from/lines for more.",
+      "Read a visible memory by its ID or the exact path returned by memory_search. Pass from and lines to page through its body.",
     parameters: MEMORY_GET_SCHEMA as unknown as Record<string, unknown>,
     execute: async (_toolCallId, params) => {
       const record = paramsRecord(params);
-      const relPath = typeof record.path === "string" ? record.path.trim() : "";
-      if (!relPath) return jsonResult({ error: "path is required" });
-
-      const brainDir = resolveBrainDir();
-      const resolved = path.resolve(brainDir, relPath);
-      // Path-traversal guard: the resolved file must stay inside ~/.brain.
-      if (resolved !== brainDir && !resolved.startsWith(brainDir + path.sep)) {
-        return jsonResult({ error: "path must be relative to the brain directory" });
+      const id = typeof record.id === "string" ? record.id.trim() : "";
+      const indexedPath = typeof record.path === "string" ? record.path.trim() : "";
+      if (!id && !indexedPath) return jsonResult({ error: "Provide a memory ID or indexed path." });
+      const from = typeof record.from === "number" ? record.from : 1;
+      const lines = typeof record.lines === "number" ? record.lines : DEFAULT_GET_LINES;
+      const result = await runBrain(
+        ["read-memory", id ? "--id" : "--path", id || indexedPath, String(from), String(lines)],
+        { bin: deps.config.brainBin },
+      );
+      if (!result.ok) {
+        if (result.code === "unavailable") warnUnavailableOnce(deps, result.error);
+        return unavailableResult("The installed brain CLI could not read this memory. Check the CLI version.");
       }
-
-      let content: string;
-      try {
-        content = await fs.readFile(resolved, "utf8");
-      } catch (err) {
-        const code = (err as NodeJS.ErrnoException).code;
-        if (code === "ENOENT") {
-          return jsonResult({
-            error: `memory not found: ${relPath}. It may be archived — try memory_search again or check _archived/.`,
-          });
-        }
-        return jsonResult({ error: `failed to read memory: ${String(err).slice(0, 200)}` });
-      }
-
-      const allLines = content.split("\n");
-      const from = typeof record.from === "number" && record.from >= 1 ? Math.floor(record.from) : 1;
-      const lineCount =
-        typeof record.lines === "number" && record.lines >= 1
-          ? Math.floor(record.lines)
-          : DEFAULT_GET_LINES;
-      const slice = allLines.slice(from - 1, from - 1 + lineCount);
-      const truncated = from - 1 + lineCount < allLines.length;
-      return jsonResult({
-        path: relPath,
-        content: slice.join("\n"),
-        fromLine: from,
-        lineCount: slice.length,
-        totalLines: allLines.length,
-        truncated,
-        ...(truncated ? { next: { from: from + slice.length } } : {}),
-      });
+      return jsonResult(result.value);
     },
   };
 }

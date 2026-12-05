@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import os from 'node:os';
+import bridge from '../../../bin/read-memory.js';
+
+test('memory_get accepts only the current catalogue entry and pages its body', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-get-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const brain = path.join(root, '.brain');
+  fs.mkdirSync(path.join(brain, 'personal'), { recursive: true });
+  const entry = { path: 'personal/note.md', title: 'Fixture' };
+  const id = 'mem_fixture';
+  const save = () => fs.writeFileSync(path.join(brain, 'index.json'), JSON.stringify({ memories: { [id]: entry } }));
+  const byId = () => bridge.readExcerpt('--id', id, 1, 1, root);
+  const byPath = key => bridge.readExcerpt('--path', key, 2, 1, root);
+  const memory = path.join(brain, entry.path);
+  fs.writeFileSync(memory, '---\nid: mem_fixture\n---\none\ntwo\n');
+  save();
+  const cli = fileURLToPath(new URL('../../../bin/brain.js', import.meta.url));
+  const output = execFileSync(process.execPath, [cli, 'read-memory', '--id', id, '2', '1'],
+    { env: { ...process.env, BRAIN_DIR: brain }, encoding: 'utf8' });
+  assert.equal(JSON.parse(output).content, 'two');
+  assert.equal(byId().content, 'one');
+  assert.deepEqual(byId().next, { from: 2 });
+  assert.equal(byPath(entry.path).content, 'two');
+  assert.ok(byPath('index.json').error);
+  entry.quarantined = true;
+  save();
+  assert.ok(byId().error);
+  entry.quarantined = false;
+  entry.sensitivity = 'sensitive';
+  save();
+  assert.ok(byPath(entry.path).error);
+  entry.sensitivity = 'standard';
+  save();
+  fs.writeFileSync(memory, '---\nid: different_fixture\n---\nunrelated\n');
+  assert.ok(byId().error);
+});

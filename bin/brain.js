@@ -27,6 +27,7 @@ const VERSION = require('../package.json').version;
 // leading subcommand token, then require the module (which executes on load).
 const DELEGATED = {
   recall: 'recall.js',
+  'read-memory': 'read-memory.js',
   reinforce: 'reinforce.js',
   supersede: 'supersede.js',
   memorize: 'memorize.js',
@@ -69,6 +70,8 @@ Memory
                               Deterministic recall (TF-IDF + decay + spreading)
   recall --context            Session-start recall from project context
   recall --reindex            Rebuild the search index
+  read-memory --id <id> [from] [lines]
+                              Read a visible memory from the catalogue
   memorize [--sync]           Store memories from a JSON payload on stdin
   reinforce <id> [<id>...]    Spaced reinforcement + Hebbian co-retrieval
   supersede <old> [<old>...] --by <new> [--valid-until ISO] [--dry-run]
