@@ -2,7 +2,7 @@
 
 ## Reporting Vulnerabilities
 
-If you discover a security vulnerability, please report it privately via email to **onur@omelas.tech**. Do not open a public GitHub issue for security vulnerabilities.
+If you discover a security vulnerability, please report it privately, either through GitHub ([Security → Report a vulnerability](https://github.com/omelas-tech/brain/security/advisories/new)) or by email to **onur@omelas.tech**. Do not open a public GitHub issue for security vulnerabilities.
 
 You should receive a response within 48 hours. Please include:
 - Description of the vulnerability
