@@ -381,6 +381,12 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
           "third-party content. Non-user origins are confidence-capped at write and down-weighted at " +
           "recall; 'tool-output' and 'external' writes are held for verification.",
         ),
+        sensitivity: z.enum(["standard", "sensitive", "blocked"]).optional().describe(
+          "Classify the memory's contents. Use sensitive for health, race, ethnicity, religion, " +
+          "politics, gender identity, or sexual orientation. These require the user's opt-in or " +
+          "per-memory approval. Use blocked for government IDs, criminal history, or immigration " +
+          "status. Brain refuses to store blocked content.",
+        ),
         valid_from: z.string().optional().describe(
           "ISO date the fact became true, when that differs from the time of recording " +
           "(e.g. 'starting in March'). Unset means the fact has no start bound.",
@@ -405,11 +411,11 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
       },
       annotations: { title: "Memorize", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
-    async ({ content, title, type, tags, origin, valid_from, valid_until, supersedes, authorized_by }) => {
+    async ({ content, title, type, tags, origin, sensitivity, valid_from, valid_until, supersedes, authorized_by }) => {
       if (!hasScope(session, "brain.write")) return scopeError("brain_memorize");
       await ensureFresh();
       const { result: stored, sync } = await writeThenSync(() => memorize(session.brainDir, {
-        content, title, type, tags, origin, valid_from, valid_until, supersedes, authorized_by,
+        content, title, type, tags, origin, sensitivity, valid_from, valid_until, supersedes, authorized_by,
       }));
       // A low-trust or lint-flagged write lands pending verification — say so,
       // so the user knows it won't be treated as established fact yet.

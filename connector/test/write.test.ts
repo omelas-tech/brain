@@ -138,6 +138,23 @@ async function main() {
     assert.match(forgetAgain.content[0].text, /^Already archived/);
     log(`⑦ brain_forget replayed → already archived, no error`);
 
+    const sensitive: any = await client.callTool({
+      name: "brain_memorize",
+      arguments: { content: "Remember the violet folder.", origin: "user", sensitivity: "sensitive" },
+    });
+    assert.equal(sensitive.structuredContent.stored.sensitivity, "sensitive");
+    assert.equal(sensitive.structuredContent.stored.sensitive_opt_out, true);
+    assert.equal(sensitive.structuredContent.stored.quarantine_pending, true);
+
+    const blocked: any = await client.callTool({
+      name: "brain_memorize",
+      arguments: { content: "Remember the orange folder.", origin: "user", sensitivity: "blocked" },
+    });
+    assert.equal(blocked.isError, true);
+    assert.match(blocked.content[0].text, /classified "blocked"/);
+    const index = JSON.parse(fs.readFileSync(path.join(brainDir, "index.json"), "utf8"));
+    assert.deepEqual(Object.keys(index.memories), [sensitive.structuredContent.stored.id]);
+
     await client.close();
     console.log("\n✅ PHASE 2 (writes): memorize → recall → pin/unpin → forget(archive), all through the connector.");
   } finally {

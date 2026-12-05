@@ -46,6 +46,7 @@ export interface MemorizeInput {
   title?: string;
   type?: string;       // decision | insight | goal | experience | learning | relationship | preference | observation
   tags?: string[];
+  sensitivity?: "standard" | "sensitive" | "blocked";
   category?: string;   // top-level area; defaults to "captured" (reorganized later by sleep)
   project?: string;
   origin?: string;     // user | agent-inferred | tool-output | external (see ORIGINS)
@@ -78,6 +79,7 @@ export async function memorize(brainDir: string, m: MemorizeInput): Promise<any>
     confidence: 0.8,
     source: "Claude connector",
     ...(m.origin && ORIGINS.has(m.origin) ? { origin: m.origin } : {}),
+    ...(m.sensitivity ? { sensitivity: m.sensitivity } : {}),
     ...(m.valid_from ? { valid_from: m.valid_from } : {}),
     ...(m.valid_until ? { valid_until: m.valid_until } : {}),
     ...(m.supersedes?.length ? { supersedes: m.supersedes } : {}),
