@@ -304,6 +304,19 @@ describe('credentials and device settings stay on the device', () => {
   beforeEach(setup);
   afterEach(teardown);
 
+  it('preflights all destinations before preview or restore', () => {
+    fs.symlinkSync(brainDir, path.join(brainDir, 'linked'), 'dir');
+    for (const name of ['./config.json', 'linked/config.json']) {
+      const files = { 'new.md': 'ordinary fixture', [name]: '{}' };
+      fs.writeFileSync(exportPath, JSON.stringify({ files }));
+      assert.throws(() => previewImport(exportPath, brainDir), /Invalid/);
+      for (const mode of ['merge', 'overwrite']) {
+        assert.throws(() => importBrain(exportPath, brainDir, null, { mode }), /Invalid/);
+        assert.equal(fs.existsSync(path.join(brainDir, 'new.md')), false);
+      }
+    }
+  });
+
   it('an export leaves out the cloud session, the signing key and the Git sync state', () => {
     for (const d of ['.cloud', '.local', '.sync']) fs.mkdirSync(path.join(brainDir, d), { recursive: true });
     fs.writeFileSync(path.join(brainDir, '.cloud', 'config.json'), '{"access_token":"SECRET-TOKEN"}');

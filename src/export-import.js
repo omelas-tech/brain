@@ -84,21 +84,40 @@ function collectFiles(dir, brainDir, files) {
   }
 }
 
-/**
- * Reject export entries whose path would land outside ~/.brain/ — absolute
- * paths or any `..` segment. A hostile .brain-export must fail loudly, not
- * write ~/.ssh/authorized_keys.
- *
- * @param {string} relPath - Forward-slash relative path from the export file
- * @returns {string} The OS-native relative path
- * @throws {Error} on traversal
- */
-function safeNativePath(relPath) {
-  const segments = relPath.split('/');
-  if (relPath.startsWith('/') || /^[a-zA-Z]:/.test(relPath) || segments.includes('..') || segments.includes('')) {
-    throw new Error(`Invalid path in export file (traversal): ${relPath}`);
+// Portable exports use canonical forward-slash names. Reject platform aliases
+// before deciding whether a destination belongs to protected device state.
+function planImport(files, brainDir) {
+  const planned = [];
+  const names = new Set();
+  for (const [relPath, content] of Object.entries(files)) {
+    const parts = relPath.split('/');
+    const invalid = parts.some(part => !part || part === '.' || part === '..' ||
+      /[\\:\x00-\x1f<>|"?*]|[. ]$/.test(part) || /~\d+(?:\.|$)/.test(part) ||
+      /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part));
+    if (invalid) throw new Error('Invalid path in export file (traversal or nonportable name)');
+    if (neverImported(relPath)) {
+      planned.push({ relPath, ignored: true });
+      continue;
+    }
+    const key = relPath.normalize('NFC').toLowerCase();
+    if (names.has(key) || typeof content !== 'string') throw new Error('Invalid or duplicate export entry');
+    names.add(key);
+    let destPath = brainDir;
+    for (const [i, part] of parts.entries()) {
+      destPath = path.join(destPath, part);
+      const st = fs.lstatSync(destPath, { throwIfNoEntry: false });
+      if (st && (i === parts.length - 1 ? !st.isFile() || st.nlink !== 1 : !st.isDirectory())) {
+        throw new Error('Invalid destination type in export file');
+      }
+    }
+    planned.push({ relPath, destPath, content });
   }
-  return segments.join(path.sep);
+  for (const name of names) {
+    for (let parent = path.posix.dirname(name); parent !== '.'; parent = path.posix.dirname(parent)) {
+      if (names.has(parent)) throw new Error('Conflicting file and directory in export');
+    }
+  }
+  return planned;
 }
 
 /**
@@ -147,14 +166,11 @@ function importBrain(inputPath, brainDir, passphrase, options = {}) {
   let imported = 0;
   let skipped = 0;
 
-  for (const [relPath, content] of Object.entries(payload.files)) {
-    // Convert forward-slash paths to OS-native, refusing traversal
-    const nativePath = safeNativePath(relPath);
-    if (neverImported(relPath)) {
+  for (const { ignored, destPath, content } of planImport(payload.files, brainDir)) {
+    if (ignored) {
       skipped++;
       continue;
     }
-    const destPath = path.join(brainDir, nativePath);
 
     if (mode === 'merge' && fs.existsSync(destPath)) {
       // In merge mode, only import if the export's file is newer
@@ -208,20 +224,16 @@ function previewImport(inputPath, brainDir, passphrase) {
     throw new Error('Invalid export format: missing files object.');
   }
 
-  const files = Object.keys(payload.files);
+  const files = planImport(payload.files, brainDir);
   const newFiles = [];
   const existingFiles = [];
   const ignoredFiles = [];
 
-  for (const relPath of files) {
-    // Same traversal guard as importBrain — the preview is what the agent
-    // shows the user, so a hostile export must fail here too, not look benign.
-    const nativePath = safeNativePath(relPath);
-    if (neverImported(relPath)) {
+  for (const { relPath, destPath, ignored } of files) {
+    if (ignored) {
       ignoredFiles.push(relPath);
       continue;
     }
-    const destPath = path.join(brainDir, nativePath);
     if (fs.existsSync(destPath)) {
       existingFiles.push(relPath);
     } else {
