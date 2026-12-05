@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const crypto = require('crypto');
 
 const { createVerifier, looksLikeJwt, OidcError } = require('../lib/oidc');
+const { UserStore } = require('../lib/auth');
 const { startMockIssuer, makeKey, sign } = require('./mock-issuer');
 const { client, plainFetch, startReferenceStore, sampleArchive } = require('../conformance/helpers');
 
@@ -170,6 +171,23 @@ describe('the store accepts ID tokens', () => {
   it('advertises the capability', async () => {
     const { data } = await client(ref.url, null).json('GET', '/health');
     assert.ok(data.capabilities.includes('oidc'));
+  });
+
+  it('keeps a removed identity blocked across cached requests, new tokens and store reloads', async () => {
+    const claims = { sub: 'offboarded' };
+    const api = client(ref.url, idp.idToken(claims));
+    const { data: { user } } = await api.json('GET', '/auth/me');
+    const operator = new UserStore(ref.dataDir);
+    const { token } = operator.rotate(user.id);
+    operator.remove(user.id);
+    assert.equal((await api.json('GET', '/auth/me')).status, 401);
+    const renewed = client(ref.url, idp.idToken({ ...claims, nonce: 'renewed' }));
+    assert.equal((await renewed.json('GET', '/auth/me')).status, 401);
+    assert.equal((await client(ref.url, token).json('GET', '/auth/me')).status, 401);
+    const reopened = new UserStore(ref.dataDir);
+    assert.equal(reopened.upsertOidc(idp.issuer, claims), null);
+    assert.equal(reopened.find(user.id), null);
+    assert.equal(reopened.remove(user.id).id, user.id);
   });
 
   it('creates the user and a first brain on first sign-in, and recognises them afterwards', async () => {

@@ -191,8 +191,13 @@ key somewhere separate from the backups, and do not lose it.
   to disk.
 - **Failed logins are rate limited** by client address, at the store and at the
   connector's sign-in endpoint.
-- **Removing or rotating a user at the store ends their connector sessions** at
-  the next silent renewal, within the hour.
+- **Remove a store user to revoke store access.** For an OIDC user, removal
+  blocks that issuer and subject from signing in again, including with a fresh
+  ID token. The block survives restarts and `--purge`. Preserve the
+  `blocked-oidc/` directory in store backups. For OIDC accounts removed before
+  upgrading, run `brain-store user remove <oidc user id>` again to record the
+  block. Token rotation revokes just the previous static token. Already-issued
+  connector access tokens may remain usable until expiry.
 
 Report security problems privately: see [SECURITY.md](../SECURITY.md).
 

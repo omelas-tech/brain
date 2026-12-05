@@ -186,9 +186,11 @@ function createStore(opts) {
     const key = crypto.createHash('sha256').update(token).digest('hex');
     const hit = oidcSeen.get(key);
     const nowMs = Date.now();
-    if (hit && hit.until > nowMs) return hit.user;
+    if (hit && hit.until > nowMs) return users.isOidcBlocked(hit.user.id) ? null : hit.user;
     const claims = await oidc.verify(token);
-    const { user, created } = users.upsertOidc(opts.oidc.issuer, claims);
+    const provisioned = users.upsertOidc(opts.oidc.issuer, claims);
+    if (!provisioned) return null;
+    const { user, created } = provisioned;
     if (created) storage.createBrain(user.id, 'default');
     if (oidcSeen.size > 1000) oidcSeen.clear();
     // Never trust the cached verdict past the token's own expiry.

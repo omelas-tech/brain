@@ -18,6 +18,7 @@ const path = require('path');
 const USERS_FILE = 'users.json';
 const TOKEN_PREFIX = 'bst_';
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const OIDC_ID_RE = /^oidc_[A-Za-z0-9_-]{16}$/;
 
 function sha256Hex(text) {
   return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
@@ -34,6 +35,7 @@ function newUserId() {
 class UserStore {
   constructor(dataDir) {
     this.file = path.join(dataDir, USERS_FILE);
+    this.blockedOidcDir = path.join(dataDir, 'blocked-oidc');
     this.users = [];
     this.loadedSig = '';
     fs.mkdirSync(dataDir, { recursive: true });
@@ -108,18 +110,26 @@ class UserStore {
     return { user: publicUser(user), token };
   }
 
+  // Keep revocations separate from users.json so a concurrent provisioning
+  // write cannot undo an operator's removal.
+  isOidcBlocked(id) {
+    return OIDC_ID_RE.test(id) &&
+      Boolean(fs.statSync(path.join(this.blockedOidcDir, id), { throwIfNoEntry: false }));
+  }
+
   /**
    * Find or create the user behind a verified OpenID Connect identity. The id is
    * derived from issuer and subject, so the same person always maps to the same
    * user, and two issuers can never collide. OIDC users have no static token
    * unless the operator issues one with `user rotate`.
    *
-   * @returns {{user: Object, created: boolean}}
+   * @returns {{user: Object, created: boolean}|null} null for a removed identity
    */
   upsertOidc(issuer, claims) {
     this.refresh();
     const id = 'oidc_' + crypto.createHash('sha256')
       .update(issuer + '|' + claims.sub, 'utf8').digest('base64url').slice(0, 16);
+    if (this.isOidcBlocked(id)) return null;
     const email = typeof claims.email === 'string' ? claims.email : '';
     let user = this.users.find((u) => u.id === id);
     if (user) {
@@ -143,7 +153,13 @@ class UserStore {
 
   remove(nameOrId) {
     const user = this.find(nameOrId);
-    if (!user) throw new Error(`no such user: ${nameOrId}`);
+    const id = user ? user.id : nameOrId;
+    if (OIDC_ID_RE.test(id)) {
+      fs.mkdirSync(this.blockedOidcDir, { recursive: true, mode: 0o700 });
+      fs.closeSync(fs.openSync(path.join(this.blockedOidcDir, id), 'a', 0o600));
+      // Operators can also block an ID whose record was removed before upgrade.
+      if (!user) return { id, name: id };
+    } else if (!user) throw new Error(`no such user: ${nameOrId}`);
     this.users = this.users.filter((u) => u.id !== user.id);
     this.save();
     return publicUser(user);
@@ -163,7 +179,7 @@ class UserStore {
       const stored = Buffer.from(String(user.token_sha256 || ''), 'hex');
       if (stored.length === presented.length && crypto.timingSafeEqual(stored, presented)) match = user;
     }
-    return match ? publicUser(match) : null;
+    return match && !this.isOidcBlocked(match.id) ? publicUser(match) : null;
   }
 }
 
