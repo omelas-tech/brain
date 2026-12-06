@@ -178,3 +178,36 @@ describe('recall CLI: relevance floor', () => {
     assert.equal(r.json.length, 3, 'context mode must not apply the relevance floor');
   });
 });
+
+describe('recall CLI: exact titles in other writing systems', () => {
+  beforeEach(() => { setup(); initBrain(); });
+  afterEach(teardown);
+
+  const TITLES = ['deployment target', 'リリース予定', '部署目标', 'срок выпуска', 'Dağıtım hedefi'];
+
+  it('recalls each memory by its exact title', () => {
+    seed(TITLES.map((title, i) => ({
+      title, content: title, type: 'decision', cognitive_type: 'semantic',
+      path: `professional/title-${i}.md`, tags: [],
+    })));
+    for (const title of TITLES) {
+      const r = recall([title, '--top', '1']);
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.json.length, 1, `no result for "${title}"`);
+      assert.equal(r.json[0].title, title);
+    }
+  });
+
+  it('rebuilds an index written by the ASCII-only tokenizer', () => {
+    seed([{ title: '部署目标', content: '部署目标', type: 'decision', cognitive_type: 'semantic', path: 'professional/zh.md', tags: [] }]);
+    const file = path.join(brainDir, 'search-index.json');
+    const old = JSON.parse(fs.readFileSync(file, 'utf-8'));
+    for (const doc of Object.values(old.documents)) { doc.tf = {}; doc.length = 0; }
+    old.df = {};
+    old.version = 1;
+    fs.writeFileSync(file, JSON.stringify(old));
+    const r = recall(['部署目标', '--top', '1']);
+    assert.equal(r.json[0]?.title, '部署目标');
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf-8')).version, 2);
+  });
+});

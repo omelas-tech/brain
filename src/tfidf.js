@@ -75,21 +75,71 @@ function stem(word) {
   return word;
 }
 
+// Bump when tokenize() changes how text maps to terms: an index built by an
+// older tokenizer is treated as stale and rebuilt on the next recall.
+//   1 — ASCII only (dropped every non-ASCII letter)
+//   2 — Unicode letters, Latin diacritics folded, CJK split into bigrams
+const TOKENIZER_VERSION = 2;
+
+// Scripts written without spaces between words. Runs of these are split into
+// overlapping character bigrams, which index the same way for a short query
+// and a long body, so an exact title always matches itself.
+const UNSPACED_RUN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u30FC]+/gu;
+const UNSPACED_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u30FC]/u;
+const ASCII_WORD = /^[a-z0-9_-]+$/;
+
+// Latin letters with no Unicode decomposition, folded to their usual ASCII
+// spelling so "dagitim" finds "dağıtım" and "strasse" finds "straße".
+const LATIN_FOLD = { 'ı': 'i', 'ß': 'ss', 'ø': 'o', 'æ': 'ae', 'œ': 'oe', 'đ': 'd', 'ð': 'd', 'ł': 'l', 'þ': 'th' };
+const LATIN_FOLD_RE = new RegExp(`[${Object.keys(LATIN_FOLD).join('')}]`, 'g');
+
+/** Normalize, lowercase and fold Latin diacritics (é→e, ü→u, ş→s, İ→i). */
+function normalizeText(text) {
+  return String(text)
+    .normalize('NFKC')
+    .toLowerCase()
+    .normalize('NFD')
+    // Strip combining marks only after Latin letters: in other scripts
+    // (Japanese dakuten, Devanagari vowel signs) they carry meaning.
+    .replace(/(\p{Script=Latin})\p{M}+/gu, '$1')
+    .normalize('NFC')
+    .replace(LATIN_FOLD_RE, (c) => LATIN_FOLD[c]);
+}
+
+/** Overlapping bigrams of a run of unspaced-script characters. */
+function bigrams(run) {
+  const chars = Array.from(run);
+  if (chars.length === 1) return chars;
+  const out = [];
+  for (let i = 0; i < chars.length - 1; i++) out.push(chars[i] + chars[i + 1]);
+  return out;
+}
+
 /**
- * Tokenize text into stemmed terms, filtering stopwords.
+ * Tokenize text into terms. English words are stemmed and stopword-filtered;
+ * words in other scripts are kept whole, and Chinese/Japanese runs become
+ * character bigrams.
  *
  * @param {string} text - Input text
- * @returns {string[]} Array of stemmed tokens
+ * @returns {string[]} Array of tokens
  */
 function tokenize(text) {
   if (!text) return [];
 
-  return text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s_-]/g, ' ')   // strip punctuation
-    .split(/\s+/)                       // split on whitespace
-    .filter((w) => w.length >= 2 && !STOPWORDS.has(w))
-    .map(stem);
+  const tokens = [];
+  // Separate unspaced-script runs from neighbouring words ("API連携" → "api", "連携").
+  const spaced = normalizeText(text).replace(UNSPACED_RUN, ' $& ');
+  for (const word of spaced.split(/[^\p{L}\p{M}\p{N}_-]+/u)) {
+    if (!word) continue;
+    if (UNSPACED_CHAR.test(word)) {
+      tokens.push(...bigrams(word));
+    } else if (ASCII_WORD.test(word)) {
+      if (word.length >= 2 && !STOPWORDS.has(word)) tokens.push(stem(word));
+    } else if (Array.from(word).length >= 2) {
+      tokens.push(word);
+    }
+  }
+  return tokens;
 }
 
 /**
@@ -235,7 +285,7 @@ function writeSearchIndex(brainDir, searchIndex) {
  */
 function createSearchIndex() {
   return {
-    version: 1,
+    version: TOKENIZER_VERSION,
     doc_count: 0,
     documents: {},    // memoryId → { tf: {term→count}, length: N }
     df: {},           // term → number of documents containing it
@@ -474,6 +524,7 @@ function rebuildIndex(brainDir, index) {
  */
 function isSearchIndexStale(searchIndex, index) {
   if (!searchIndex || !searchIndex.documents) return true;
+  if ((searchIndex.version || 1) !== TOKENIZER_VERSION) return true;
   const memIds = Object.keys((index && index.memories) || {});
   const docCount = searchIndex.doc_count != null
     ? searchIndex.doc_count
@@ -487,6 +538,7 @@ module.exports = {
   // Core primitives
   tokenize,
   stem,
+  TOKENIZER_VERSION,
   termFrequencies,
   computeTfidfVector,
   cosineSimilarity,

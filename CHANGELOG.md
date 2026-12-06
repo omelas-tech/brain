@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **A failure after OIDC approval returns to the client.** It used to leave the browser on an error page. The approval endpoint is also rate-limited.
 
 ### Fixed
+- **Recall works in every writing system.** The search index used to drop every letter outside ASCII, so a memory titled `部署目标`, `リリース予定` or `срок выпуска` could not be found even by its exact title, and accented words such as `dağıtım` or `geprüft` were split into fragments. Words in any script are now indexed, Latin accents are folded (`dagitim` finds `dağıtım`, `strasse` finds `straße`), and Chinese and Japanese text is indexed as character pairs. English results are unchanged. The existing search index is rebuilt automatically on the first recall after upgrading.
 - The website changelog shows the release notes for 0.8.0 to 0.8.3 again; they had been dropped when CI started rebuilding the changelog from this file.
 
 ## [0.8.4] - 2026-12-05

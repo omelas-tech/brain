@@ -548,3 +548,57 @@ describe('tokenize guards', () => {
     assert.deepEqual(tokenize('the and of a to'), []);
   });
 });
+
+// ===========================================================================
+// tokenize — non-English text
+// ===========================================================================
+describe('tokenize: Unicode', () => {
+  const { search: tfSearch, bm25Search: bm25, createSearchIndex: create, addDocument: add, isSearchIndexStale: stale, TOKENIZER_VERSION } = require('../src/tfidf');
+
+  it('keeps Cyrillic, Greek, Devanagari and Hangul words', () => {
+    assert.deepEqual(tokenize('срок выпуска'), ['срок', 'выпуска']);
+    assert.deepEqual(tokenize('Ημερομηνία κυκλοφορίας').length, 2);
+    assert.deepEqual(tokenize('नमस्ते दुनिया'), ['नमस्ते', 'दुनिया']);
+    assert.deepEqual(tokenize('배포 대상'), ['배포', '대상']);
+  });
+
+  it('folds Latin diacritics so accented and plain spellings match', () => {
+    assert.deepEqual(tokenize('Dağıtım hedefi'), tokenize('dagitim hedefi'));
+    assert.deepEqual(tokenize('Änderungen geprüft'), tokenize('anderungen gepruft'));
+    assert.deepEqual(tokenize('Straße'), ['strasse']);
+    assert.deepEqual(tokenize('İSTANBUL'), tokenize('istanbul'));
+  });
+
+  it('splits Chinese and Japanese runs into bigrams, apart from adjacent Latin', () => {
+    assert.deepEqual(tokenize('部署目标'), ['部署', '署目', '目标']);
+    assert.deepEqual(tokenize('API連携'), ['api', '連携']);
+    assert.deepEqual(tokenize('予'), ['予']);
+  });
+
+  it('leaves English tokenization unchanged', () => {
+    assert.deepEqual(tokenize('deployment target'), ['deploy', 'target']);
+    assert.deepEqual(tokenize('the connections, pooling!'), [stem('connections'), stem('pooling')]);
+  });
+
+  for (const title of ['リリース予定', '部署目标', 'срок выпуска', 'Dağıtım hedefi', 'deployment target']) {
+    it(`finds the exact title "${title}" first among other-language memories`, () => {
+      const idx = create();
+      const titles = ['リリース予定', '部署目标', 'срок выпуска', 'Dağıtım hedefi', 'deployment target'];
+      titles.forEach((t, i) => add(idx, `m${i}`, { title: t, body: t, tags: [] }));
+      const want = `m${titles.indexOf(title)}`;
+      const best = (scores) => Object.entries(scores).sort((a, b) => b[1] - a[1])[0]?.[0];
+      assert.equal(best(tfSearch(idx, title)), want);
+      assert.equal(best(bm25(idx, title)), want);
+    });
+  }
+
+  it('treats an index built by an older tokenizer as stale', () => {
+    const index = { memories: { m0: {} } };
+    const idx = create();
+    add(idx, 'm0', { title: 'x y', body: '', tags: [] });
+    assert.equal(idx.version, TOKENIZER_VERSION);
+    assert.equal(stale(idx, index), false);
+    assert.equal(stale({ ...idx, version: 1 }, index), true);
+    assert.equal(stale({ ...idx, version: undefined }, index), true);
+  });
+});
