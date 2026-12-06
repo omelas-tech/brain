@@ -3,20 +3,25 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "description": "Brain Memory — Claude connector (remote MCP server). Reuses the brain-memory recall engine; exposes scored recall + status as MCP tools over streamable HTTP.",
+  "description": "Brain Memory \u2014 Claude connector (remote MCP server). Reuses the brain-memory recall engine; exposes scored recall + status as MCP tools over streamable HTTP.",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "start": "tsx src/server.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsc --noEmit && tsx test/recall-flow.test.ts && tsx test/conformance.test.ts && tsx test/store.test.ts && tsx test/identity.test.ts && tsx test/freshness.test.ts && tsx test/brain-choice.test.ts && tsx test/write.test.ts && tsx test/recall-content.test.ts && tsx test/extract-safety.test.ts && tsx test/fail-closed-auth.test.ts && tsx test/ratelimit.test.ts && tsx test/purge.test.ts && tsx test/refresh.test.ts && tsx test/bitemporal.test.ts && tsx test/selfhost.test.ts && tsx test/oidc.test.ts && tsx test/discovery.test.ts && tsx test/inspector.test.ts && tsx test/first-write.test.ts && tsx test/skills.test.ts && tsx test/cimd.test.ts && tsx test/login-page.test.ts && tsx test/engine-limits.test.ts && tsx test/ssrf-guard.test.ts"
+    "test": "tsc --noEmit && tsx test/recall-flow.test.ts && tsx test/conformance.test.ts && tsx test/surface-snapshot.test.ts && tsx test/protocol-2026.test.ts && tsx test/store.test.ts && tsx test/identity.test.ts && tsx test/freshness.test.ts && tsx test/brain-choice.test.ts && tsx test/write.test.ts && tsx test/recall-content.test.ts && tsx test/extract-safety.test.ts && tsx test/fail-closed-auth.test.ts && tsx test/ratelimit.test.ts && tsx test/purge.test.ts && tsx test/refresh.test.ts && tsx test/bitemporal.test.ts && tsx test/selfhost.test.ts && tsx test/oidc.test.ts && tsx test/discovery.test.ts && tsx test/inspector.test.ts && tsx test/first-write.test.ts && tsx test/skills.test.ts && tsx test/cimd.test.ts && tsx test/login-page.test.ts && tsx test/engine-limits.test.ts && tsx test/ssrf-guard.test.ts"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
+    "@modelcontextprotocol/node": "^2.1.2",
+    "@modelcontextprotocol/server": "^2.4.0",
     "express": "^5.0.0",
-    "tar": "^7.4.3",
-    "zod": "^3.23.0"
+    "tar": "^8.1.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.4.0",
     "@types/express": "^5.0.0",
     "@types/node": "^22.0.0",
     "tsx": "^4.19.0",

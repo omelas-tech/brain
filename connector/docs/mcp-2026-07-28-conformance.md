@@ -1,6 +1,9 @@
 # MCP 2026-07-28 conformance — verified status
 
-**Verified 2026-08-16.** Reassess when the TypeScript SDK ships protocol support.
+**Updated 2026-12-06: supported.** The connector runs on the v2 TypeScript SDK
+(`@modelcontextprotocol/server` 2.4, `@modelcontextprotocol/node`) and serves
+2026-07-28 next to the 2025 revisions. The August assessment below is kept for the
+record; the table and checklist now show the current status.
 
 The 2026-07-28 specification is **final** (published Jul 28, 2026; RC locked May 21).
 Being conformant is the prerequisite for the Google *Gemini Enterprise Agent
@@ -8,22 +11,34 @@ Platform* managed-MCP catalog and for passing enterprise MCP discovery/registry
 scanners — the third distribution rail alongside the Anthropic surface and the
 `SKILL.md` route.
 
-## Headline: we are blocked on the SDK, not on our own code
+## How it is served
+
+- `createMcpHandler` (src/server.ts) builds a fresh server per request from one factory.
+  A 2026-07-28 request is served on the modern path (per-request `_meta` envelope,
+  `server/discover`); anything else goes to the SDK's stateless legacy fallback, which
+  answers `initialize` exactly as before.
+- **The directory clients are unaffected.** Claude and ChatGPT speak the 2025 protocols.
+  On those requests the tool list is byte-identical to what the v1 SDK served (draft-07
+  schemas, `additionalProperties: false`, `execution.taskSupport: "forbidden"`), so the
+  reviewed listings need no new review. `src/tool-schema.ts` does this, and
+  `test/surface-snapshot.test.ts` fails if the reviewed surface drifts.
+- `tools/list`, `resources/list` and `resources/templates/list` are `cacheScope: "public"`
+  with a 10-minute `ttlMs`: identical for every user, no user data. `server/discover`
+  stays `private` because its instructions vary per user (empty-brain guidance), and
+  skills stay `private` because they are per-user.
+- `test/protocol-2026.test.ts` drives a real 2026-07-28 client through discovery, the tool
+  list, recall, a write, the write-scope refusal and skills.
+
+## August 2026 assessment (historical)
 
 ```
 @modelcontextprotocol/sdk@1.29.0 (installed)  LATEST_PROTOCOL_VERSION = 2025-11-25
 @modelcontextprotocol/sdk@1.30.0 (latest)     LATEST_PROTOCOL_VERSION = 2025-11-25
 ```
 
-Neither version defines `cacheScope`, `ttlMs`, `CacheableResult`, or
-`server/discover` anywhere in `dist/`. The spec is final; the TS SDK has not
-shipped support. **We therefore negotiate 2025-11-25 at best and cannot claim
-2026-07-28 conformance.**
-
-Do not hand-roll the 2026-07-28 wire format around the SDK to close this. The
-transport rewrite is large, it duplicates work the SDK will ship, and the
-failure mode (a subtly wrong stateless core in an OAuth resource server) is
-worse than being one spec behind.
+At the time neither v1 release supported the revision, and hand-rolling the wire format
+around the SDK was rejected: a subtly wrong stateless core in an OAuth resource server
+is worse than being one spec behind. v2 later shipped it as separate packages.
 
 ## What the spec actually requires, item by item
 
@@ -31,10 +46,10 @@ worse than being one spec behind.
 |---|---|---|
 | Stateless core — no `Mcp-Session-Id` | ✅ **met** | `StreamableHTTPServerTransport({ sessionIdGenerator: undefined })`; non-POST `/mcp` answered `405 + Allow: POST` |
 | Runs behind a round-robin LB, no sticky sessions | ✅ **met** | No session store; every request re-authenticates from its Bearer token |
-| `initialize`/`initialized` retired → `server/discover` | ❌ **blocked** | Not in SDK. We still serve the old handshake |
-| Per-request `_meta` carries protocol version, client identity, capabilities | ❌ **blocked** | Not in SDK |
-| `MCP-Protocol-Version: 2026-07-28` request header | ❌ **blocked** | SDK rejects unknown versions during negotiation |
-| `ttlMs` + `cacheScope` on `tools/list` (SEP-2549) | ❌ **blocked** | Not in SDK types; `ListToolsResultSchema` is where they belong |
+| `initialize`/`initialized` retired → `server/discover` | ✅ **met** | Served by the SDK; `initialize` kept for 2025 clients |
+| Per-request `_meta` carries protocol version, client identity, capabilities | ✅ **met** | Read by the SDK on the modern path |
+| `MCP-Protocol-Version: 2026-07-28` request header | ✅ **met** | `supportedProtocolVersions` lists 2026-07-28 first |
+| `ttlMs` + `cacheScope` on `tools/list` (SEP-2549) | ✅ **met** | `cacheHints`: public, 10 minutes |
 | `cacheScope` on `tools/call` memory results | ⚠️ **n/a by spec** | See below |
 
 ### The `cacheScope` correction
@@ -59,17 +74,20 @@ identical for every user and contains no user data, so once the SDK supports it
 the correct values are `cacheScope: "public"` with a modest `ttlMs` — which is
 also the thing that lets clients stop re-listing tools on every call.
 
-## Unblock checklist
+## Migration checklist (done 2026-12-06)
 
-When the SDK ships 2026-07-28:
+1. ✅ Moved to `@modelcontextprotocol/server` 2.4 and `@modelcontextprotocol/node`; zod 3 → 4.
+2. ✅ `ttlMs` + `cacheScope: "public"` on the list results.
+3. ✅ `server/discover` served by the SDK; `initialize` kept for 2025 clients.
+4. ✅ `MCP-Protocol-Version` accepted; older versions still negotiated.
+5. ✅ Per-request `_meta` handled by the SDK.
+6. ✅ `test/protocol-2026.test.ts` runs a 2026-07-28 client; `test/surface-snapshot.test.ts`
+   pins what 2025 clients see.
+7. ✅ `src/result.ts` comment updated; the `_meta` hint stays.
+8. ✅ The hand-written skills extension (`src/skills.ts`) now uses the SDK's `SkillsExtension`.
 
-1. Bump `@modelcontextprotocol/sdk`; confirm `LATEST_PROTOCOL_VERSION` is `2026-07-28`.
-2. Add `ttlMs` + `cacheScope: "public"` to the `tools/list` result.
-3. Implement `server/discover`; keep the `initialize` path until clients migrate.
-4. Accept and echo `MCP-Protocol-Version`; keep negotiating older versions.
-5. Read protocol version / client identity / capabilities from per-request `_meta`.
-6. Extend `test/conformance.test.ts` with a 2026-07-28 client handshake.
-7. Re-read `src/result.ts` — the `_meta` hint stays, but re-check the comment.
+Before deploying: run every tool once from Claude and from ChatGPT with the reviewer
+account (see `brain-cloud/docs/LISTINGS.md`).
 
 ## Already met, independent of the SDK
 

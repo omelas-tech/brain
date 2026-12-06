@@ -1,9 +1,10 @@
 # brain-connector
 
 The **Brain Memory Claude connector** — a remote MCP server that exposes the brain's
-scored recall to Claude (web / desktop / **iOS** / Cowork). Built with the official
-[`@modelcontextprotocol/sdk`](https://github.com/modelcontextprotocol) per Anthropic's
-`build-mcp-server` guidance. Design rationale lives in
+scored recall to Claude (web / desktop / **iOS** / Cowork). Built with the official MCP TypeScript SDK v2
+([`@modelcontextprotocol/server`](https://github.com/modelcontextprotocol) and `/node`) per
+Anthropic's `build-mcp-server` guidance. It serves MCP 2026-07-28 through `server/discover`
+and the 2025 revisions through `initialize`; see `docs/mcp-2026-07-28-conformance.md`. Design rationale lives in
 `brain-cloud/docs/connector-architecture.md`.
 
 It lives in this repo (not the npm package — excluded from `package.json` `files`, like

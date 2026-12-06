@@ -11,8 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
 import { createApp } from "../src/server.js";
 import { issueToken } from "../src/auth.js";
@@ -85,8 +84,8 @@ async function main() {
       const list = (await client.request({ method: "skills/list", params: {} } as any, Any)) as any;
       const names = list.skills.map((s: any) => s.frontmatter.name);
       assert.deepEqual(names, ["using-brain-memory", "pg-migration"], "external-origin skill withheld");
-      assert.equal(list.cacheScope, "private");
-      assert.ok(list.ttlMs > 0);
+      // Cache fields exist only on 2026-07-28; test/protocol-2026.test.ts checks them there.
+      assert.equal(list.cacheScope, undefined);
       assert.equal(list.nextCursor, undefined);
 
       const entry = list.skills[1];

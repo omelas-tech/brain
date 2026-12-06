@@ -11,8 +11,8 @@
 // carry no cacheScope at all, so what we stamp below is a namespaced `_meta`
 // hint, not a spec field. It is deliberate defense-in-depth against an
 // intermediary that caches tool output heuristically — keep it — but do not
-// describe it as spec conformance. The genuine spec obligation is on
-// tools/list; see docs/mcp-2026-07-28-conformance.md for why that is blocked.
+// describe it as spec conformance. The genuine spec obligation is on the list
+// results, which server.ts marks with `cacheHints` (2026-07-28 only).
 
 /** Namespaced cache-scope hint (SDK-agnostic; survives serialization as `_meta`). */
 export const CACHE_SCOPE_KEY = "modelcontextprotocol.io/cacheScope";

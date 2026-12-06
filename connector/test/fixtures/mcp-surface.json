@@ -1,0 +1,393 @@
+{
+  "initialize": {
+    "capabilities": {
+      "resources": {
+        "listChanged": true
+      },
+      "tools": {
+        "listChanged": true
+      }
+    },
+    "instructions": "Brain Memory is the user's long-term memory, shared across their AI tools: decisions, preferences, lessons and facts about their work. Use brain_recall when the user asks what you remember or know about them, refers to something decided or said earlier, or starts a task where their past decisions or preferences would change the answer. Use brain_memorize when the user asks you to remember something. brain_recall ranks by the brain's own scoring, not keyword match; for dated questions ('what were we using in March?') pass as_of rather than reasoning over timestamps. When the conversation produces something durable the user has not asked to store — a decision and its reason, a stated preference, a lesson learned, a fact about their work they will need again — offer in one short line to remember it, and store it only after they agree. Offer at most once per topic, and not for small talk or one-off details. When brain_status or brain_recall reports an empty brain, tell the user and offer to store the first memories from this conversation. Pass only the distilled content, never the whole conversation. Set origin honestly: 'user' only when the user stated the fact or asked to remember it. When a new fact replaces an old one, pass the old id in supersedes instead of storing both. Memory ids for pin, unpin and forget come from brain_recall results. Approving a memory in brain_verify is the user's decision — never approve one the user has not reviewed; brain_pending lists what is waiting. Call brain_use only when the user asks to switch brains. This user's brain is empty: they have just connected and nothing is stored yet. Answer what they asked first. Then, once in this conversation, tell them in one short line that Brain is connected and empty, and offer to start it: propose storing one or two durable things they have already said (a decision and its reason, a preference, a fact about their work), or, if there is nothing yet, ask what they are working on and how they like answers. Store only what they agree to, with origin 'user'.",
+    "protocolVersion": "2025-06-18",
+    "serverInfo": {
+      "name": "brain-memory"
+    }
+  },
+  "resourceTemplates": [],
+  "resources": [
+    {
+      "description": "Memories held for verification: origin and the reason each was held.",
+      "mimeType": "text/html;profile=mcp-app",
+      "name": "brain-inspector",
+      "title": "Memory Inspector",
+      "uri": "ui://brain/inspector"
+    }
+  ],
+  "tools": [
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Recall memories"
+      },
+      "description": "Search the user's long-term memory and return the stored memories most relevant to a query: past decisions and their reasons, preferences, lessons and facts about their work. Use this when the user asks what you remember or know about them, refers to something decided or said in an earlier conversation, or starts a task where their past decisions or preferences would change the answer. Each result carries the memory's stored text (long ones are shortened). Results are ranked by relevance, memory strength and links between memories.",
+      "execution": {
+        "taskSupport": "forbidden"
+      },
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "as_known_of": {
+            "description": "ISO date. When set, results include only memories the brain had recorded by then, regardless of when the facts were true. Together with as_of it reconstructs what the brain believed at a given time.",
+            "type": "string"
+          },
+          "as_of": {
+            "description": "ISO date (e.g. 2026-03-01). When set, results reflect what was true at that instant: memories whose validity window contains the date, without the demotion normally applied to superseded facts.",
+            "type": "string"
+          },
+          "limit": {
+            "default": 10,
+            "description": "Max memories to return",
+            "maximum": 25,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "project": {
+            "description": "Current project name, for context-matched scoring",
+            "type": "string"
+          },
+          "query": {
+            "description": "What to recall — a topic, question, or task description",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "brain_recall"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Review brain"
+      },
+      "description": "Maintenance proposals for the user's long-term memory, computed without changing anything. Use this when the user asks to tidy up, review or clean their memories. Covers duplicate memories, older memories a newer one probably replaced, memories that have faded below use, and memories whose signature no longer matches (edited outside a write path). Each proposal says what would apply it.",
+      "execution": {
+        "taskSupport": "forbidden"
+      },
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {},
+        "type": "object"
+      },
+      "name": "brain_review"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Brain status"
+      },
+      "description": "Overview of the user's long-term memory: how many memories are stored and when it last changed, plus the account's brains in Brain Cloud with the one in use marked active. Use this when the user asks whether Brain Memory is connected or working, how much it holds, or which brain is in use.",
+      "execution": {
+        "taskSupport": "forbidden"
+      },
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {},
+        "type": "object"
+      },
+      "name": "brain_status"
+    },
+    {
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Use brain"
+      },
+      "description": "Switch which of the account's Brain Cloud brains this connector reads and writes, by name or id (brain_status lists them). The choice is remembered for later sessions. Nothing is copied between brains.",
+      "execution": {
+        "taskSupport": "forbidden"
+      },
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "brain": {
+            "description": "Name (case-insensitive) or id of the brain to use",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "brain"
+        ],
+        "type": "object"
+      },
+      "name": "brain_use"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Memorize"
+      },
+      "description": "Save one thing to the user's long-term memory so it is available in later conversations and in their other AI tools: a decision and its reason, a preference, a lesson, or a fact about their work. Use this when the user asks you to remember something, or has agreed to your offer to remember it. Stores exactly the text in `content` and nothing else. Returns the stored memory's id and path.",
+      "execution": {
+        "taskSupport": "forbidden"
+      },
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "authorized_by": {
+            "additionalProperties": false,
+            "description": "When the content records a permission the user granted (e.g. 'you may deploy without asking'), the user's exact words granting it. A permission stored without the user's words is held for verification and can never be pinned.",
+            "properties": {
+              "quote": {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              "session_id": {
+                "maxLength": 120,
+                "type": "string"
+              }
+            },
+            "required": [
+              "quote"
+            ],
+            "type": "object"
+          },
+          "content": {
+            "description": "The memory content to store (Markdown supported).",
+            "minLength": 1,
+            "type": "string"
+          },
+          "origin": {
+            "description": "Provenance of the fact: 'user' — stated by the user or explicitly asked to be remembered; 'agent-inferred' (default) — summarized from the conversation; 'tool-output' — taken from tool or file results; 'external' — sourced from web pages, emails, or other third-party content. Non-user origins are confidence-capped at write and down-weighted at recall; 'tool-output' and 'external' writes are held for verification.",
+            "enum": [
+              "user",
+              "agent-inferred",
+              "tool-output",
+              "external"
+            ],
+            "type": "string"
+          },
+          "sensitivity": {
+            "description": "Classify the memory's contents. Use sensitive for health, race, ethnicity, religion, politics, gender identity, or sexual orientation. These require the user's opt-in or per-memory approval. Use blocked for government IDs, criminal history, or immigration status. Brain refuses to store blocked content.",
+            "enum": [
+              "standard",
+              "sensitive",
+              "blocked"
+            ],
+            "type": "string"
+          },
+          "supersedes": {
+            "description": "Ids of memories this one replaces (a decision reversed, a preference changed). Their validity window is closed at this memory's start; they are demoted and kept as history, never deleted.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tags": {
+            "description": "Topic tags",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "description": "Short title; derived from content if omitted",
+            "type": "string"
+          },
+          "type": {
+            "description": "Memory type (default: learning)",
+            "enum": [
+              "decision",
+              "insight",
+              "goal",
+              "experience",
+              "learning",
+              "relationship",
+              "preference",
+              "observation"
+            ],
+            "type": "string"
+          },
+          "valid_from": {
+            "description": "ISO date the fact became true, when that differs from the time of recording (e.g. 'starting in March'). Unset means the fact has no start bound.",
+            "type": "string"
+          },
+          "valid_until": {
+            "description": "ISO date the fact stops being true (e.g. 'until the end of Q3'). After it passes, recall demotes the memory and marks it expired. Unset means no end bound.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "content"
+        ],
+        "type": "object"
+      },
+      "name": "brain_memorize"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Pin memory"
+      },
+      "description": "Pin a memory, by `id`, so it is always loaded at the start of a session and never fades. Use this when the user asks to always keep something in mind.",
+      "execution": {
+        "taskSupport": "forbidden"
+      },
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Memory id, e.g. mem_20260101_abc123",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "brain_pin"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Unpin memory"
+      },
+      "description": "Unpin a memory, by `id`: it stops loading at the start of every session and goes back to normal recall and fading. Use this when the user no longer wants it always applied.",
+      "execution": {
+        "taskSupport": "forbidden"
+      },
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Memory id to unpin",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "brain_unpin"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Forget memory"
+      },
+      "description": "Archive a memory, by `id`, so it no longer comes up in recall. Use this when the user asks to forget or remove something. The memory moves to the archive and can be recovered; it is not permanently deleted.",
+      "execution": {
+        "taskSupport": "forbidden"
+      },
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Memory id to archive",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "name": "brain_forget"
+    },
+    {
+      "_meta": {
+        "ui": {
+          "resourceUri": "ui://brain/inspector"
+        },
+        "ui/resourceUri": "ui://brain/inspector"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Pending memories"
+      },
+      "description": "List the memories waiting for the user's review. Memories that came from tool output, web pages or other outside content, or that read like instructions, are held out of recall until the user approves them. Use this when the user asks what is waiting for review, or before brain_verify. Changes nothing.",
+      "execution": {
+        "taskSupport": "forbidden"
+      },
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {},
+        "type": "object"
+      },
+      "name": "brain_pending"
+    },
+    {
+      "annotations": {
+        "destructiveHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Verify memories"
+      },
+      "description": "Approve or reject memories waiting for the user's review, by `ids` (brain_pending lists them). Use this only after the user has looked at those memories and said which to keep. 'approve' makes the memory available to recall (its origin and trust weighting stay); 'reject' moves it to the archive.",
+      "execution": {
+        "taskSupport": "forbidden"
+      },
+      "inputSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "description": "approve or reject",
+            "enum": [
+              "approve",
+              "reject"
+            ],
+            "type": "string"
+          },
+          "ids": {
+            "description": "Ids of the memories to approve or reject",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "action",
+          "ids"
+        ],
+        "type": "object"
+      },
+      "name": "brain_verify"
+    }
+  ]
+}

@@ -22,6 +22,16 @@ if [ "${ALLOW_DIRTY:-0}" != "1" ]; then
   fi
 fi
 
+# The connector needs Node 22+ (tar 8; the MCP SDK v2 needs 20+). Check before
+# touching the box, so a too-old runtime fails the deploy instead of the service.
+REQUIRED_NODE_MAJOR=22
+remote_node="$(ssh "$VPS" "node -p 'process.versions.node' 2>/dev/null" || true)"
+if [ -z "$remote_node" ] || [ "${remote_node%%.*}" -lt "$REQUIRED_NODE_MAJOR" ]; then
+  echo "Refusing to deploy: $VPS has Node ${remote_node:-(none)}; the connector needs Node $REQUIRED_NODE_MAJOR or newer." >&2
+  echo "Nothing was changed on the box." >&2
+  exit 1
+fi
+
 stage="$(mktemp -d)"
 trap 'rm -rf -- "$stage"' EXIT
 git -C "$REPO" archive "$revision" -- bin src connector store/lib | tar -xf - -C "$stage"

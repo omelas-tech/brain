@@ -434,7 +434,7 @@ export async function extractBrainTar(file: string, dest: string): Promise<void>
     onReadEntry: (entry) => {
       entries++;
       bytes += entry.size || 0;
-      entry.resume();
+      // The body is not read: tar skips an unread body before the next entry.
     },
   });
   if (entries > MAX_ARCHIVE_ENTRIES || bytes > MAX_EXTRACTED_BYTES) {

@@ -11,8 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
 import { createApp } from "../src/server.js";
 import { issueToken } from "../src/auth.js";
@@ -94,7 +93,7 @@ async function main() {
     try {
       const verify = (await client.listTools()).tools.find((t) => t.name === "brain_pending")!;
       assert.equal(verify._meta, undefined, "no UI metadata on brain_pending by default");
-      await assert.rejects(client.listResources(), "no resources capability by default");
+      assert.equal(client.getServerCapabilities()?.resources, undefined, "no resources capability by default");
     } finally { await close(); }
   }
   console.log("  ① flag off → brain_pending carries no UI metadata, no resources");

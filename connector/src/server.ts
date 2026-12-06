@@ -4,10 +4,11 @@
 // scored recall as MCP tools, behind OAuth (resource-server guard). Each request
 // is bound to the authenticated user's brain working copy.
 
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { McpServer, SUPPORTED_PROTOCOL_VERSIONS, createMcpHandler, type RegisteredTool } from "@modelcontextprotocol/server";
+import { toNodeHandler } from "@modelcontextprotocol/node";
 import express, { type Request, type Response } from "express";
-import { z } from "zod";
+import { z, type ZodRawShape } from "zod";
+import { toolInput, LEGACY_EXECUTION, type Era } from "./tool-schema.js";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -58,11 +59,25 @@ export const EMPTY_BRAIN_INSTRUCTION =
   "fact about their work), or, if there is nothing yet, ask what they are working on and " +
   "how they like answers. Store only what they agree to, with origin 'user'.";
 
-/** Whether a request (or JSON-RPC batch) is an MCP initialize. */
+/**
+ * Whether a request (or JSON-RPC batch) opens a connection: `initialize` on the
+ * 2025 protocols, `server/discover` on 2026-07-28. Both return the instructions.
+ */
 function isInitialize(body: unknown): boolean {
   const msgs = Array.isArray(body) ? body : [body];
-  return msgs.some((m: any) => m?.method === "initialize");
+  return msgs.some((m: any) => m?.method === "initialize" || m?.method === "server/discover");
 }
+
+/** The MCP protocol revisions served: 2026-07-28 through `server/discover`, older ones through `initialize`. */
+export const PROTOCOL_VERSIONS = ["2026-07-28", ...SUPPORTED_PROTOCOL_VERSIONS];
+
+/**
+ * Cache fields for 2026-07-28 list results. The tool and resource lists are the
+ * same for every user and hold no user data, so shared caches may keep them for
+ * a while. Everything else keeps the SDK default (`private`, `ttlMs: 0`):
+ * `server/discover` carries per-user instructions, and skills are per-user.
+ */
+const LIST_CACHE = { ttlMs: 10 * 60_000, cacheScope: "public" as const };
 
 /** The tool names a request calls, for the activity log line. */
 function toolCalls(body: unknown): string[] {
@@ -72,7 +87,7 @@ function toolCalls(body: unknown): string[] {
     .map((m: any) => String(m.params.name).slice(0, 64));
 }
 import { INSPECTOR_URI, INSPECTOR_MIME, INSPECTOR_TOOL_META, inspectorHtml } from "./inspector.js";
-import { attachSkills, brainSkillCatalog, skillsCapabilities } from "./skills.js";
+import { attachSkills, brainSkillCatalog } from "./skills.js";
 import { MCP_MAX_BATCH } from "./limits.js";
 
 /**
@@ -98,7 +113,12 @@ function syncNote(sync: { pushed: boolean; error?: string }): string {
 }
 
 /** A fresh server per request, with tools bound to this user's brain dir. */
-export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {}): McpServer {
+export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?: Era } = {}): McpServer {
+  // Directory-listed clients speak the 2025 protocols; keep their reviewed tool
+  // surface exactly (src/tool-schema.ts). Default to legacy for direct callers.
+  const era: Era = opts.era ?? "legacy";
+  const input = <S extends ZodRawShape>(shape: S) => toolInput(shape, era);
+
   // MCP skills extension (src/skills.ts). Off unless CONNECTOR_ENABLE_SKILLS=1:
   // hosts are only starting to consume it, and the default surface should not
   // change until one has been seen working end to end.
@@ -106,7 +126,12 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
   const server = new McpServer(
     { name: "brain-memory", version: "0.0.1" },
     {
-      ...(skillsEnabled ? { capabilities: skillsCapabilities } : {}),
+      supportedProtocolVersions: PROTOCOL_VERSIONS,
+      cacheHints: {
+        "tools/list": LIST_CACHE,
+        "resources/list": LIST_CACHE,
+        "resources/templates/list": LIST_CACHE,
+      },
       // The opening sentences have to stand on their own: some hosts weigh only the
       // first few hundred characters, so what the server is and when to use it come first.
       instructions:
@@ -134,6 +159,16 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
         (opts.brainEmpty ? ` ${EMPTY_BRAIN_INSTRUCTION}` : ""),
     },
   );
+
+  if (era === "legacy") {
+    // Every tool carries the v1 `execution` field on 2025-era requests.
+    const register = server.registerTool.bind(server) as (...args: unknown[]) => RegisteredTool;
+    server.registerTool = ((...args: unknown[]) => {
+      const registered = register(...args);
+      registered.execution = { ...LEGACY_EXECUTION };
+      return registered;
+    }) as typeof server.registerTool;
+  }
 
   // Freshness: re-pull the user's brain from brain-cloud when the cached working copy
   // is older than CONNECTOR_REPULL_TTL_MS (default 120s; 0 disables). The re-pull is
@@ -166,7 +201,7 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
         "decisions or preferences would change the answer. Each result carries the memory's " +
         "stored text (long ones are shortened). Results are ranked by relevance, memory " +
         "strength and links between memories.",
-      inputSchema: {
+      inputSchema: input({
         query: z.string().describe("What to recall — a topic, question, or task description"),
         limit: z.number().int().min(1).max(25).default(10).describe("Max memories to return"),
         project: z.string().optional().describe("Current project name, for context-matched scoring"),
@@ -180,7 +215,7 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
           "regardless of when the facts were true. Together with as_of it reconstructs what the " +
           "brain believed at a given time.",
         ),
-      },
+      }),
       annotations: { title: "Recall memories", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async ({ query, limit, project, as_of, as_known_of }) => {
@@ -234,7 +269,7 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
         "duplicate memories, older memories a newer one probably replaced, memories that have " +
         "faded below use, and memories whose signature no longer matches (edited outside a " +
         "write path). Each proposal says what would apply it.",
-      inputSchema: {},
+      inputSchema: input({}),
       annotations: { title: "Review brain", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async () => {
@@ -258,7 +293,7 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
         "changed, plus the account's brains in Brain Cloud with the one in use marked active. Use " +
         "this when the user asks whether Brain Memory is connected or working, how much it holds, " +
         "or which brain is in use.",
-      inputSchema: {},
+      inputSchema: input({}),
       annotations: { title: "Brain status", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async () => {
@@ -294,9 +329,9 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
         "Switch which of the account's Brain Cloud brains this connector reads and writes, by " +
         "name or id (brain_status lists them). The choice is remembered for later sessions. " +
         "Nothing is copied between brains.",
-      inputSchema: {
+      inputSchema: input({
         brain: z.string().min(1).describe("Name (case-insensitive) or id of the brain to use"),
-      },
+      }),
       annotations: { title: "Use brain", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async ({ brain }) => {
@@ -370,7 +405,7 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
         "fact about their work. Use this when the user asks you to remember something, or has " +
         "agreed to your offer to remember it. Stores exactly the text in `content` and nothing " +
         "else. Returns the stored memory's id and path.",
-      inputSchema: {
+      inputSchema: input({
         content: z.string().min(1).describe("The memory content to store (Markdown supported)."),
         title: z.string().optional().describe("Short title; derived from content if omitted"),
         type: z.enum(["decision", "insight", "goal", "experience", "learning", "relationship", "preference", "observation"]).optional().describe("Memory type (default: learning)"),
@@ -409,7 +444,7 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
           "asking'), the user's exact words granting it. A permission stored without the user's " +
           "words is held for verification and can never be pinned.",
         ),
-      },
+      }),
       annotations: { title: "Memorize", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
     async ({ content, title, type, tags, origin, sensitivity, valid_from, valid_until, supersedes, authorized_by }) => {
@@ -450,7 +485,7 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
       description:
         "Pin a memory, by `id`, so it is always loaded at the start of a session and never fades. " +
         "Use this when the user asks to always keep something in mind.",
-      inputSchema: { id: z.string().describe("Memory id, e.g. mem_20260101_abc123") },
+      inputSchema: input({ id: z.string().describe("Memory id, e.g. mem_20260101_abc123") }),
       annotations: { title: "Pin memory", readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async ({ id }) => {
@@ -467,7 +502,7 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
       description:
         "Unpin a memory, by `id`: it stops loading at the start of every session and goes back to " +
         "normal recall and fading. Use this when the user no longer wants it always applied.",
-      inputSchema: { id: z.string().describe("Memory id to unpin") },
+      inputSchema: input({ id: z.string().describe("Memory id to unpin") }),
       annotations: { title: "Unpin memory", readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async ({ id }) => {
@@ -485,7 +520,7 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
         "Archive a memory, by `id`, so it no longer comes up in recall. Use this when the user " +
         "asks to forget or remove something. The memory moves to the archive and can be " +
         "recovered; it is not permanently deleted.",
-      inputSchema: { id: z.string().describe("Memory id to archive") },
+      inputSchema: input({ id: z.string().describe("Memory id to archive") }),
       annotations: { title: "Forget memory", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
     async ({ id }) => {
@@ -509,7 +544,7 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
         "web pages or other outside content, or that read like instructions, are held out of " +
         "recall until the user approves them. Use this when the user asks what is waiting for " +
         "review, or before brain_verify. Changes nothing.",
-      inputSchema: {},
+      inputSchema: input({}),
       annotations: { title: "Pending memories", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
       // Hosts that render MCP Apps show the review queue in the inspector view;
       // every other host gets the same result as text.
@@ -530,10 +565,10 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
         "them). Use this only after the user has looked at those memories and said which to keep. " +
         "'approve' makes the memory available to recall (its origin and trust weighting stay); " +
         "'reject' moves it to the archive.",
-      inputSchema: {
+      inputSchema: input({
         action: z.enum(["approve", "reject"]).describe("approve or reject"),
         ids: z.array(z.string()).min(1).describe("Ids of the memories to approve or reject"),
-      },
+      }),
       annotations: { title: "Verify memories", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
     async ({ action, ids }) => {
@@ -556,7 +591,11 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean } = {
     server.registerResource(
       "brain-inspector",
       INSPECTOR_URI,
-      { title: "Memory Inspector", description: "Memories held for verification: origin and the reason each was held.", mimeType: INSPECTOR_MIME },
+      {
+        title: "Memory Inspector", description: "Memories held for verification: origin and the reason each was held.", mimeType: INSPECTOR_MIME,
+        // The page itself is static; the queue it shows is fetched through brain_pending.
+        cacheHint: LIST_CACHE,
+      },
       async () => ({
         contents: [{
           uri: INSPECTOR_URI,
@@ -678,14 +717,14 @@ export function createApp() {
       } catch { /* leave undefined */ }
     }
 
-    const server = buildServer(session, { brainEmpty });
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-    res.on("close", () => {
-      transport.close();
-      server.close();
+    // One handler per request, bound to this user's session. It serves 2026-07-28
+    // requests (per-request envelope) and 2025-era requests (stateless fallback)
+    // from the same server definition.
+    const handler = createMcpHandler(({ era }) => buildServer(session, { brainEmpty, era }), {
+      onerror: (err) => console.error(`[connector] mcp ${session.userId}: ${err.message}`),
     });
-    await server.connect(transport);
-    await transport.handleRequest(req, res, req.body);
+    res.on("close", () => { void handler.close(); });
+    await toNodeHandler(handler)(req, res, req.body);
   });
 
   // The stateless server exposes only POST /mcp. Answer the other verbs with an
