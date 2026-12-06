@@ -68,6 +68,9 @@ function recordSurfaced(brainDir, { session, source, results, now }) {
   const ts = now || new Date().toISOString();
   append(brainDir, (results || []).filter((r) => r && r.id).map((r) => ({
     ts, kind: 'surfaced', session: session || null, source, id: r.id, title: receiptTitle(r.receipt) ?? r.title,
+    // The full line tells apart two memories with one title (their age, type or
+    // markers differ), so a citation reinforces the memory actually cited.
+    ...(typeof r.receipt === 'string' ? { receipt: receiptLine(r.receipt) } : {}),
   })));
 }
 
@@ -103,6 +106,27 @@ function receiptTitle(receipt) {
   RECEIPT_RE.lastIndex = 0;
   const m = RECEIPT_RE.exec(receipt);
   return m ? m[1] : null;
+}
+
+// A whole receipt line: the title, then the segment in parentheses, which never
+// contains a parenthesis itself (type, age and markers).
+const RECEIPT_LINE_RE = /◉ memory: "(.*?)" \(([^()\n]*)\)/g;
+
+/** The receipt line inside a string, normalized; the string itself when it is not one. */
+function receiptLine(receipt) {
+  RECEIPT_LINE_RE.lastIndex = 0;
+  const m = RECEIPT_LINE_RE.exec(receipt);
+  return m ? m[0] : receipt;
+}
+
+/** Every receipt cited in a reply, as { title, line }. */
+function citedReceipts(text) {
+  const out = [];
+  if (typeof text !== 'string') return out;
+  RECEIPT_LINE_RE.lastIndex = 0;
+  let m;
+  while ((m = RECEIPT_LINE_RE.exec(text)) !== null) out.push({ title: m[1], line: m[0] });
+  return out;
 }
 
 /** Every receipt title cited in a reply. */
@@ -152,19 +176,32 @@ function checkCitations(brainDir, { session, text, nowMs }) {
  * @returns {string[]}
  */
 function citedUnreinforcedIds(brainDir, { session, text, nowMs }) {
-  const cited = new Set(citedTitles(text));
-  if (!cited.size) return [];
+  const cited = citedReceipts(text);
+  if (!cited.length) return [];
   const now = nowMs ?? Date.now();
   const inScope = (e) => (session && e.session === session)
     || (!e.session && now - Date.parse(e.ts) <= UNSCOPED_WINDOW_MS);
-  const byTitle = new Map();
+  const byLine = new Map();   // receipt line → ids surfaced with it
+  const byTitle = new Map();  // title → ids surfaced with it
   const used = new Set();
+  const add = (map, key, id) => { if (!map.has(key)) map.set(key, new Set()); map.get(key).add(id); };
   for (const e of readLedger(brainDir)) {
     if (!inScope(e)) continue;
-    if (e.kind === 'surfaced' && e.id && cited.has(e.title)) byTitle.set(e.title, e.id);
-    else if (e.kind === 'used' && e.id) used.add(e.id);
+    if (e.kind === 'surfaced' && e.id) {
+      add(byTitle, e.title, e.id);
+      if (e.receipt) add(byLine, e.receipt, e.id);
+    } else if (e.kind === 'used' && e.id) used.add(e.id);
   }
-  return [...new Set(byTitle.values())].filter((id) => !used.has(id));
+  // Resolve each citation by its full line, then by title (entries recorded
+  // before lines were kept, or an age label that moved on since). Anything that
+  // still names more than one memory is skipped: reinforcing a guess would teach
+  // the brain the wrong thing.
+  const ids = new Set();
+  for (const c of cited) {
+    const match = byLine.get(c.line) ?? byTitle.get(c.title);
+    if (match && match.size === 1) ids.add([...match][0]);
+  }
+  return [...ids].filter((id) => !used.has(id));
 }
 
 /** Violations recorded for a session since its last ack. */
@@ -213,6 +250,7 @@ module.exports = {
   readLedger,
   receiptTitle,
   citedTitles,
+  citedReceipts,
   checkCitations,
   citedUnreinforcedIds,
   pendingViolations,

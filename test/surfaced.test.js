@@ -50,6 +50,51 @@ describe('surfaced: citation check', () => {
   });
 });
 
+describe('surfaced: reinforcement from cited receipts', () => {
+  const at = (age) => `◉ memory: "Deployment target" (decision, ${age})`;
+
+  it('reinforces the memory whose full receipt was cited when two share a title', () => {
+    surfaced.recordSurfaced(brainDir, { session: 's1', source: 'recall', results: [
+      { id: 'old', title: 'Deployment target', receipt: at('2mo ago') },
+      { id: 'new', title: 'Deployment target', receipt: at('yesterday') },
+    ] });
+    assert.deepEqual(surfaced.citedUnreinforcedIds(brainDir, { session: 's1', text: `Done.\n\n${at('2mo ago')}` }), ['old']);
+    assert.deepEqual(surfaced.citedUnreinforcedIds(brainDir, { session: 's1', text: `Done.\n\n${at('yesterday')}` }), ['new']);
+  });
+
+  it('reinforces nothing when the cited receipt matches two memories', () => {
+    surfaced.recordSurfaced(brainDir, { session: 's1', source: 'recall', results: [
+      { id: 'a', title: 'Deployment target', receipt: at('3d ago') },
+      { id: 'b', title: 'Deployment target', receipt: at('3d ago') },
+    ] });
+    assert.deepEqual(surfaced.citedUnreinforcedIds(brainDir, { session: 's1', text: at('3d ago') }), []);
+  });
+
+  it('falls back to a unique title for entries recorded before receipts were kept', () => {
+    const file = path.join(brainDir, surfaced.LOCAL_DIR, 'surfaced.jsonl');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const ts = new Date().toISOString();
+    fs.writeFileSync(file, [
+      { ts, kind: 'surfaced', session: 's1', source: 'recall', id: 'solo', title: 'Use Postgres' },
+      { ts, kind: 'surfaced', session: 's1', source: 'recall', id: 'x', title: 'Deployment target' },
+      { ts, kind: 'surfaced', session: 's1', source: 'recall', id: 'y', title: 'Deployment target' },
+    ].map((e) => JSON.stringify(e)).join('\n') + '\n');
+    const text = `${receipt('Use Postgres')}\n${at('3d ago')}`;
+    assert.deepEqual(surfaced.citedUnreinforcedIds(brainDir, { session: 's1', text }), ['solo']);
+  });
+
+  it('still falls back to the title when the age label moved on since surfacing', () => {
+    surfaced.recordSurfaced(brainDir, { session: 's1', source: 'recall', results: [{ id: 'a', title: 'Deployment target', receipt: at('today') }] });
+    assert.deepEqual(surfaced.citedUnreinforcedIds(brainDir, { session: 's1', text: at('yesterday') }), ['a']);
+  });
+
+  it('skips a memory already reinforced in this session', () => {
+    surfaced.recordSurfaced(brainDir, { session: 's1', source: 'recall', results: [{ id: 'a', title: 'Deployment target', receipt: at('3d ago') }] });
+    surfaced.recordUsed(brainDir, { session: 's1', ids: ['a'] });
+    assert.deepEqual(surfaced.citedUnreinforcedIds(brainDir, { session: 's1', text: at('3d ago') }), []);
+  });
+});
+
 describe('surfaced: usage summary', () => {
   it('reports how much of what was surfaced got used', () => {
     surfaced.recordSurfaced(brainDir, { session: 's', source: 'recall', results: [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }] });
