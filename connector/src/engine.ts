@@ -5,10 +5,10 @@
 // user's brain working copy (the same BRAIN_DIR override the CLI honors). This
 // guarantees the connector's recall is byte-for-byte identical to the CLI's.
 //
-// (A later optimization can import scorer.js in-process; the subprocess keeps
-// Phase 1 honest and trivially correct.)
+// The scripts run unchanged inside pooled worker processes (engine-worker.cjs),
+// which keeps that guarantee without starting Node for every call.
 
-import { execFile } from "node:child_process";
+import { execFile, fork, type ChildProcess } from "node:child_process";
 import { ENGINE_TIMEOUT_MS, withEngineSlot } from "./limits.js";
 import { promisify } from "node:util";
 import { readFileSync, existsSync, statSync, realpathSync } from "node:fs";
@@ -17,19 +17,140 @@ import { fileURLToPath } from "node:url";
 
 const execFileAsync = promisify(execFile);
 
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(HERE, "..", ".."); // brain/connector/src -> brain/
+const RECALL_BIN = path.join(REPO_ROOT, "bin", "recall.js");
+const REVIEW_BIN = path.join(REPO_ROOT, "bin", "review.js");
+const WORKER = path.join(HERE, "engine-worker.cjs");
+
+const MAX_OUTPUT = 8 * 1024 * 1024;
+
+// "pool" (default): engine scripts run in long-lived worker processes
+// (engine-worker.cjs), so a tool call no longer pays for starting Node.
+// "spawn": the original one-process-per-call path, kept as a switch-back.
+const ENGINE_MODE = process.env.CONNECTOR_ENGINE_MODE === "spawn" ? "spawn" : "pool";
+/** A worker is replaced after this many jobs, bounding any slow leak. */
+const WORKER_MAX_JOBS = 500;
+/** An idle worker exits after this long, returning its memory. */
+const WORKER_IDLE_MS = 5 * 60_000;
+
+class EngineError extends Error {
+  constructor(message: string, readonly code: number | null, readonly stdout = "", readonly stderr = "") {
+    super(message);
+  }
+}
+
+interface Worker {
+  child: ChildProcess;
+  jobs: number;
+  idleTimer?: NodeJS.Timeout;
+}
+
+const idle: Worker[] = [];
+let nextJob = 1;
+
+function startWorker(): Worker {
+  const child = fork(WORKER, [RECALL_BIN, REVIEW_BIN], {
+    execArgv: [], // plain Node: the worker is CommonJS, no tsx loader needed
+    env: { ...process.env },
+    stdio: ["ignore", "ignore", "inherit", "ipc"],
+    serialization: "json",
+  });
+  const w: Worker = { child, jobs: 0 };
+  child.on("exit", () => dropIdle(w));
+  child.on("error", () => { dropIdle(w); child.kill("SIGKILL"); });
+  return w;
+}
+
+// An idle worker must not keep the connector's event loop alive (clean shutdown,
+// test runs); a busy one must, until its job answers.
+function hold(w: Worker, on: boolean) {
+  const ch = (w.child as any).channel;
+  if (on) { w.child.ref(); ch?.ref?.(); } else { w.child.unref(); ch?.unref?.(); }
+}
+
+function dropIdle(w: Worker) {
+  const i = idle.indexOf(w);
+  if (i >= 0) idle.splice(i, 1);
+  if (w.idleTimer) clearTimeout(w.idleTimer);
+}
+
+function checkout(): Worker {
+  while (idle.length) {
+    const w = idle.pop()!;
+    if (w.idleTimer) clearTimeout(w.idleTimer);
+    if (w.child.connected && w.child.exitCode === null) { hold(w, true); return w; }
+  }
+  return startWorker();
+}
+
+function checkin(w: Worker) {
+  if (w.jobs >= WORKER_MAX_JOBS || !w.child.connected) {
+    w.child.kill();
+    return;
+  }
+  w.idleTimer = setTimeout(() => { dropIdle(w); w.child.kill(); }, WORKER_IDLE_MS);
+  w.idleTimer.unref();
+  hold(w, false);
+  idle.push(w);
+}
+
+/** Run one engine script in a pooled worker. Same contract as execFile: resolves
+ * with stdout on exit code 0, rejects otherwise; a job past the deadline kills
+ * its worker. */
+function runInWorker(script: string, args: string[], brainDir: string): Promise<{ stdout: string }> {
+  const w = checkout();
+  const id = nextJob++;
+  w.jobs++;
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const finish = (err: Error | null, stdout = "") => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      w.child.off("message", onMessage);
+      w.child.off("exit", onExit);
+      if (err) reject(err); else resolve({ stdout });
+    };
+    const onMessage = (m: any) => {
+      if (!m || m.id !== id) return;
+      const stdout = String(m.stdout ?? ""), stderr = String(m.stderr ?? "");
+      checkin(w);
+      if (stdout.length > MAX_OUTPUT) return finish(new EngineError("engine output too large", m.code));
+      if (m.code !== 0) {
+        return finish(new EngineError(`Command failed: ${path.basename(script)}\n${stderr}`, m.code, stdout, stderr));
+      }
+      finish(null, stdout);
+    };
+    const onExit = (code: number | null) => finish(new EngineError(`engine worker exited (${code})`, code));
+    const timer = setTimeout(() => {
+      w.child.kill("SIGKILL"); // a hung job takes its worker with it
+      finish(new EngineError("engine timed out", null));
+    }, ENGINE_TIMEOUT_MS);
+    w.child.on("message", onMessage);
+    w.child.once("exit", onExit);
+    w.child.send({ id, script, args, brainDir }, (e) => { if (e) { w.child.kill("SIGKILL"); finish(e); } });
+  });
+}
+
 /** Run an engine CLI under the per-brain and global slot limits, with a hard deadline. */
 function runEngine(args: string[], brainDir: string): Promise<{ stdout: string }> {
+  if (ENGINE_MODE === "pool") {
+    const [script, ...rest] = args;
+    return withEngineSlot(brainDir, () => runInWorker(script, rest, brainDir));
+  }
   return withEngineSlot(brainDir, () => execFileAsync(process.execPath, args, {
     env: { ...process.env, BRAIN_DIR: brainDir },
-    maxBuffer: 8 * 1024 * 1024,
+    maxBuffer: MAX_OUTPUT,
     timeout: ENGINE_TIMEOUT_MS,
     killSignal: "SIGKILL",
   }));
 }
 
-const HERE = path.dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = path.resolve(HERE, "..", ".."); // brain/connector/src -> brain/
-const RECALL_BIN = path.join(REPO_ROOT, "bin", "recall.js");
+/** For tests: how many workers are idle in the pool. */
+export function enginePoolSize(): number {
+  return idle.length;
+}
 
 export interface RecallHit {
   id: string;
@@ -122,8 +243,6 @@ export function status(brainDir: string): {
     version: idx.version,
   };
 }
-
-const REVIEW_BIN = path.join(REPO_ROOT, "bin", "review.js");
 
 /** Deterministic maintenance proposals for a user's brain (bin/review.js). Read-only. */
 export async function review(brainDir: string): Promise<Record<string, unknown>> {

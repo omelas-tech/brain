@@ -1,0 +1,60 @@
+// Engine worker — a long-lived child that runs the brain engine's CLI scripts
+// (bin/recall.js, bin/review.js) in-process, one job at a time.
+//
+// Starting a fresh Node process per tool call cost more than the recall itself.
+// A worker loads the engine once and then serves jobs over IPC. Each job runs the
+// script's exported main() exactly as the CLI would: BRAIN_DIR and argv are set
+// for the job, console output is captured as the job's stdout/stderr, and
+// process.exit() ends the job (not the worker) with that exit code.
+//
+// Isolation between users rests on two facts, both checked when this was
+// written: the engine reads BRAIN_DIR on every call (getBrainDir), and no engine
+// module keeps per-brain state at module level. Jobs never overlap within a
+// worker (the parent sends one at a time), so one job's BRAIN_DIR cannot be seen
+// by another. The parent recycles a worker after a bounded number of jobs.
+//
+// argv[2..]: absolute paths of the scripts this worker may run.
+
+"use strict";
+
+const util = require("node:util");
+
+const allowed = new Set(process.argv.slice(2));
+const realExit = process.exit.bind(process);
+const realConsole = { log: console.log, info: console.info, warn: console.warn, error: console.error };
+
+class JobExit {
+  constructor(code) { this.code = code; }
+}
+
+process.on("disconnect", () => realExit(0)); // parent gone: never outlive it
+
+process.on("message", async (job) => {
+  const out = [];
+  const err = [];
+  let code = 0;
+  try {
+    if (!job || !allowed.has(job.script)) throw new Error("script not allowed");
+    const mod = require(job.script);
+    if (typeof mod.main !== "function") throw new Error("script exports no main()");
+
+    process.env.BRAIN_DIR = job.brainDir;
+    process.argv = [process.execPath, job.script, ...job.args];
+    process.exitCode = undefined;
+    console.log = console.info = (...a) => { out.push(util.format(...a), "\n"); };
+    console.warn = console.error = (...a) => { err.push(util.format(...a), "\n"); };
+    process.exit = (c) => { throw new JobExit(c ?? process.exitCode ?? 0); };
+
+    await mod.main();
+    code = process.exitCode ?? 0;
+  } catch (e) {
+    if (e instanceof JobExit) code = Number(e.code) || 0;
+    else { code = 1; err.push(String((e && e.stack) || e), "\n"); }
+  } finally {
+    Object.assign(console, realConsole);
+    process.exit = realExit;
+    process.exitCode = undefined;
+    delete process.env.BRAIN_DIR;
+  }
+  process.send({ id: job && job.id, code, stdout: out.join(""), stderr: err.join("") });
+});
