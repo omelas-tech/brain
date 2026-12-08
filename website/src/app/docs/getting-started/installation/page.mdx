@@ -34,12 +34,23 @@ Claude.ai apps, ChatGPT (paid plans + Developer Mode), and Google Antigravity /
 Gemini Enterprise**. Point each host at the URL:
 
 ```bash
-# Claude Code
+# Claude Code and the Claude apps, in one command (paid claude.ai plans)
+claude mcp add --web brain https://mcp.brainmemory.ai/mcp
+
+# Claude Code only (any plan, or an API key)
 claude mcp add --transport http brain https://mcp.brainmemory.ai/mcp
 
 # OpenAI Codex CLI
 codex mcp add brain --url https://mcp.brainmemory.ai/mcp
 ```
+
+**Which Claude line?** `--web` (Claude Code 2.1.335 or later) adds Brain to your **claude.ai
+account** as a connector, not to Claude Code's config; you then finish connecting it on
+claude.ai. Brain is then in claude.ai and the desktop and mobile apps, and in Claude Code too,
+which loads claude.ai connectors whenever you are signed in with a claude.ai account. It does
+not load them with an API key or a third-party provider: use `--transport http` there. Pick one
+line, not both, or Claude Code gets Brain's tools twice. To remove a `--web` connector, use
+claude.ai → **Settings → Connectors**; `claude mcp remove` can't remove it.
 
 - **OpenCode** — add a remote MCP server in `opencode.json` (`mcp` → remote `url`:
   `https://mcp.brainmemory.ai/mcp`).

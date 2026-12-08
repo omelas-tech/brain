@@ -59,9 +59,15 @@ and password. If you have no account, signing in creates a free one with an empt
 The connector address is `https://mcp.brainmemory.ai/mcp`.
 
 ```bash
-claude mcp add --transport http brain https://mcp.brainmemory.ai/mcp
+claude mcp add --web brain https://mcp.brainmemory.ai/mcp             # Claude Code and the Claude apps (paid claude.ai plans)
+claude mcp add --transport http brain https://mcp.brainmemory.ai/mcp  # Claude Code only (any plan or API key)
 codex mcp add brain --url https://mcp.brainmemory.ai/mcp
 ```
+
+`--web` (Claude Code 2.1.335 or later) adds Brain to your claude.ai account as a connector, not to
+Claude Code's config, so one sign-in covers Claude Code, claude.ai, desktop and mobile. Claude Code
+loads claude.ai connectors only when you are signed in with a claude.ai account, not with an API
+key. Use one of the two Claude lines, not both, or Claude Code gets Brain's tools twice.
 
 For other applications, add the address as a custom connector and sign in when asked. See
 [Claude apps](https://brainmemory.ai/docs/getting-started/claude-apps),
