@@ -181,6 +181,20 @@ export default function SecurityPage() {
                 <strong className="text-[var(--text-primary)]">No stored credentials.</strong> Brain
                 Memory never persists auth tokens; sync uses your existing Git/SSH authentication.
               </li>
+              <li>
+                <strong className="text-[var(--text-primary)]">Independent analysis.</strong> Every
+                published release is scanned by Socket for supply-chain risk, maintenance, and
+                license issues. See the{" "}
+                <a
+                  href="https://socket.dev/npm/package/brain-memory"
+                  className="text-[var(--accent-text)] hover:text-[var(--accent-hover)] underline underline-offset-2"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  current report on socket.dev
+                </a>
+                .
+              </li>
             </ul>
           </section>
 

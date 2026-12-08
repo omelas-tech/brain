@@ -8,6 +8,7 @@
   <a href="https://github.com/omelas-tech/brain/actions/workflows/ci.yml"><img src="https://github.com/omelas-tech/brain/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://www.npmjs.com/package/brain-memory"><img src="https://img.shields.io/npm/v/brain-memory" alt="npm version"></a>
   <a href="https://github.com/omelas-tech/brain/blob/main/LICENSE"><img src="https://img.shields.io/npm/l/brain-memory" alt="license"></a>
+  <a href="https://socket.dev/npm/package/brain-memory"><img src="https://badge.socket.dev/npm/package/brain-memory" alt="Socket badge"></a>
 </p>
 
 Brain Memory is a persistent memory system for AI agents. It stores memories as Markdown files in
