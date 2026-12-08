@@ -31,7 +31,32 @@ describe('stem', () => {
     assert.equal(stem('implementing'), 'implement');
     assert.equal(stem('validation'), 'valid');
     assert.equal(stem('handlers'), 'handler');
-    assert.equal(stem('queries'), 'quer');
+  });
+
+  // What retrieval depends on is that inflections of one word meet in one
+  // term, and unrelated words do not: not the exact stem strings.
+  it('maps singular and plural to the same term', () => {
+    for (const [a, b] of [
+      ['bike', 'bikes'], ['kit', 'kits'], ['car', 'cars'], ['house', 'houses'],
+      ['note', 'notes'], ['shoe', 'shoes'], ['rate', 'rates'], ['name', 'names'],
+      ['query', 'queries'], ['dress', 'dresses'], ['box', 'boxes'], ['church', 'churches'],
+      ['doctor', 'doctors'], ['connect', 'connections'],
+    ]) assert.equal(stem(a), stem(b), `${a} / ${b}`);
+  });
+
+  it('keeps unrelated short roots apart', () => {
+    for (const [a, b] of [
+      ['metal', 'met'], ['notes', 'not'], ['rates', 'rat'], ['water', 'wat'],
+      ['total', 'tot'], ['paper', 'pap'], ['speed', 'spe'],
+    ]) assert.notEqual(stem(a), stem(b), `${a} / ${b}`);
+  });
+
+  it('matches the Snowball English reference vectors', () => {
+    const lines = fs.readFileSync(path.join(__dirname, 'fixtures', 'porter2-vectors.txt'), 'utf-8')
+      .split('\n').filter((l) => l && !l.startsWith('#'));
+    assert.ok(lines.length > 2000);
+    const wrong = lines.map((l) => l.split(' ')).filter(([w, s]) => stem(w) !== s);
+    assert.deepEqual(wrong.map(([w, s]) => `${w} → ${stem(w)} (want ${s})`), []);
   });
 
   it('preserves short words', () => {
@@ -565,7 +590,7 @@ describe('tokenize: Unicode', () => {
   it('folds Latin diacritics so accented and plain spellings match', () => {
     assert.deepEqual(tokenize('Dağıtım hedefi'), tokenize('dagitim hedefi'));
     assert.deepEqual(tokenize('Änderungen geprüft'), tokenize('anderungen gepruft'));
-    assert.deepEqual(tokenize('Straße'), ['strasse']);
+    assert.deepEqual(tokenize('Straße'), tokenize('strasse'));
     assert.deepEqual(tokenize('İSTANBUL'), tokenize('istanbul'));
   });
 

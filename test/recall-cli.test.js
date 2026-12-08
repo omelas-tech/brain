@@ -208,6 +208,6 @@ describe('recall CLI: exact titles in other writing systems', () => {
     fs.writeFileSync(file, JSON.stringify(old));
     const r = recall(['部署目标', '--top', '1']);
     assert.equal(r.json[0]?.title, '部署目标');
-    assert.equal(JSON.parse(fs.readFileSync(file, 'utf-8')).version, 2);
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf-8')).version, require('../src/tfidf').TOKENIZER_VERSION);
   });
 });

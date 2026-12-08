@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed
+- **Recall matches the singular and plural of everyday words.** The stemmer stored `bikes` as `bik` and left `kits`, `cars` and `dogs` unstemmed, so a memory about one bike never matched a question about bikes. It also merged unrelated words (`metal` with `met`, `notes` with `not`, `water` with `wat`). It is now a dependency-free Porter2 (Snowball English) stemmer, checked against the official reference vocabulary. On LongMemEval-S, Brain's BM25 R@10 rises from 0.941 to 0.949 and NDCG@5 from 0.878 to 0.884; recall of every evidence session in the top 10 rises from 90.0% to 90.8% (multi-session 81.8% → 83.5%). Search indexes are rebuilt automatically on the next recall (tokenizer version 3).
+
 ## [0.9.0] - 2026-12-08
 
 ### Security

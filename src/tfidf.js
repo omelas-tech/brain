@@ -12,6 +12,7 @@
 const fs = require('fs');
 const path = require('path');
 const { readMemoryFile } = require('./memory-file');
+const { porter2 } = require('./stemmer');
 
 const SEARCH_INDEX_FILE = 'search-index.json';
 
@@ -32,54 +33,24 @@ const STOPWORDS = new Set([
 ]);
 
 /**
- * Simple suffix stemmer — strips common English suffixes.
- * Not as thorough as Porter/Snowball but zero-dependency and good enough
- * for matching "connection" → "connect", "pooling" → "pool", etc.
+ * Stem an English word with Porter2 (Snowball English): see ./stemmer.js.
+ * Singular and plural share a stem (bike/bikes, kit/kits), and short roots
+ * are kept whole (metal, water, notes stay apart from met, wat, not).
  *
  * @param {string} word - Lowercase word
  * @returns {string} Stemmed word
  */
 function stem(word) {
-  if (word.length <= 3) return word;
-
-  // Two-pass stemmer: strip compound suffixes first, then simple ones.
-  // Pass 1: long compound suffixes
-  const longSuffixes = [
-    'izations', 'ational', 'fulness', 'ousness', 'iveness',
-    'ization', 'isation', 'tional', 'ations', 'ments',
-    'ation', 'ness', 'ment', 'ence', 'ance', 'ible', 'able',
-    'ally', 'ious', 'eous', 'ings', 'ions',
-    'ity', 'ful', 'ous', 'ive', 'ize', 'ise', 'ion',
-    'ing', 'ies',
-  ];
-
-  for (const suffix of longSuffixes) {
-    if (word.endsWith(suffix) && word.length - suffix.length >= 3) {
-      return word.slice(0, -suffix.length);
-    }
-  }
-
-  // Pass 2: short suffixes (conservative — skip ambiguous word endings)
-  if (word.endsWith('ed') && word.length > 4) return word.slice(0, -2);
-  if (word.endsWith('er') && word.length > 4) return word.slice(0, -2);
-  if (word.endsWith('ly') && word.length > 4) return word.slice(0, -2);
-  if (word.endsWith('al') && word.length > 4) return word.slice(0, -2);
-  if (word.endsWith('es') && word.length > 4) return word.slice(0, -2);
-
-  // Strip trailing 's' only for likely plurals (not ss, us, is endings)
-  if (word.endsWith('s') && !word.endsWith('ss') && !word.endsWith('us') &&
-      !word.endsWith('is') && word.length > 4) {
-    return word.slice(0, -1);
-  }
-
-  return word;
+  return porter2(word);
 }
 
 // Bump when tokenize() changes how text maps to terms: an index built by an
 // older tokenizer is treated as stale and rebuilt on the next recall.
 //   1 — ASCII only (dropped every non-ASCII letter)
 //   2 — Unicode letters, Latin diacritics folded, CJK split into bigrams
-const TOKENIZER_VERSION = 2;
+//   3 — Porter2 stemmer (fixes silent-e and 4-letter plurals, stops merging
+//       unrelated words such as metal/met and notes/not)
+const TOKENIZER_VERSION = 3;
 
 // Scripts written without spaces between words. Runs of these are split into
 // overlapping character bigrams, which index the same way for a short query
