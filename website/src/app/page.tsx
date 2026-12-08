@@ -202,6 +202,25 @@ export default function Home() {
             <a href="/docs/benchmarks/longmemeval">Full report</a> · <a href="/docs/benchmarks">Comparison</a> ·{" "}
             <a href="/benchmarks/longmemeval-s-2026-12-08.json">Raw JSON</a>
           </p>
+
+          <div className="reveal" style={{ marginTop: 64 }}>
+            <h3 className="hm-h2" style={{ fontSize: "1.6em" }}>LoCoMo-Plus: strong on what you ask, weaker on what you imply.</h3>
+            <p className="hm-lede">
+              All 2,387 samples, the repository&apos;s official prompts, Sonnet 5.5 as reader and judge. Its
+              &ldquo;Cognitive&rdquo; samples test whether a reply reflects something mentioned in passing weeks
+              earlier, without being asked about it.
+            </p>
+          </div>
+          <div className="rule-grid stats reveal" style={{ marginTop: 36 }}>
+            <div><span className="big">76.6<span className="u">%</span></span><p>on the five classic LoCoMo categories (1,986 questions), under a judge that penalises extra detail.</p></div>
+            <div><span className="big">58.4<span className="u">%</span></span><p>on Cognitive memory. The paper&apos;s full-context gpt-4o and Gemini readers: 21&ndash;26%.</p></div>
+            <div><span className="big">99.5<span className="u">%</span></span><p>on Cognitive when the earlier remark was recalled, which happened 48% of the time. Recall is the gap, and the next thing we&apos;re fixing.</p></div>
+          </div>
+          <p className="small-note reveal" style={{ marginTop: 20 }}>
+            Sonnet-judged; the paper judged with Gemini-2.5-Flash and older readers, so the comparison is context, not a ranking.{" "}
+            <a href="/docs/benchmarks/locomo-plus">Full report</a> ·{" "}
+            <a href="/benchmarks/locomo-plus-2026-12-08.json">Raw JSON</a>
+          </p>
         </section>
 
         {/* ============ MECHANISMS ============ */}
@@ -384,6 +403,7 @@ const referenceGroups = [
     heading: "Memory benchmarks",
     refs: [
       { title: "LongMemEval: Benchmarking Chat Assistants on Long-Term Interactive Memory", id: "arXiv 2410.10813", url: "https://arxiv.org/abs/2410.10813" },
+      { title: "Locomo-Plus: Beyond-Factual Cognitive Memory Evaluation Framework for LLM Agents", id: "arXiv 2602.10715", url: "https://arxiv.org/abs/2602.10715" },
       { title: "MemoryAgentBench: A Unified Evaluation for Long-Term Memory Agents", id: "arXiv 2507.05257", url: "https://arxiv.org/abs/2507.05257" },
       { title: "SWE-Bench-CL: Continual Learning for Coding Agents", id: "arXiv 2507.00014", url: "https://arxiv.org/abs/2507.00014" },
       { title: "Mem0: Scalable Long-Term Memory for Production AI Agents", id: "arXiv 2504.19413", url: "https://arxiv.org/abs/2504.19413" },
