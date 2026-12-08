@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-08
+
 ### Security
 - **The connector refuses every private address when it fetches a client's metadata or keys.** Addresses are compared as numbers, not by their spelling, so IPv4-mapped IPv6 in hex form (`::ffff:7f00:1`), NAT64, 6to4 and Teredo addresses no longer pass. The connection is made to the exact addresses that were checked, so DNS rebinding cannot swap in a private one. Reported privately by Ugur Celik (ucsurf).
 - **Connector sign-in page escapes every value it shows.** A self-registered OAuth client's name, the page title and the host name are escaped, and data passed to the page script cannot close it. Every sign-in page, whichever provider renders it, now refuses to be framed by another site and is not cached.
