@@ -1,4 +1,6 @@
-# Brain Memory Benchmark Report
+# Brain Memory Benchmark Report (archived internal suite)
+
+> **Archived.** This report covers the earlier internal suite. The current headline benchmark is LongMemEval-S (93.4%, Brain 0.10.0): see `../README.md` and https://brainmemory.ai/docs/benchmarks/longmemeval.
 
 **Date**: 2026-06-26
 **Agent under test**: **DeepSeek V4 Pro** (single-shot, `deepseek-v4-pro`)

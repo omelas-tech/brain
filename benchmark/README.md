@@ -1,5 +1,28 @@
 # Brain Memory Benchmark
 
+## LongMemEval-S (current headline): 93.4%
+
+Brain Memory 0.10.0 answers **467 of 500** LongMemEval-S questions correctly (95% CI ≈ 91.2–95.6%). Recall is keyword search (BM25) with no embeddings and no LLM at write time. Claude Sonnet 5.5 is both reader and judge, using the official answer and judge prompts. The score is Sonnet-judged: the official judge is gpt-4o.
+
+- **Full report** (setup, deviations, per-type results, error analysis, comparison): https://brainmemory.ai/docs/benchmarks/longmemeval
+- **Harness:** `harness/e2e/longmemeval-e2e.js` (sync pilots or `--batch`, resumable, `--max-usd` cap); `harness/e2e/anthropic.js` (Messages and Batches client).
+- **Free recall check:** `harness/e2e/lme-recall-sweep.js`.
+- **Results:** `results/longmemeval-e2e/full-v0.10.*`:
+  - `.jsonl` per-question rows;
+  - `.answers.jsonl` reader output;
+  - `.plans.jsonl` recall plans;
+  - `.summary.json`;
+  - `.log`.
+
+```bash
+node harness/e2e/longmemeval-e2e.js --recall product --dry-run                                   # free estimate
+node harness/e2e/longmemeval-e2e.js --batch --recall product --run my-full --max-usd 40          # ~$32, resumable
+```
+
+## Internal suite (archived)
+
+Everything below describes the earlier internal suite (scenarios A–G). It is no longer the headline benchmark and was last run on 2026-11-10 (Brain 0.6.1); see https://brainmemory.ai/docs/benchmarks/internal-suite. Its raw per-run files were removed from the working tree; the curated results remain in `results/sonnet-5-5-suite-2026-11-10.json` and `results/REPORT.md`.
+
 Controlled benchmark proving that agents with persistent, retrieval-based memory **find the right context under noise**, **resolve contradictions correctly**, and **resolve tasks at a lower token-per-success cost** than agents without memory or with naïve context-dumping.
 
 This is a redesign of the original benchmark (the legacy 5-scenario suite is archived — see §"Legacy 5"). The methodology follows the 2025-2026 SOTA in long-term-memory evaluation (LongMemEval, MemoryAgentBench, Mem0/BEAM, SWE-Bench-CL).

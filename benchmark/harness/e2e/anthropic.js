@@ -95,4 +95,70 @@ async function pool(items, n, fn) {
   await Promise.all(workers);
 }
 
-module.exports = { MODEL, PRICE, complete, countTokens, cost, pool };
+/* ── Message Batches API (50% price, async, up to 24h) ── */
+
+function get(urlOrPath) {
+  const u = new URL(urlOrPath, 'https://api.anthropic.com');
+  return new Promise((resolve, reject) => {
+    const req = https.request({
+      hostname: u.hostname, path: u.pathname + u.search, method: 'GET',
+      headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+      timeout: 300000,
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const buf = Buffer.concat(chunks).toString('utf-8');
+        if (res.statusCode >= 200 && res.statusCode < 300) return resolve(buf);
+        const err = new Error(`HTTP ${res.statusCode} GET ${u.pathname}: ${buf.slice(0, 300)}`);
+        err.status = res.statusCode; reject(err);
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error('timeout')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function withRetry(fn, retries = 6) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await fn(); } catch (e) {
+      const retryable = !e.status || e.status === 429 || e.status === 529 || e.status >= 500;
+      if (!retryable || attempt >= retries) throw e;
+      await sleep(2000 * 2 ** attempt);
+    }
+  }
+}
+
+/** Same request shape as complete(), for one batch entry. */
+function batchParams(prompt, maxTokens) {
+  return { model: MODEL, max_tokens: maxTokens, thinking: { type: 'between_tools' }, messages: [{ role: 'user', content: prompt }] };
+}
+
+/** requests: [{ custom_id, params }] → batch object ({ id, processing_status, ... }). */
+function createBatch(requests) {
+  return withRetry(() => post('/v1/messages/batches', { requests }, { timeout: 600000 }));
+}
+
+async function getBatch(id) {
+  return JSON.parse(await withRetry(() => get(`/v1/messages/batches/${id}`)));
+}
+
+/** Results of an ended batch → [{ custom_id, ok, text, stop_reason, usage, error }]. */
+async function batchResults(batch) {
+  const body = await withRetry(() => get(batch.results_url));
+  return body.split('\n').filter(Boolean).map((l) => {
+    const r = JSON.parse(l);
+    if (r.result && r.result.type === 'succeeded') {
+      const m = r.result.message; const u = m.usage || {};
+      return {
+        custom_id: r.custom_id, ok: true, stop_reason: m.stop_reason,
+        text: (m.content || []).filter((b) => b.type === 'text').map((b) => b.text).join(''),
+        usage: { input: u.input_tokens || 0, output: u.output_tokens || 0, cache_read: u.cache_read_input_tokens || 0 },
+      };
+    }
+    return { custom_id: r.custom_id, ok: false, error: r.result ? `${r.result.type}: ${JSON.stringify(r.result.error || {}).slice(0, 200)}` : 'no result' };
+  });
+}
+
+module.exports = { MODEL, PRICE, complete, countTokens, cost, pool, sleep, batchParams, createBatch, getBatch, batchResults };

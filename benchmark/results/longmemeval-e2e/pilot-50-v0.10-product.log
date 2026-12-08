@@ -1,0 +1,70 @@
+planning recall for 50 question(s)…
+LongMemEval-S e2e | brain 0.10.0 | recall=product | 50 questions | top-10 | Brain any-evidence-recall@10 = 100.0%
+est. answer input ≈ 2.22M tok (avg 44371/q) | est. total ≈ $4.73 standard, $2.36 batch
+  10 done, $1.25 spent this session
+  20 done, $2.38 spent this session
+  30 done, $3.54 spent this session
+  40 done, $4.88 spent this session
+  50 done, $5.92 spent this session
+{
+  "benchmark": "LongMemEval-S (cleaned)",
+  "run": "pilot-50-v0.10-product",
+  "model": "claude-sonnet-5-5",
+  "judge": "claude-sonnet-5-5",
+  "retrieval": "brain recall (agent-planned --also/--all, floor, caps)",
+  "n": 50,
+  "accuracy": 0.9,
+  "task_averaged": 0.9004629629629629,
+  "abstention_accuracy": null,
+  "by_type": {
+    "temporal-reasoning": {
+      "n": 8,
+      "acc": 1
+    },
+    "single-session-user": {
+      "n": 9,
+      "acc": 1
+    },
+    "multi-session": {
+      "n": 9,
+      "acc": 0.7777777777777778
+    },
+    "single-session-preference": {
+      "n": 8,
+      "acc": 0.75
+    },
+    "knowledge-update": {
+      "n": 8,
+      "acc": 0.875
+    },
+    "single-session-assistant": {
+      "n": 8,
+      "acc": 1
+    }
+  },
+  "evidence_recall_any": 1,
+  "evidence_recall_all": 1,
+  "brain_version": "0.10.0",
+  "recall_mode": "product",
+  "retrieved_mean": 12.8,
+  "plan_stats": {
+    "used_also": 50,
+    "used_all": 15,
+    "unparsed": 0,
+    "ctx_cut_questions": 0,
+    "plan_usd": 0.08122400000000002
+  },
+  "truncated_answers": 8,
+  "tokens": {
+    "in": 2845520,
+    "out": 22860
+  },
+  "usd_total": 5.919639999999997,
+  "deviations": [
+    "reader and judge are both claude-sonnet-5-5 (official: gpt-4o-2024-08-06 judge); self-judging bias possible — label scores \"Sonnet-judged\"",
+    "temperature not settable on Sonnet 5.5 (official T=0); runs are not bit-reproducible",
+    "thinking: between_tools (cannot be disabled); no tools in request, so no thinking blocks expected",
+    "judge max_tokens 16 (official 10) to leave room for a leading token; label rule unchanged",
+    "retrieval: raw sessions (1 session = 1 memory); recall call chosen by Sonnet from the shipped /brain:remember guidance (query, --also, --all), scored with bin/recall.js relevance merge + floor + caps (strength/decay/context terms constant across a haystack, so omitted); sessions dropped lowest-first if history exceeds 180K tokens"
+  ]
+}

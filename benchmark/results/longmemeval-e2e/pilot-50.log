@@ -1,0 +1,58 @@
+LongMemEval-S e2e | 50 questions | top-10 | Brain any-evidence-recall@10 = 98.0%
+est. answer input ≈ 1.83M tok (avg 36622/q) | est. total ≈ $3.95 standard, $1.98 batch
+  10 done, $1.05 spent this session
+  20 done, $2.11 spent this session
+  30 done, $3.01 spent this session
+  40 done, $4.16 spent this session
+  50 done, $4.92 spent this session
+{
+  "benchmark": "LongMemEval-S (cleaned)",
+  "run": "pilot-50",
+  "model": "claude-sonnet-5-5",
+  "judge": "claude-sonnet-5-5",
+  "retrieval": "brain-bm25 flat-session top-10",
+  "n": 50,
+  "accuracy": 0.86,
+  "task_averaged": 0.8657407407407408,
+  "abstention_accuracy": null,
+  "by_type": {
+    "single-session-user": {
+      "n": 9,
+      "acc": 1
+    },
+    "multi-session": {
+      "n": 9,
+      "acc": 0.4444444444444444
+    },
+    "temporal-reasoning": {
+      "n": 8,
+      "acc": 1
+    },
+    "knowledge-update": {
+      "n": 8,
+      "acc": 0.875
+    },
+    "single-session-preference": {
+      "n": 8,
+      "acc": 0.875
+    },
+    "single-session-assistant": {
+      "n": 8,
+      "acc": 1
+    }
+  },
+  "evidence_recall": 0.98,
+  "truncated_answers": 8,
+  "tokens": {
+    "in": 2356169,
+    "out": 21018
+  },
+  "usd_total": 4.922518000000001,
+  "deviations": [
+    "reader and judge are both claude-sonnet-5-5 (official: gpt-4o-2024-08-06 judge); self-judging bias possible — label scores \"Sonnet-judged\"",
+    "temperature not settable on Sonnet 5.5 (official T=0); runs are not bit-reproducible",
+    "thinking: between_tools (cannot be disabled); no tools in request, so no thinking blocks expected",
+    "judge max_tokens 16 (official 10) to leave room for a leading token; label rule unchanged",
+    "retrieval: Brain BM25 over raw sessions (1 session = 1 memory), top-k flat-session"
+  ]
+}

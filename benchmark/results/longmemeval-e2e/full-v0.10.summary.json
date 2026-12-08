@@ -1,0 +1,62 @@
+{
+  "benchmark": "LongMemEval-S (cleaned)",
+  "run": "full-v0.10",
+  "model": "claude-sonnet-5-5",
+  "judge": "claude-sonnet-5-5",
+  "retrieval": "brain recall (agent-planned --also/--all, floor, caps)",
+  "n": 500,
+  "accuracy": 0.934,
+  "task_averaged": 0.9393539939592571,
+  "abstention_accuracy": 0.9,
+  "by_type": {
+    "knowledge-update": {
+      "n": 78,
+      "acc": 0.9487179487179487
+    },
+    "multi-session": {
+      "n": 133,
+      "acc": 0.8872180451127819
+    },
+    "single-session-preference": {
+      "n": 30,
+      "acc": 0.9
+    },
+    "single-session-user": {
+      "n": 70,
+      "acc": 0.9857142857142858
+    },
+    "temporal-reasoning": {
+      "n": 133,
+      "acc": 0.9323308270676691
+    },
+    "single-session-assistant": {
+      "n": 56,
+      "acc": 0.9821428571428571
+    }
+  },
+  "evidence_recall_any": 0.994,
+  "evidence_recall_all": 0.978,
+  "brain_version": "0.10.0",
+  "recall_mode": "product",
+  "retrieved_mean": 13.474,
+  "plan_stats": {
+    "used_also": 500,
+    "used_all": 172,
+    "unparsed": 0,
+    "ctx_cut_questions": 1,
+    "plan_usd": 0.8094279999999998
+  },
+  "truncated_answers": 29,
+  "tokens": {
+    "in": 30440596,
+    "out": 192512
+  },
+  "usd_total": 31.403155999999967,
+  "deviations": [
+    "reader and judge are both claude-sonnet-5-5 (official: gpt-4o-2024-08-06 judge); self-judging bias possible — label scores \"Sonnet-judged\"",
+    "temperature not settable on Sonnet 5.5 (official T=0); runs are not bit-reproducible",
+    "thinking: between_tools (cannot be disabled); no tools in request, so no thinking blocks expected",
+    "judge max_tokens 16 (official 10) to leave room for a leading token; label rule unchanged",
+    "retrieval: raw sessions (1 session = 1 memory); recall call chosen by Sonnet from the shipped /brain:remember guidance (query, --also, --all), scored with bin/recall.js relevance merge + floor + caps (strength/decay/context terms constant across a haystack, so omitted); sessions dropped lowest-first if history exceeds 180K tokens"
+  ]
+}
