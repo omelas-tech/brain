@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-08
+
 ### Added
 - **`brain recall --also "<phrasing>"` accepts several phrasings of one question.** Recall matches words, not meaning, so "doctors I visited" never found a memory about a dermatologist. The calling agent can now pass up to 8 phrasings in the memories' own words; the engine scores each one and every memory keeps its best score. The ranking does not depend on their order, so it stays identical across agents for the same inputs. The hosted connector's `brain_recall` takes them as `also`.
 - **`brain recall --all` returns every match instead of the top 10**, for "how many", "how much in total" and "every decision about X". It returns everything above the existing relevance floor, up to 50, without the score breakdown, and marks the first result `truncated` when the cap was reached. On LongMemEval-S, the floor alone returns about as many items as top-10 on average, but finds every evidence session more often (94.3% vs 90.9%; multi-session 88.4% vs 83.5%). The connector's `brain_recall` takes `all: true`.
