@@ -68,4 +68,119 @@ function readAudit(brainDir, opts = {}) {
   return out;
 }
 
-module.exports = { appendAudit, readAudit, AUDIT_FILE };
+// --- Erasure ---------------------------------------------------------------
+//
+// The trail must prove *that* something happened without keeping *what* an
+// erased memory said. Records name a memory by `id`; the fields below carry
+// its text (a path is a slug of the title). Erasing a memory therefore strips
+// these fields from every record about it and appends one `erase` event,
+// which is also how sync learns the id must never come back
+// (src/cloud-merge.js). Redaction is deterministic, so two devices that
+// redact the same original line produce the same bytes, and the line-union
+// merge of audit logs dedupes them instead of re-importing the original.
+
+const CONTENT_FIELDS = ['title', 'path'];
+
+/**
+ * The text-bearing fields an audit record may carry for a memory: title and
+ * path for an ordinary memory, nothing for a sensitive one, whose title
+ * usually states the sensitive fact. The trail is append-only and travels
+ * with every sync, so a sensitive memory is named by id alone.
+ *
+ * @param {Object} entry - index entry or memory ({ title, path, sensitivity })
+ * @returns {Object}
+ */
+function contentFields(entry) {
+  if (!entry || (entry.sensitivity && entry.sensitivity !== 'standard')) return {};
+  const out = {};
+  if (entry.title !== undefined) out.title = entry.title;
+  if (entry.path !== undefined) out.path = entry.path;
+  return out;
+}
+
+/**
+ * A copy of `rec` without the fields that carry an erased memory's text,
+ * keeping key order. Returns `rec` itself when there is nothing to strip.
+ */
+function redactRecord(rec) {
+  if (!rec || typeof rec !== 'object' || !CONTENT_FIELDS.some((k) => k in rec)) return rec;
+  const out = {};
+  for (const k of Object.keys(rec)) if (!CONTENT_FIELDS.includes(k)) out[k] = rec[k];
+  out.redacted = true;
+  return out;
+}
+
+/**
+ * Ids named by `erase` events in raw audit text.
+ *
+ * @param {string} text - audit.log contents
+ * @returns {Set<string>}
+ */
+function erasedIdsIn(text) {
+  const ids = new Set();
+  for (const line of String(text || '').split('\n')) {
+    if (!line.includes('"erase"')) continue;
+    try {
+      const rec = JSON.parse(line);
+      if (rec.event === 'erase' && typeof rec.id === 'string') ids.add(rec.id);
+    } catch (_) { /* not a JSON line */ }
+  }
+  return ids;
+}
+
+/**
+ * Redact every line of raw audit text that is about one of `ids`. Lines that
+ * do not parse are kept as they are.
+ *
+ * @param {string} text - audit.log contents
+ * @param {Set<string>} ids
+ * @returns {string}
+ */
+function redactText(text, ids) {
+  if (!ids || ids.size === 0) return text;
+  return String(text).split('\n').map((line) => {
+    if (!line) return line;
+    let rec;
+    try { rec = JSON.parse(line); } catch (_) { return line; }
+    if (!rec || typeof rec.id !== 'string' || !ids.has(rec.id)) return line;
+    const red = redactRecord(rec);
+    return red === rec ? line : JSON.stringify(red);
+  }).join('\n');
+}
+
+/**
+ * Record the erasure of a memory: strip its title and path from every earlier
+ * audit record, then append an `erase` event carrying only the id. The rewrite
+ * goes through a temp file and a rename, so a crash leaves the old log intact.
+ *
+ * @param {string} brainDir - Path to ~/.brain/
+ * @param {string} id - Erased memory id
+ * @param {Object} [extra] - Fields for the erase event (no memory text)
+ * @returns {{ redacted: number }} How many earlier records were rewritten
+ */
+function recordErasure(brainDir, id, extra = {}) {
+  if (typeof id !== 'string' || !id) throw new Error('recordErasure: an id is required');
+  const file = path.join(brainDir, AUDIT_FILE);
+  let redacted = 0;
+  let raw = null;
+  try { raw = fs.readFileSync(file, 'utf-8'); } catch (_) { raw = null; }
+  if (raw !== null) {
+    const next = redactText(raw, new Set([id]));
+    if (next !== raw) {
+      const before = raw.split('\n');
+      const after = next.split('\n');
+      for (let i = 0; i < before.length; i++) if (before[i] !== after[i]) redacted++;
+      const tmp = `${file}.tmp`;
+      fs.writeFileSync(tmp, next, { mode: 0o600 });
+      fs.renameSync(tmp, file);
+    }
+  }
+  const { title: _t, path: _p, ...safe } = extra;
+  appendAudit(brainDir, { ...safe, event: 'erase', id });
+  return { redacted };
+}
+
+module.exports = {
+  appendAudit, readAudit, AUDIT_FILE,
+  redactRecord, erasedIdsIn, redactText, recordErasure, contentFields,
+};

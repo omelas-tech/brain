@@ -142,7 +142,7 @@ leaked into other memories, or cleaning up after a fully reversed technical deci
 | `--dry-run` | Show blast radius only — no changes are made |
 | `--cascade` | Auto-remove derivative memories without asking |
 | `--sensitive` | Overwrite file content with null bytes before deletion (for credentials, secrets) |
-| `--no-trace` | Skip writing to `_erased.json` audit log |
+| `--no-trace` | Skip writing to `_erased.json` (the bare `erase` event in `audit.log` is still written; see step 7h) |
 | `--reason "<text>"` | Reason recorded in the audit log entry |
 
 ### 1. Parse Target and Flags
@@ -281,6 +281,18 @@ before deleting; otherwise delete directly. Clean up empty parent dirs (never to
 
 **7g. Remove archived copy** if one exists (overwrite first under `--sensitive`).
 
+**7h. Erase the target from the audit trail** — always, `--no-trace` included:
+
+```bash
+brain audit --erase <target_id>
+```
+
+`audit.log` names the target by title and path in its `memorize`, `verify_*` and `forget`
+records, and it is append-only and travels with every sync. This strips those fields from every
+record about the target and appends one `erase` event carrying only the id. Sync relies on that
+event: it keeps the memory from being taken back from another device or the cloud, and it
+redacts the other side's copy of the log the same way. Report `redacted_records` in the summary.
+
 ### 8. Write Audit Log
 
 Unless `--no-trace` is set, append to `~/.brain/_erased.json`:
@@ -320,7 +332,7 @@ report them and note they can be fixed by running `/brain:sleep`.
   References cleaned: <count> across <file_count> files
   Derivatives removed: <count>
   Consolidated memories repaired: <count>
-  Audit log: <written to _erased.json | skipped (--no-trace)>
+  Audit log: <written to _erased.json | skipped (--no-trace)>; audit.log: <N> records redacted, erase event written
 
   Brain stats: <total_memories> memories, average strength <avg>
 ```
@@ -330,7 +342,8 @@ report them and note they can be fixed by running `/brain:sleep`.
 1. **Always confirm before executing.** High-salience memories require typing the ID.
 2. **Order matters.** Follow Step 7 exactly — derivatives, repairs, references, index, deletion.
 3. **Audit by default.** Always write `_erased.json` unless `--no-trace`; the log carries no
-   identifying information.
+   identifying information. Always run step 7h: without its `erase` event, sync can restore the
+   memory from another device.
 4. **No collateral damage.** Only remove references to the specific target.
 5. **Preserve other memories' integrity** when editing their frontmatter or content.
 6. **Sensitive data** — with `--sensitive`, overwrite before deletion to prevent recovery.
@@ -338,3 +351,7 @@ report them and note they can be fixed by running `/brain:sleep`.
 8. **Recursive safety** — maintain a `visited` set with `--cascade`.
 9. **Never delete top-level category directories** even if empty.
 10. **Context sessions are preserved** — remove IDs from arrays, never the session itself.
+11. **Brain Cloud keeps the last 5 versions** of a synced brain as a safety net. An erased
+    memory leaves the live cloud copy at the next sync, but stays in those earlier versions until
+    5 newer syncs replace them, and restoring one of them brings it back. Say so in the summary
+    when the brain syncs to Brain Cloud.

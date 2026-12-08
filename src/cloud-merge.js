@@ -27,6 +27,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { erasedIdsIn, redactText } = require('./audit');
 
 // Top-level entries that never travel (mirrors TAR_EXCLUDES in cloud-sync.js).
 const LOCAL_ONLY_TOP = new Set(['.sync', '.cloud', '.local']);
@@ -455,14 +456,52 @@ function archivedIds(localDir) {
       } catch { /* not a JSON line */ }
     }
   } catch { /* no audit log */ }
+  for (const e of erasureLedger(localDir)) ids.add(e.id);
   return ids;
 }
 
-function mergeAuditLog(localText, remoteText) {
-  const localLines = localText.split('\n').filter((l) => l.length > 0);
+/**
+ * Ids `/brain:forget --deep` recorded in `_erased.json` (the ledger that
+ * predates `erase` audit events). Without them, a merge with no base would
+ * take an erased memory back from the other side.
+ *
+ * @returns {{ id: string, ts: string|null }[]}
+ */
+function erasureLedger(localDir) {
+  const ledger = readJSON(path.join(localDir, '_erased.json'));
+  if (!ledger || !Array.isArray(ledger.erasures)) return [];
+  const out = [];
+  for (const e of ledger.erasures) {
+    if (!isPlainObject(e) || typeof e.erased_id !== 'string' || !safeId(e.erased_id)) continue;
+    out.push({ id: e.erased_id, ts: typeof e.erased_date === 'string' ? e.erased_date : null });
+  }
+  return out;
+}
+
+/**
+ * Union of two audit logs, oldest first. Records about an erased memory (an
+ * `erase` event on either side, or an entry in this device's `_erased.json`)
+ * lose their title and path on both sides before the union, so the other
+ * side's original line can not bring the erased text back. Erasures known
+ * only from `_erased.json` gain an `erase` event, so other devices learn them.
+ *
+ * @param {string} localText
+ * @param {string} remoteText
+ * @param {{ id: string, ts: string|null }[]} [ledger] - this device's _erased.json
+ * @returns {string|null} The merged log, or null when the local log is unchanged
+ */
+function mergeAuditLog(localText, remoteText, ledger = []) {
+  const erased = new Set([...erasedIdsIn(localText), ...erasedIdsIn(remoteText)]);
+  const missing = ledger.filter((e) => !erased.has(e.id));
+  for (const e of ledger) erased.add(e.id);
+  const localLines = redactText(localText, erased).split('\n').filter((l) => l.length > 0);
+  for (const e of missing) {
+    localLines.push(JSON.stringify({ ts: e.ts || new Date(0).toISOString(), event: 'erase', id: e.id, source: 'erased_ledger' }));
+  }
   const seen = new Set(localLines);
-  const extra = remoteText.split('\n').filter((l) => l.length > 0 && l.length < 65536 && !seen.has(l));
-  if (extra.length === 0) return null;
+  const extra = redactText(remoteText, erased).split('\n').filter((l) => l.length > 0 && l.length < 65536 && !seen.has(l));
+  const localChanged = localLines.join('\n') !== localText.split('\n').filter((l) => l.length > 0).join('\n');
+  if (extra.length === 0 && !localChanged) return null;
   const all = localLines.concat([...new Set(extra)]);
   const stamped = all.map((line, i) => {
     let ts = NaN;
@@ -808,7 +847,7 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
   if (remote.files.has(AUDIT_FILE)) {
     let mine = '';
     try { mine = fs.readFileSync(path.join(localDir, AUDIT_FILE), 'utf-8'); } catch { /* none yet */ }
-    const mergedLog = mergeAuditLog(mine, fs.readFileSync(path.join(remoteDir, AUDIT_FILE), 'utf-8'));
+    const mergedLog = mergeAuditLog(mine, fs.readFileSync(path.join(remoteDir, AUDIT_FILE), 'utf-8'), erasureLedger(localDir));
     if (mergedLog !== null) text.push({ rel: AUDIT_FILE, data: mergedLog, mode: 0o600 });
   }
 

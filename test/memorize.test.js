@@ -412,6 +412,47 @@ describe('memorize: sensitivity consent', () => {
     assert.equal(unknown.status, 1);
     assert.match(unknown.json.error, /Unknown sensitivity "private"/);
   });
+
+  const auditLines = () => {
+    const file = path.join(tmpDir, '.brain', 'audit.log');
+    if (!fs.existsSync(file)) return [];
+    return fs.readFileSync(file, 'utf-8').split('\n').filter(Boolean);
+  };
+
+  it('records a refused blocked write in the audit trail without its text', () => {
+    const r = run({ memories: [baseMem({ title: 'Passport for Jane', content: 'Client SSN is 123-45-6789.', origin: 'user' })] });
+    assert.equal(r.status, 1);
+    const lines = auditLines();
+    assert.equal(lines.length, 1);
+    const rec = JSON.parse(lines[0]);
+    assert.equal(rec.event, 'memorize_refused');
+    assert.deepEqual(rec.sensitivity_categories, ['government_id']);
+    assert.equal(rec.origin, 'user');
+    assert.equal(rec.declared, false);
+    for (const leak of ['Passport for Jane', '123-45-6789', 'SSN', 'professional/notes']) {
+      assert.ok(!lines[0].includes(leak), `audit line leaks ${leak}`);
+    }
+  });
+
+  it('names a sensitive memory by id only in the audit trail', () => {
+    const r = run({ memories: [baseMem({ title: 'Diagnosed with ADHD', content: 'User was diagnosed with ADHD last year.', origin: 'user' })] });
+    assert.equal(r.status, 0);
+    const rec = JSON.parse(auditLines()[0]);
+    assert.equal(rec.event, 'memorize');
+    assert.equal(rec.id, r.json.stored[0].id);
+    assert.equal(rec.sensitivity, 'sensitive');
+    assert.equal(rec.title, undefined);
+    assert.equal(rec.path, undefined);
+    assert.ok(!auditLines()[0].includes('ADHD'));
+  });
+
+  it('keeps title and path in the audit trail for a standard memory', () => {
+    const r = run({ memories: [baseMem()] });
+    assert.equal(r.status, 0);
+    const rec = JSON.parse(auditLines()[0]);
+    assert.equal(rec.title, baseMem().title);
+    assert.equal(rec.path, 'professional/notes/learn.md');
+  });
 });
 
 describe('memorize: replayed and colliding writes', () => {

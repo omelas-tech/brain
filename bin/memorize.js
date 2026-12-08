@@ -36,7 +36,7 @@ const {
   validateBrainPath,
 } = require('../src/index-manager');
 const { addDocument, bm25Search, createSearchIndex, readSearchIndex, writeSearchIndex } = require('../src/tfidf');
-const { appendAudit } = require('../src/audit');
+const { appendAudit, contentFields } = require('../src/audit');
 const { lintMemoryContent } = require('../src/content-lint');
 const { contentHash } = require('../src/integrity');
 const { proposeSupersessions } = require('../src/contradiction');
@@ -622,6 +622,21 @@ async function main() {
       process.exit(1);
     }
     if (sensitivity.action === 'refuse') {
+      // The refusal is part of the trail too: it records that a write was
+      // attempted and why it was refused, never what it said (no title, no
+      // content, no path). A trail failure must not turn a refusal into a write.
+      try {
+        appendAudit(brainDir, {
+          ts: now,
+          event: 'memorize_refused',
+          origin,
+          agent: HOST_AGENT,
+          type: mem.type,
+          sensitivity: 'blocked',
+          sensitivity_categories: sensitivity.categories,
+          declared: sensitivity.requested === 'blocked',
+        });
+      } catch (_) { /* the refusal below still stands */ }
       console.error(JSON.stringify({
         error: `Refused: content classified "blocked" (${sensitivity.categories.join(', ') || 'declared by caller'}) — ` +
                `identification numbers, criminal history and immigration status are never stored — memory: ${JSON.stringify(rawMem.title)}`,
@@ -710,8 +725,10 @@ async function main() {
         origin,
         agent: HOST_AGENT,
         type: mem.type,
-        path: mem.path,
-        title: mem.title,
+        // A sensitive memory's title and path (a slug of the title) usually
+        // state the sensitive fact itself. The trail is append-only and travels
+        // with every sync, so it names such a memory by id only.
+        ...contentFields(mem),
         salience: mem.salience ?? 0.5,
         confidence: mem.confidence ?? 0.7,
         decay_rate,

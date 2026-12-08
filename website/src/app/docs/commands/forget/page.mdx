@@ -111,9 +111,10 @@ By default `/brain:forget` handles a single memory. If you need to erase all tra
 | Association cleanup | Removes links to target | Traces and removes all references |
 | Other memories | Unchanged | References in other memories are edited |
 | Index cleanup | Removes target entry | Removes all related entries |
+| Audit trail (`audit.log`) | Records the archival, with the title | Strips the title and path from every record about it and keeps only an `erase` event with the id, on every synced device |
 | Use case | Outdated single memory | Complete topic erasure (e.g. leaked secrets) |
 
-Deep mode flags: `--dry-run` shows what would be touched and changes nothing, `--cascade` also removes memories derived from the target without asking about each, `--sensitive` overwrites the file's content before deleting it (for credentials), `--reason "<text>"` records why, and `--no-trace` skips the entry that is otherwise written to `_erased.json`.
+Deep mode flags: `--dry-run` shows what would be touched and changes nothing, `--cascade` also removes memories derived from the target without asking about each, `--sensitive` overwrites the file's content before deleting it (for credentials), `--reason "<text>"` records why, and `--no-trace` skips the entry that is otherwise written to `_erased.json`. The `erase` event in `audit.log` is written even with `--no-trace`: it carries only the id, and sync needs it so that another device or the cloud cannot give the memory back. You can run that step yourself with `brain audit --erase <id>`.
 
 <Callout type="warning">
   The "Remove" option permanently deletes the memory file. If your `~/.brain/` is not tracked by Git, this cannot be undone. Consider using "Archive" instead — archived memories can always be recovered.

@@ -35,7 +35,7 @@ const {
 // (index-manager exports same-named helpers with a (projectRoot) signature that
 // re-appends `.brain`, which would silently no-op the search-index update here.)
 const { removeDocument, readSearchIndex, writeSearchIndex } = require('../src/tfidf');
-const { appendAudit } = require('../src/audit');
+const { appendAudit, contentFields } = require('../src/audit');
 const { clearSupersessionsBy } = require('../src/temporal');
 
 // CoALA salience protection: high-salience memories are "never auto-pruned"
@@ -145,7 +145,7 @@ function archiveMemory(brainDir, id, opts = {}) {
   let auditError = null;
   try {
     appendAudit(brainDir, {
-      ts: now, event: 'forget', id, title: entry.title, path: entry.path,
+      ts: now, event: 'forget', id, ...contentFields(entry),
       origin: entry.origin, salience: entry.salience, reason, forced: force,
       ...(released.length ? { released } : {}),
     });
@@ -155,6 +155,7 @@ function archiveMemory(brainDir, id, opts = {}) {
 
   return {
     archived: true, id, title: entry.title, memory_count: index.memory_count,
+    sensitivity: entry.sensitivity || 'standard',
     // Memories this one had superseded, now restored to full recall weight.
     ...(released.length ? { released } : {}),
     ...(auditError ? { audit_error: auditError } : {}),

@@ -11,10 +11,17 @@
  * Usage:
  *   brain audit [--window 24h|7d] [--apply] [--max-apply N]
  *   brain audit --rebaseline
+ *   brain audit --erase <memory_id>
  *
  * --apply flags at most N (default 20) proposed memories per run — an audit
  * can propose broadly but never mass-quarantine; `truncated: true` reports
  * the cut. Every applied flag is itself audited (event: audit_quarantine).
+ *
+ * --erase is the audit-log step of `/brain:forget --deep`: it strips the
+ * erased memory's title and path from every earlier record and appends an
+ * `erase` event naming only the id. Sync reads that event so the memory is
+ * never taken back from another device, and redacts the other side's copy of
+ * the log the same way (src/cloud-merge.js).
  *
  * Output: JSON. Honors BRAIN_DIR.
  */
@@ -23,7 +30,7 @@ const fs = require('fs');
 const path = require('path');
 
 const { getBrainDir, readIndex, writeIndex, readAssociations } = require('../src/index-manager');
-const { appendAudit } = require('../src/audit');
+const { appendAudit, recordErasure } = require('../src/audit');
 const { runAudit } = require('../src/anomaly');
 const { rebaseline } = require('../src/integrity');
 
@@ -37,7 +44,7 @@ function parseWindow(value) {
 }
 
 function parseArgs(argv) {
-  const args = { windowHours: 24, apply: false, maxApply: 20, rebaseline: false };
+  const args = { windowHours: 24, apply: false, maxApply: 20, rebaseline: false, erase: null };
   for (let i = 0; i < argv.length; i++) {
     switch (argv[i]) {
       case '--window': {
@@ -48,6 +55,7 @@ function parseArgs(argv) {
       case '--apply': args.apply = true; break;
       case '--max-apply': args.maxApply = parseInt(argv[++i], 10) || 20; break;
       case '--rebaseline': args.rebaseline = true; break;
+      case '--erase': args.erase = argv[++i] || ''; break;
       default: break;
     }
   }
@@ -61,6 +69,16 @@ function main(argv) {
   if (!fs.existsSync(path.join(brainDir, 'index.json'))) {
     console.error(JSON.stringify({ error: 'Brain not initialized.' }));
     process.exit(1);
+  }
+
+  if (args.erase !== null) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(args.erase)) {
+      console.error(JSON.stringify({ error: 'Usage: brain audit --erase <memory_id>' }));
+      process.exit(1);
+    }
+    const { redacted } = recordErasure(brainDir, args.erase);
+    console.log(JSON.stringify({ erased: args.erase, redacted_records: redacted }, null, 2));
+    return;
   }
 
   let index;

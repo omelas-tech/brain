@@ -90,6 +90,7 @@ Trust
                               Quarantine workflow for unverified writes
   audit [--window 24h|7d] [--apply]
                               Anomalous-write scan over audit.log
+  audit --erase <id>          Strip an erased memory from audit.log (deep forget)
   review                      Maintenance proposals: duplicates, likely supersessions,
                               faded memories, signature problems (changes nothing)
   keys <show|list|trust|untrust|status|sign-existing>
