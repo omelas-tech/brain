@@ -351,12 +351,20 @@ export const docPages = [
     order: 1,
   },
   {
+    title: "LoCoMo-Plus report",
+    description:
+      "LoCoMo-Plus on Brain 0.10.0: 76.6% on the five LoCoMo categories, 58.4% on Cognitive memory. Setup, deviations, error analysis and how to reproduce.",
+    href: "/docs/benchmarks/locomo-plus",
+    category: "Benchmarks",
+    order: 2,
+  },
+  {
     title: "Internal suite (archived)",
     description:
       "The earlier preregistered internal scenarios A–G: distractors, contradictions, skills and a poisoned memory. Archived.",
     href: "/docs/benchmarks/internal-suite",
     category: "Benchmarks",
-    order: 2,
+    order: 3,
   },
   {
     title: "Internal suite: methodology",
@@ -364,7 +372,7 @@ export const docPages = [
       "Archived. How the internal suite scored retrieval, its cross-family judge panel and distractor haystacks.",
     href: "/docs/benchmarks/methodology",
     category: "Benchmarks",
-    order: 3,
+    order: 4,
   },
   {
     title: "Internal suite: scenarios",
@@ -372,7 +380,7 @@ export const docPages = [
       "Archived. The internal suite's scenarios with fixtures, rubrics and arm matrices.",
     href: "/docs/benchmarks/scenarios",
     category: "Benchmarks",
-    order: 4,
+    order: 5,
   },
   {
     title: "Internal suite: results",
@@ -380,7 +388,7 @@ export const docPages = [
       "Archived. Results of the internal suite run on 2026-11-10, with raw JSON.",
     href: "/docs/benchmarks/results",
     category: "Benchmarks",
-    order: 5,
+    order: 6,
   },
 ];
 

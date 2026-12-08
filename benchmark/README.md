@@ -19,6 +19,20 @@ node harness/e2e/longmemeval-e2e.js --recall product --dry-run                  
 node harness/e2e/longmemeval-e2e.js --batch --recall product --run my-full --max-usd 40          # ~$32, resumable
 ```
 
+## LoCoMo-Plus: 76.6% LoCoMo, 58.4% Cognitive
+
+Brain Memory 0.10.0 on all 2,387 LoCoMo-Plus samples (arXiv 2602.10715), with Sonnet 5.5 as reader and judge and the repository's official prompts and scoring (correct 1, partial 0.5, wrong 0). Cognitive answers score 99.5% when recall finds the cue and 19.8% when it doesn't; recall found it in 48% of samples.
+
+- **Full report:** https://brainmemory.ai/docs/benchmarks/locomo-plus
+- **Harness:** `harness/e2e/locomo-plus-e2e.js` (plan → answer → judge phases, sync or `--batch`, resumable, `--max-usd` cap). Inputs are checked byte for byte against the official `build_conv.py` / `unified_input.py`.
+- **Data:** `locomo10.json` and `locomo_plus.json` from github.com/xjtuleeyf/Locomo-Plus into `data/locomo-plus/` (ignored).
+- **Results:** `results/locomo-plus-e2e/full-v0.10.*` (per-sample `.jsonl`, `.plan/.answer/.judge.jsonl`, `.summary.json`, `.log`) and the pilot `pilot-96.*`.
+
+```bash
+node harness/e2e/locomo-plus-e2e.js --dry-run --count 30                     # free estimate
+node harness/e2e/locomo-plus-e2e.js --batch --run my-full --max-usd 45        # ~$36, resumable
+```
+
 ## Internal suite (archived)
 
 Everything below describes the earlier internal suite (scenarios A–G). It is no longer the headline benchmark and was last run on 2026-11-10 (Brain 0.6.1); see https://brainmemory.ai/docs/benchmarks/internal-suite. Its raw per-run files were removed from the working tree; the curated results remain in `results/sonnet-5-5-suite-2026-11-10.json` and `results/REPORT.md`.

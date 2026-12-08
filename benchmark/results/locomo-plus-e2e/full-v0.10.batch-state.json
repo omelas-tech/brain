@@ -1,0 +1,25 @@
+{
+  "batches": [
+    {
+      "id": "msgbatch_018XUEZ2YRfxxmZVxME8WBVZ",
+      "phase": "plan",
+      "n": 2387,
+      "submitted_at": "2026-12-08T13:53:54.931Z",
+      "collected": true
+    },
+    {
+      "id": "msgbatch_01HMRTp5LaER76J3cDafS2Va",
+      "phase": "answer",
+      "n": 2387,
+      "submitted_at": "2026-12-08T13:57:39.683Z",
+      "collected": true
+    },
+    {
+      "id": "msgbatch_0131Bpe8q2EZTAZqMXscbk3t",
+      "phase": "judge",
+      "n": 2387,
+      "submitted_at": "2026-12-08T14:01:43.056Z",
+      "collected": true
+    }
+  ]
+}

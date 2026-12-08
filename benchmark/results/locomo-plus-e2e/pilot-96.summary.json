@@ -1,0 +1,81 @@
+{
+  "benchmark": "LoCoMo-Plus (LoCoMo 5 categories + Cognitive)",
+  "run": "pilot-96",
+  "model": "claude-sonnet-5-5",
+  "judge": "claude-sonnet-5-5",
+  "brain_version": "0.10.0",
+  "recall_mode": "product",
+  "n": 96,
+  "overall_avg": 0.765625,
+  "cognitive": 0.75,
+  "locomo_5cat": 0.76875,
+  "locomo_4cat_no_adversarial": 0.7734375,
+  "by_category": {
+    "temporal": {
+      "n": 16,
+      "avg": 0.8125,
+      "correct": 13,
+      "partial": 0,
+      "evidence_recall_all": 0.8125
+    },
+    "common-sense": {
+      "n": 16,
+      "avg": 0.71875,
+      "correct": 11,
+      "partial": 1,
+      "evidence_recall_all": 0.6875
+    },
+    "multi-hop": {
+      "n": 16,
+      "avg": 0.8125,
+      "correct": 10,
+      "partial": 6,
+      "evidence_recall_all": 0.9375
+    },
+    "single-hop": {
+      "n": 16,
+      "avg": 0.75,
+      "correct": 10,
+      "partial": 4,
+      "evidence_recall_all": 1
+    },
+    "adversarial": {
+      "n": 16,
+      "avg": 0.75,
+      "correct": 12,
+      "partial": 0,
+      "evidence_recall_all": 1
+    },
+    "Cognitive": {
+      "n": 16,
+      "avg": 0.75,
+      "correct": 12,
+      "partial": 0,
+      "evidence_recall_all": 0.6875
+    }
+  },
+  "cognitive_by_relation": {
+    "causal": 0.75,
+    "state": null,
+    "goal": null,
+    "value": null
+  },
+  "evidence_recall_all": 0.8541666666666666,
+  "retrieved_mean": 11.333333333333334,
+  "answer_input_tokens_mean": 13836.385416666666,
+  "plan_stats": {
+    "used_also": 92,
+    "used_all": 21,
+    "unparsed": 0
+  },
+  "unparsed_judge_labels": 0,
+  "truncated_answers": 0,
+  "usd_total": 3.1610759999999987,
+  "deviations": [
+    "reader and judge are both claude-sonnet-5-5 (paper judge: Gemini-2.5-Flash; code default: gpt-4o-mini); self-judging bias possible — label scores \"Sonnet-judged\"",
+    "temperature not settable on Sonnet 5.5 (official: reader 0.3, judge 0.0)",
+    "thinking: between_tools (cannot be disabled); no tools in request, so no thinking blocks expected",
+    "Cognitive input follows the repository code, which tells the reader it is a memory-aware task (the paper describes the task as hidden)",
+    "retrieval: raw sessions (1 LoCoMo session or inserted cue = 1 Brain memory, no write-time LLM); one recall call chosen by Sonnet from the shipped /brain:remember guidance (query, --also, --all), scored with bin/recall.js relevance merge + floor + caps; recalled sessions replace the full conversation, kept in chronological order and in the official format"
+  ]
+}

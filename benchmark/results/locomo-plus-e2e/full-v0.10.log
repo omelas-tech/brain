@@ -1,0 +1,110 @@
+LoCoMo-Plus e2e | brain 0.10.0 | recall=product | 2387 samples {"temporal":321,"common-sense":96,"multi-hop":282,"single-hop":841,"adversarial":446,"Cognitive":401} | batch
+[plan] 2387 request(s), est. $2.86 (spent so far $0.00, cap $45)
+  [plan] submitted batch msgbatch_018XUEZ2YRfxxmZVxME8WBVZ with 2387 requests
+  [plan] batch msgbatch_018XUEZ2YRfxxmZVxME8WBVZ: in_progress — 0 ok, 0 err, 2387 processing
+  [plan] batch msgbatch_018XUEZ2YRfxxmZVxME8WBVZ: in_progress — 0 ok, 0 err, 2387 processing
+  [plan] batch msgbatch_018XUEZ2YRfxxmZVxME8WBVZ: ended — 2387 ok, 0 err, 0 processing
+[answer] 2387 request(s), est. $30.92 (spent so far $1.88, cap $45)
+  [answer] submitted batch msgbatch_01HMRTp5LaER76J3cDafS2Va with 2387 requests
+  [answer] batch msgbatch_01HMRTp5LaER76J3cDafS2Va: in_progress — 0 ok, 0 err, 2387 processing
+  [answer] batch msgbatch_01HMRTp5LaER76J3cDafS2Va: in_progress — 0 ok, 0 err, 2387 processing
+  [answer] batch msgbatch_01HMRTp5LaER76J3cDafS2Va: in_progress — 0 ok, 0 err, 2387 processing
+  [answer] batch msgbatch_01HMRTp5LaER76J3cDafS2Va: ended — 2387 ok, 0 err, 0 processing
+[judge] 2387 request(s), est. $3.37 (spent so far $33.95, cap $45)
+  [judge] submitted batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t with 2387 requests
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: in_progress — 0 ok, 0 err, 2387 processing
+  [judge] batch msgbatch_0131Bpe8q2EZTAZqMXscbk3t: ended — 2387 ok, 0 err, 0 processing
+{
+  "benchmark": "LoCoMo-Plus (LoCoMo 5 categories + Cognitive)",
+  "run": "full-v0.10",
+  "model": "claude-sonnet-5-5",
+  "judge": "claude-sonnet-5-5",
+  "brain_version": "0.10.0",
+  "recall_mode": "product",
+  "n": 2387,
+  "overall_avg": 0.7352325094260578,
+  "cognitive": 0.5835411471321695,
+  "locomo_5cat": 0.7658610271903323,
+  "locomo_4cat_no_adversarial": 0.8064935064935065,
+  "by_category": {
+    "temporal": {
+      "n": 321,
+      "avg": 0.8286604361370716,
+      "correct": 266,
+      "partial": 0,
+      "evidence_recall_all": 0.9221183800623053
+    },
+    "common-sense": {
+      "n": 96,
+      "avg": 0.7604166666666666,
+      "correct": 66,
+      "partial": 14,
+      "evidence_recall_all": 0.75
+    },
+    "multi-hop": {
+      "n": 282,
+      "avg": 0.7730496453900709,
+      "correct": 168,
+      "partial": 100,
+      "evidence_recall_all": 0.8226950354609929
+    },
+    "single-hop": {
+      "n": 841,
+      "avg": 0.8145065398335315,
+      "correct": 599,
+      "partial": 172,
+      "evidence_recall_all": 0.9595719381688466
+    },
+    "adversarial": {
+      "n": 446,
+      "avg": 0.625560538116592,
+      "correct": 279,
+      "partial": 0,
+      "evidence_recall_all": 0.9551569506726457
+    },
+    "Cognitive": {
+      "n": 401,
+      "avg": 0.5835411471321695,
+      "correct": 234,
+      "partial": 0,
+      "evidence_recall_all": 0.4837905236907731
+    }
+  },
+  "cognitive_by_relation": {
+    "causal": 0.7128712871287128,
+    "state": 0.58,
+    "goal": 0.55,
+    "value": 0.49
+  },
+  "evidence_recall_all": 0.8493495593789341,
+  "retrieved_mean": 10.423544197737746,
+  "answer_input_tokens_mean": 12647.674905739423,
+  "plan_stats": {
+    "used_also": 2340,
+    "used_all": 341,
+    "unparsed": 0
+  },
+  "unparsed_judge_labels": 0,
+  "truncated_answers": 0,
+  "usd_total": 36.31863600000001
+}

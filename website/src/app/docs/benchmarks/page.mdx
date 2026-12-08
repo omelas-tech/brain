@@ -54,8 +54,20 @@ Self-reported LongMemEval-S accuracy, as of 2026-12-08. The reader and judge dif
 
 The top four fall inside this run's confidence interval, so the run does not rank them. Brain gets there with plain keyword search and no write-time LLM, but sends the reader more context than most: about 60K tokens of raw sessions per question. Sources, configurations and caveats for every row are in the [full report](/docs/benchmarks/longmemeval/#compared-with-other-systems).
 
+## LoCoMo-Plus: 76.6% on LoCoMo, 58.4% on Cognitive memory
+
+[LoCoMo-Plus](/docs/benchmarks/locomo-plus/) adds 401 "Cognitive" samples to LoCoMo's 1,986 questions. In these, someone mentions something in passing and later says something whose best reply depends on it, without asking about it. The run used Brain 0.10.0 with the same Sonnet-only setup and the repository's official prompts, for $36.32.
+
+| | Score |
+|---|---:|
+| LoCoMo, five categories (1,986) | 76.6% |
+| Cognitive (401) | 58.4% |
+
+The Cognitive score is entirely about recall. When Brain recalled the earlier remark, answers scored 99.5%; when it didn't, 19.8%. It found the remark 48% of the time, because the later message shares almost no words with it. That is the clearest gap in the product we've measured: recalling what a user implies, not what they ask. The paper's full-context readers score 21–26% on Cognitive (gpt-4o, gemini-2.5-pro; Gemini-judged). Brain's reader is newer, its judge differs, and the released code tells the reader it's a memory task, so that difference is not a like-for-like comparison.
+
 ## Pages
 
 - **[LongMemEval-S report](/docs/benchmarks/longmemeval/)**: the full setup, deviations, per-type results, error analysis, how the score moved across releases, and how to reproduce it for about $32.
+- **[LoCoMo-Plus report](/docs/benchmarks/locomo-plus/)**: per-category results, why Cognitive recall fails, the official judge's quirks, the paper's table, and how to reproduce it for about $36.
 - **[Internal suite (archived)](/docs/benchmarks/internal-suite/)**: our earlier preregistered scenarios (retrieval under distractors, contradictions, skills, a poisoned memory), with [methodology](/docs/benchmarks/methodology/), [scenarios](/docs/benchmarks/scenarios/) and [results](/docs/benchmarks/results/).
 - **Source**: [`benchmark/`](https://github.com/omelas-tech/brain/tree/main/benchmark) in the repository.

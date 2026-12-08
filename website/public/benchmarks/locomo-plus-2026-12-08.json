@@ -1,0 +1,87 @@
+{
+  "benchmark": "LoCoMo-Plus (LoCoMo 5 categories + Cognitive)",
+  "run": "full-v0.10",
+  "model": "claude-sonnet-5-5",
+  "judge": "claude-sonnet-5-5",
+  "brain_version": "0.10.0",
+  "recall_mode": "product",
+  "n": 2387,
+  "overall_avg": 0.7352325094260578,
+  "cognitive": 0.5835411471321695,
+  "locomo_5cat": 0.7658610271903323,
+  "locomo_4cat_no_adversarial": 0.8064935064935065,
+  "by_category": {
+    "temporal": {
+      "n": 321,
+      "avg": 0.8286604361370716,
+      "correct": 266,
+      "partial": 0,
+      "evidence_recall_all": 0.9221183800623053
+    },
+    "common-sense": {
+      "n": 96,
+      "avg": 0.7604166666666666,
+      "correct": 66,
+      "partial": 14,
+      "evidence_recall_all": 0.75
+    },
+    "multi-hop": {
+      "n": 282,
+      "avg": 0.7730496453900709,
+      "correct": 168,
+      "partial": 100,
+      "evidence_recall_all": 0.8226950354609929
+    },
+    "single-hop": {
+      "n": 841,
+      "avg": 0.8145065398335315,
+      "correct": 599,
+      "partial": 172,
+      "evidence_recall_all": 0.9595719381688466
+    },
+    "adversarial": {
+      "n": 446,
+      "avg": 0.625560538116592,
+      "correct": 279,
+      "partial": 0,
+      "evidence_recall_all": 0.9551569506726457
+    },
+    "Cognitive": {
+      "n": 401,
+      "avg": 0.5835411471321695,
+      "correct": 234,
+      "partial": 0,
+      "evidence_recall_all": 0.4837905236907731
+    }
+  },
+  "cognitive_by_relation": {
+    "causal": 0.7128712871287128,
+    "state": 0.58,
+    "goal": 0.55,
+    "value": 0.49
+  },
+  "evidence_recall_all": 0.8493495593789341,
+  "retrieved_mean": 10.423544197737746,
+  "answer_input_tokens_mean": 12647.674905739423,
+  "plan_stats": {
+    "used_also": 2340,
+    "used_all": 341,
+    "unparsed": 0
+  },
+  "unparsed_judge_labels": 0,
+  "truncated_answers": 0,
+  "usd_total": 36.31863600000001,
+  "deviations": [
+    "reader and judge are both claude-sonnet-5-5 (paper judge: Gemini-2.5-Flash; code default: gpt-4o-mini); self-judging bias possible — label scores \"Sonnet-judged\"",
+    "temperature not settable on Sonnet 5.5 (official: reader 0.3, judge 0.0)",
+    "thinking: between_tools (cannot be disabled); no tools in request, so no thinking blocks expected",
+    "Cognitive input follows the repository code, which tells the reader it is a memory-aware task (the paper describes the task as hidden)",
+    "retrieval: raw sessions (1 LoCoMo session or inserted cue = 1 Brain memory, no write-time LLM); one recall call chosen by Sonnet from the shipped /brain:remember guidance (query, --also, --all), scored with bin/recall.js relevance merge + floor + caps; recalled sessions replace the full conversation, kept in chronological order and in the official format"
+  ],
+  "date": "2026-12-08",
+  "dataset": "LoCoMo-Plus (arXiv 2602.10715): locomo10.json + locomo_plus.json",
+  "report": "https://brainmemory.ai/docs/benchmarks/locomo-plus",
+  "raw": "https://github.com/omelas-tech/brain/tree/main/benchmark/results/locomo-plus-e2e",
+  "cognitive_score_when_cue_recalled": 0.995,
+  "cognitive_score_when_cue_missed": 0.198
+}
