@@ -4,14 +4,18 @@ import { SuiteDotPlot, ScenarioACost } from "@/app/components/BenchmarkCharts";
 import { docMeta } from "@/lib/docs";
 
 export const metadata = docMeta("/docs/benchmarks/results", {
-  title: "Benchmark Results - Brain Memory",
+  title: "Internal Suite Results (archived) - Brain Memory",
   description:
     "Confirmatory results from the Brain Memory benchmark: Claude Sonnet 5.5 under test across six long-term-memory scenarios, N=10 per arm, graded by a three-judge cross-family panel. Wins, ties and nulls reported. Raw JSON included.",
   category: "Benchmarks",
-  order: 3,
+  order: 5,
 });
 
-# Benchmark Results
+# Internal suite: results
+
+<Callout type="info">
+  Part of the **archived [internal suite](/docs/benchmarks/internal-suite/)** (run 2026-11-10 on Brain 0.6.1). The current headline benchmark is [LongMemEval-S](/docs/benchmarks/longmemeval/).
+</Callout>
 
 The confirmatory run of the benchmark suite, executed against the [pre-registered plan](https://github.com/omelas-tech/brain/blob/main/benchmark/PREREGISTRATION.md): **N=10 runs per arm**, every scenario anchored by a no-memory floor and an oracle ceiling, every candidate graded by a three-judge panel. Wins, ties and nulls are all reported — the ties are part of the result.
 

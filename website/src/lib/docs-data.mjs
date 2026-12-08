@@ -337,34 +337,50 @@ export const docPages = [
   {
     title: "Overview",
     description:
-      "Controlled benchmark suite proving Brain Memory improves retrieval, contradiction handling, and token efficiency for AI coding agents.",
+      "Brain Memory scores 93.4% on LongMemEval-S with keyword search and no embeddings. Results and comparison with other memory systems.",
     href: "/docs/benchmarks",
     category: "Benchmarks",
     order: 0,
   },
   {
-    title: "Methodology",
+    title: "LongMemEval-S report",
     description:
-      "How retrieval is scored, why the judge is cross-family, distractor haystacks, and references to the 2025-2026 SOTA the design follows.",
-    href: "/docs/benchmarks/methodology",
+      "Full LongMemEval-S report: official prompts, Sonnet 5.5 reader and judge, deviations, per-type results, error analysis, cost and how to reproduce.",
+    href: "/docs/benchmarks/longmemeval",
     category: "Benchmarks",
     order: 1,
   },
   {
-    title: "Scenarios",
+    title: "Internal suite (archived)",
     description:
-      "The six benchmark scenarios — each describable in one sentence — with project fixtures, rubrics, and arm matrices.",
-    href: "/docs/benchmarks/scenarios",
+      "The earlier preregistered internal scenarios A–G: distractors, contradictions, skills and a poisoned memory. Archived.",
+    href: "/docs/benchmarks/internal-suite",
     category: "Benchmarks",
     order: 2,
   },
   {
-    title: "Results",
+    title: "Internal suite: methodology",
     description:
-      "Current measurements from the benchmark suite, with raw JSON downloads.",
-    href: "/docs/benchmarks/results",
+      "Archived. How the internal suite scored retrieval, its cross-family judge panel and distractor haystacks.",
+    href: "/docs/benchmarks/methodology",
     category: "Benchmarks",
     order: 3,
+  },
+  {
+    title: "Internal suite: scenarios",
+    description:
+      "Archived. The internal suite's scenarios with fixtures, rubrics and arm matrices.",
+    href: "/docs/benchmarks/scenarios",
+    category: "Benchmarks",
+    order: 4,
+  },
+  {
+    title: "Internal suite: results",
+    description:
+      "Archived. Results of the internal suite run on 2026-11-10, with raw JSON.",
+    href: "/docs/benchmarks/results",
+    category: "Benchmarks",
+    order: 5,
   },
 ];
 

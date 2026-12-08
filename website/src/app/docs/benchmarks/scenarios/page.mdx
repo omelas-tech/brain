@@ -3,14 +3,18 @@ import Callout from "@/app/components/docs/Callout";
 import { docMeta } from "@/lib/docs";
 
 export const metadata = docMeta("/docs/benchmarks/scenarios", {
-  title: "Benchmark Scenarios - Brain Memory",
+  title: "Internal Suite Scenarios (archived) - Brain Memory",
   description:
     "Six scenarios — each describable in one sentence — covering retrieval under noise, multi-session continuity, contradiction handling, progressive disclosure, continual coding, and abstention.",
   category: "Benchmarks",
-  order: 2,
+  order: 4,
 });
 
-# Benchmark Scenarios
+# Internal suite: scenarios
+
+<Callout type="info">
+  Part of the **archived [internal suite](/docs/benchmarks/internal-suite/)** (run 2026-11-10 on Brain 0.6.1). The current headline benchmark is [LongMemEval-S](/docs/benchmarks/longmemeval/).
+</Callout>
 
 Each scenario is built around a single one-sentence pitch, a small project fixture, a per-question rubric (binary criteria), and a 4-6 arm matrix that isolates which Brain Memory feature is being tested.
 

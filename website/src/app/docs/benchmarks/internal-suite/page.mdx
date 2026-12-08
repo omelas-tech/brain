@@ -2,15 +2,19 @@ import Callout from "@/app/components/docs/Callout";
 
 import { docMeta } from "@/lib/docs";
 
-export const metadata = docMeta("/docs/benchmarks", {
-  title: "Benchmarks - Brain Memory",
+export const metadata = docMeta("/docs/benchmarks/internal-suite", {
+  title: "Internal Suite (archived) - Brain Memory",
   description:
-    "Controlled benchmark suite proving Brain Memory improves retrieval, contradiction handling, and token efficiency for AI coding agents.",
+    "Brain Memory's earlier preregistered internal benchmark suite (scenarios A–G, Sonnet 5.5, cross-family judge panel). Archived; LongMemEval-S is now the headline benchmark.",
   category: "Benchmarks",
-  order: 0,
+  order: 2,
 });
 
-# Benchmarks
+# Internal suite (archived)
+
+<Callout type="info">
+  **Archived.** This suite is no longer the headline benchmark: [LongMemEval-S](/docs/benchmarks/longmemeval/) is, because it is the one other memory systems report and readers can compare. The suite stays here because some of what it measures, such as quarantine with a poisoned memory present, has no public benchmark yet. Its [results](/docs/benchmarks/results/) (2026-11-10, Brain 0.6.1) were not re-run on later versions.
+</Callout>
 
 Brain Memory ships with a controlled benchmark suite that measures whether persistent, retrieval-based memory actually helps a coding agent — under realistic noise, across multiple sessions, and against honest baselines.
 

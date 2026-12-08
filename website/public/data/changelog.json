@@ -1,5 +1,81 @@
 [
   {
+    "version": "0.10.0",
+    "date": "2026-12-08",
+    "sections": [
+      {
+        "category": "Added",
+        "items": [
+          "**`brain recall --also \"<phrasing>\"` accepts several phrasings of one question.** Recall matches words, not meaning, so \"doctors I visited\" never found a memory about a dermatologist. The calling agent can now pass up to 8 phrasings in the memories' own words; the engine scores each one and every memory keeps its best score. The ranking does not depend on their order, so it stays identical across agents for the same inputs. The hosted connector's `brain_recall` takes them as `also`.",
+          "**`brain recall --all` returns every match instead of the top 10**, for \"how many\", \"how much in total\" and \"every decision about X\". It returns everything above the existing relevance floor, up to 50, without the score breakdown, and marks the first result `truncated` when the cap was reached. On LongMemEval-S, the floor alone returns about as many items as top-10 on average, but finds every evidence session more often (94.3% vs 90.9%; multi-session 88.4% vs 83.5%). The connector's `brain_recall` takes `all: true`."
+        ]
+      },
+      {
+        "category": "Changed",
+        "items": [
+          "**A restated fact is flagged as a possible replacement even when the memories share no tag and have no project.** Memorize already proposed same-project memories with similar wording, but a memory without a project, which includes every write from the hosted connector and most personal facts, was only compared by tags. So \"mortgage\" one day and \"home-loan\" the next left both facts live. Memories with no project are now compared with each other too. Every text candidate must also clear an absolute similarity floor, so a write no longer proposes its nearest neighbour when the two are unrelated. Proposals are still never applied on their own."
+        ]
+      }
+    ],
+    "note": null
+  },
+  {
+    "version": "0.9.1",
+    "date": "2026-12-08",
+    "sections": [
+      {
+        "category": "Fixed",
+        "items": [
+          "**Recall matches the singular and plural of everyday words.** The stemmer stored `bikes` as `bik` and left `kits`, `cars` and `dogs` unstemmed, so a memory about one bike never matched a question about bikes. It also merged unrelated words (`metal` with `met`, `notes` with `not`, `water` with `wat`). It is now a dependency-free Porter2 (Snowball English) stemmer, checked against the official reference vocabulary. On LongMemEval-S, Brain's BM25 R@10 rises from 0.941 to 0.949 and NDCG@5 from 0.878 to 0.884; recall of every evidence session in the top 10 rises from 90.0% to 90.8% (multi-session 81.8% → 83.5%). Search indexes are rebuilt automatically on the next recall (tokenizer version 3)."
+        ]
+      }
+    ],
+    "note": null
+  },
+  {
+    "version": "0.9.0",
+    "date": "2026-12-08",
+    "sections": [
+      {
+        "category": "Security",
+        "items": [
+          "**The connector refuses every private address when it fetches a client's metadata or keys.** Addresses are compared as numbers, not by their spelling, so IPv4-mapped IPv6 in hex form (`::ffff:7f00:1`), NAT64, 6to4 and Teredo addresses no longer pass. The connection is made to the exact addresses that were checked, so DNS rebinding cannot swap in a private one. Reported privately by Ugur Celik (ucsurf).",
+          "**Connector sign-in page escapes every value it shows.** A self-registered OAuth client's name, the page title and the host name are escaped, and data passed to the page script cannot close it. Every sign-in page, whichever provider renders it, now refuses to be framed by another site and is not cached.",
+          "**One request can no longer start an unbounded number of engine processes.** The connector refuses JSON-RPC batches over 8 messages, runs at most 2 engine processes per brain and 8 in total (more calls wait in a short queue, then are refused), and kills any engine process after 30 seconds. The systemd unit sets memory, swap, task and CPU ceilings, which also bound the archives staged on the `/run` tmpfs. All limits can be tuned with `CONNECTOR_ENGINE_*`, `CONNECTOR_MCP_MAX_BATCH` and `CONNECTOR_MAX_*` variables.",
+          "**Brain archives pulled by the connector are size-checked.** A download over 64 MiB, or an archive that would inflate past 512 MiB or 200,000 entries, is refused before anything is written.",
+          "**Two refreshes with one refresh token no longer create two logins.** When both requests pass the checks before either rotates the token, the second now receives the same successor as the first inside the grace window, and is treated as token reuse outside it.",
+          "**Connector dependencies updated:** `proxy-addr` 2.0.8 (an IPv4-mapped IPv6 address could pass a trusted-proxy check, which the connector's rate limiter relies on), `body-parser` 2.4.0 (two denial-of-service fixes) and `tar` 8 (symlink-containment fixes; the connector already dropped symlinks from brain archives, so it was not exposed). The connector now needs Node 22 or newer, and `deploy.sh` refuses to deploy to an older runtime before changing anything on the server.",
+          "**A failure after OIDC approval returns to the client.** It used to leave the browser on an error page. The approval endpoint is also rate-limited."
+        ]
+      },
+      {
+        "category": "Added",
+        "items": [
+          "**The `sensitive` tier covers every GDPR Art. 9 special category.** Trade-union membership, genetic data, biometric data and sex life join health, race, ethnicity, religious beliefs, politics and gender identity or sexual orientation. The list stays a superset of Anthropic's published categories, so anything on that list is sensitive in brain too. The write-time check recognises a person's union membership, genetic results about a person and sex life, and leaves engineering notes alone (union types, `UNION ALL`, the European Union, credit unions, genetic algorithms, mutation testing). Biometric data has no pattern: notes about biometric login are far more common than memories that hold biometric data, so the agent's label decides. Existing memories are not reclassified.",
+          "**`brain review` lists older memories that now read as sensitive or blocked** (`sensitivity_candidates`), by title and category, never quoting their text. `brain verify requeue <id> --sensitive` marks one `sensitive` and hides it until you approve it; a blocked one points to `/brain:forget --deep`. The hosted connector's `brain_review` returns the same list."
+        ]
+      },
+      {
+        "category": "Changed",
+        "items": [
+          "**The connector supports MCP 2026-07-28.** It moved to the v2 MCP TypeScript SDK and serves the new protocol revision through `server/discover`, next to the 2025 revisions through `initialize`. Clients on the 2025 protocols, including Claude and ChatGPT, see exactly the same tools as before; a snapshot test fails if that changes. On 2026-07-28 the tool and resource lists are marked publicly cacheable for 10 minutes; memory results, instructions and skills stay private."
+        ]
+      },
+      {
+        "category": "Fixed",
+        "items": [
+          "**A deep-erased memory no longer comes back from the cloud.** A sync with no shared starting point (the first sync on a device, or the first after switching to a brain with `brain cloud use`) took an erased memory back from the other side, because sync only read erasures from `audit.log` and `/brain:forget --deep` recorded them in `_erased.json`. Sync now reads both, and deep erasure writes an `erase` event to `audit.log` (`brain audit --erase <id>`), which reaches your other devices.",
+          "**Deep erasure removes the memory from the audit trail.** `audit.log` named the erased memory by title and path in its earlier records, and it is kept through restores and travels with every sync. Those fields are now stripped from every record about the memory, and sync strips them from the other side's copy too, so the original lines cannot return. The records stay, marked `redacted`, so the trail still shows what happened and when.",
+          "**Sensitive memories are named by id only in the audit trail.** The title and path of a `sensitive` memory, which usually state the sensitive fact, are no longer written to `audit.log` by `memorize`, `forget` or `verify`. A refused `blocked` write is now recorded too (`memorize_refused`, with its categories and origin but none of its text), where before it left no trace.",
+          "**A cited memory is reinforced only when the citation names it unambiguously.** When two memories shared a title, citing one of them could strengthen the other. Citations are now matched on the whole receipt line, which records each memory's age and type; when that still matches more than one memory, nothing is reinforced. Receipts look the same as before.",
+          "**Recall works in every writing system.** The search index used to drop every letter outside ASCII, so a memory titled `部署目标`, `リリース予定` or `срок выпуска` could not be found even by its exact title, and accented words such as `dağıtım` or `geprüft` were split into fragments. Words in any script are now indexed, Latin accents are folded (`dagitim` finds `dağıtım`, `strasse` finds `straße`), and Chinese and Japanese text is indexed as character pairs. English results are unchanged. The existing search index is rebuilt automatically on the first recall after upgrading.",
+          "The website changelog shows the release notes for 0.8.0 to 0.8.3 again; they had been dropped when CI started rebuilding the changelog from this file."
+        ]
+      }
+    ],
+    "note": null
+  },
+  {
     "version": "0.8.4",
     "date": "2026-12-05",
     "sections": [

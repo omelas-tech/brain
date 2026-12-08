@@ -1,0 +1,61 @@
+import Callout from "@/app/components/docs/Callout";
+
+import { docMeta } from "@/lib/docs";
+
+export const metadata = docMeta("/docs/benchmarks", {
+  title: "Benchmarks - Brain Memory",
+  description:
+    "Brain Memory scores 93.4% on LongMemEval-S (500 questions, official prompts, Claude Sonnet 5.5 as reader and judge), using keyword search with no embeddings. Results, comparison with other memory systems and how to reproduce.",
+  category: "Benchmarks",
+  order: 0,
+});
+
+# Benchmarks
+
+Brain Memory is measured on **LongMemEval-S**, the long-term memory benchmark that other memory systems publish results for. That makes it the one where a reader can put Brain next to the alternatives.
+
+## LongMemEval-S: 93.4%
+
+| | |
+|---|---|
+| **Accuracy** | **93.4%** (467 of 500 questions; 95% CI ≈ 91.2–95.6%) |
+| Every needed session recalled | 97.8% of questions |
+| Brain version | 0.10.0, keyword search (BM25), no embeddings, no LLM at write time |
+| Reader and judge | Claude Sonnet 5.5, with LongMemEval's official answer and judge prompts |
+| Cost to run | $32.21 for all 500 questions ($0.063 per question) |
+
+<Callout type="warning">
+  The official judge is gpt-4o. This score is **Sonnet-judged** (Sonnet grades its own answers), so compare it with other systems' numbers as approximate. The [full report](/docs/benchmarks/longmemeval/) lists every deviation from the official setup.
+</Callout>
+
+| Question type | Accuracy |
+|---|---:|
+| Single-session (user) | 98.6% |
+| Single-session (assistant) | 98.2% |
+| Knowledge update | 94.9% |
+| Temporal reasoning | 93.2% |
+| Preference | 90.0% |
+| Multi-session | 88.7% |
+
+## Compared with other systems
+
+Self-reported LongMemEval-S accuracy, as of 2026-12-08. The reader and judge differ between rows, and the reader model alone can move the score by more than 10 points.
+
+| System | Accuracy | Reader / judge |
+|---|---:|---|
+| Mastra Observational Memory | 94.9% | gpt-5-mini / gpt-4o |
+| Mem0 Platform v3 | 94.4% | not stated |
+| Supermemory | 94.0% | Claude Sonnet 5.5 / gpt-4o |
+| **Brain Memory 0.10.0** | **93.4%** | **Claude Sonnet 5.5 / Claude Sonnet 5.5** |
+| Hindsight (paper) | 91.4% | Gemini-3 Pro / GPT-OSS-120b |
+| Emergence (internal) | 86.0% | gpt-4o / not stated |
+| Zep | 71.2% | gpt-4o / gpt-4o |
+| GPT-4o, full history in the prompt | 60.6% | gpt-4o / gpt-4o |
+
+The top four fall inside this run's confidence interval, so the run does not rank them. Brain gets there with plain keyword search and no write-time LLM, but sends the reader more context than most: about 60K tokens of raw sessions per question. Sources, configurations and caveats for every row are in the [full report](/docs/benchmarks/longmemeval/#compared-with-other-systems).
+
+## Pages
+
+- **[LongMemEval-S report](/docs/benchmarks/longmemeval/)**: the full setup, deviations, per-type results, error analysis, how the score moved across releases, and how to reproduce it for about $32.
+- **[Internal suite (archived)](/docs/benchmarks/internal-suite/)**: our earlier preregistered scenarios (retrieval under distractors, contradictions, skills, a poisoned memory), with [methodology](/docs/benchmarks/methodology/), [scenarios](/docs/benchmarks/scenarios/) and [results](/docs/benchmarks/results/).
+- **Source**: [`benchmark/`](https://github.com/omelas-tech/brain/tree/main/benchmark) in the repository.

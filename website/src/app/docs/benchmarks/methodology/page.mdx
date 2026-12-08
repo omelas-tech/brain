@@ -3,14 +3,18 @@ import Callout from "@/app/components/docs/Callout";
 import { docMeta } from "@/lib/docs";
 
 export const metadata = docMeta("/docs/benchmarks/methodology", {
-  title: "Benchmark Methodology - Brain Memory",
+  title: "Internal Suite Methodology (archived) - Brain Memory",
   description:
     "How the Brain Memory benchmark grades retrieval, runs cross-family LLM judges, builds distractor haystacks, and avoids the methodological traps the 2025-2026 long-term-memory literature has flagged.",
   category: "Benchmarks",
-  order: 1,
+  order: 3,
 });
 
-# Benchmark Methodology
+# Internal suite: methodology
+
+<Callout type="info">
+  Part of the **archived [internal suite](/docs/benchmarks/internal-suite/)** (run 2026-11-10 on Brain 0.6.1). The current headline benchmark is [LongMemEval-S](/docs/benchmarks/longmemeval/).
+</Callout>
 
 Every choice in the harness is grounded in a specific finding from the 2024-2026 long-term-memory literature. This page documents what each component does and why.
 

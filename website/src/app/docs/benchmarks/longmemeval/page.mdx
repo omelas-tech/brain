@@ -1,0 +1,187 @@
+import Callout from "@/app/components/docs/Callout";
+
+import { docMeta } from "@/lib/docs";
+
+export const metadata = docMeta("/docs/benchmarks/longmemeval", {
+  title: "LongMemEval-S Report - Brain Memory",
+  description:
+    "Brain Memory 0.10.0 scores 93.4% on all 500 LongMemEval-S questions, with Claude Sonnet 5.5 as reader and judge and the official prompts. Full setup, deviations, per-type results, error analysis, cost and how to reproduce it.",
+  category: "Benchmarks",
+  order: 1,
+});
+
+# LongMemEval-S: full report
+
+**Brain Memory 0.10.0 answers 93.4% of the 500 LongMemEval-S questions correctly** (467/500, 95% CI ≈ 91.2–95.6%). Recall is keyword search (BM25) with no embeddings and no LLM at write time. Claude Sonnet 5.5 reads the recalled sessions and answers, and Claude Sonnet 5.5 judges the answer with the official judge prompts.
+
+| | |
+|---|---|
+| Date | 2026-12-08 |
+| Brain version | 0.10.0 (`npm i -g brain-memory@0.10.0`) |
+| Dataset | LongMemEval-S, cleaned revision ([xiaowu0162/longmemeval-cleaned](https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned)): 500 questions, each with its own history of about 48 chat sessions (~115K tokens) |
+| Reader | `claude-sonnet-5-5` |
+| Judge | `claude-sonnet-5-5`, with the official judge prompts |
+| Headline metric | Accuracy over all 500 questions (the number every vendor reports) |
+| Cost | $32.21 for the full run (Batches API for answers and judging) |
+| Raw data | [Summary JSON](/benchmarks/longmemeval-s-2026-12-08.json) · per-question results, answers and recall plans in [`benchmark/results/longmemeval-e2e/`](https://github.com/omelas-tech/brain/tree/main/benchmark/results/longmemeval-e2e) |
+
+<Callout type="warning">
+  **Read this as a Sonnet-judged score.** The official judge is `gpt-4o-2024-08-06`. This run uses Claude Sonnet 5.5 to answer *and* to judge, and a model can favour its own answers when it grades them ([arXiv 2502.01534](https://arxiv.org/abs/2502.01534)). We have not yet checked the Sonnet judge against the official gpt-4o judge. Until we do, compare it with other systems as an approximate result, not a ranking.
+</Callout>
+
+## Results
+
+| Question type | n | Correct | Accuracy |
+|---|---:|---:|---:|
+| Single-session (user said it) | 70 | 69 | 98.6% |
+| Single-session (assistant said it) | 56 | 55 | 98.2% |
+| Knowledge update | 78 | 74 | 94.9% |
+| Temporal reasoning | 133 | 124 | 93.2% |
+| Single-session preference | 30 | 27 | 90.0% |
+| Multi-session | 133 | 118 | 88.7% |
+| **All questions** | **500** | **467** | **93.4%** |
+| Average of the six types | | | 93.9% |
+| Unanswerable questions, correctly declined | 30 | 27 | 90.0% |
+
+Across the 500 questions:
+
+- **Every needed session was recalled for 97.8% of questions**, and at least one of them for 99.4%. The recalled set averaged 13.5 sessions (median 10, 90th percentile 26).
+- **The reader saw about 60K tokens per question** on average (median 48K, max 174K). That is about half of a question's full history, and far more than retrieval systems that return short facts.
+- **Cost was $0.063 per question.**
+
+### Where the 33 wrong answers come from
+
+| Cause | Questions | What it means |
+|---|---:|---|
+| Brain recalled every needed session; the answer or the grading was wrong | 28 | Mostly multi-session counting (adding up items across sessions), plus a few answers that picked an older value in knowledge-update questions |
+| Brain missed at least one needed session | 5 | 3 temporal, 1 multi-session, 1 single-session-user |
+
+**Recall is not the limiting factor on this benchmark.** Most of the remaining errors are in reading and reasoning over what was recalled, so a stronger reader, or shorter distilled memories in place of raw transcripts, would move the score more than better ranking.
+
+## How the run works
+
+LongMemEval gives each question a history of chat sessions, some of which contain the answer. A memory system has to find those sessions among the rest, and a reader model has to answer from what it found.
+
+### 1. Storing: raw sessions, no LLM
+
+Each history session becomes one Brain memory, unchanged: its first user turn as the title, the full transcript as the body. **No LLM runs at write time.** This is the comparison every retrieval vendor makes, and it is the hardest setting for Brain. In normal use an agent stores short, tagged memories, and [`/brain:import`](/docs/commands/import/) has the agent distil transcripts into facts. Neither happens here.
+
+### 2. Recalling: an agent follows Brain's shipped instructions
+
+Before each question, Sonnet 5.5 decides how to call `brain recall` by reading the same guidance that ships in [`/brain:remember`](/docs/commands/remember/). The harness reads that text from `commands/brain/remember.md` at run time, so the benchmark always follows the released instructions. Sonnet picks:
+
+- a query;
+- **`--also` phrasings**: extra wordings in the vocabulary the memories might use ("doctors I visited" → "dermatologist", "ENT appointment"). It added them for all 500 questions, 5.5 on average;
+- **`--all`**: return every memory above the relevance floor (up to 50) instead of the top 10, for "how many / how much in total / every…" questions. Sonnet chose it for 172 questions.
+
+All 500 plans parsed. The harness then scores the haystack exactly as `bin/recall.js` 0.10.0 does:
+- BM25 per phrasing, keeping each memory's best score;
+- the relevance floor of 0.05;
+- top 10, or up to 50 with `--all`.
+
+Strength, decay and context terms are left out because they are identical for every session in a haystack.
+
+### 3. Answering and judging: the official prompts
+
+- **Answer.** The answer prompt is the official chain-of-thought template from `src/generation/run_generation.py` (`flat-session`, `history_format json`, `cot true`). Recalled sessions are sorted by date and rendered byte-for-byte as the official code renders them (Python `json.dumps`); we verified this with a byte-for-byte comparison. Answers are capped at 800 tokens.
+- **Judge.** The judge prompts are the six official templates from `src/evaluation/evaluate_qa.py`, chosen by question type:
+  - temporal reasoning allows off-by-one errors;
+  - knowledge update accepts an old value given alongside the new one;
+  - preference is graded against a rubric;
+  - abstention has its own template.
+
+  A question counts as correct when `'yes'` appears in the judge's reply.
+
+## Deviations from the official setup
+
+Every results file lists these, and we disclose all of them:
+
+1. **Sonnet 5.5 is both reader and judge** (official: gpt-4o-2024-08-06 judge). There is a self-judging risk; see the warning above.
+2. **No temperature 0.** Sonnet 5.5 does not accept a temperature setting, so runs cannot be repeated exactly. In the pilots, 2 preference questions flipped from correct to wrong between runs even though every needed session was recalled both times, which gives a sense of the run-to-run noise.
+3. **Thinking is set to `between_tools`**, the lightest setting (it cannot be switched off). There are no tools in the request, so the model answers directly.
+4. **Judge `max_tokens` is 16** (official: 10), to leave room for a leading token. The labelling rule is unchanged.
+5. **29 answers hit the 800-token cap.** 24 of them were still judged correct. These were mostly long preference recommendations.
+6. **One question was trimmed.** Its recalled history exceeded 180K tokens, so its lowest-ranked sessions were dropped to fit the context window.
+
+## How Brain got here: three pilots, then the full run
+
+The same 50 questions (stratified across the six types) were run after each product change. None of the changes was benchmark-specific: each one fixed a problem a real user would hit.
+
+| Run | Brain | Recall | Correct | Every needed session recalled |
+|---|---|---|---:|---:|
+| Pilot 1 | 0.9.0 | plain top-10 | 43/50 | ~90% |
+| Pilot 2 | 0.9.1: [Porter2 stemmer](https://github.com/omelas-tech/brain/blob/main/CHANGELOG.md) (`bike`/`bikes` now match) | plain top-10 | 43/50 | ~91% |
+| Pilot 3 | 0.10.0: `--also`, `--all`, conflict proposals for memories with no project | agent follows `/brain:remember` | 45/50 | 50/50 |
+| **Full run** | **0.10.0** | **agent follows `/brain:remember`** | **467/500** | **97.8%** |
+
+The pilots found two product problems:
+
+- **A stemmer bug.** `bikes → bik` but `bike → bike`, and `kits` was never stemmed at all, so singular and plural forms didn't match.
+- **Questions phrased differently from the memories.** "Doctors" does not match "dermatologist", and "how many…" questions need every match, not the top 10.
+
+0.10.0 hands that vocabulary problem to the calling agent (`--also`) and adds whole-set recall (`--all`), with no embeddings. On multi-session questions, pilot accuracy went from 4/9 to 7/9.
+
+## Compared with other systems
+
+These are self-reported numbers from each vendor's own page or paper, as of 2026-12-08. Readers and judges differ between rows, and **the reader model alone can move the score by more than 10 points**: Mastra reports 84.2% with gpt-4o and 94.9% with gpt-5-mini on the same system.
+
+| System | Accuracy | Reader | Judge | Notes | Source |
+|---|---:|---|---|---|---|
+| Mastra Observational Memory | 94.9% | gpt-5-mini | gpt-4o, official prompts | 84.2% with gpt-4o as reader | [mastra.ai](https://mastra.ai/research/observational-memory) |
+| Mem0 Platform v3 | 94.4% | not stated | not stated | top-200 (94.8% at top-50) | [mem0 benchmarks](https://github.com/mem0ai/memory-benchmarks) |
+| Supermemory | 94.0% | Claude Sonnet 5.5 | gpt-4o-2024-08-06 | 30 results, ~5K tokens; prompts tuned on 31 of the test questions | [supermemory.ai](https://supermemory.ai/research/runs/longmemeval.md) |
+| **Brain Memory 0.10.0** | **93.4%** | **Claude Sonnet 5.5** | **Claude Sonnet 5.5** | BM25, no embeddings, no LLM at write; ~13 raw sessions, ~60K tokens | this page |
+| Hindsight (paper) | 91.4% | Gemini-3 Pro | GPT-OSS-120b | | [arXiv 2512.12818](https://arxiv.org/abs/2512.12818) |
+| GPT-4o, oracle sessions only | 87.0% | GPT-4o | gpt-4o | the paper's upper-bound setting | [arXiv 2410.10813](https://arxiv.org/abs/2410.10813) |
+| Emergence (internal) | 86.0% | gpt-4o | not stated | not publicly reproducible | [emergence.ai](https://www.emergence.ai/blog/sota-on-longmemeval-with-rag) |
+| Zep | 71.2% | gpt-4o | gpt-4o, official prompts | ~1.6K tokens of context | [arXiv 2501.13956](https://arxiv.org/abs/2501.13956) |
+| GPT-4o, full history in the prompt | 60.6% | GPT-4o | gpt-4o | no memory system, ~115K tokens | [arXiv 2410.10813](https://arxiv.org/abs/2410.10813) |
+
+**How to read this table:**
+
+- **The top four are within about 1.5 points of each other.** Our 95% confidence interval (91.2–95.6%) covers all of them, so this run cannot rank them.
+- **Supermemory is the closest like-for-like row**, because it uses the same reader (Sonnet 5.5). The difference is the judge (gpt-4o there, Sonnet here) and the context: Supermemory sends ~5K tokens of extracted facts, Brain ~60K tokens of raw sessions.
+- **Brain spends more reader tokens to reach that score.** That is the honest cost of storing raw transcripts with no write-time LLM. Distilled memories (the normal Brain write path) are where that gap should close, and they are the next thing to measure.
+- **We could not confirm some figures on the vendors' own pages,** so they are left out. These include MemOS, Letta, Memobase, Cognee and LangMem (cited only by third parties), and Hindsight's 94.6% (its metric is described inconsistently). Supermemory's 97% figure is retrieval recall, not QA accuracy.
+
+## What this benchmark does not measure
+
+LongMemEval tests one thing well: finding and using facts across a long chat history. It does not test most of what Brain is built for:
+- [quarantine of untrusted memories](/docs/concepts/provenance-trust/);
+- [bitemporal validity](/docs/reference/memory-format/) and conflict proposals;
+- [pinned conventions](/docs/concepts/pinned-memory/);
+- [procedural skills](/docs/concepts/procedural-skills/);
+- running fully locally with no embeddings or vector store.
+
+Our earlier [internal suite](/docs/benchmarks/internal-suite/) covers some of these (for example, quarantine keeps a task alive with a poisoned memory present: 10/10, vs 10/10 refused without it).
+
+## Reproduce it
+
+You need the dataset and an Anthropic API key in `benchmark/.env`.
+
+```bash
+git clone https://github.com/omelas-tech/brain && cd brain/benchmark
+mkdir -p data && curl -L -o data/longmemeval_s_cleaned.json \
+  https://huggingface.co/datasets/xiaowu0162/longmemeval-cleaned/resolve/main/longmemeval_s_cleaned.json
+
+# free: token and cost estimate, no API calls
+node harness/e2e/longmemeval-e2e.js --recall product --dry-run
+
+# ~$6: 50-question stratified pilot
+node harness/e2e/longmemeval-e2e.js --recall product --limit 50 --run my-pilot --max-usd 8
+
+# ~$32: all 500 via the Batches API (resumable: re-run the same command after any interruption)
+node harness/e2e/longmemeval-e2e.js --batch --recall product --run my-full --max-usd 40
+```
+
+The recall-only check is free. It measures how often all needed sessions are in the top-k, with no LLM:
+
+```bash
+node harness/e2e/lme-recall-sweep.js
+```
+
+## Next
+
+- **Judge check.** Re-judge a sample with the official gpt-4o judge to measure how far the Sonnet judge drifts.
+- **Distilled-memory run.** Store facts through Brain's normal write path instead of raw sessions, to measure accuracy and tokens the way Brain is meant to be used.
+- **LoCoMo-Plus and BEAM.** These are the other two benchmarks vendors report.

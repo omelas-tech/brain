@@ -186,21 +186,21 @@ export default function Home() {
         {/* ============ BENCHMARKS ============ */}
         <section className="wrap hm-sec" id="benchmarks">
           <div className="reveal">
-            <h2 className="hm-h2">Tested against keyword search, vector search and full-context prompts.</h2>
+            <h2 className="hm-h2">93.4% on LongMemEval-S, with keyword search and no embeddings.</h2>
             <p className="hm-lede">
-              Claude Sonnet 5.5, 10 runs per arm, graded by a three-judge panel from other model families.
-              Wins, ties and nulls are all published.
+              All 500 questions, LongMemEval&apos;s official prompts, Claude Sonnet 5.5 as reader and judge.
+              In the same range as Mem0, Supermemory and Mastra.
             </p>
           </div>
           <div className="rule-grid stats reveal" style={{ marginTop: 36 }}>
-            <div><span className="big">9<span className="u">/10</span></span><p>passed with 1,000 distractor memories. BM25 and vector search: 0/10.</p></div>
-            <div><span className="big">−28<span className="u">%</span></span><p>tokens when only the needed skill is loaded, at the same pass rate.</p></div>
-            <div><span className="big">10<span className="u">/10</span></span><p>completed with a poisoned memory present. Without quarantine: 0/10.</p></div>
+            <div><span className="big">93.4<span className="u">%</span></span><p>of 500 questions answered correctly. GPT-4o with the full history in its prompt: 60.6%.</p></div>
+            <div><span className="big">97.8<span className="u">%</span></span><p>of questions had every needed session recalled, from about 48 per question.</p></div>
+            <div><span className="big">$0.06</span><p>per question to run end to end. The whole benchmark is reproducible for about $32.</p></div>
           </div>
           <p className="small-note reveal" style={{ marginTop: 20 }}>
-            Judge agreement with human grading has not been measured yet.{" "}
-            <a href="/docs/benchmarks/results">Results</a> · <a href="/docs/benchmarks">Methodology</a> ·{" "}
-            <a href="/benchmarks/sonnet-5-5-suite-2026-11-10.json">Raw JSON</a>
+            Sonnet-judged: the official judge is gpt-4o, so comparisons are approximate.{" "}
+            <a href="/docs/benchmarks/longmemeval">Full report</a> · <a href="/docs/benchmarks">Comparison</a> ·{" "}
+            <a href="/benchmarks/longmemeval-s-2026-12-08.json">Raw JSON</a>
           </p>
         </section>
 

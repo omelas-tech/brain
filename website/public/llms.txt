@@ -60,10 +60,12 @@ Brain Memory stores every memory as a human-readable Markdown file with YAML fro
 
 ## Benchmarks
 
-- [Overview](https://brainmemory.ai/docs/benchmarks): Controlled benchmark suite proving Brain Memory improves retrieval, contradiction handling, and token efficiency for AI coding agents.
-- [Methodology](https://brainmemory.ai/docs/benchmarks/methodology): How retrieval is scored, why the judge is cross-family, distractor haystacks, and references to the 2025-2026 SOTA the design follows.
-- [Scenarios](https://brainmemory.ai/docs/benchmarks/scenarios): The six benchmark scenarios — each describable in one sentence — with project fixtures, rubrics, and arm matrices.
-- [Results](https://brainmemory.ai/docs/benchmarks/results): Current measurements from the benchmark suite, with raw JSON downloads.
+- [Overview](https://brainmemory.ai/docs/benchmarks): Brain Memory scores 93.4% on LongMemEval-S with keyword search and no embeddings. Results and comparison with other memory systems.
+- [LongMemEval-S report](https://brainmemory.ai/docs/benchmarks/longmemeval): Full LongMemEval-S report: official prompts, Sonnet 5.5 reader and judge, deviations, per-type results, error analysis, cost and how to reproduce.
+- [Internal suite (archived)](https://brainmemory.ai/docs/benchmarks/internal-suite): The earlier preregistered internal scenarios A–G: distractors, contradictions, skills and a poisoned memory. Archived.
+- [Internal suite: methodology](https://brainmemory.ai/docs/benchmarks/methodology): Archived. How the internal suite scored retrieval, its cross-family judge panel and distractor haystacks.
+- [Internal suite: scenarios](https://brainmemory.ai/docs/benchmarks/scenarios): Archived. The internal suite's scenarios with fixtures, rubrics and arm matrices.
+- [Internal suite: results](https://brainmemory.ai/docs/benchmarks/results): Archived. Results of the internal suite run on 2026-11-10, with raw JSON.
 
 ## Blog
 
