@@ -376,6 +376,8 @@ p { margin: 0; }
 .legal-nav a:hover { color: var(--fg); }
 .legal-nav a[aria-current="page"] { color: var(--fg); background: var(--nav-active); font-weight: 500; }
 .legal-body { flex: 1 1 560px; min-width: 0; max-width: 760px; }
+.legal-body a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
+.legal-body a:hover { color: var(--accent-hover); }
 @media (max-width: 860px) { .legal-nav { position: static; flex-direction: row; flex-wrap: wrap; flex-basis: 100%; } }
 
 /* 404 */

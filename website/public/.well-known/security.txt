@@ -1,4 +1,4 @@
-Contact: mailto:onur@omelas.tech
+Contact: mailto:support@omelas.tech
 Policy: https://brainmemory.ai/security
 Canonical: https://brainmemory.ai/.well-known/security.txt
 Preferred-Languages: en

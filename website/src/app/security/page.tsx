@@ -24,10 +24,10 @@ export default function SecurityPage() {
             <p>
               If you discover a security vulnerability, please report it privately by email to{" "}
               <a
-                href="mailto:onur@omelas.tech"
+                href="mailto:support@omelas.tech"
                 className="text-[var(--accent-text)] hover:text-[var(--accent-hover)] underline underline-offset-2"
               >
-                onur@omelas.tech
+                support@omelas.tech
               </a>
               . Please do <strong className="text-[var(--text-primary)]">not</strong> open a public
               GitHub issue for security reports. You should receive a response within 48 hours.
@@ -218,10 +218,10 @@ export default function SecurityPage() {
             <h2 className="font-semibold text-[var(--text-primary)] mb-2">Contact</h2>
             <p>
               <a
-                href="mailto:onur@omelas.tech"
+                href="mailto:support@omelas.tech"
                 className="text-[var(--accent-text)] hover:text-[var(--accent-hover)] underline underline-offset-2"
               >
-                onur@omelas.tech
+                support@omelas.tech
               </a>
             </p>
           </section>
