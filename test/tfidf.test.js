@@ -53,7 +53,7 @@ describe('stem', () => {
 
   it('matches the Snowball English reference vectors', () => {
     const lines = fs.readFileSync(path.join(__dirname, 'fixtures', 'porter2-vectors.txt'), 'utf-8')
-      .split('\n').filter((l) => l && !l.startsWith('#'));
+      .split(/\r?\n/).filter((l) => l && !l.startsWith('#'));
     assert.ok(lines.length > 2000);
     const wrong = lines.map((l) => l.split(' ')).filter(([w, s]) => stem(w) !== s);
     assert.deepEqual(wrong.map(([w, s]) => `${w} → ${stem(w)} (want ${s})`), []);
