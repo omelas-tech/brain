@@ -140,9 +140,11 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
         "what you remember or know about them, refers to something decided or said earlier, or " +
         "starts a task where their past decisions or preferences would change the answer. Use " +
         "brain_memorize when the user asks you to remember something. " +
-        "brain_recall ranks by the brain's own scoring, not keyword match; " +
-        "for dated questions ('what were we using in March?') pass as_of rather than reasoning " +
-        "over timestamps. " +
+        "brain_recall matches the words of the query, not its meaning, then ranks by the brain's " +
+        "own scoring: for a broad question pass a few other phrasings in also ('dermatologist', " +
+        "'ENT appointment' for 'doctors I visited'); for how many / how much in total / every X, " +
+        "pass all: true; for dated questions ('what were we using in March?') pass as_of rather " +
+        "than reasoning over timestamps. " +
         "When the conversation produces something durable the user has not asked to store — a " +
         "decision and its reason, a stated preference, a lesson learned, a fact about their work " +
         "they will need again — offer in one short line to remember it, and store it only after " +
@@ -203,6 +205,16 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
         "strength and links between memories.",
       inputSchema: input({
         query: z.string().describe("What to recall — a topic, question, or task description"),
+        also: z.array(z.string().min(1).max(500)).max(8).optional().describe(
+          "Other phrasings of the same question, in the words the memories themselves might use " +
+          "(for \"doctors I visited\": \"dermatologist\", \"ENT appointment\"). Matching is by " +
+          "words, not meaning, so for broad questions pass a few concrete alternatives.",
+        ),
+        all: z.boolean().optional().describe(
+          "Return every memory that matches, not just the top `limit` (up to 50; past the reply's " +
+          "size budget, later ones come back as titles only). Use for questions about a whole set: " +
+          "how many, how much in total, every decision about X.",
+        ),
         limit: z.number().int().min(1).max(25).default(10).describe("Max memories to return"),
         project: z.string().optional().describe("Current project name, for context-matched scoring"),
         as_of: z.string().optional().describe(
@@ -218,12 +230,12 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
       }),
       annotations: { title: "Recall memories", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
-    async ({ query, limit, project, as_of, as_known_of }) => {
+    async ({ query, also, all, limit, project, as_of, as_known_of }) => {
       await ensureFresh();
       // The engine returns metadata; a chat host cannot open the files, so the
       // stored text travels with each hit.
       const hits = attachContent(session.brainDir, await recall(session.brainDir, query, {
-        top: limit, project, asOf: as_of, asKnownOf: as_known_of,
+        top: limit, project, asOf: as_of, asKnownOf: as_known_of, also, all,
       }));
       // Surface the login-time identity hint ONLY when recall is empty — that's the
       // case where a wrong-account sign-in looks like "no memories" and the user

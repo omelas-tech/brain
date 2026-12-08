@@ -124,6 +124,49 @@ describe('memorize: text-neighbour contradiction candidates', () => {
     }]).stored;
     assert.equal(newM.potential_conflicts, undefined);
   });
+
+  // Chat hosts (the hosted connector) write with no project, and personal
+  // facts rarely have one: those memories are a scope of their own.
+  it('proposes a restated personal fact with no project and different tags', () => {
+    const [oldM] = memorize([{
+      title: 'Wells Fargo mortgage pre-approval is $350,000', type: 'learning', origin: 'user',
+      content: 'Got pre-approved by Wells Fargo for a $350,000 mortgage.', tags: ['mortgage'],
+    }]).stored;
+    memorize([{
+      title: 'Prefers aisle seats on flights', type: 'preference', origin: 'user',
+      content: 'Always book an aisle seat.', tags: ['travel'],
+    }]);
+    const [newM] = memorize([{
+      title: 'Wells Fargo raised the home loan pre-approval to $400,000', type: 'learning', origin: 'user',
+      content: 'Wells Fargo updated the pre-approval: the home loan limit is now $400,000.', tags: ['home-loan'],
+    }]).stored;
+    assert.deepEqual((newM.potential_conflicts || []).map((c) => c.id), [oldM.id], JSON.stringify(newM));
+  });
+
+  it('does not propose an unrelated memory that shares only a common word', () => {
+    memorize([{
+      title: 'Bought a new road bike', type: 'learning', origin: 'user',
+      content: 'Bought a Trek road bike for commuting; it is much lighter than the old one.', tags: ['bike'],
+    }]);
+    const [newM] = memorize([{
+      title: 'Started learning Italian', type: 'learning', origin: 'user',
+      content: 'Started an Italian evening course; the teacher is from Bologna and the class is much fun.', tags: ['language'],
+    }]).stored;
+    assert.equal(newM.potential_conflicts, undefined, JSON.stringify(newM));
+  });
+
+  it('keeps project memories and project-less memories apart', () => {
+    memorize([{
+      title: 'Wells Fargo mortgage pre-approval is $350,000', type: 'learning', origin: 'user',
+      content: 'Got pre-approved by Wells Fargo for a $350,000 mortgage.', tags: ['mortgage'],
+      encoding_context: { project: 'acme', topics: [], task_type: '' },
+    }]);
+    const [newM] = memorize([{
+      title: 'Wells Fargo raised the home loan pre-approval to $400,000', type: 'learning', origin: 'user',
+      content: 'Wells Fargo updated the pre-approval: the home loan limit is now $400,000.', tags: ['home-loan'],
+    }]).stored;
+    assert.equal(newM.potential_conflicts, undefined);
+  });
 });
 
 describe('session-start maintenance signals', () => {

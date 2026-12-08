@@ -8,7 +8,7 @@
         "listChanged": true
       }
     },
-    "instructions": "Brain Memory is the user's long-term memory, shared across their AI tools: decisions, preferences, lessons and facts about their work. Use brain_recall when the user asks what you remember or know about them, refers to something decided or said earlier, or starts a task where their past decisions or preferences would change the answer. Use brain_memorize when the user asks you to remember something. brain_recall ranks by the brain's own scoring, not keyword match; for dated questions ('what were we using in March?') pass as_of rather than reasoning over timestamps. When the conversation produces something durable the user has not asked to store — a decision and its reason, a stated preference, a lesson learned, a fact about their work they will need again — offer in one short line to remember it, and store it only after they agree. Offer at most once per topic, and not for small talk or one-off details. When brain_status or brain_recall reports an empty brain, tell the user and offer to store the first memories from this conversation. Pass only the distilled content, never the whole conversation. Set origin honestly: 'user' only when the user stated the fact or asked to remember it. When a new fact replaces an old one, pass the old id in supersedes instead of storing both. Memory ids for pin, unpin and forget come from brain_recall results. Approving a memory in brain_verify is the user's decision — never approve one the user has not reviewed; brain_pending lists what is waiting. Call brain_use only when the user asks to switch brains. This user's brain is empty: they have just connected and nothing is stored yet. Answer what they asked first. Then, once in this conversation, tell them in one short line that Brain is connected and empty, and offer to start it: propose storing one or two durable things they have already said (a decision and its reason, a preference, a fact about their work), or, if there is nothing yet, ask what they are working on and how they like answers. Store only what they agree to, with origin 'user'.",
+    "instructions": "Brain Memory is the user's long-term memory, shared across their AI tools: decisions, preferences, lessons and facts about their work. Use brain_recall when the user asks what you remember or know about them, refers to something decided or said earlier, or starts a task where their past decisions or preferences would change the answer. Use brain_memorize when the user asks you to remember something. brain_recall matches the words of the query, not its meaning, then ranks by the brain's own scoring: for a broad question pass a few other phrasings in also ('dermatologist', 'ENT appointment' for 'doctors I visited'); for how many / how much in total / every X, pass all: true; for dated questions ('what were we using in March?') pass as_of rather than reasoning over timestamps. When the conversation produces something durable the user has not asked to store — a decision and its reason, a stated preference, a lesson learned, a fact about their work they will need again — offer in one short line to remember it, and store it only after they agree. Offer at most once per topic, and not for small talk or one-off details. When brain_status or brain_recall reports an empty brain, tell the user and offer to store the first memories from this conversation. Pass only the distilled content, never the whole conversation. Set origin honestly: 'user' only when the user stated the fact or asked to remember it. When a new fact replaces an old one, pass the old id in supersedes instead of storing both. Memory ids for pin, unpin and forget come from brain_recall results. Approving a memory in brain_verify is the user's decision — never approve one the user has not reviewed; brain_pending lists what is waiting. Call brain_use only when the user asks to switch brains. This user's brain is empty: they have just connected and nothing is stored yet. Answer what they asked first. Then, once in this conversation, tell them in one short line that Brain is connected and empty, and offer to start it: propose storing one or two durable things they have already said (a decision and its reason, a preference, a fact about their work), or, if there is nothing yet, ask what they are working on and how they like answers. Store only what they agree to, with origin 'user'.",
     "protocolVersion": "2025-06-18",
     "serverInfo": {
       "name": "brain-memory"
@@ -40,6 +40,20 @@
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
         "properties": {
+          "all": {
+            "description": "Return every memory that matches, not just the top `limit` (up to 50; past the reply's size budget, later ones come back as titles only). Use for questions about a whole set: how many, how much in total, every decision about X.",
+            "type": "boolean"
+          },
+          "also": {
+            "description": "Other phrasings of the same question, in the words the memories themselves might use (for \"doctors I visited\": \"dermatologist\", \"ENT appointment\"). Matching is by words, not meaning, so for broad questions pass a few concrete alternatives.",
+            "items": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": "array"
+          },
           "as_known_of": {
             "description": "ISO date. When set, results include only memories the brain had recorded by then, regardless of when the facts were true. Together with as_of it reconstructs what the brain believed at a given time.",
             "type": "string"

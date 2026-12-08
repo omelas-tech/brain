@@ -211,3 +211,61 @@ describe('recall CLI: exact titles in other writing systems', () => {
     assert.equal(JSON.parse(fs.readFileSync(file, 'utf-8')).version, require('../src/tfidf').TOKENIZER_VERSION);
   });
 });
+
+describe('recall CLI: several phrasings (--also)', () => {
+  beforeEach(() => {
+    setup();
+    initBrain();
+    seed([
+      { title: 'Dermatologist appointment about a rash', path: 'personal/health/derm.md', content: 'Saw Dr. Patel, the dermatologist, about a rash on my arm.', type: 'experience', cognitive_type: 'episodic', origin: 'user', tags: ['health'] },
+      { title: 'ENT specialist for sinus trouble', path: 'personal/health/ent.md', content: 'Visited the ENT specialist for chronic sinus trouble.', type: 'experience', cognitive_type: 'episodic', origin: 'user', tags: ['health'] },
+      { title: 'Bought a road bike', path: 'personal/bike.md', content: 'Bought a Trek road bike for commuting.', type: 'experience', cognitive_type: 'episodic', origin: 'user', tags: ['bike'] },
+    ]);
+  });
+  afterEach(teardown);
+
+  it('finds memories only an alternative phrasing matches', () => {
+    const plain = recall(['doctors I visited']);
+    assert.equal(plain.status, 0);
+    assert.ok(!plain.json.some((r) => /Dermatologist/.test(r.title)), 'the plain query cannot bridge the vocabulary');
+
+    const r = recall(['doctors I visited', '--also', 'dermatologist', '--also', 'ENT specialist']);
+    const titles = r.json.map((x) => x.title);
+    assert.ok(titles.some((t) => /Dermatologist/.test(t)), JSON.stringify(titles));
+    assert.ok(titles.some((t) => /ENT/.test(t)), JSON.stringify(titles));
+    assert.ok(!titles.some((t) => /bike/.test(t)), 'unrelated memories stay out');
+  });
+
+  it('gives the same ranking whatever the order of the phrasings', () => {
+    const a = recall(['doctors', '--also', 'dermatologist', '--also', 'ENT specialist']).json;
+    const b = recall(['ENT specialist', '--also', 'doctors', '--also', 'dermatologist']).json;
+    assert.deepEqual(a.map((x) => [x.id, x.score]), b.map((x) => [x.id, x.score]));
+  });
+});
+
+describe('recall CLI: every match (--all)', () => {
+  beforeEach(() => {
+    setup();
+    initBrain();
+    const mems = [];
+    for (let i = 0; i < 14; i++) {
+      mems.push({ title: `Auth decision ${i}: token rotation rule ${i}`, path: `professional/auth/rule-${i}.md`, content: `Auth tokens rule number ${i}.`, type: 'decision', cognitive_type: 'semantic', origin: 'user', tags: [`t${i}`] });
+    }
+    mems.push({ title: 'Favourite pasta recipe', path: 'personal/food/pasta.md', content: 'Carbonara with guanciale.', type: 'preference', cognitive_type: 'semantic', origin: 'user', tags: ['food'] });
+    seed(mems);
+  });
+  afterEach(teardown);
+
+  it('returns every match above the floor instead of the top 10, without score breakdowns', () => {
+    assert.equal(recall(['auth tokens']).json.length, 10);
+    const all = recall(['auth tokens', '--all']).json;
+    assert.equal(all.length, 14);
+    assert.ok(!all.some((r) => /pasta/.test(r.title)), 'still gated by relevance');
+    for (const r of all) {
+      assert.ok(r.id && r.title && r.receipt && r.path);
+      assert.equal(r.decayed_strength, undefined);
+      assert.equal(r.tags, undefined);
+    }
+    assert.equal(all[0].truncated, undefined);
+  });
+});

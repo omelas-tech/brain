@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added
+- **`brain recall --also "<phrasing>"` accepts several phrasings of one question.** Recall matches words, not meaning, so "doctors I visited" never found a memory about a dermatologist. The calling agent can now pass up to 8 phrasings in the memories' own words; the engine scores each one and every memory keeps its best score. The ranking does not depend on their order, so it stays identical across agents for the same inputs. The hosted connector's `brain_recall` takes them as `also`.
+- **`brain recall --all` returns every match instead of the top 10**, for "how many", "how much in total" and "every decision about X". It returns everything above the existing relevance floor, up to 50, without the score breakdown, and marks the first result `truncated` when the cap was reached. On LongMemEval-S, the floor alone returns about as many items as top-10 on average, but finds every evidence session more often (94.3% vs 90.9%; multi-session 88.4% vs 83.5%). The connector's `brain_recall` takes `all: true`.
+
+### Changed
+- **A restated fact is flagged as a possible replacement even when the memories share no tag and have no project.** Memorize already proposed same-project memories with similar wording, but a memory without a project, which includes every write from the hosted connector and most personal facts, was only compared by tags. So "mortgage" one day and "home-loan" the next left both facts live. Memories with no project are now compared with each other too. Every text candidate must also clear an absolute similarity floor, so a write no longer proposes its nearest neighbour when the two are unrelated. Proposals are still never applied on their own.
+
 ## [0.9.1] - 2026-12-08
 
 ### Fixed

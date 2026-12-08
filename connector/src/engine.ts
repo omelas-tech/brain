@@ -207,9 +207,16 @@ export function attachContent(brainDir: string, hits: RecallHit[]): RecallHit[] 
 export async function recall(
   brainDir: string,
   query: string,
-  opts: { project?: string; task?: string; top?: number; asOf?: string; asKnownOf?: string } = {},
+  opts: {
+    project?: string; task?: string; top?: number; asOf?: string; asKnownOf?: string;
+    also?: string[]; all?: boolean;
+  } = {},
 ): Promise<RecallHit[]> {
   const args = [RECALL_BIN, query, "--top", String(opts.top ?? 10)];
+  // Other phrasings of the same question, merged by the engine (best score per
+  // memory), and --all: every match above the relevance floor, not a top-N.
+  for (const alt of opts.also ?? []) args.push("--also", alt);
+  if (opts.all) args.push("--all");
   if (opts.project) args.push("--project", opts.project);
   if (opts.task) args.push("--task", opts.task);
   // Bitemporal travel: --as-of filters on valid time (the fact was true then),

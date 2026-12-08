@@ -75,7 +75,7 @@ npm start         # serve MCP on http://localhost:8788
 
 | Tool | Kind | Description |
 |------|------|-------------|
-| `brain_recall` | read (`readOnlyHint`) | Ranked recall for a query, scored by the brain engine. Each result carries the memory's stored text in `content` (up to 1,600 characters per memory and 12,000 per reply, marked `content_truncated` when shortened). Takes `as_of` / `as_known_of` for dated questions. |
+| `brain_recall` | read (`readOnlyHint`) | Ranked recall for a query, scored by the brain engine. Each result carries the memory's stored text in `content` (up to 1,600 characters per memory and 12,000 per reply, marked `content_truncated` when shortened). Takes `as_of` / `as_known_of` for dated questions, `also` (up to 8 other phrasings, merged by best score) for broad ones, and `all` (every match above the relevance floor, up to 50) for questions about a whole set. |
 | `brain_review` | read (`readOnlyHint`) | Maintenance proposals: duplicates, likely supersessions, faded memories and signature problems. Changes nothing. |
 | `brain_status` | read (`readOnlyHint`) | Memory count + last-updated for the user's brain, and the account's brains with the one in use marked `active`. |
 | `brain_use` | write (`idempotentHint`) | Switch which of the account's brains the connector serves, by name or id. Remembered across sessions; copies nothing between brains. |

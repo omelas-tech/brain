@@ -15,6 +15,9 @@
  *                                              # Valid time: what was TRUE then
  *   brain recall "deploy target" --as-known-of 2026-03-01
  *                                              # Record time: what the brain KNEW then
+ *   brain recall "doctors visited" --also "dermatologist" --also "ENT appointment"
+ *                                              # Several phrasings, one merged ranking
+ *   brain recall "auth decisions" --all        # Every match above the floor, titles only
  *
  * Output: JSON array of scored results, sorted by score descending.
  */
@@ -59,6 +62,34 @@ const { hidesPending } = require('../src/quarantine');
 // injects noise into its context. Context mode (--context) is exempt: there
 // the query is just a topical hint and strength-ranked padding is intended.
 const RELEVANCE_FLOOR = 0.05;
+
+// --all returns every memory above RELEVANCE_FLOOR instead of a fixed top-N,
+// for questions that need the whole set ("what did I spend on X?", "every
+// decision about auth"). On LongMemEval-S the floor alone returns as many
+// items as top-10 on average while finding every evidence session more often
+// (94.3% vs 90.9%; multi-session 88.4% vs 83.5%). This cap only bounds the
+// output; results stay compact (no score breakdown) so the size stays small.
+const ALL_MAX = 50;
+
+// Alternative phrasings per recall (--also). Each costs one BM25 pass.
+const MAX_ALSO = 8;
+
+/**
+ * Relevance of each memory to a query and its alternative phrasings: the best
+ * score any one phrasing gives it. Each phrasing is scored on its own, already
+ * normalized to [0,1], so a memory found only through "dermatologist" ranks as
+ * if that had been the query. Max (not sum) keeps the scale, the relevance
+ * floor and the order of phrasings irrelevant: same inputs, same ranking.
+ */
+function relevanceFor(searchIndex, phrasings) {
+  const merged = {};
+  for (const q of phrasings) {
+    for (const [id, score] of Object.entries(bm25Search(searchIndex, q))) {
+      if (!(merged[id] >= score)) merged[id] = score;
+    }
+  }
+  return merged;
+}
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
@@ -111,7 +142,7 @@ function main() {
  * in-process (plugin hooks, tests) with byte-identical scoring to the CLI.
  * Throws when index.json is corrupt; returns [] for an empty brain.
  *
- * @param {Object} args - { query, project, task, topics, top, context, asOf, asKnownOf }
+ * @param {Object} args - { query, also, all, project, task, topics, top, context, asOf, asKnownOf }
  * @param {string} [projectRoot] - Filesystem root whose .brain/ to read
  * @param {Function} [excerptOf] - format a validated memory file for a prompt hook
  * @returns {Object[]} scored results, best first
@@ -145,7 +176,10 @@ function computeRecall(args, projectRoot, excerptOf) {
 
   // Compute relevance scores (BM25 — length-normalized, TF-saturated; better
   // than raw TF-IDF cosine at surfacing long, detailed memories under noise).
-  const tfidfScores = bm25Search(searchIndex, query);
+  // The calling agent can bridge vocabulary the index cannot ("doctors" vs
+  // "dermatologist") by passing more phrasings with --also.
+  const also = args.context ? [] : (args.also || []).filter((q) => q && String(q).trim()).slice(0, MAX_ALSO);
+  const tfidfScores = relevanceFor(searchIndex, [query, ...also]);
 
   // Build memory list from index. In enforce mode, quarantined (pending-
   // verification) memories are excluded here — before ranking — which also
@@ -190,7 +224,9 @@ function computeRecall(args, projectRoot, excerptOf) {
   );
 
   // Return top N, holding low-trust occupancy to the configured ceiling.
-  const top = args.top || 10;
+  // --all lifts N to the output cap: the relevance floor decides what is in.
+  const all = Boolean(args.all) && !args.context;
+  const top = all ? ALL_MAX : (args.top || 10);
   // Signed provenance (src/signing.js): verify candidates in rank order, only
   // as many as the top-N cut needs. Under signature_mode `enforce` an unsigned
   // or forged memory loses its claimed origin (or is held out entirely when
@@ -252,6 +288,18 @@ function computeRecall(args, projectRoot, excerptOf) {
       receipt: receiptFor({ ...mem, title }),
     };
   });
+  if (all) {
+    // Titles, not score breakdowns: the agent opens the few it needs by path.
+    for (const r of results) {
+      delete r.decayed_strength; delete r.context_match; delete r.spreading_bonus;
+      delete r.confidence; delete r.tags;
+    }
+    // Say when the cap cut the set, so "everything" is never silently partial.
+    if (ranked.length > ALL_MAX && results.length > 0) {
+      results[0].total_matches = ranked.length;
+      results[0].truncated = true;
+    }
+  }
   // Reported on the first result so the suppression is visible, not silent.
   if (suppressed > 0 && results.length > 0) results[0].low_trust_suppressed = suppressed;
   if (screened.held > 0 && results.length > 0) results[0].signature_held = screened.held;
@@ -320,6 +368,8 @@ function parseArgs(argv) {
     reindex: false,
     asOf: null,
     asKnownOf: null,
+    also: [],
+    all: false,
   };
 
   const positional = [];
@@ -350,6 +400,12 @@ function parseArgs(argv) {
       case '--as-known-of':
         args.asKnownOf = argv[++i];
         break;
+      case '--also':
+        if (argv[i + 1] != null) args.also.push(argv[++i]);
+        break;
+      case '--all':
+        args.all = true;
+        break;
       default:
         if (!argv[i].startsWith('--')) {
           positional.push(argv[i]);
@@ -367,4 +423,4 @@ function parseArgs(argv) {
 
 if (require.main === module) main();
 
-module.exports = { main, computeRecall, parseArgs, RELEVANCE_FLOOR };
+module.exports = { main, computeRecall, parseArgs, RELEVANCE_FLOOR, ALL_MAX, MAX_ALSO };

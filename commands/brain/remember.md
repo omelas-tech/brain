@@ -39,6 +39,14 @@ If the brain-memory package is installed globally, use:
 brain recall "$ARGUMENTS" --project "<project>" --task "<task_type>" --top 10
 ```
 
+**Broad questions — give the engine more words.** Matching is by words, not meaning: "doctors" does not find "dermatologist". When the query names a category, add a few phrasings in the words the memories themselves would use. The engine scores each one and keeps every memory's best score, so the ranking does not depend on their order:
+
+```bash
+brain recall "doctors I visited" --also "dermatologist" --also "ENT appointment" --also "Dr. checkup"
+```
+
+**Whole-set questions — don't cut at 10.** For "how many…", "how much in total…", "every decision about…", add `--all`: it returns every memory above the relevance floor (up to 50), with titles and receipts but no score breakdown, and marks the first result `truncated` if there were more. Combine it with `--also`.
+
 **Dated questions — travel in time instead of guessing.** When the query is about a past state ("what were we using back in March?", "what did I think before the rewrite?", "when did that change?"), add a bound rather than reasoning over timestamps yourself:
 
 ```bash

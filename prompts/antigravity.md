@@ -173,6 +173,7 @@ If the session contained meaningful content based on your ambient tracking:
 When the user asks you to "remember" something, or when context from past sessions would be helpful, use the **deterministic recall engine** instead of manually computing scores:
 
 1. Run `brain recall "<query>" --project <project> --task <task_type> --top 10` (or `node <install-path>/bin/recall.js`)
+   - Matching is by words, not meaning. For a broad question, add phrasings in the words the memories might use: `--also "dermatologist" --also "ENT appointment"` for "doctors I visited". For a question about a whole set (how many, how much in total, every decision about X), add `--all` to get every match instead of the top 10.
 2. The engine computes TF-IDF relevance, decayed strength, spreading activation, context match, and salience — all deterministically
 3. Read the top-scoring memory files and present results
 4. Run `brain reinforce <mem_id1> <mem_id2> ...` to apply spaced reinforcement and Hebbian co-retrieval strengthening. Where brain's Stop hook runs (Claude Code, Codex), a memory you cite with a receipt is reinforced by the hook, so this step is for hosts without it

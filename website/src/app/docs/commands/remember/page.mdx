@@ -158,6 +158,7 @@ new_weight = min(1.0, weight + 0.10 * (1.0 - weight))
 brain recall "<query>" [--project P] [--task T] [--topics a,b] [--top N]
 brain recall "<query>" --as-of 2026-03-01
 brain recall "<query>" --as-known-of 2026-03-01
+brain recall "<query>" --also "<phrasing>" [--also "<phrasing>" …] [--all]
 brain recall --context [--project P]
 brain recall --reindex
 ```
@@ -166,6 +167,8 @@ brain recall --reindex
 |---|---|
 | `--project`, `--task`, `--topics` | The current session context, used for context matching. |
 | `--top <N>` | How many results to return. Default 10. |
+| `--also <phrasing>` | Another phrasing of the same question, repeatable up to 8 times. Each is scored separately, and a memory keeps its best score, so "doctors" plus `--also "dermatologist"` finds both. The order of phrasings does not change the ranking. |
+| `--all` | Return every memory above the relevance floor (up to 50) instead of the top N, for "how many", "how much in total" and "every decision about X". Results leave out the score breakdown and `tags`; the first carries `truncated` and `total_matches` when the cap was reached. |
 | `--as-of <date>` | Valid time: what was true at that date, using everything known now. A superseded memory inside its validity window is not demoted. |
 | `--as-known-of <date>` | Record time: only what the brain had recorded by that date. Pass both to reconstruct what the brain believed then. |
 | `--context` | Session-start mode: no query, ranks by project context. |

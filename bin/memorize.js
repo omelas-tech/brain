@@ -368,28 +368,42 @@ function findTagOverlaps(index, newTags, newId, minOverlap = 2) {
   return overlaps;
 }
 
+// Smallest text similarity (normalized BM25, which already folds in how much of
+// the new memory's wording the neighbour covers) for a neighbour to become a
+// candidate. On a real brain the nearest same-type neighbour of an unrelated
+// memory scores p50 0.017, p90 0.038, max 0.097; a restated fact scores well
+// above (0.23 for a real supersede pair). Without it every write proposed its
+// nearest neighbour, however unrelated.
+const TEXT_NEIGHBOR_MIN = 0.1;
+
+const projectOf = (entry) => ((entry && entry.encoding_context) || {}).project || '';
+
 /**
- * Same-project memories whose text is closest to the new one — the second
+ * Memories in the same scope whose text is closest to the new one — the second
  * candidate source for contradiction proposals.
  *
  * Tag overlap alone misses the commonest reversal: a fact restated in new
- * words with different tags ("primary domain migrated to brainmemory.ai" vs an
- * older "API lives at api.brainmemory.work"). Lexical neighbours inside the
- * same project catch those. Scoped to the project so a generic word overlap
- * across unrelated work never becomes a proposal, and capped small because
- * every candidate still has to pass proposeSupersessions' type filter and the
- * agent's judgement.
+ * words with different tags ("mortgage" one day, "home-loan" the next; "primary
+ * domain migrated to brainmemory.ai" vs an older "API lives at
+ * api.brainmemory.work"). Lexical neighbours catch those.
+ *
+ * Scope is the project, and memories with no project (personal facts, and
+ * every write from a chat host such as the hosted connector) form one scope of
+ * their own, so a generic word overlap across unrelated work never becomes a
+ * proposal. Candidates must clear an absolute similarity floor and stay close
+ * to the best match, and are capped small: each still has to pass
+ * proposeSupersessions' type filter and the agent's judgement.
  */
 function findTextNeighbors(searchIndex, index, mem, newId, limit = 3) {
   try {
-    const project = mem.encoding_context && mem.encoding_context.project;
-    if (!project) return [];
+    const project = projectOf(mem);
     const query = `${mem.title || ''} ${mem.content || ''}`.slice(0, 2000);
     const scores = bm25Search(searchIndex, query);
     const ranked = Object.entries(scores)
       .filter(([mid]) => mid !== newId && index.memories[mid])
-      .filter(([mid]) => (index.memories[mid].encoding_context || {}).project === project)
-      .sort((a, b) => b[1] - a[1]);
+      .filter(([mid]) => projectOf(index.memories[mid]) === project)
+      .filter(([, sc]) => sc >= TEXT_NEIGHBOR_MIN)
+      .sort((a, b) => (b[1] - a[1]) || (a[0] < b[0] ? -1 : 1));
     if (!ranked.length) return [];
     const top = ranked[0][1];
     // Relative floor: only neighbours close to the best match, not the tail.
