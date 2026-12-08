@@ -7,7 +7,9 @@
  * own agent. What a server can do *without* an LLM — and what every one of
  * those passes needs first — is find the work: which memories duplicate each
  * other, which ones a newer memory probably ended, which have faded below use,
- * and which no longer match their signature.
+ * which no longer match their signature, and which were stored as ordinary
+ * memories but read as sensitive or blocked under today's categories (consent
+ * is never retroactive, so categories added later never touched them).
  *
  * `review` finds that work and proposes it. It changes nothing. Each proposal
  * names the command or tool that would apply it, and applying is the user's
@@ -22,6 +24,8 @@ const { computeDecayedStrength } = require('./scorer');
 const { proposeSupersessions } = require('./contradiction');
 const { PRUNE_EXEMPT_SALIENCE } = require('./provenance');
 const { trustContext, verifyEntry, signatureMode } = require('./signing');
+const { classifySensitivity } = require('./sensitivity');
+const { readMemoryFile } = require('./memory-file');
 
 const FADED_BELOW = 0.05;
 const MIN_SHARED_TAGS = 2;
@@ -132,6 +136,23 @@ function computeReview(brainDir, index, config = {}) {
     signatures = { counts, invalid: invalid.slice(0, MAX_ITEMS) };
   }
 
+  // Sensitivity: memories stored as standard (often before a category
+  // existed) that the write-time backstop would now classify higher. Names
+  // the categories, never quotes the text. Blocked first: those should not be
+  // kept at all.
+  const sensitivity = [];
+  for (const [id, e] of mems) {
+    if (e.sensitivity && e.sensitivity !== 'standard') continue;
+    const file = readMemoryFile(brainDir, id, e.path);
+    const r = classifySensitivity({ title: e.title, content: file ? file.body : '' });
+    if (r.level === 'standard') continue;
+    sensitivity.push({
+      id, title: e.title, level: r.level, categories: r.categories,
+      apply: r.level === 'blocked' ? `/brain:forget --deep ${id}` : `brain verify requeue ${id} --sensitive`,
+    });
+  }
+  sensitivity.sort((a, b) => (a.level === b.level ? (a.id < b.id ? -1 : 1) : a.level === 'blocked' ? -1 : 1));
+
   const cap = (list) => ({ total: list.length, items: list.slice(0, MAX_ITEMS) });
   return {
     memory_count: mems.length,
@@ -139,6 +160,7 @@ function computeReview(brainDir, index, config = {}) {
     duplicates: cap(duplicates),
     supersession_candidates: cap(supersessions),
     faded: cap(faded),
+    sensitivity_candidates: cap(sensitivity),
     ...(signatures ? { signatures } : {}),
     note: 'Proposals only; nothing was changed. Confirm each with the user before applying.',
   };

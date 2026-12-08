@@ -12,7 +12,13 @@
  *                                         Clear the flag, mark vetted (audited)
  *   brain verify reject <id> [...] [--force]
  *                                         Archive via the forget primitive (audited)
- *   brain verify requeue <id> [...]       Undo an approve: back to pending (audited)
+ *   brain verify requeue <id> [...] [--sensitive]
+ *                                         Undo an approve: back to pending (audited).
+ *                                         --sensitive also marks the memory `sensitive`,
+ *                                         for one stored before it was classified
+ *                                         (`brain review` proposes these). It only ever
+ *                                         raises protection: hidden until approved
+ *                                         unless the user opted in to sensitive topics.
  *
  * Approval clears the flag only — origin, write-time clamps, and recall trust
  * weighting stay. --force on approve vets a non-pending id; on reject it
@@ -35,7 +41,9 @@ const {
 } = require('../src/index-manager');
 const { listPending, approveQuarantine, requeueQuarantine } = require('../src/quarantine');
 const { applySupersession, supersessionInstant } = require('../src/temporal');
-const { appendAudit } = require('../src/audit');
+const { appendAudit, contentFields } = require('../src/audit');
+const { setFrontmatterFields } = require('../src/pinning');
+const { rebaseline } = require('../src/integrity');
 const { archiveMemory } = require('./forget');
 
 function fail(message) {
@@ -134,7 +142,7 @@ function main(argv) {
 
       try {
         appendAudit(brainDir, {
-          ts: now, event: 'verify_approve', id, title: entry.title, origin: entry.origin, forced: force,
+          ts: now, event: 'verify_approve', id, ...contentFields({ title: entry.title, sensitivity: entry.sensitivity }), origin: entry.origin, forced: force,
           ...(superseded.length ? { superseded: superseded.map((t) => t.id) } : {}),
         });
       } catch (_) { /* approval already applied */ }
@@ -166,7 +174,7 @@ function main(argv) {
       const result = archiveMemory(brainDir, id, { force, reason: 'verify_reject' });
       if (result.error) { errors.push({ id, error: result.error, ...(result.protected ? { protected: true } : {}) }); continue; }
       try {
-        appendAudit(brainDir, { ts: now, event: 'verify_reject', id, title: result.title, forced: force });
+        appendAudit(brainDir, { ts: now, event: 'verify_reject', id, ...contentFields({ title: result.title, sensitivity: result.sensitivity }), forced: force });
       } catch (_) { /* archival already applied */ }
       rejected.push(id);
     }
@@ -180,7 +188,8 @@ function main(argv) {
   }
 
   if (sub === 'requeue') {
-    if (ids.length === 0) fail('Usage: brain verify requeue <id> [<id>...]');
+    if (ids.length === 0) fail('Usage: brain verify requeue <id> [<id>...] [--sensitive]');
+    const markSensitive = args.includes('--sensitive');
     const index = loadIndex();
     const now = new Date().toISOString();
     const requeued = [];
@@ -189,11 +198,31 @@ function main(argv) {
     // readConfig tolerates a missing/corrupt config.json by falling back to defaults.
     const config = readConfig();
     for (const id of ids) {
-      const r = requeueQuarantine(brainDir, index, id, now, config);
-      if (r.error) { errors.push({ id, error: r.error }); continue; }
       const entry = index.memories[id];
+      // --sensitive: classify first, so the requeue below records the
+      // opt-out reason and the audit record names the memory by id only.
+      // `blocked` is never lowered; it belongs to /brain:forget --deep.
+      let marked = false;
+      if (markSensitive && entry && entry.pinned && !entry.quarantined) {
+        // Checked before marking, so a refusal leaves the file and index alike.
+        errors.push({ id, error: `Memory is pinned — unpin it first (a pending memory can never be pinned): ${id}` });
+        continue;
+      }
+      if (markSensitive && entry && entry.sensitivity !== 'sensitive' && entry.sensitivity !== 'blocked') {
+        entry.sensitivity = 'sensitive';
+        setFrontmatterFields(brainDir, entry.path, { sensitivity: 'sensitive' });
+        marked = true;
+      }
+      let r;
+      if (marked && entry.quarantined) r = {}; // already pending: the mark alone hides it
+      else r = requeueQuarantine(brainDir, index, id, now, config);
+      if (r.error) { errors.push({ id, error: r.error }); continue; }
+      if (marked) rebaseline(brainDir, index, [id]); // a deliberate edit, not drift
       try {
-        appendAudit(brainDir, { ts: now, event: 'verify_requeue', id, title: entry.title, origin: entry.origin });
+        appendAudit(brainDir, {
+          ts: now, event: 'verify_requeue', id, ...contentFields({ title: entry.title, sensitivity: entry.sensitivity }), origin: entry.origin,
+          ...(marked ? { marked_sensitive: true } : {}),
+        });
       } catch (_) { /* requeue already applied */ }
       requeued.push(id);
       if (entry.supersedes && entry.supersedes.length) supersessionKept.push({ id, supersedes: entry.supersedes });

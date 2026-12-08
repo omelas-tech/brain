@@ -151,7 +151,7 @@ Origin answers *who is speaking*. A second label, `sensitivity`, answers whether
 | Tier | Covers | At write time |
 |---|---|---|
 | `standard` | Everything else (the default) | Stored normally |
-| `sensitive` | Health, race, ethnicity, religious beliefs, politics, gender identity or sexual orientation, and similar | Stored only if `sensitive_topics: true` in `~/.brain/config.json`; otherwise quarantined with reason `sensitive_opt_out` and hidden from recall and session start |
+| `sensitive` | Health, race, ethnicity, religious beliefs, politics, gender identity or sexual orientation, sex life, trade-union membership, genetic or biometric data, and similar | Stored only if `sensitive_topics: true` in `~/.brain/config.json`; otherwise quarantined with reason `sensitive_opt_out` and hidden from recall and session start |
 | `blocked` | Government or national ID numbers, criminal history, immigration status | Refused, whatever the toggle says |
 
 The agent classifies, since it read the conversation; the CLI's patterns are a narrow backstop that can raise a label but never lower it. Consent is per item — `brain verify approve <id>` lifts the exclusion for that memory only — or global, by opting in. Neither is retroactive: opting in does not recover refused writes or approve memories already held. Sensitive memories stay visibly marked at recall, before and after approval:

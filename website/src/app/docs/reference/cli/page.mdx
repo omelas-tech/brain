@@ -34,7 +34,7 @@ An unknown id, a memory superseding itself, and a pair that would form a cycle a
 
 ## review
 
-Lists maintenance proposals: duplicate memories, likely supersessions, faded memories and signature problems, each with the command that would apply it. It changes nothing.
+Lists maintenance proposals: duplicate memories, likely supersessions, faded memories, signature problems, and `sensitivity_candidates`: memories stored as ordinary, often before a category existed, that would now be classified `sensitive` or `blocked`. Each proposal names the command that would apply it (`brain verify requeue <id> --sensitive` for a sensitive one, `/brain:forget --deep <id>` for a blocked one). Candidates are named by title and category; their text is never quoted. It changes nothing.
 
 ```bash
 brain review
@@ -47,6 +47,7 @@ Scans the audit log, the index and the associations for anomalous writes: write 
 ```bash
 brain audit [--window 24h|7d] [--apply] [--max-apply N]
 brain audit --rebaseline
+brain audit --erase <id>
 ```
 
 | Flag | Description |
@@ -55,6 +56,7 @@ brain audit --rebaseline
 | `--apply` | Quarantine the memories the scan proposes. They then wait in [`brain verify list`](/docs/commands/verify/). |
 | `--max-apply <N>` | The most memories one `--apply` run may quarantine. Default 20. `truncated: true` reports a cut. |
 | `--rebaseline` | Record the current bytes of every memory as the trusted baseline. Run it after a bulk edit you made yourself. |
+| `--erase <id>` | The audit-log step of [`/brain:forget --deep`](/docs/commands/forget/): strips an erased memory's title and path from every record about it and writes an `erase` event with only the id, which sync uses so the memory does not come back. |
 
 ## keys
 

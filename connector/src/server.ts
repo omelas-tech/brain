@@ -280,7 +280,11 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
         "memories: brain_forget with the id. Supersessions: there is no connector tool yet; the " +
         "user can run the `apply` command with the brain CLI, or you can store the newer fact again " +
         "with brain_memorize passing the older id in supersedes. Invalid signatures mean the memory " +
-        "was edited outside Brain: tell the user, do not fix it yourself.";
+        "was edited outside Brain: tell the user, do not fix it yourself. Sensitivity candidates " +
+        "are memories stored as ordinary that now read as sensitive or blocked: tell the user, " +
+        "without repeating their text. A blocked one should not be kept: brain_forget archives it, " +
+        "and the CLI `apply` command erases it fully. A sensitive one is hidden until approved once " +
+        "the user runs its `apply` command with the brain CLI.";
       return memoryResult(`${JSON.stringify(out, null, 2)}\n\n${guide}`, out);
     },
   );

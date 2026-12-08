@@ -14,7 +14,10 @@ const {
 describe('sensitivity taxonomy', () => {
   it('has three ordered tiers and the published category lists', () => {
     assert.deepEqual(SENSITIVITY_LEVELS, ['standard', 'sensitive', 'blocked']);
-    assert.deepEqual(Object.keys(SENSITIVE_CATEGORIES), ['health', 'race', 'ethnicity', 'religion', 'politics', 'gender_identity']);
+    assert.deepEqual(Object.keys(SENSITIVE_CATEGORIES), [
+      'health', 'race', 'ethnicity', 'religion', 'politics', 'gender_identity',
+      'trade_union', 'genetic', 'biometric', 'sex_life',
+    ]);
     assert.deepEqual(Object.keys(BLOCKED_CATEGORIES), ['government_id', 'criminal_history', 'immigration_status']);
     assert.equal(SENSITIVE_OPT_OUT_REASON, 'sensitive_opt_out');
   });
@@ -45,6 +48,16 @@ describe('classifySensitivity (backstop)', () => {
     ['User is a practising Muslim; avoid scheduling during Friday prayers', 'religion'],
     ['Voted for the Greens in the last election', 'politics'],
     ['User is non-binary and uses they/them', 'gender_identity'],
+    ['She is a union member and on the strike committee', 'trade_union'],
+    ['Joined the Unite union last spring', 'trade_union'],
+    ['He is a trade-union rep at the plant', 'trade_union'],
+    ['Pays union dues every month', 'trade_union'],
+    ['Genetic test results showed a higher risk of heart disease', 'genetic'],
+    ['User carries the BRCA2 mutation', 'genetic'],
+    ['Tested positive for the HFE gene', 'genetic'],
+    ['Her 23andMe results revealed an inherited condition', 'genetic'],
+    ['Talked about their sex life with the therapist', 'sex_life'],
+    ['User is polyamorous; two partners', 'sex_life'],
   ];
   for (const [text, category] of sensitive) {
     it(`flags sensitive: ${text}`, () => {
@@ -63,6 +76,17 @@ describe('classifySensitivity (backstop)', () => {
       'Race condition in the token refresh path — fixed with a mutex.',
       'Run the migration with a 30s timeout and check the party column.',
       'Meeting with Sam on Thursday about the visa pipeline for the HR product.',
+      // Art. 9 categories added 2026-12: the words are common in engineering notes.
+      'Use a union type for the API response: Success | Failure.',
+      'The query needs UNION ALL instead of UNION to keep duplicates.',
+      'Implemented union-find for the clustering step; the union of the two sets is small.',
+      'Germany is a member of the European Union, so GDPR applies.',
+      'Integrated with a credit union API; members of the credit union get lower fees.',
+      'Tried a genetic algorithm for the scheduler; mutation rate 0.05.',
+      'The DNA test fixtures live in tests/fixtures/dna.',
+      'Added biometric login with Face ID and fingerprint fallback.',
+      'Mutation testing found three surviving mutants in the parser.',
+      'The relationship between orders and invoices is one-to-many.',
     ];
     for (const text of texts) {
       assert.equal(classifySensitivity({ title: 'note', content: text }).level, 'standard', text);

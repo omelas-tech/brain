@@ -1,6 +1,6 @@
 ---
 description: Review and resolve quarantined (unverified) memories
-argument-hint: "[list|show <id>|approve <id>|reject <id>|requeue <id>]"
+argument-hint: "[list|show <id>|approve <id>|reject <id>|requeue <id> [--sensitive]]"
 ---
 
 # /brain:verify — Resolve Unverified Memories
@@ -60,6 +60,15 @@ Show the user the memory's content and where it came from. Content flagged `lint
   brain verify requeue <id> [<id>...]
   ```
   Puts the memory back into pending verification and clears `vetted`. It refuses a pinned memory — unpin first, with the user's say-so. A replacement the approval released is **not** taken back; the CLI reports it under `supersession_kept`, so relay that the older memory stays demoted.
+
+- **Mark an older memory sensitive** (`brain review` lists it under `sensitivity_candidates`,
+  and the user agreed):
+  ```bash
+  brain verify requeue <id> --sensitive
+  ```
+  Marks it `sensitive` and puts it back into pending verification, so it is hidden until
+  approved unless the user opted in to sensitive topics. Never run it unasked, and never quote
+  the memory's text when you describe it; name its title and category.
 
 ### 4. Report
 

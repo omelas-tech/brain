@@ -7,7 +7,10 @@
  *
  *   standard   Stored normally. The default.
  *   sensitive  Health, race, ethnicity, religious beliefs, politics, gender
- *              identity and similar. Excluded from storage unless the user has
+ *              identity or sexual orientation, plus the rest of GDPR Art. 9:
+ *              trade-union membership, genetic data, biometric data and sex
+ *              life. A superset of Anthropic's list, so anything it treats as
+ *              sensitive brain does too. Excluded from storage unless the user has
  *              opted in (`sensitive_topics: true` in ~/.brain/config.json) —
  *              until then the write lands quarantined (`sensitive_opt_out`) and
  *              is hidden from recall and session-start. `brain verify approve`
@@ -35,6 +38,11 @@ const SENSITIVE_CATEGORIES = {
   religion: 'religious or philosophical beliefs',
   politics: 'political opinions or affiliation',
   gender_identity: 'gender identity or sexual orientation',
+  // The rest of GDPR Art. 9 special categories (added 2026-12).
+  trade_union: 'trade-union membership',
+  genetic: 'genetic data, such as genetic test results or inherited conditions',
+  biometric: 'biometric data that identifies a person, such as fingerprints or face or voice templates',
+  sex_life: 'sex life',
 };
 
 const BLOCKED_CATEGORIES = {
@@ -65,6 +73,14 @@ const SENSITIVE_RULES = [
   { category: 'religion', re: /\b(?:religious\s+(?:beliefs?|affiliation|background)|(?:is|am|are)\s+(?:a\s+)?(?:practi[sc]ing\s+)?(?:muslim|christian|catholic|protestant|jewish|hindu|buddhist|sikh|atheist|agnostic)\b|converted\s+to\s+(?:islam|christianity|judaism|buddhism|hinduism)|attends?\s+(?:church|mosque|synagogue|temple)\s+(?:every|weekly|regularly))/i },
   { category: 'politics', re: /\b(?:political\s+(?:views?|affiliation|opinions?|party)|vot(?:ed|es|ing)\s+(?:for|against)\s+(?:the\s+)?[A-Z][\w-]+|(?:is|am|are)\s+(?:a\s+)?(?:registered\s+)?(?:democrat|republican|conservative|liberal|socialist|libertarian|green\s+party\s+member)|member\s+of\s+(?:the\s+)?\w+\s+party)\b/i },
   { category: 'gender_identity', re: /\b(?:gender\s+identity|(?:is|am|are|identif(?:y|ies)\s+as)\s+(?:transgender|trans|non-?binary|genderfluid|genderqueer|gay|lesbian|bisexual|queer|asexual|pansexual)|sexual\s+orientation|came\s+out\s+as)\b/i },
+  // Union is everywhere in code (union types, SQL UNION, union-find) and in
+  // names (European Union, credit union), so only a person's membership counts.
+  { category: 'trade_union', re: /\b(?:trade[- ]union\s+(?:member(?:ship)?|rep(?:resentative)?|activis[mt])|(?:is|am|are|was|became)\s+(?:a\s+)?(?:trade[- ])?union\s+(?:member|rep(?:resentative)?|steward|organi[sz]er)|(?:joined|member\s+of)\s+(?:the|a|their|his|her|my)\s+(?:(?!european\b|african\b|soviet\b|credit\b|customs\b|student\b|postal\b|monetary\b)[a-z'-]+\s+){0,3}(?:trade\s+)?union\b|(?<!(?:european|african|soviet|credit|customs|student|postal|monetary)\s)union\s+(?:membership|dues))/i },
+  // Genetic results about a person; "genetic algorithm" and DNA-named code are not.
+  { category: 'genetic', re: /\b(?:genetic\s+(?:test(?:ing)?\s+(?:results?|showed|revealed|found)|predisposition|condition|disorder|mutation|carrier|screening\s+results?)|carri(?:es|er\s+of)\s+(?:the\s+|a\s+)?(?:BRCA[12]?|APOE[\s-]?4|huntington'?s|cystic\s+fibrosis|sickle[\s-]cell)\b|(?:dna|23andme|ancestry)\s+(?:test\s+)?results?\s+(?:showed|revealed|found)|dna\s+test\s+(?:showed|revealed|found)|BRCA[12]?\s+(?:positive|mutation|carrier)|tested\s+positive\s+for\s+(?:the\s+|a\s+)?[\w-]+\s+(?:gene|mutation))/i },
+  // biometric: no pattern. Engineering notes about biometric login are far more
+  // common than memories that hold biometric data, so the agent's label decides.
+  { category: 'sex_life', re: /\b(?:sex\s+life|sexual\s+(?:history|partners?|activity|relationship\s+with)|(?:is|am|are|was)\s+(?:polyamorous|celibate)|in\s+an\s+open\s+relationship)\b/i },
 ];
 
 function textOf(mem) {

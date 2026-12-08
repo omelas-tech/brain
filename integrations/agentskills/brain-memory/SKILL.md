@@ -73,8 +73,8 @@ honestly by provenance, not confidence**:
   `external` (from web/email/third-party content). Non-user origins are
   confidence-capped at write and down-weighted at recall.
 - **sensitivity** (consent tier): `standard` (default) · `sensitive` (health,
-  race, ethnicity, religion, politics, gender identity or sexual orientation —
-  stored only if the user opted in via `sensitive_topics: true`, otherwise held
+  race, ethnicity, religion, politics, gender identity or sexual orientation,
+  sex life, trade-union membership, genetic or biometric data — stored only if the user opted in via `sensitive_topics: true`, otherwise held
   quarantined until `brain verify approve`) · `blocked` (government ID numbers,
   criminal history, immigration status — refused). Label the topic honestly.
 - **salience**, **confidence** (0.0–1.0), **tags**, **related** ids

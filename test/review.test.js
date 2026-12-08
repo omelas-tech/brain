@@ -60,6 +60,68 @@ describe('brain review', () => {
     assert.equal(fs.readFileSync(path.join(getBrainDir(tmp), 'index.json'), 'utf-8'), before, 'read-only');
   });
 
+  /** Rewrite a stored memory's body, as if it predated today's categories. */
+  function setBody(id, text) {
+    const brainDir = getBrainDir(tmp);
+    const rel = readIndex(tmp).memories[id].path;
+    const raw = fs.readFileSync(path.join(brainDir, rel), 'utf-8');
+    const end = raw.indexOf('---', 3) + 3;
+    fs.writeFileSync(path.join(brainDir, rel), `${raw.slice(0, end)}\n${text}\n`);
+  }
+  const verify = (...args) => JSON.parse(execFileSync('node', [path.join(BIN, 'verify.js'), ...args], { env: env(), encoding: 'utf-8' }));
+
+  it('proposes old standard memories that now read as sensitive or blocked, blocked first', () => {
+    const [u, g, s, plain] = memorize([
+      { title: 'Work note', path: 'p/u.md', content: 'placeholder one' },
+      { title: 'Family note', path: 'p/g.md', content: 'placeholder two' },
+      { title: 'Payroll', path: 'p/s.md', content: 'placeholder three' },
+      { title: 'Stack', path: 'p/n.md', content: 'We use a union type for API errors.' },
+    ]);
+    setBody(u.id, 'She is a union member and on the strike committee.');
+    setBody(g.id, 'Genetic test results showed a higher risk of heart disease.');
+    setBody(s.id, 'Client SSN is 123-45-6789.');
+    const r = computeReview(getBrainDir(tmp), readIndex(tmp), {});
+    const items = r.sensitivity_candidates.items;
+    assert.equal(r.sensitivity_candidates.total, 3);
+    assert.deepEqual(items[0], { id: s.id, title: 'Payroll', level: 'blocked', categories: ['government_id'], apply: `/brain:forget --deep ${s.id}` });
+    const byId = Object.fromEntries(items.map((i) => [i.id, i]));
+    assert.deepEqual(byId[u.id].categories, ['trade_union']);
+    assert.equal(byId[u.id].apply, `brain verify requeue ${u.id} --sensitive`);
+    assert.deepEqual(byId[g.id].categories, ['genetic']);
+    assert.ok(!byId[plain.id], 'engineering notes are not proposed');
+    assert.ok(!JSON.stringify(items).includes('123-45-6789'), 'the text is never quoted');
+  });
+
+  it('requeue --sensitive marks the memory, hides it, and keeps its title out of the trail', () => {
+    const [u] = memorize([{ title: 'Union note', path: 'p/u.md', content: 'placeholder' }]);
+    setBody(u.id, 'She is a union member and on the strike committee.');
+    const out = verify('requeue', u.id, '--sensitive');
+    assert.deepEqual(out.requeued, [u.id]);
+    const entry = readIndex(tmp).memories[u.id];
+    assert.equal(entry.sensitivity, 'sensitive');
+    assert.equal(entry.quarantined, true);
+    assert.ok(entry.quarantine_reasons.includes('sensitive_opt_out'));
+    const file = fs.readFileSync(path.join(getBrainDir(tmp), 'p/u.md'), 'utf-8');
+    assert.match(file, /^sensitivity: "sensitive"$/m);
+    const last = fs.readFileSync(path.join(getBrainDir(tmp), 'audit.log'), 'utf-8').trim().split('\n').pop();
+    const rec = JSON.parse(last);
+    assert.equal(rec.event, 'verify_requeue');
+    assert.equal(rec.marked_sensitive, true);
+    assert.equal(rec.title, undefined);
+    const r = computeReview(getBrainDir(tmp), readIndex(tmp), {});
+    assert.equal(r.sensitivity_candidates.total, 0, 'no longer proposed');
+  });
+
+  it('requeue --sensitive refuses a pinned memory without touching it', () => {
+    const [p] = memorize([{ title: 'Pinned', path: 'p/p.md', content: 'placeholder', pinned: true, origin: 'user' }]);
+    let err = null;
+    try { verify('requeue', p.id, '--sensitive'); } catch (e) { err = e; }
+    assert.ok(err, 'exits non-zero');
+    assert.match(String(err.stderr), /pinned/);
+    assert.equal(readIndex(tmp).memories[p.id].sensitivity, undefined);
+    assert.doesNotMatch(fs.readFileSync(path.join(getBrainDir(tmp), 'p/p.md'), 'utf-8'), /^sensitivity:/m);
+  });
+
   it('CLI prints the same report', () => {
     const out = JSON.parse(execFileSync('node', [path.join(BIN, 'review.js')], { env: env(), encoding: 'utf-8' }));
     assert.equal(out.memory_count, 0);

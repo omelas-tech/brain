@@ -5,8 +5,9 @@
  *
  * Usage: brain review
  *
- * Lists duplicate memories, likely supersessions, faded memories and signature
- * problems, each with the command that would apply it. Changes nothing.
+ * Lists duplicate memories, likely supersessions, faded memories, signature
+ * problems and memories stored as ordinary that now read as sensitive or
+ * blocked, each with the command that would apply it. Changes nothing.
  * Honors BRAIN_DIR.
  */
 

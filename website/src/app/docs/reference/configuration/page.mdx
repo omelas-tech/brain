@@ -110,7 +110,7 @@ The first three show their built-in defaults. `model_budgets` has no default; th
 | `ambient_min_strength` | float | 0.05 | Session start only offers memories whose decayed strength is at or above this value. Pinned and stable memories are decay-exempt and always pass. An explicit `brain recall` is not affected. |
 | `small_store_inject_all` | integer | 12 | When the brain holds this many current memories or fewer (not superseded, not expired) and they fit the recall budget, session start lists all of them instead of a ranked top-N. `0` turns this off. |
 | `model_budgets` | object | none | Maps a model-id prefix to a token cap for `brain session-start --model <id>`. The longest matching prefix wins, and the result can only lower `working_memory_budget_tokens`, never raise it. |
-| `sensitive_topics` | boolean | false | Opt in to storing `sensitive` memories (health, race, ethnicity, religious beliefs, politics, gender identity or sexual orientation). While `false`, such writes are quarantined as `sensitive_opt_out` and hidden until approved one by one with `brain verify approve`. Never retroactive. |
+| `sensitive_topics` | boolean | false | Opt in to storing `sensitive` memories (health, race, ethnicity, religious beliefs, politics, gender identity or sexual orientation, sex life, trade-union membership, genetic or biometric data). While `false`, such writes are quarantined as `sensitive_opt_out` and hidden until approved one by one with `brain verify approve`. Never retroactive. |
 
 The four `*_budget_tokens` keys are described in [Working Memory](/docs/advanced/working-memory/#the-budget) and `quarantine_mode` in [Provenance & Trust](/docs/concepts/provenance-trust/#quarantine-untrusted-writes-wait-for-review).
 

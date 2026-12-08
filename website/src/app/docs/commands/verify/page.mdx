@@ -25,13 +25,14 @@ brain verify show <id>               # full frontmatter + body for inspection
 brain verify approve <id> [<id>…]    # clear the flag, mark vetted
 brain verify reject  <id> [<id>…]    # archive (recoverable)
 brain verify requeue <id> [<id>…]    # undo an approve: back to pending
+brain verify requeue <id> --sensitive  # also mark an older memory sensitive
 ```
 
 ## What approval, rejection and requeue do
 
 - **Approve** clears the quarantine flag and marks the memory `vetted`. Its `origin`, write-time caps, and recall trust weighting all **stay** — approval means "a human looked; this is not an injection," not "this is now user-asserted." To fully trust it, re-store it with `origin: user` or pin it explicitly.
 - **Reject** archives the memory to `~/.brain/_archived/` (recoverable). Pass `--force` only if the CLI refuses a high-salience entry and you're sure. On `approve`, `--force` marks a memory `vetted` even though it is not pending.
-- **Requeue** is the undo for an approve. It puts the memory back into pending verification with reason `requeued` and clears `vetted` — which also withdraws per-item consent, so a sensitive memory goes back to hidden. It refuses a pinned memory (unpin it first), and it does **not** take back a replacement the approval released: the older memory stays demoted, and the CLI reports it under `supersession_kept`.
+- **Requeue** is the undo for an approve. It puts the memory back into pending verification with reason `requeued` and clears `vetted` — which also withdraws per-item consent, so a sensitive memory goes back to hidden. It refuses a pinned memory (unpin it first), and it does **not** take back a replacement the approval released: the older memory stays demoted, and the CLI reports it under `supersession_kept`. With `--sensitive` it first marks the memory `sensitive`, for one stored as ordinary before its category existed ([`brain review`](/docs/reference/cli/#review) lists these). That only raises protection: the memory is hidden until you approve it, unless you opted in to sensitive topics, and a `blocked` memory is never lowered.
 
 Every approve, reject and requeue is written to the append-only audit log.
 
@@ -41,7 +42,7 @@ Approve the ids you reviewed, not the queue. Other sessions and agents write to 
 
 ## Sensitive-topic writes
 
-A memory classified `sensitive` — health, race, ethnicity, religious beliefs, politics, gender identity or sexual orientation (see [Sensitivity](/docs/commands/memorize/#sensitivity)) — is quarantined with reason `sensitive_opt_out` unless `sensitive_topics: true` is set in `~/.brain/config.json`. Unlike an ordinary pending write, it is **hidden** from recall and session start whatever `quarantine_mode` says, so nothing surfaces while it waits.
+A memory classified `sensitive` — health, race, ethnicity, religious beliefs, politics, gender identity or sexual orientation, sex life, trade-union membership, genetic or biometric data (see [Sensitivity](/docs/commands/memorize/#sensitivity)) — is quarantined with reason `sensitive_opt_out` unless `sensitive_topics: true` is set in `~/.brain/config.json`. Unlike an ordinary pending write, it is **hidden** from recall and session start whatever `quarantine_mode` says, so nothing surfaces while it waits.
 
 `brain verify list` shows the reason. Approving is **per-item consent**: it lifts the exclusion for that memory only, and its receipt keeps the `⚠ sensitive` marker. Setting `sensitive_topics: true` opts in for future writes; it is never retroactive — it does not approve memories already held, and never recovers a refused `blocked` write.
 
