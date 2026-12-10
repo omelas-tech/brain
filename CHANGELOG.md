@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-11
+
 ### Added
 - **Memories carry `cues`: the later situations in which they should come back.** A memory is often needed in a conversation that never names it. A dog that gets carsick matters when someone plans a road trip, and a decision to stay offline-first matters when someone proposes adding a server. Keyword recall couldn't bridge that gap. When storing a memory, the agent now also writes up to 12 cues in the words the user would use then ("car trip with the dog", "moving to another city"). Cues are indexed for search at the same weight as tags, but never link memories to each other, so the memory graph stays clean. `brain memorize`, the hosted connector's `brain_memorize`, and the OpenClaw, OpenRouter and Hermes schemas take `cues`. They are cleaned (no quotes, backslashes or line breaks, at most 80 characters each, case-insensitive duplicates dropped) and scanned by the injection lint like the title and content. On the held-out half of LoCoMo-Plus Cognitive memory, recall of the earlier remark rose from 49% to 83%, and the judged score from 61.5% to 83.4% (+21.9 points, 95% CI 15.5 to 28.3). Recall on the five classic LoCoMo categories was unchanged or slightly higher. Full results and caveats are in `benchmark/results/cue-tagging/`.
 
