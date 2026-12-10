@@ -29,6 +29,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bc-first-"));
 process.env.BRAIN_CLOUD_API_URL = "http://cloud.test";
 process.env.CONNECTOR_BRAIN_BASE = path.join(tmp, "users");
 process.env.CONNECTOR_REPULL_TTL_MS = "0";
+process.env.CONNECTOR_SYNC_MIN_INTERVAL_MS = "0"; // pacing has its own test (sync-pacing.test.ts)
 delete process.env.CONNECTOR_STORE;
 delete process.env.DEV_LOCAL_BRAIN;
 

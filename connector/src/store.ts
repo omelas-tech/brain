@@ -62,6 +62,46 @@ function markDirty(brainDir: string): void {
   pullState.set(brainDir, s);
 }
 
+/**
+ * Mark a write as not yet in the store because its upload was deferred (paced or
+ * backing off), so a TTL re-pull can't overwrite it before the upload runs.
+ */
+export function markUnsynced(brainDir: string): void {
+  markDirty(brainDir);
+}
+
+// ---- Upload pacing ----------------------------------------------------------
+//
+// Every sync-back uploads the WHOLE brain, and the store allows a user 5 uploads a
+// minute. A model saving a list of facts calls brain_memorize every few seconds,
+// so one upload per write runs into that limit within a minute. The server paces
+// uploads per working copy with these two clocks: writes in between stay in the
+// working copy (marked unsynced) and go up together in the next upload.
+interface PushPace { lastAttemptAt: number; backoffUntil: number }
+const pace = new Map<string, PushPace>();
+
+/** Minimum gap between two uploads of one brain: 12s keeps us at the store's 5/min. */
+export function minPushIntervalMs(): number {
+  const v = Number(process.env.CONNECTOR_SYNC_MIN_INTERVAL_MS ?? 12_000);
+  return Number.isFinite(v) && v >= 0 ? v : 12_000;
+}
+
+/** How long until this brain may be uploaded again: 0 means now. */
+export function pushWaitMs(brainDir: string, opts: { ignoreInterval?: boolean; now?: number } = {}): number {
+  const p = pace.get(brainDir);
+  if (!p) return 0;
+  const now = opts.now ?? Date.now();
+  const interval = opts.ignoreInterval ? 0 : p.lastAttemptAt + minPushIntervalMs() - now;
+  return Math.max(0, interval, p.backoffUntil - now);
+}
+
+/** Retry-After in ms (seconds form only), bounded to 1s..5min; 60s when absent. */
+function retryAfterMs(res: Response): number {
+  const raw = Number(res.headers?.get?.("Retry-After"));
+  const sec = Number.isFinite(raw) && raw > 0 ? raw : 60;
+  return Math.min(Math.max(sec, 1), 300) * 1000;
+}
+
 /** Mark a brain as in sync with the cloud at `checksum` (fresh pull or successful push). */
 function markSynced(brainDir: string, checksum: string | null, now = Date.now(), brainId?: string | null): void {
   const prev = pullState.get(brainDir);
@@ -97,11 +137,12 @@ function clearBrainState(brainDir: string): void {
  * never throws (a background reaper must not crash the server), but logs an
  * unexpected failure since a copy that won't delete is a security concern.
  */
-export function purgeBrain(brainDir: string): boolean {
+export function purgeBrain(brainDir: string, opts: { replaying?: boolean } = {}): boolean {
   let removed = false;
   // The copy being removed is the only place an unsynced write exists. Purging
   // still wins (a plaintext copy must not outlive its session), but never quietly.
-  if (hasUnsyncedWrite(brainDir)) {
+  // `replaying`: the caller holds those writes and applies them again to a fresh copy.
+  if (hasUnsyncedWrite(brainDir) && !opts.replaying) {
     console.error(`[connector] purging a working copy with a write that never reached the store: ${path.basename(path.dirname(brainDir))}`);
   }
   try {
@@ -342,7 +383,7 @@ export async function ensureUserBrain(opts: EnsureOpts): Promise<{ source: strin
  * false) for the local/none providers or when we lack a brainId/token; the local
  * write already persisted in those cases.
  */
-export async function syncBack(opts: { brainDir: string; brainId?: string; idToken?: string }): Promise<{ pushed: boolean; error?: string; conflict?: boolean }> {
+export async function syncBack(opts: { brainDir: string; brainId?: string; idToken?: string }): Promise<{ pushed: boolean; error?: string; conflict?: boolean; retryInMs?: number }> {
   recordBrainActivity(opts.brainDir); // a write is activity — keep the copy alive
   // The brain this copy came from wins over the session's: see PullState.
   const brainId = pullState.get(opts.brainDir)?.brainId ?? opts.brainId;
@@ -373,6 +414,9 @@ export async function syncBack(opts: { brainDir: string; brainId?: string; idTok
     // ignores these headers and behaves as before.
     const base = pullState.get(opts.brainDir)?.checksum ?? null;
     const precondition: Record<string, string> = base ? { "If-Match": `"${base}"` } : { "If-None-Match": "*" };
+    const p = pace.get(opts.brainDir) ?? { lastAttemptAt: 0, backoffUntil: 0 };
+    p.lastAttemptAt = Date.now();
+    pace.set(opts.brainDir, p);
     const res = await fetch(`${cloudApi()}/api/brains/${brainId}/sync`, {
       method: "PUT",
       headers: { Authorization: `Bearer ${opts.idToken}`, ...precondition },
@@ -382,6 +426,15 @@ export async function syncBack(opts: { brainDir: string; brainId?: string; idTok
       // The write is NOT marked dirty: the caller discards this working copy,
       // starts again from the store's current brain, and re-applies the write.
       return { pushed: false, conflict: true, error: "the store changed since this copy was pulled" };
+    }
+    if (res.status === 429) {
+      // Rate-limited: wait as long as the store asks before uploading again, instead
+      // of retrying on every call (each retry is another upload the limit counts).
+      const wait = retryAfterMs(res);
+      p.backoffUntil = Date.now() + wait;
+      markDirty(opts.brainDir);
+      console.error(`[connector] sync-back rate-limited for ${who}: upload answered 429, next upload in ${Math.round(wait / 1000)}s`);
+      return { pushed: false, error: "sync upload 429", retryInMs: wait };
     }
     if (!res.ok) {
       // The write is in the local working copy but not the cloud — mark dirty so a

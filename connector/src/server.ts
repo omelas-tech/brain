@@ -28,6 +28,7 @@ import { activeProvider, providerProblem } from "./identity.js";
 import {
   ensureUserBrain, syncBack, purgeBrain, startBrainReaper,
   listCloudBrains, matchBrain, summarizeBrains, describeIdentity, pulledBrainId, hasUnsyncedWrite, type BrainSummary,
+  markUnsynced, pushWaitMs,
 } from "./store.js";
 import { memorize, pin, unpin, forget, verifyList, verifyApprove, verifyReject } from "./write.js";
 import { rateLimit } from "./ratelimit.js";
@@ -106,10 +107,139 @@ function scopeError(tool: string): ReturnType<typeof memoryResult> & { isError: 
   };
 }
 
-/** How a write tool reports where the write ended up: in the store, or only here. */
-function syncNote(sync: { pushed: boolean; error?: string }): string {
+type SyncResult = { pushed: boolean; error?: string; conflict?: boolean; retryInMs?: number; deferredMs?: number };
+
+/** How a write tool reports where the write ended up: in the store, queued, or only here. */
+function syncNote(sync: SyncResult): string {
   if (sync.pushed) return " — synced";
+  const queuedMs = sync.deferredMs ?? sync.retryInMs;
+  if (queuedMs != null) {
+    // Saved, and an upload is already scheduled: nothing for the user to do.
+    return ` — saved; it uploads to Brain Cloud within ${Math.max(1, Math.ceil(queuedMs / 1000))}s`;
+  }
   return sync.error ? ` — NOT synced to Brain Cloud, kept on the connector only (${sync.error})` : "";
+}
+
+// ---- Paced sync-back --------------------------------------------------------
+//
+// Writes since the last successful upload of a working copy, in order. They are
+// already applied to the copy; they are kept so that if the store changed in the
+// meantime (412), the copy can be thrown away, pulled again and the SAME writes
+// applied again, the way a single write always was. One entry per working copy,
+// shared by every session of that user, so uploads are paced per brain.
+interface PendingSync {
+  ops: Array<() => Promise<unknown>>;
+  session: Session; // the latest session to write here: its store token uploads
+  timer: ReturnType<typeof setTimeout> | null;
+  inflight: Promise<SyncResult & { last?: unknown }> | null;
+  failures: number;
+}
+const pendingSync = new Map<string, PendingSync>();
+
+/** Writes waiting for an upload, for a working copy (0 when none). */
+export function pendingWriteCount(brainDir: string): number {
+  return pendingSync.get(brainDir)?.ops.length ?? 0;
+}
+
+function scheduleFlush(brainDir: string, inMs: number): void {
+  const p = pendingSync.get(brainDir);
+  if (!p) return;
+  if (p.timer) clearTimeout(p.timer);
+  p.timer = setTimeout(() => {
+    p.timer = null;
+    flushPending(brainDir).catch((e) => console.error(`[connector] scheduled sync-back error: ${(e as Error).message}`));
+  }, Math.max(0, inMs));
+  p.timer.unref?.(); // never hold the process open
+}
+
+/**
+ * Upload a working copy's waiting writes now (one upload covers all of them).
+ * On a conflict, start from the store's current brain and apply them again.
+ * On failure, schedule a retry: after the store's Retry-After for a 429, else
+ * with a growing delay. `last` is the result of the last write if it was re-applied.
+ */
+export async function flushPending(brainDir: string): Promise<SyncResult & { last?: unknown }> {
+  const p = pendingSync.get(brainDir);
+  if (!p || p.ops.length === 0) return { pushed: true };
+  if (p.inflight) {
+    await p.inflight.catch(() => undefined);
+    return flushPending(brainDir); // writes may have arrived while that upload ran
+  }
+  if (p.timer) { clearTimeout(p.timer); p.timer = null; }
+  const run = async (): Promise<SyncResult & { last?: unknown }> => {
+    // The copy was purged (idle reaper, session end) while writes waited: they are gone with it.
+    if (!fs.existsSync(path.join(brainDir, "index.json"))) {
+      console.error(`[connector] dropped ${p.ops.length} waiting write(s) for ${path.basename(path.dirname(brainDir))}: the working copy was purged before upload`);
+      pendingSync.delete(brainDir);
+      return { pushed: false, error: "the working copy was purged before upload" };
+    }
+    const ops = p.ops.slice();
+    const s = p.session;
+    const push = () => syncBack({ brainDir, brainId: s.brainId, idToken: s.idToken });
+    let sync: SyncResult = await push();
+    let last: unknown;
+    if (sync.conflict) {
+      purgeBrain(brainDir, { replaying: true });
+      await ensureUserBrain({ userId: s.userId, brainDir, idToken: s.idToken, refresh: true });
+      for (const op of ops) last = await op();
+      sync = await push();
+    }
+    if (sync.pushed) {
+      p.ops.splice(0, ops.length); // keep any write that arrived during the upload
+      p.failures = 0;
+      if (p.ops.length === 0) pendingSync.delete(brainDir);
+      else scheduleFlush(brainDir, pushWaitMs(brainDir));
+    } else if (!sync.conflict) {
+      p.failures++;
+      const wait = sync.retryInMs ?? Math.min(30_000 * 2 ** (p.failures - 1), 300_000);
+      scheduleFlush(brainDir, Math.max(wait, pushWaitMs(brainDir)));
+    }
+    return { ...sync, last };
+  };
+  p.inflight = run();
+  try { return await p.inflight; } finally { p.inflight = null; }
+}
+
+/**
+ * Record a write that is already applied to the working copy, then upload now if
+ * the pacing allows, or schedule one upload for everything waiting.
+ */
+async function queueWrite(session: Session, op: () => Promise<unknown>): Promise<SyncResult & { last?: unknown }> {
+  const dir = session.brainDir;
+  let p = pendingSync.get(dir);
+  if (!p) { p = { ops: [], session, timer: null, inflight: null, failures: 0 }; pendingSync.set(dir, p); }
+  p.session = session;
+  p.ops.push(op);
+  const wait = pushWaitMs(dir);
+  if (wait > 0 || p.inflight) {
+    markUnsynced(dir); // a TTL re-pull must not overwrite it before the upload
+    if (!p.timer) scheduleFlush(dir, wait);
+    return { pushed: false, deferredMs: Math.max(wait, 1000) };
+  }
+  return flushPending(dir);
+}
+
+// ---- Daily write cap ----------------------------------------------------------
+//
+// A person saving by hand, even in a long session, stays far below this. A client
+// stuck in a loop would not. In memory: it resets when the connector restarts.
+const writesToday = new Map<string, { day: string; count: number }>();
+function dailyWriteCap(): number {
+  const v = Number(process.env.CONNECTOR_DAILY_WRITE_CAP ?? 500);
+  return Number.isFinite(v) && v > 0 ? v : 500;
+}
+/** Count one write for a user; false once they are over today's cap (UTC day). */
+function takeDailyWrite(userId: string): boolean {
+  const day = new Date().toISOString().slice(0, 10);
+  let w = writesToday.get(userId);
+  if (!w || w.day !== day) { w = { day, count: 0 }; writesToday.set(userId, w); }
+  if (w.count >= dailyWriteCap()) {
+    if (w.count === dailyWriteCap()) console.error(`[connector] daily write cap (${dailyWriteCap()}) reached for ${userId}`);
+    w.count++;
+    return false;
+  }
+  w.count++;
+  return true;
 }
 
 /** A fresh server per request, with tools bound to this user's brain dir. */
@@ -180,9 +310,11 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
   const FRESH_TTL_MS = Number(process.env.CONNECTOR_REPULL_TTL_MS ?? 120_000);
   const ensureFresh = async () => {
     // A write whose upload failed lives only in this working copy, which is purged
-    // when idle. Every later call is a chance to get it into the store.
-    if (hasUnsyncedWrite(session.brainDir)) {
-      await syncBack({ brainDir: session.brainDir, brainId: session.brainId, idToken: session.idToken });
+    // when idle. Every later call is a chance to get it into the store, as long as
+    // the pacing allows: a call inside the wait would be one more upload refused.
+    if (hasUnsyncedWrite(session.brainDir) && pushWaitMs(session.brainDir) === 0) {
+      if (pendingWriteCount(session.brainDir) > 0) await flushPending(session.brainDir);
+      else await syncBack({ brainDir: session.brainDir, brainId: session.brainId, idToken: session.idToken });
     }
     return ensureUserBrain({
       userId: session.userId,
@@ -370,6 +502,21 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
       const previous = pulledBrainId(session.brainDir) ?? session.brainId ?? null;
       setBrainChoice(session.userId, target.id);
       if (target.id !== previous) {
+        // Writes still waiting for upload belong to the previous brain: get them
+        // there first, or refuse to switch rather than throw them away.
+        if (pendingWriteCount(session.brainDir) > 0) {
+          const wait = pushWaitMs(session.brainDir, { ignoreInterval: true });
+          const flushed = wait === 0 ? await flushPending(session.brainDir) : { pushed: false };
+          if (!flushed.pushed) {
+            return {
+              ...memoryResult(
+                `Not switched: recent memories are still uploading to the current brain. ` +
+                `Try again in ${Math.max(1, Math.ceil((wait || 30_000) / 1000))}s.`,
+              ),
+              isError: true,
+            };
+          }
+        }
         // Start clean from the chosen brain; the previous one stays as it is in the cloud.
         purgeBrain(session.brainDir);
         await ensureUserBrain({ userId: session.userId, brainDir: session.brainDir, idToken: session.idToken, refresh: true });
@@ -391,24 +538,25 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
   // ---- Write tools (Phase 2) ----------------------------------------------
   // Each mutates the user's brain working copy via the deterministic engine, then
   // syncs the brain back to brain-cloud so it reaches the CLI and other devices.
-  const writeBack = async () =>
-    syncBack({ brainDir: session.brainDir, brainId: session.brainId, idToken: session.idToken });
-
-  // Apply one write and push it. If the store moved on since this working copy
-  // was pulled (another device pushed), the push is refused rather than allowed to
-  // overwrite that work. Then: throw this copy away, start from the store's
-  // current brain, apply the SAME write again, and push once more. Re-running on a
-  // fresh copy (instead of unpacking the newer archive over this one) is what
-  // keeps the index and the memory files consistent.
+  //
+  // Apply one write and queue it for upload (see queueWrite: uploads are paced, so
+  // a burst of writes goes up in a few uploads, not one each). If the store moved
+  // on since this working copy was pulled (another device pushed), the upload is
+  // refused rather than allowed to overwrite that work. Then: throw this copy away,
+  // start from the store's current brain, apply the SAME writes again, and upload
+  // once more. Re-running on a fresh copy (instead of unpacking the newer archive
+  // over this one) is what keeps the index and the memory files consistent.
   const writeThenSync = async <T>(op: () => Promise<T>) => {
-    let result = await op();
-    let sync = await writeBack();
-    if (sync.conflict) {
-      purgeBrain(session.brainDir);
-      await ensureUserBrain({ userId: session.userId, brainDir: session.brainDir, idToken: session.idToken, refresh: true });
-      result = await op();
-      sync = await writeBack();
+    if (!takeDailyWrite(session.userId)) {
+      throw new Error(
+        `Daily limit of ${dailyWriteCap()} memory writes reached for this account. ` +
+        `Nothing was saved; writes are accepted again tomorrow (UTC).`,
+      );
     }
+    let result = await op();
+    const { last, ...sync } = await queueWrite(session, op);
+    // Re-applied on a fresh copy after a conflict: this write was the last one queued.
+    if (last !== undefined) result = last as Awaited<T>;
     return { result, sync };
   };
 

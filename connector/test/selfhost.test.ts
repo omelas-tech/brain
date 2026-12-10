@@ -93,6 +93,7 @@ async function main() {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "bc-selfhost-"));
   process.env.CONNECTOR_BRAIN_BASE = path.join(work, "copies");
   process.env.CONNECTOR_REPULL_TTL_MS = "0"; // no background re-pull: the test controls every pull
+  process.env.CONNECTOR_SYNC_MIN_INTERVAL_MS = "0"; // upload each write at once; pacing has its own test (sync-pacing.test.ts)
   delete process.env.NODE_ENV;
   delete process.env.CONNECTOR_DEV_AUTH;
   delete process.env.CONNECTOR_STORE;
