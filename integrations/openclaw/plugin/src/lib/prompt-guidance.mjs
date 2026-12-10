@@ -63,7 +63,7 @@ export const SILENT_REPLY_TOKEN = "NO_REPLY";
 export function buildFlushPrompt() {
   return [
     "Pre-compaction memory flush.",
-    "The session is close to auto-compaction. Review the conversation for durable decisions, learnings, insights, experiences, goals, relationships, and preferences that are NOT yet stored, and store them now with a single brain_memorize call (well-classified: type, cognitive_type, life-domain path, tags, salience).",
+    "The session is close to auto-compaction. Review the conversation for durable decisions, learnings, insights, experiences, goals, relationships, and preferences that are NOT yet stored, and store them now with a single brain_memorize call (well-classified: type, cognitive_type, life-domain path, salience, 3–5 tags naming the specific people, places, projects or things each memory is about (at most one broad topic), and up to 12 cues: the later situations where each memory should come back, in the words the user would use then, specific to that memory, as plain words or phrases with spaces, never hyphens). Store a value, priority or standing rule the user stated as a preference.",
     "Skip trivia, transient state, secrets, and anything already memorized this session.",
     `If nothing is worth storing, reply with ${SILENT_REPLY_TOKEN}.`,
   ].join(" ");

@@ -1,0 +1,379 @@
+cue-tagging | 2387 samples | 673 memories (401 cues) | arms control, treatment
+[tag] 1346 request(s), est. $1.78 batch (spent so far $0.00, cap $4)
+  submitted batch msgbatch_01TLi1yuUHDjgW3ipevuzu64 with 1346 requests
+  batch msgbatch_01TLi1yuUHDjgW3ipevuzu64: in_progress — 0 ok, 0 err, 1346 processing
+  batch msgbatch_01TLi1yuUHDjgW3ipevuzu64: in_progress — 0 ok, 0 err, 1346 processing
+  batch msgbatch_01TLi1yuUHDjgW3ipevuzu64: in_progress — 0 ok, 0 err, 1346 processing
+  batch msgbatch_01TLi1yuUHDjgW3ipevuzu64: in_progress — 0 ok, 0 err, 1346 processing
+  batch msgbatch_01TLi1yuUHDjgW3ipevuzu64: in_progress — 0 ok, 0 err, 1346 processing
+  batch msgbatch_01TLi1yuUHDjgW3ipevuzu64: ended — 1346 ok, 0 err, 0 processing
+{
+  "eval": "cue-tagging (write-time anticipatory tags)",
+  "model": "claude-sonnet-5-5",
+  "plans": "full-v0.10.plan.jsonl (replayed, no new plan calls)",
+  "baseline_reproduces_0_10_0": true,
+  "baseline_mismatches": 0,
+  "preregistered_threshold": "held-out cue recall +5.0 pts over control, paired 95% CI lower bound > 0; LoCoMo evidence recall within 1 pt of control per category; retrieved mean ≤ +10%",
+  "verdict": {
+    "cue_gain_ok": true,
+    "locomo_ok": true,
+    "width_ok": true,
+    "ship": true
+  },
+  "arms": {
+    "baseline": {
+      "cognitive_heldout": {
+        "n": 187,
+        "cue_recall": 49.2,
+        "by_relation": {
+          "causal": 57.6,
+          "state": 55.8,
+          "goal": 51.2,
+          "value": 29.5
+        }
+      },
+      "cognitive_dev": {
+        "n": 214,
+        "cue_recall": 47.7,
+        "by_relation": {
+          "causal": 69,
+          "state": 47.4,
+          "goal": 44.1,
+          "value": 35.7
+        }
+      },
+      "cognitive_all": {
+        "n": 401,
+        "cue_recall": 48.4,
+        "by_relation": {
+          "causal": 62.4,
+          "state": 51,
+          "goal": 47,
+          "value": 33
+        }
+      },
+      "locomo_evidence_recall": {
+        "single-hop": 96,
+        "multi-hop": 82.3,
+        "temporal": 92.2,
+        "common-sense": 75,
+        "adversarial": 95.5
+      },
+      "retrieved_mean": 10.42,
+      "graph": {
+        "memories": 673,
+        "tag_overlap_edges": 0,
+        "edges_per_memory": 0,
+        "cross_conversation_share": 0
+      }
+    },
+    "control": {
+      "cognitive_heldout": {
+        "n": 187,
+        "cue_recall": 63.1,
+        "by_relation": {
+          "causal": 71.2,
+          "state": 72.1,
+          "goal": 63.4,
+          "value": 43.2
+        }
+      },
+      "cognitive_dev": {
+        "n": 214,
+        "cue_recall": 59.3,
+        "by_relation": {
+          "causal": 76.2,
+          "state": 59.6,
+          "goal": 66.1,
+          "value": 39.3
+        }
+      },
+      "cognitive_all": {
+        "n": 401,
+        "cue_recall": 61.1,
+        "by_relation": {
+          "causal": 73.3,
+          "state": 65,
+          "goal": 65,
+          "value": 41
+        }
+      },
+      "locomo_evidence_recall": {
+        "single-hop": 96.8,
+        "multi-hop": 82.6,
+        "temporal": 94.4,
+        "common-sense": 72.8,
+        "adversarial": 95.7
+      },
+      "retrieved_mean": 10.42,
+      "graph": {
+        "memories": 673,
+        "tag_overlap_edges": 9702,
+        "edges_per_memory": 28.83,
+        "cross_conversation_share": 0.361
+      },
+      "tags": {
+        "mean_per_memory": 8.52,
+        "hyphenated_share": 0.043,
+        "mean_tag_chars": 112.5,
+        "est_added_tokens_per_memorize": 28.1
+      }
+    },
+    "control-dehyphenated": {
+      "cognitive_heldout": {
+        "n": 187,
+        "cue_recall": 63.6,
+        "by_relation": {
+          "causal": 71.2,
+          "state": 74.4,
+          "goal": 63.4,
+          "value": 43.2
+        }
+      },
+      "cognitive_dev": {
+        "n": 214,
+        "cue_recall": 60.3,
+        "by_relation": {
+          "causal": 76.2,
+          "state": 59.6,
+          "goal": 67.8,
+          "value": 41.1
+        }
+      },
+      "cognitive_all": {
+        "n": 401,
+        "cue_recall": 61.8,
+        "by_relation": {
+          "causal": 73.3,
+          "state": 66,
+          "goal": 66,
+          "value": 42
+        }
+      },
+      "locomo_evidence_recall": {
+        "single-hop": 96.8,
+        "multi-hop": 82.6,
+        "temporal": 94.1,
+        "common-sense": 73.9,
+        "adversarial": 95.5
+      },
+      "retrieved_mean": 10.42,
+      "graph": {
+        "memories": 673,
+        "tag_overlap_edges": 9789,
+        "edges_per_memory": 29.09,
+        "cross_conversation_share": 0.364
+      },
+      "tags": {
+        "mean_per_memory": 8.52,
+        "hyphenated_share": 0,
+        "mean_tag_chars": 112.5,
+        "est_added_tokens_per_memorize": 28.1
+      }
+    },
+    "treatment": {
+      "cognitive_heldout": {
+        "n": 187,
+        "cue_recall": 77.5,
+        "by_relation": {
+          "causal": 83.1,
+          "state": 86,
+          "goal": 73.2,
+          "value": 65.9
+        }
+      },
+      "cognitive_dev": {
+        "n": 214,
+        "cue_recall": 79,
+        "by_relation": {
+          "causal": 92.9,
+          "state": 78.9,
+          "goal": 88.1,
+          "value": 58.9
+        }
+      },
+      "cognitive_all": {
+        "n": 401,
+        "cue_recall": 78.3,
+        "by_relation": {
+          "causal": 87.1,
+          "state": 82,
+          "goal": 82,
+          "value": 62
+        }
+      },
+      "locomo_evidence_recall": {
+        "single-hop": 96.3,
+        "multi-hop": 84,
+        "temporal": 95,
+        "common-sense": 73.9,
+        "adversarial": 97.1
+      },
+      "retrieved_mean": 10.45,
+      "graph": {
+        "memories": 673,
+        "tag_overlap_edges": 5169,
+        "edges_per_memory": 15.36,
+        "cross_conversation_share": 0.536
+      },
+      "tags": {
+        "mean_per_memory": 11.96,
+        "hyphenated_share": 0,
+        "mean_tag_chars": 175.9,
+        "est_added_tokens_per_memorize": 44
+      }
+    }
+  },
+  "comparisons": {
+    "treatment_vs_control": {
+      "heldout": {
+        "n": 187,
+        "diff_pts": 14.44,
+        "ci95_pts": [
+          9.09,
+          19.79
+        ],
+        "gained": 28,
+        "lost": 1,
+        "mcnemar_p": 0
+      },
+      "dev": {
+        "n": 214,
+        "diff_pts": 19.63,
+        "ci95_pts": [
+          13.55,
+          25.7
+        ],
+        "gained": 46,
+        "lost": 4,
+        "mcnemar_p": 0
+      },
+      "all_cognitive": {
+        "n": 401,
+        "diff_pts": 17.21,
+        "ci95_pts": [
+          13.22,
+          21.2
+        ],
+        "gained": 74,
+        "lost": 5,
+        "mcnemar_p": 0
+      }
+    },
+    "treatment_vs_control-dehyphenated": {
+      "heldout": {
+        "n": 187,
+        "diff_pts": 13.9,
+        "ci95_pts": [
+          8.56,
+          19.25
+        ],
+        "gained": 27,
+        "lost": 1,
+        "mcnemar_p": 0
+      },
+      "dev": {
+        "n": 214,
+        "diff_pts": 18.69,
+        "ci95_pts": [
+          13.08,
+          24.77
+        ],
+        "gained": 44,
+        "lost": 4,
+        "mcnemar_p": 0
+      },
+      "all_cognitive": {
+        "n": 401,
+        "diff_pts": 16.46,
+        "ci95_pts": [
+          12.47,
+          20.45
+        ],
+        "gained": 71,
+        "lost": 5,
+        "mcnemar_p": 0
+      }
+    },
+    "control_vs_baseline": {
+      "heldout": {
+        "n": 187,
+        "diff_pts": 13.9,
+        "ci95_pts": [
+          9.09,
+          19.25
+        ],
+        "gained": 26,
+        "lost": 0,
+        "mcnemar_p": 0
+      },
+      "dev": {
+        "n": 214,
+        "diff_pts": 11.68,
+        "ci95_pts": [
+          7.01,
+          16.82
+        ],
+        "gained": 28,
+        "lost": 3,
+        "mcnemar_p": 0
+      },
+      "all_cognitive": {
+        "n": 401,
+        "diff_pts": 12.72,
+        "ci95_pts": [
+          9.23,
+          16.21
+        ],
+        "gained": 54,
+        "lost": 3,
+        "mcnemar_p": 0
+      }
+    },
+    "treatment_vs_baseline": {
+      "heldout": {
+        "n": 187,
+        "diff_pts": 28.34,
+        "ci95_pts": [
+          21.93,
+          34.76
+        ],
+        "gained": 53,
+        "lost": 0,
+        "mcnemar_p": 0
+      },
+      "dev": {
+        "n": 214,
+        "diff_pts": 31.31,
+        "ci95_pts": [
+          24.77,
+          37.85
+        ],
+        "gained": 68,
+        "lost": 1,
+        "mcnemar_p": 0
+      },
+      "all_cognitive": {
+        "n": 401,
+        "diff_pts": 29.93,
+        "ci95_pts": [
+          25.44,
+          34.41
+        ],
+        "gained": 121,
+        "lost": 1,
+        "mcnemar_p": 0
+      }
+    }
+  },
+  "tagging_usd": 1.807,
+  "unparsed_tags": {
+    "control": 0,
+    "treatment": 0
+  },
+  "caveats": [
+    "one LoCoMo session (many topics) = one memory, as in locomo-plus-e2e.js; a real memorize stores one distilled fact, so absolute gains may not transfer",
+    "cues are short documents, which BM25 length normalization favours when tags are added",
+    "the pinned tier is not simulated: the \"values become pinned preferences\" half of the change is not measured here"
+  ]
+}

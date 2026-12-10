@@ -189,6 +189,13 @@
             "minLength": 1,
             "type": "string"
           },
+          "cues": {
+            "description": "Up to 12 cues: the later situations where this memory should come back, in the words the user would use then, specific to this memory (e.g. 'dog gets carsick on long drives' → 'car trip with the dog', 'moving to another city'). Used only to find the memory, never to link it. Plain words or phrases with spaces, never hyphens.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "origin": {
             "description": "Provenance of the fact: 'user' — stated by the user or explicitly asked to be remembered; 'agent-inferred' (default) — summarized from the conversation; 'tool-output' — taken from tool or file results; 'external' — sourced from web pages, emails, or other third-party content. Non-user origins are confidence-capped at write and down-weighted at recall; 'tool-output' and 'external' writes are held for verification.",
             "enum": [
@@ -216,7 +223,7 @@
             "type": "array"
           },
           "tags": {
-            "description": "Topic tags",
+            "description": "3–5 tags naming the specific people, places, projects or things the memory is about (e.g. 'Max the dog', 'Lisbon'), plus at most one broad topic (e.g. 'pets'). Memories that share two tags are linked, so avoid broad themes on their own (e.g. 'family') and don't tag the user.",
             "items": {
               "type": "string"
             },
@@ -227,7 +234,7 @@
             "type": "string"
           },
           "type": {
-            "description": "Memory type (default: learning)",
+            "description": "Memory type (default: learning). A value, priority or standing rule the user states is a preference: after saving it, offer to pin it with brain_pin, and pin only if the user agrees.",
             "enum": [
               "decision",
               "insight",

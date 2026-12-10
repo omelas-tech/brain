@@ -572,8 +572,21 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
       inputSchema: input({
         content: z.string().min(1).describe("The memory content to store (Markdown supported)."),
         title: z.string().optional().describe("Short title; derived from content if omitted"),
-        type: z.enum(["decision", "insight", "goal", "experience", "learning", "relationship", "preference", "observation"]).optional().describe("Memory type (default: learning)"),
-        tags: z.array(z.string()).optional().describe("Topic tags"),
+        type: z.enum(["decision", "insight", "goal", "experience", "learning", "relationship", "preference", "observation"]).optional().describe(
+          "Memory type (default: learning). A value, priority or standing rule the user states is a " +
+          "preference: after saving it, offer to pin it with brain_pin, and pin only if the user agrees.",
+        ),
+        tags: z.array(z.string()).optional().describe(
+          "3–5 tags naming the specific people, places, projects or things the memory is about " +
+          "(e.g. 'Max the dog', 'Lisbon'), plus at most one broad topic (e.g. 'pets'). Memories that share " +
+          "two tags are linked, so avoid broad themes on their own (e.g. 'family') and don't tag the user.",
+        ),
+        cues: z.array(z.string()).optional().describe(
+          "Up to 12 cues: the later situations where this memory should come back, in the words the " +
+          "user would use then, specific to this memory (e.g. 'dog gets carsick on long drives' → " +
+          "'car trip with the dog', 'moving to another city'). Used only to find the memory, never to " +
+          "link it. Plain words or phrases with spaces, never hyphens.",
+        ),
         origin: z.enum(["user", "agent-inferred", "tool-output", "external"]).optional().describe(
           "Provenance of the fact: 'user' — stated by the user or explicitly asked to be " +
           "remembered; 'agent-inferred' (default) — summarized from the conversation; 'tool-output' " +
@@ -612,11 +625,11 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
       }),
       annotations: { title: "Memorize", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
-    async ({ content, title, type, tags, origin, sensitivity, valid_from, valid_until, supersedes, authorized_by }) => {
+    async ({ content, title, type, tags, cues, origin, sensitivity, valid_from, valid_until, supersedes, authorized_by }) => {
       if (!hasScope(session, "brain.write")) return scopeError("brain_memorize");
       await ensureFresh();
       const { result: stored, sync } = await writeThenSync(() => memorize(session.brainDir, {
-        content, title, type, tags, origin, sensitivity, valid_from, valid_until, supersedes, authorized_by,
+        content, title, type, tags, cues, origin, sensitivity, valid_from, valid_until, supersedes, authorized_by,
       }));
       // A low-trust or lint-flagged write lands pending verification — say so,
       // so the user knows it won't be treated as established fact yet.

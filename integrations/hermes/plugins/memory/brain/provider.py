@@ -155,6 +155,7 @@ _MEMORY_FIELDS = frozenset(
         "confidence",
         "strength_adjustment",
         "tags",
+        "cues",
         "related",
         "source",
         "encoding_context",
@@ -378,7 +379,7 @@ def validate_memories(raw: Any) -> Dict[str, Any]:
             if val is not None:
                 if not isinstance(val, (int, float)) or not (0.0 <= float(val) <= 1.0):
                     return {"error": f"{label}: '{score_field}' must be a number between 0.0 and 1.0"}
-        for list_field in ("tags", "related"):
+        for list_field in ("tags", "cues", "related"):
             val = mem.get(list_field)
             if val is not None and (
                 not isinstance(val, list) or not all(isinstance(x, str) for x in val)
@@ -1071,7 +1072,28 @@ class BrainMemoryProvider(MemoryProvider):
                                     },
                                     "salience": {"type": "number", "minimum": 0, "maximum": 1},
                                     "confidence": {"type": "number", "minimum": 0, "maximum": 1},
-                                    "tags": {"type": "array", "items": {"type": "string"}},
+                                    "tags": {
+                                        "type": "array",
+                                        "items": {"type": "string"},
+                                        "description": (
+                                            "3-5 tags naming the specific people, places, projects or things "
+                                            "the memory is about (e.g. 'Max the dog', 'Lisbon'), plus at most one "
+                                            "broad topic (e.g. 'pets'). Memories that share two tags are linked, "
+                                            "so avoid broad themes on their own and don't tag the user."
+                                        ),
+                                    },
+                                    "cues": {
+                                        "type": "array",
+                                        "items": {"type": "string"},
+                                        "description": (
+                                            "Up to 12 cues: the later situations where this memory should "
+                                            "come back, in the words the user would use then, specific to "
+                                            "this memory (e.g. 'dog gets carsick on long drives' -> 'car trip "
+                                            "with the dog', 'moving to another city'). Used only to find the "
+                                            "memory, never to link it. Plain words or phrases with spaces, "
+                                            "never hyphens."
+                                        ),
+                                    },
                                     "related": {"type": "array", "items": {"type": "string"}},
                                     "source": {"type": "string"},
                                     "encoding_context": {

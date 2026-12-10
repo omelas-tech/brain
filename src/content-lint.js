@@ -132,14 +132,15 @@ function excerptAround(text, match) {
 }
 
 /**
- * Lint a memory's title + content for instruction-shaped payloads.
+ * Lint a memory's title + cues + content for instruction-shaped payloads.
  *
- * @param {Object} mem - { title, content, type, cognitive_type }
+ * @param {Object} mem - { title, content, cues?, type, cognitive_type }
  * @returns {{ flags: Array<{rule, severity, excerpt}>, severity: string }}
  *   `severity` is the highest flag severity ('none' when clean).
  */
 function lintMemoryContent(mem) {
-  const text = `${mem.title || ''}\n${mem.content || ''}`;
+  const cues = Array.isArray(mem.cues) ? mem.cues.join('\n') : '';
+  const text = `${mem.title || ''}\n${cues}\n${mem.content || ''}`;
   const downgrade = isInstructionalShape(mem);
   const flags = [];
 

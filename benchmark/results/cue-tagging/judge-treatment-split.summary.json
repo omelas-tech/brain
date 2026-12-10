@@ -1,0 +1,45 @@
+{
+  "arm": "treatment-split",
+  "n": 187,
+  "split": "held-out Cognitive half",
+  "judge": "claude-sonnet-5-5",
+  "score": 83.4,
+  "baseline_score_same_samples": 61.5,
+  "paired_vs_baseline": {
+    "n": 187,
+    "diff_pts": 21.93,
+    "ci95_pts": [
+      15.51,
+      28.34
+    ],
+    "gained": 44,
+    "lost": 3,
+    "mcnemar_p": 0
+  },
+  "by_relation": {
+    "causal": {
+      "n": 59,
+      "score": 84.7,
+      "baseline": 67.8
+    },
+    "state": {
+      "n": 43,
+      "score": 90.7,
+      "baseline": 65.1
+    },
+    "goal": {
+      "n": 41,
+      "score": 87.8,
+      "baseline": 58.5
+    },
+    "value": {
+      "n": 44,
+      "score": 70.5,
+      "baseline": 52.3
+    }
+  },
+  "score_when_cue_recalled": 96.8,
+  "score_when_cue_missed": 16.1,
+  "truncated_answers": 0,
+  "usd": 2.224
+}

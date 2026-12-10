@@ -240,6 +240,7 @@ function buildMemoryFileContent(mem, id, now, origin, originDecayMultiplier, qua
   if (mem.sig) fmLines.push(`sig: "${mem.sig}"`);
   fmLines.push(
     `tags: [${(mem.tags || []).map(t => `"${t}"`).join(', ')}]`,
+    ...((mem.cues || []).length ? [`cues: [${mem.cues.map(c => `"${c}"`).join(', ')}]`] : []),
     `related: [${(mem.related || []).map(r => `"${r}"`).join(', ')}]`,
     `origin: "${origin}"`,
     `source: "${mem.source || ''}"`,
@@ -254,6 +255,31 @@ function buildMemoryFileContent(mem, id, now, origin, originDecayMultiplier, qua
   const frontmatter = fmLines.join('\n');
 
   return { fileContent: frontmatter + mem.content + '\n', strength, decay_rate };
+}
+
+// Cues: anticipatory search phrases. Bounded so a write cannot stuff the index
+// (a memory with hundreds of cues would surface for almost any query).
+const MAX_CUES = 12;
+const MAX_CUE_CHARS = 80;
+
+/**
+ * Normalize the optional `cues` list: strings only, trimmed, quotes and line
+ * breaks removed (they are written into YAML frontmatter), deduplicated
+ * case-insensitively, at most MAX_CUES of at most MAX_CUE_CHARS each.
+ * Returns { cues } or { error }.
+ */
+function normalizeCues(value) {
+  if (value == null) return { cues: [] };
+  if (!Array.isArray(value)) return { error: 'cues must be an array of strings' };
+  const seen = new Set(); const cues = [];
+  for (const v of value) {
+    if (typeof v !== 'string') return { error: 'cues must be an array of strings' };
+    const c = v.replace(/["\\\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_CUE_CHARS).trim();
+    if (!c || seen.has(c.toLowerCase())) continue;
+    seen.add(c.toLowerCase()); cues.push(c);
+    if (cues.length === MAX_CUES) break;
+  }
+  return { cues, truncated: value.length > cues.length && cues.length === MAX_CUES };
 }
 
 /**
@@ -291,6 +317,7 @@ function buildIndexEntry(mem, id, strength, decayRate, now, origin, quarantine) 
     salience: mem.salience ?? 0.5,
     confidence: mem.confidence ?? 0.7,
     tags: mem.tags || [],
+    ...((mem.cues || []).length ? { cues: mem.cues } : {}),
     related: mem.related || [],
     encoding_context: { ...(mem.encoding_context || {}), agent: HOST_AGENT },
     // CoALA Phase 0: cheap chars/4 token estimate for working-memory budgeting.
@@ -612,6 +639,13 @@ async function main() {
     const mem = policy.mem;
     for (const c of policy.clamps) clampsReported.push({ ...c, title: rawMem.title });
 
+    const cueCheck = normalizeCues(mem.cues);
+    if (cueCheck.error) {
+      console.error(JSON.stringify({ error: `${cueCheck.error} — memory: ${JSON.stringify(rawMem.title)}` }));
+      process.exit(1);
+    }
+    mem.cues = cueCheck.cues;
+
     // ASI06 content lint + quarantine decision. Lint runs for every origin
     // (cheap, and the flags feed forensics even when nothing is quarantined);
     // the decision flags low-trust origins and injection-shaped content.
@@ -832,6 +866,7 @@ async function main() {
     addDocument(searchIndex, id, {
       title: mem.title,
       tags: mem.tags,
+      cues: mem.cues,
       body: mem.content,
     });
 
@@ -852,6 +887,8 @@ async function main() {
       salience: mem.salience ?? 0.5,
       confidence: mem.confidence ?? 0.7,
       tags: mem.tags || [],
+      ...((mem.cues || []).length ? { cues: mem.cues } : {}),
+      ...(cueCheck.truncated ? { cues_truncated_to: MAX_CUES } : {}),
       edges_created: edgesCreated,
       ...(potentialConflicts.length ? { potential_conflicts: potentialConflicts } : {}),
       // Surfaced so the agent can tell the user a write went to pending

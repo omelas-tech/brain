@@ -51,7 +51,17 @@ export const MEMORIZE_TOOL_SCHEMA = {
           salience: { type: "number", minimum: 0, maximum: 1 },
           confidence: { type: "number", minimum: 0, maximum: 1 },
           strength_adjustment: { type: "number", minimum: -0.15, maximum: 0.15 },
-          tags: { type: "array", items: { type: "string" } },
+          tags: {
+            type: "array",
+            items: { type: "string" },
+            description: "3–5 tags naming the specific people, places, projects or things the memory is about (e.g. 'Max the dog', 'Lisbon'), plus at most one broad topic (e.g. 'pets'). Memories that share two tags are linked, so avoid broad themes on their own (e.g. 'family') and don't tag the user.",
+          },
+          cues: {
+            type: "array",
+            items: { type: "string" },
+            description:
+              "Up to 12 cues: the later situations where this memory should come back, in the words the user would use then, specific to this memory (e.g. 'dog gets carsick on long drives' → 'car trip with the dog', 'moving to another city'). Used only to find the memory, never to link it. Plain words or phrases with spaces, never hyphens.",
+          },
           related: { type: "array", items: { type: "string" }, description: "Related memory IDs" },
           source: { type: "string" },
           encoding_context: {
@@ -122,7 +132,7 @@ export function validateMemorizePayload(input) {
     ) {
       errors.push(`${label}.strength_adjustment: must be a number between -0.15 and 0.15`);
     }
-    for (const field of ["tags", "related"]) {
+    for (const field of ["tags", "cues", "related"]) {
       if (mem[field] !== undefined && !Array.isArray(mem[field])) {
         errors.push(`${label}.${field}: must be an array of strings`);
       }

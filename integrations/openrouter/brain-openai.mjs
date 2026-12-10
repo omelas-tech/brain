@@ -117,8 +117,18 @@ export const BRAIN_TOOLS = [
         properties: {
           content: { type: "string", description: "The memory to store (Markdown)" },
           title: { type: "string", description: "Short title; derived from content if omitted" },
-          type: { type: "string", enum: TYPES, description: "Memory type (default learning)" },
-          tags: { type: "array", items: { type: "string" } },
+          type: { type: "string", enum: TYPES, description: "Memory type (default learning). A value, priority or standing rule the user states is a preference." },
+          tags: {
+            type: "array",
+            items: { type: "string" },
+            description: "3–5 tags naming the specific people, places, projects or things the memory is about (e.g. 'Max the dog', 'Lisbon'), plus at most one broad topic (e.g. 'pets'). Memories that share two tags are linked, so avoid broad themes on their own (e.g. 'family') and don't tag the user.",
+          },
+          cues: {
+            type: "array",
+            items: { type: "string" },
+            description:
+              "Up to 12 cues: the later situations where this memory should come back, in the words the user would use then, specific to this memory (e.g. 'dog gets carsick on long drives' → 'car trip with the dog', 'moving to another city'). Used only to find the memory, never to link it. Plain words or phrases with spaces, never hyphens.",
+          },
           origin: {
             type: "string",
             enum: ORIGINS,
@@ -145,6 +155,7 @@ export function memorizeVia(input, opts = {}) {
     cognitive_type: "episodic",
     path: `captured/${slug(title)}.md`,
     tags: Array.isArray(input.tags) ? input.tags.map(String) : [],
+    ...(Array.isArray(input.cues) && input.cues.length ? { cues: input.cues.map(String) } : {}),
     source: "OpenRouter app",
     ...(ORIGINS.includes(input.origin) ? { origin: input.origin } : {}),
   };

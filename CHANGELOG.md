@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added
+- **Memories carry `cues`: the later situations in which they should come back.** A memory is often needed in a conversation that never names it. A dog that gets carsick matters when someone plans a road trip, and a decision to stay offline-first matters when someone proposes adding a server. Keyword recall couldn't bridge that gap. When storing a memory, the agent now also writes up to 12 cues in the words the user would use then ("car trip with the dog", "moving to another city"). Cues are indexed for search at the same weight as tags, but never link memories to each other, so the memory graph stays clean. `brain memorize`, the hosted connector's `brain_memorize`, and the OpenClaw, OpenRouter and Hermes schemas take `cues`. They are cleaned (no quotes, backslashes or line breaks, at most 80 characters each, case-insensitive duplicates dropped) and scanned by the injection lint like the title and content. On the held-out half of LoCoMo-Plus Cognitive memory, recall of the earlier remark rose from 49% to 83%, and the judged score from 61.5% to 83.4% (+21.9 points, 95% CI 15.5 to 28.3). Recall on the five classic LoCoMo categories was unchanged or slightly higher. Full results and caveats are in `benchmark/results/cue-tagging/`.
+
+### Changed
+- **Tags now name the specific people, places, projects and things a memory is about**, with at most one broad topic. Memories sharing two tags are linked, and broad themes on their own (`family`, `health`, `values`) linked unrelated memories. In the benchmark above, links between memories about different people fell from 60% of links to 1.4%.
+- **Stated values and standing rules are stored as preferences.** The agent offers to pin one so it is always present, and pins it only if the user agrees.
+
+### Fixed
+- **The connector paces sync-back uploads.** A model saving a list of facts quickly hit the store's upload rate limit, and every later reply said "NOT synced". Writes in between are now uploaded together, at most every 12 seconds by default (`CONNECTOR_SYNC_MIN_INTERVAL_MS`). A 429 response waits out its `Retry-After`, and a conflict re-applies the waiting writes. A daily cap applies per user (`CONNECTOR_DAILY_WRITE_CAP`, default 500).
+- **The connector's `brain_memorize` description names every sensitive category** the engine already handles: sex life, trade-union membership, and genetic and biometric data.
+
 ## [0.10.0] - 2026-12-08
 
 ### Added

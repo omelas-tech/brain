@@ -182,8 +182,8 @@ function cosineSimilarity(a, b) {
 
 /**
  * Build text content from a memory for indexing.
- * Concatenates title, body, and tags with appropriate weighting
- * (title terms appear 3x, tags 2x, body 1x).
+ * Concatenates title, body, tags and cues with appropriate weighting
+ * (title terms appear 3x, tags and cues 2x, body 1x).
  *
  * @param {Object} memory - Memory object with title, body, tags
  * @returns {string} Combined text for tokenization
@@ -200,6 +200,14 @@ function buildMemoryText(memory) {
   if (memory.tags && Array.isArray(memory.tags)) {
     const tagText = memory.tags.join(' ');
     parts.push(tagText, tagText);
+  }
+
+  // Cues (anticipatory phrases: the later situations this memory should come
+  // back in) are weighted like tags. They feed search only — never tag-overlap
+  // links or contradiction candidates, which read `tags`.
+  if (memory.cues && Array.isArray(memory.cues)) {
+    const cueText = memory.cues.join(' ');
+    parts.push(cueText, cueText);
   }
 
   // Body gets 1x weight
@@ -475,6 +483,7 @@ function rebuildIndex(brainDir, index) {
       title: entry.title || '',
       body: file?.body || '',
       tags: entry.tags || [],
+      cues: entry.cues || [],
     });
   }
 

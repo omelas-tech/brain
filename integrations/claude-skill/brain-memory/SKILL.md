@@ -49,6 +49,15 @@ When you save:
 
 - Store the distilled fact, with its reason when there is one. Never the conversation.
 - Set `origin` honestly: `user` only when the user stated it or asked you to remember it.
+- Add 3–5 `tags` naming the specific people, places, projects or things it is about
+  (`Max the dog`, `Lisbon`), plus at most one broad topic: memories that share two tags
+  are linked, so avoid broad themes on their own and don't tag the user. Add up to 12 `cues`: the later situations where
+  it should come back, in the words the user would use then and specific to this
+  memory (a dog that gets carsick → a car trip with the dog, a move to another city).
+  Cues only help find the memory. Use plain words or phrases with spaces, never hyphens.
+- A value, priority or standing rule the user states ("I'd rather…", "I never…") is a
+  `preference`, with cues for the decisions it will bear on. Offer to pin it with `brain_pin` so it is always present; pin only if
+  they say yes.
 - When a fact replaces an older one, pass the old memory's id in `supersedes` instead
   of storing both.
 - If the user frames a fact in time ("until the end of Q3"), pass `valid_from` or

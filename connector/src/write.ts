@@ -57,6 +57,8 @@ export interface MemorizeInput {
   title?: string;
   type?: string;       // decision | insight | goal | experience | learning | relationship | preference | observation
   tags?: string[];
+  // Anticipatory search phrases: indexed for recall, never used to link memories.
+  cues?: string[];
   sensitivity?: "standard" | "sensitive" | "blocked";
   category?: string;   // top-level area; defaults to "captured" (reorganized later by sleep)
   project?: string;
@@ -86,6 +88,7 @@ export async function memorize(brainDir: string, m: MemorizeInput): Promise<any>
     cognitive_type: "episodic",
     path: `${category}/${slug(title)}.md`,
     tags: m.tags ?? [],
+    ...(m.cues?.length ? { cues: m.cues } : {}),
     salience: 0.5,
     confidence: 0.8,
     source: "Claude connector",

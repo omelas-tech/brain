@@ -108,6 +108,27 @@ How to read this:
 - **The task disclosure probably matters on Cognitive.** If the paper's readers weren't told to look for a related memory, and ours was, the Cognitive gap is inflated. We have not measured how much.
 - **What does carry over is the shape.** Brain's own Cognitive score splits 99.5% / 19.8% on whether recall found the cue, so for Brain the limit is retrieval, not the reader.
 
+## Follow-up: cues written at memorize time
+
+The error analysis pointed at recall. So we changed what Brain stores, not how it searches. When the agent memorizes something, it now also writes **cues**: the later situations in which the memory would matter, in words a person would use then. For the non-slip mats, these are words like "kids running in the house" or "a toddler falling". Cues are used only to find the memory. Unlike tags, they never link memories to each other. Nothing in the recall engine changed apart from indexing the new field.
+
+We measured it on the half of the 401 Cognitive samples held out from all guidance writing (187 samples), with the same reader, judge and recall plans as the run above:
+
+| | 0.10.0 (above) | With cues | Difference (95% CI) |
+|---|---:|---:|---|
+| Cue recalled | 49.2% | **83.4%** | |
+| **Cognitive score** | 61.5% | **83.4%** | **+21.9 pts** (15.5 to 28.3) |
+| Causal | 67.8% | 84.7% | |
+| State | 65.1% | 90.7% | |
+| Goal | 58.5% | 87.8% | |
+| Value | 52.3% | 70.5% | |
+
+Of the 187 samples, 44 went from a wrong answer to a right one and 3 went the other way. Recall on the five LoCoMo categories stayed at or above the run with plain topic tags in every category.
+
+<Callout type="warning">
+  The cues are in Brain's next release, not 0.10.0. The wording went through several versions, and only the first was fixed in advance. The held-out half was not used to choose between them. The scores above were measured with the cue wording before a final change to the tag guidance (tags now name specific people, places and things), which left cue recall unchanged (82.8% across all 401 samples both before and after). They cover the held-out half only, so the headline 58.4% is unchanged. In this benchmark one memory is a whole conversation session. A real memory is one distilled fact, so the gain may be smaller in practice. Full figures, including the cost (about 100 extra tokens per memorize) and how the tag change affects links between memories, are in [`benchmark/results/cue-tagging/`](https://github.com/omelas-tech/brain/tree/main/benchmark/results/cue-tagging).
+</Callout>
+
 ## Reproduce it
 
 Data: `locomo10.json` and `locomo_plus.json` from the [LoCoMo-Plus repository](https://github.com/xjtuleeyf/Locomo-Plus), placed in `benchmark/data/locomo-plus/`.
@@ -123,5 +144,5 @@ Every per-sample recall plan, answer and judgement is in [`benchmark/results/loc
 
 ## Next
 
-- **Implicit recall.** Cognitive memory is the clearest product gap the benchmarks have found so far: finding a memory the user implies but doesn't name. We'll look at it in the product, without tuning to this dataset.
+- **Implicit recall.** Cues (above) close most of the Cognitive gap. Next is a full run on the release that ships them.
 - **Judge check.** Re-judge a sample with the paper's judge to measure how far Sonnet-judging moves the score.

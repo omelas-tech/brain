@@ -77,7 +77,21 @@ honestly by provenance, not confidence**:
   sex life, trade-union membership, genetic or biometric data — stored only if the user opted in via `sensitive_topics: true`, otherwise held
   quarantined until `brain verify approve`) · `blocked` (government ID numbers,
   criminal history, immigration status — refused). Label the topic honestly.
-- **salience**, **confidence** (0.0–1.0), **tags**, **related** ids
+- **salience**, **confidence** (0.0–1.0), **related** ids
+- **tags** (3–5): the specific people, places, projects, pets or things
+  the memory is about (`Max the dog`, `Lisbon`, `billing service`), plus at
+  most one broad topic (`pets`). Memories that share two tags are linked, so
+  avoid broad themes on their own (`family`, `health`) and don't tag the user.
+- **cues** (up to 12): the later situations where this memory should come
+  back, in the words the user would use *then*. Ask: what would the user be
+  talking about when knowing this changes the right reply? Specific to this
+  memory (cues only find it, never link it); plain words or phrases with
+  spaces, never hyphens. E.g. a dog that gets carsick → a car trip with the
+  dog, a move to another city, a visit to the vet. Don't reuse the example's
+  words.
+- **Values and standing constraints** ("I'd rather…", "I never…", "we
+  always…"): store as `preference`, give them cues for the decisions they
+  bear on, and offer to pin them; pin only if the user says yes.
 
 ```bash
 brain memorize <<'EOF'
@@ -85,7 +99,7 @@ brain memorize <<'EOF'
   "title": "Prefers Postgres for transactional services",
   "type": "decision", "cognitive_type": "semantic",
   "path": "professional/projects/api/datastore.md",
-  "tags": ["database", "architecture"], "salience": 0.6, "confidence": 0.9,
+  "tags": ["database", "architecture"], "cues": ["adding a cache", "a traffic spike", "a schema migration"], "salience": 0.6, "confidence": 0.9,
   "origin": "user", "source": "Architecture discussion",
   "encoding_context": { "project": "api", "topics": ["database"], "task_type": "deciding" },
   "content": "# Datastore\n\nPostgres for anything transactional; Redis only for caches.\n"

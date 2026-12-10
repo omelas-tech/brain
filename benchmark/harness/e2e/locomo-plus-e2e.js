@@ -204,7 +204,10 @@ function productRecall(sessions, plan) {
 function answerPrompt(s, plan) {
   const head = CONV_START_PROMPT.replace('{}', 'A').replace('{}', 'B') + (s.category === 'Cognitive' ? INSTRUCTION_COGNITIVE : INSTRUCTION_QA);
   if (RECALL === 'full') return { prompt: head + s.fullContext.trim(), retrieved: s.sessions.map((x) => x.id) };
-  const ids = productRecall(s.sessions, plan);
+  return promptFromIds(s, productRecall(s.sessions, plan), head);
+}
+/** The official answer prompt over a given set of recalled session ids (also used by cue-tagging-eval.js). */
+function promptFromIds(s, ids, head = CONV_START_PROMPT.replace('{}', 'A').replace('{}', 'B') + (s.category === 'Cognitive' ? INSTRUCTION_COGNITIVE : INSTRUCTION_QA)) {
   const picked = s.sessions.filter((x) => ids.includes(x.id)); // chronological, as in the conversation
   let body;
   if (s.category === 'Cognitive') body = flatLines([...picked.flatMap((x) => x.turns), ...s.queryTurns]);
@@ -394,5 +397,5 @@ function summarize(P) {
   console.log(JSON.stringify({ ...summary, deviations: undefined }, null, 2));
 }
 
-module.exports = { loadSamples, parseJudge, parseTimeGap, judgePrompt };
+module.exports = { loadSamples, parseJudge, parseTimeGap, judgePrompt, parsePlan, memText, promptFromIds, SCORE };
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });

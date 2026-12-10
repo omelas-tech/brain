@@ -41,7 +41,16 @@ For each memory, determine:
 
 **Path:** Where in `~/.brain/` hierarchy: `professional/`, `personal/`, `social/`, `family/` with kebab-case subdirectories as deep as semantically justified. File name = short slug + `.md`.
 
-**Salience** (0.0-1.0), **confidence** (0.0-1.0), **tags**, **related** memory IDs.
+**Salience** (0.0-1.0), **confidence** (0.0-1.0), **related** memory IDs.
+
+**Tags and cues**: two lists with different jobs.
+- **`tags`** (3–5): the specific people, places, projects, pets or things this memory is about, in the words later memories about them will repeat (`Max the dog`, `Lisbon`, `billing service`), plus at most one broad topic (`pets`). Memories that share two tags are linked to each other, so a broad theme on its own (`family`, `health`, `values`) links unrelated memories; don't tag the user themselves.
+- **`cues`** (up to 12): the later situations where this memory should come back, in the words the user would use *then*, not the words used now. Ask: *what would the user be talking about when knowing this changes the right reply?* Go from the fact to the situations it will matter in, including ones that never name it. Make them specific to this memory: cues are used only to find it, never to link it. Write plain words or phrases with spaces, never hyphens (the search index reads `road-trip` as one word that a later "road trip" never matches). The examples show the direction of thinking only; don't reuse their words.
+  - A dog that gets carsick → a car trip with the dog, a move to another city, a visit to the vet.
+  - Choosing SQLite because the app must work offline → a later proposal to add a server, a sync feature, a switch of database.
+  - Wanting to retire by 55 → a job offer, buying a house, a large purchase, a savings plan.
+
+**Values and standing constraints:** when the user states a value, priority or standing rule ("I'd rather…", "I never…", "we always…"), store it as `type: preference`, give it cues for the decisions it will bear on, and offer to pin it (see below). Pin only if the user says yes.
 
 **strength_adjustment** (optional, -0.15 to +0.15): Tweak base strength based on significance.
 
@@ -85,6 +94,7 @@ brain memorize <<'EOF'
       "cognitive_type": "semantic",
       "path": "professional/projects/foo/what-i-learned.md",
       "tags": ["foo", "patterns"],
+      "cues": ["refactoring the parser", "a flaky test in foo"],
       "salience": 0.6,
       "confidence": 0.9,
       "strength_adjustment": 0.05,

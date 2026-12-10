@@ -1,0 +1,28 @@
+{
+  "batches": [
+    {
+      "id": "msgbatch_01TLi1yuUHDjgW3ipevuzu64",
+      "n": 1346,
+      "submitted_at": "2026-12-08T19:22:26.264Z",
+      "collected": true
+    },
+    {
+      "id": "msgbatch_01YBHgovT4GFYs9soDZj9EoY",
+      "n": 673,
+      "submitted_at": "2026-12-08T20:29:52.811Z",
+      "collected": true
+    },
+    {
+      "id": "msgbatch_0132SvPn2FHGs1E4Dw6TeVXG",
+      "n": 673,
+      "submitted_at": "2026-12-10T21:41:53.220Z",
+      "collected": true
+    },
+    {
+      "id": "msgbatch_01EtjCMyhVuVK5WAd6nCn17a",
+      "n": 673,
+      "submitted_at": "2026-12-10T22:04:39.130Z",
+      "collected": true
+    }
+  ]
+}
