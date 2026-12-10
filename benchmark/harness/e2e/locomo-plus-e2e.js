@@ -15,10 +15,18 @@
  *     wrong=0; max_tokens 512.
  *
  * Memory mode (--recall product, default): every conversation session, and the
- * inserted cue, is stored as one raw Brain memory (no LLM at write time). Sonnet
- * reads the shipped /brain:remember guidance and chooses one recall call; the
- * recalled sessions replace the full conversation in the official prompt.
+ * inserted cue, is stored as one Brain memory. Sonnet reads the shipped
+ * /brain:remember guidance and chooses one recall call; the recalled sessions
+ * replace the full conversation in the official prompt.
  * --recall full: the official full-conversation input, as a reference arm.
+ *
+ * Write time (--write product, default): before recall, Sonnet stores each memory
+ * as an agent does with `brain memorize`, choosing its title, tags and cues from
+ * the guidance that ships in commands/brain/memorize.md (one call per memory,
+ * phase "meta"). Cues are cleaned with src/cues.js, as memorize does.
+ *   --write raw         no title, tags or cues (how the 0.10.0 run stored memories)
+ *   --meta <file.jsonl> reuse stored {key, title, tags, cues} rows instead of the
+ *                       meta phase, e.g. benchmark/results/cue-tagging/tags-*.jsonl
  *
  *   node harness/e2e/locomo-plus-e2e.js --dry-run [--count 30]        # estimate, free
  *   node harness/e2e/locomo-plus-e2e.js --limit 96 --run pilot         # paid, sync
@@ -30,6 +38,7 @@ const { loadEnv } = require('../env');
 Object.assign(process.env, { ...loadEnv(), ...process.env });
 const api = require('./anthropic');
 const recallCli = require('../../../bin/recall');
+const { normalizeCues } = require('../../../src/cues');
 const tfidf = require('../../../src/tfidf');
 const BRAIN_VERSION = require('../../../package.json').version;
 
@@ -43,6 +52,9 @@ const RUN = opt('run', `run-${new Date().toISOString().slice(0, 10)}`);
 const MAX_USD = Number(opt('max-usd', 25));
 const RECALL = opt('recall', 'product');
 const BATCH = flag('batch');
+const WRITE = opt('write', 'product');
+const META_FILE = opt('meta', null);
+if (!['product', 'raw'].includes(WRITE)) throw new Error(`--write must be product or raw, not ${WRITE}`);
 const DATA_DIR = process.env.LOCOMO_PLUS_DIR || path.join(__dirname, '..', '..', 'data', 'locomo-plus');
 const OUT_DIR = path.join(__dirname, '..', '..', 'results', 'locomo-plus-e2e');
 
@@ -179,6 +191,39 @@ function planPrompt(s) {
     + '{"query": "<recall query>", "also": ["<extra phrasing>", ...], "all": <true|false>}. '
     + 'Use an empty "also" list and false for "all" when the guidance does not call for them.';
 }
+/* ── write time: title, tags and cues from the shipped /brain:memorize guidance ── */
+const MEMORIZE_GUIDE = (() => {
+  const md = fs.readFileSync(path.join(__dirname, '..', '..', '..', 'commands', 'brain', 'memorize.md'), 'utf-8');
+  const a = md.indexOf('**Tags and cues**'); const v = md.indexOf('**Values and standing constraints', a);
+  if (a < 0 || v < 0) return null;
+  const end = md.indexOf('\n\n', v);
+  return md.slice(a, end < 0 ? undefined : end).trim();
+})();
+/** One memory per LoCoMo session (shared by every question on that conversation) and one per inserted cue. */
+const memKey = (s, sess) => (sess.id === 'CUE' ? `${s.id}_CUE` : `c${s.conv}_${sess.id}`);
+function memoriesOf(samples) {
+  const out = {};
+  for (const s of samples) for (const sess of s.sessions) { const k = memKey(s, sess); if (!out[k]) out[k] = { key: k, text: memText(sess) }; }
+  return out;
+}
+function metaPrompt(text) {
+  return 'You are an AI assistant with a long-term memory (Brain Memory). You are storing the conversation excerpt below '
+    + 'as one memory with `brain memorize`, and you choose its title, tags and cues. This is the guidance that ships with the tool:\n\n'
+    + MEMORIZE_GUIDE + '\n\nThe memory content:\n<<<\n' + text + '\n>>>\n\n'
+    + 'Reply with only a JSON object, no prose: {"title": "<short descriptive title>", "tags": ["<tag>", ...], "cues": ["<cue>", ...]}';
+}
+function parseMeta(raw) {
+  const m = String(raw || '').match(/\{[\s\S]*\}/);
+  if (!m) return { title: '', tags: [], cues: [], parsed: false };
+  try {
+    const j = JSON.parse(m[0]);
+    const strs = (x) => (Array.isArray(x) ? x : []).filter((t) => typeof t === 'string' && t.trim()).map((t) => t.trim());
+    return { title: typeof j.title === 'string' ? j.title.trim() : '', tags: strs(j.tags), cues: normalizeCues(strs(j.cues)).cues, parsed: true };
+  } catch { return { title: '', tags: [], cues: [], parsed: false }; }
+}
+let META = null; // key → { title, tags, cues }; null = raw sessions
+const metaOf = (s, sess) => (META ? META[memKey(s, sess)] : null) || { title: '', tags: [], cues: [] };
+
 function parsePlan(text, s) {
   const fb = { query: s.category === 'Cognitive' ? s.queryTurns.map((t) => t.text).join(' ') : s.question, also: [], all: false, parsed: false };
   const m = String(text || '').match(/\{[\s\S]*\}/);
@@ -192,9 +237,10 @@ function parsePlan(text, s) {
     };
   } catch { return fb; }
 }
-function productRecall(sessions, plan) {
+function productRecall(sample, plan) {
+  const sessions = sample.sessions;
   const idx = tfidf.createSearchIndex();
-  for (const s of sessions) tfidf.addDocument(idx, s.id, { title: '', body: memText(s), tags: [], content: '' });
+  for (const sess of sessions) { const m = metaOf(sample, sess); tfidf.addDocument(idx, sess.id, { title: m.title, body: memText(sess), tags: m.tags, cues: m.cues, content: '' }); }
   const merged = {};
   for (const q of [plan.query, ...plan.also]) for (const [id, sc] of Object.entries(tfidf.bm25Search(idx, q))) if (!(merged[id] >= sc)) merged[id] = sc;
   return Object.entries(merged).filter(([, v]) => v >= recallCli.RELEVANCE_FLOOR)
@@ -204,7 +250,7 @@ function productRecall(sessions, plan) {
 function answerPrompt(s, plan) {
   const head = CONV_START_PROMPT.replace('{}', 'A').replace('{}', 'B') + (s.category === 'Cognitive' ? INSTRUCTION_COGNITIVE : INSTRUCTION_QA);
   if (RECALL === 'full') return { prompt: head + s.fullContext.trim(), retrieved: s.sessions.map((x) => x.id) };
-  return promptFromIds(s, productRecall(s.sessions, plan), head);
+  return promptFromIds(s, productRecall(s, plan), head);
 }
 /** The official answer prompt over a given set of recalled session ids (also used by cue-tagging-eval.js). */
 function promptFromIds(s, ids, head = CONV_START_PROMPT.replace('{}', 'A').replace('{}', 'B') + (s.category === 'Cognitive' ? INSTRUCTION_COGNITIVE : INSTRUCTION_QA)) {
@@ -222,7 +268,9 @@ const DEVIATIONS = () => [
   'Cognitive input follows the repository code, which tells the reader it is a memory-aware task (the paper describes the task as hidden)',
   RECALL === 'full'
     ? 'reference arm: full conversation in the prompt (official input), no memory system'
-    : 'retrieval: raw sessions (1 LoCoMo session or inserted cue = 1 Brain memory, no write-time LLM); one recall call chosen by Sonnet from the shipped /brain:remember guidance (query, --also, --all), scored with bin/recall.js relevance merge + floor + caps; recalled sessions replace the full conversation, kept in chronological order and in the official format',
+    : (WRITE === 'raw' ? 'write time: raw sessions (1 LoCoMo session or inserted cue = 1 Brain memory, no write-time LLM)'
+      : `write time: 1 LoCoMo session or inserted cue = 1 Brain memory, stored with the title, tags and cues Sonnet chose from the shipped /brain:memorize guidance${META_FILE ? ` (reused from ${path.basename(META_FILE)})` : ''}; cues indexed at tag weight, as in the product`)
+      + '; retrieval: one recall call chosen by Sonnet from the shipped /brain:remember guidance (query, --also, --all), scored with bin/recall.js relevance merge + floor + caps; recalled sessions replace the full conversation, kept in chronological order and in the official format',
 ];
 
 /* ── result files: one jsonl per phase, keyed by sample id ── */
@@ -232,7 +280,7 @@ const readJsonl = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf-8').split('
 const load = (phase) => Object.fromEntries(readJsonl(file(phase)).map((r) => [r.id, r]));
 const logError = (id, msg) => fs.appendFileSync(path.join(OUT_DIR, `${RUN}.errors.log`), `${new Date().toISOString()} ${id} ${msg}\n`);
 const priced = (r) => api.cost(r.usage) * (r.batch ? 0.5 : 1);
-const spent = () => ['plan', 'answer', 'judge'].reduce((t, ph) => t + readJsonl(file(ph)).reduce((s, r) => s + priced(r), 0), 0);
+const spent = () => ['meta', 'plan', 'answer', 'judge'].reduce((t, ph) => t + readJsonl(file(ph)).reduce((s, r) => s + priced(r), 0), 0);
 const POLL_MS = Number(opt('poll', 60)) * 1000;
 const MAX_BATCH_BYTES = 100 * 1024 * 1024;
 
@@ -318,12 +366,31 @@ async function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const dry = flag('dry-run');
   const cats = {}; samples.forEach((s) => { cats[s.category] = (cats[s.category] || 0) + 1; });
-  console.log(`LoCoMo-Plus e2e | brain ${BRAIN_VERSION} | recall=${RECALL} | ${samples.length} samples ${JSON.stringify(cats)}${BATCH ? ' | batch' : ''}`);
+  console.log(`LoCoMo-Plus e2e | brain ${BRAIN_VERSION} | recall=${RECALL} | write=${WRITE}${META_FILE ? ` (${path.basename(META_FILE)})` : ''} | ${samples.length} samples ${JSON.stringify(cats)}${BATCH ? ' | batch' : ''}`);
+
+  // phase 0: write time (title, tags, cues per memory)
+  let metaIn = 0;
+  if (RECALL === 'product' && WRITE === 'product') {
+    if (!MEMORIZE_GUIDE) throw new Error('tags and cues guidance not found in commands/brain/memorize.md');
+    const mems = Object.values(memoriesOf(samples));
+    if (META_FILE) {
+      const rows = Object.fromEntries(readJsonl(path.resolve(META_FILE)).map((r) => [r.key, r]));
+      const missing = mems.filter((m) => !rows[m.key]);
+      if (missing.length) throw new Error(`${missing.length} memories missing from ${META_FILE} (e.g. ${missing.slice(0, 3).map((m) => m.key).join(', ')})`);
+      META = Object.fromEntries(mems.map((m) => [m.key, { title: rows[m.key].title || '', tags: rows[m.key].tags || [], cues: normalizeCues(rows[m.key].cues || []).cues }]));
+    } else if (dry) {
+      metaIn = mems.reduce((t, m) => t + metaPrompt(m.text).length / 3.3, 0);
+      console.log(`[meta] ${mems.length} memories to store with title, tags and cues (not run in --dry-run; recall below uses raw sessions)`);
+    } else {
+      if (!(await runPhase('meta', mems.map((m) => ({ id: m.key, prompt: metaPrompt(m.text), maxTokens: 400 }))))) return;
+      const raw = load('meta'); META = Object.fromEntries(mems.map((m) => [m.key, parseMeta(raw[m.key].text)]));
+    }
+  }
 
   // phase 1: recall plans
   let plans = {};
   if (RECALL === 'product') {
-    if (dry) samples.forEach((s) => { plans[s.id] = parsePlan('', s); });
+    if (dry) { const stored = load('plan'); samples.forEach((s) => { plans[s.id] = parsePlan(stored[s.id] ? stored[s.id].text : '', s); }); if (Object.keys(stored).length) console.log(`[plan] --dry-run reuses ${Object.keys(stored).length} stored recall plans from ${path.basename(file('plan'))}`); }
     else {
       if (!(await runPhase('plan', samples.map((s) => ({ id: s.id, prompt: planPrompt(s), maxTokens: 400 }))))) return;
       const raw = load('plan'); samples.forEach((s) => { plans[s.id] = parsePlan(raw[s.id].text, s); });
@@ -334,10 +401,14 @@ async function main() {
     const planIn = RECALL === 'product' ? samples.reduce((t, s) => t + planPrompt(s).length / 3.3, 0) : 0;
     const ansIn = P.reduce((t, p) => t + p.prompt.length / 3.3, 0);
     const n = samples.length;
-    const est = (planIn + ansIn + n * 900) * api.PRICE.input + (n * 120 + n * 180 + n * 60) * api.PRICE.output;
+    const nMem = metaIn ? Object.keys(memoriesOf(samples)).length : 0;
+    const est = (metaIn + planIn + ansIn + n * 900) * api.PRICE.input + (nMem * 170 + n * 120 + n * 180 + n * 60) * api.PRICE.output;
+    if (metaIn) console.log(`meta input ≈ ${(metaIn / 1e6).toFixed(2)}M tok (${nMem} memories)`);
     const ev = P.filter((p) => p.s.evSessions.length && p.s.evSessions.every((id) => p.retrieved.includes(id))).length / n;
     console.log(`plan input ≈ ${(planIn / 1e6).toFixed(2)}M tok | answer input ≈ ${(ansIn / 1e6).toFixed(2)}M tok (avg ${Math.round(ansIn / n)}/q) | sessions recalled avg ${(P.reduce((t, p) => t + p.retrieved.length, 0) / n).toFixed(1)}`);
-    console.log(`evidence-all recall with the plain question (no plan) = ${(ev * 100).toFixed(1)}%`);
+    console.log(`evidence-all recall (${Object.keys(load('plan')).length ? 'stored plans' : 'plain question, no plan'}) = ${(ev * 100).toFixed(1)}%`);
+    const cog = P.filter((p) => p.s.category === 'Cognitive');
+    if (cog.length) console.log(`Cognitive cue recall = ${(cog.filter((p) => p.retrieved.includes('CUE')).length / cog.length * 100).toFixed(1)}% (${cog.length} samples)`);
     console.log(`est. total ≈ $${est.toFixed(2)} standard, $${(est / 2).toFixed(2)} batch`);
     const nCount = Number(opt('count', 0));
     if (nCount) {
@@ -373,7 +444,7 @@ function summarize(P) {
   const locomo = rows.filter((r) => r.category !== 'Cognitive');
   const summary = {
     benchmark: 'LoCoMo-Plus (LoCoMo 5 categories + Cognitive)', run: RUN, model: api.MODEL, judge: api.MODEL, brain_version: BRAIN_VERSION,
-    recall_mode: RECALL, n: rows.length,
+    recall_mode: RECALL, write_mode: RECALL === 'product' ? WRITE : undefined, meta_file: META_FILE ? path.basename(META_FILE) : undefined, n: rows.length,
     overall_avg: avg(rows.map((r) => r.score)),
     cognitive: avg((by.Cognitive || []).map((r) => r.score)),
     locomo_5cat: avg(locomo.map((r) => r.score)),
@@ -390,7 +461,9 @@ function summarize(P) {
     plan_stats: RECALL === 'product' ? { used_also: rows.filter((r) => r.plan && r.plan.also.length).length, used_all: rows.filter((r) => r.plan && r.plan.all).length, unparsed: rows.filter((r) => r.plan && !r.plan.parsed).length } : undefined,
     unparsed_judge_labels: rows.filter((r) => !(r.label in SCORE)).length,
     truncated_answers: rows.filter((r) => r.answer_stop === 'max_tokens').length,
-    usd_total: rows.reduce((t, r) => t + r.usd, 0),
+    write_stats: META ? (() => { const v = Object.values(META); return { memories: v.length, tags_mean: avg(v.map((m) => m.tags.length)), cues_mean: avg(v.map((m) => m.cues.length)), unparsed: v.filter((m) => m.parsed === false).length }; })() : undefined,
+    usd_meta: Object.values(load('meta')).reduce((t, r) => t + priced(r), 0),
+    usd_total: rows.reduce((t, r) => t + r.usd, 0) + Object.values(load('meta')).reduce((t, r) => t + priced(r), 0),
     deviations: DEVIATIONS(),
   };
   fs.writeFileSync(path.join(OUT_DIR, `${RUN}.summary.json`), JSON.stringify(summary, null, 2));

@@ -137,8 +137,10 @@ Data: `locomo10.json` and `locomo_plus.json` from the [LoCoMo-Plus repository](h
 cd benchmark
 node harness/e2e/locomo-plus-e2e.js --dry-run --count 30                     # free: token and cost estimate
 node harness/e2e/locomo-plus-e2e.js --limit 96 --run my-pilot --max-usd 5     # ~$3, stratified pilot
-node harness/e2e/locomo-plus-e2e.js --batch --run my-full --max-usd 45        # ~$36, all 2,387, resumable
+node harness/e2e/locomo-plus-e2e.js --batch --run my-full --max-usd 45        # ~$37, all 2,387, resumable
 ```
+
+Since 0.11.0 the harness first stores each memory the way an agent does with `/brain:memorize`: Sonnet picks its title, tags and cues from the shipped guidance, for about $1 more. To reproduce the 0.10.0 run above, which stored raw sessions, add `--write raw`. To reuse tags and cues already written, pass `--meta <file>`, for example `--meta results/cue-tagging/tags-treatment-split2.jsonl`.
 
 Every per-sample recall plan, answer and judgement is in [`benchmark/results/locomo-plus-e2e/`](https://github.com/omelas-tech/brain/tree/main/benchmark/results/locomo-plus-e2e). The summary is also at [`/benchmarks/locomo-plus-2026-12-08.json`](/benchmarks/locomo-plus-2026-12-08.json).
 
