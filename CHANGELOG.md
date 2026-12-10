@@ -14,10 +14,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 ### Changed
 - **Tags now name the specific people, places, projects and things a memory is about**, with at most one broad topic. Memories sharing two tags are linked, and broad themes on their own (`family`, `health`, `values`) linked unrelated memories. In the benchmark above, links between memories about different people fell from 60% of links to 1.4%.
 - **Stated values and standing rules are stored as preferences.** The agent offers to pin one so it is always present, and pins it only if the user agrees.
+- **Benchmarks lead with public datasets.** New report pages for LongMemEval-S (93.4%, all 500 questions on 0.10.0) and LoCoMo-Plus (76.6% on the five LoCoMo categories, 58.4% on Cognitive memory, all 2,387 samples). Both use Sonnet 5.5 as reader and judge with the official prompts, and cover deviations, error analysis, cost and how to reproduce. The home page shows both results. The earlier internal A–G suite is archived under "Internal suite". The per-sample results and the harnesses are in `benchmark/`.
+- **README links the Socket supply-chain report**, as does the security page.
 
 ### Fixed
 - **The connector paces sync-back uploads.** A model saving a list of facts quickly hit the store's upload rate limit, and every later reply said "NOT synced". Writes in between are now uploaded together, at most every 12 seconds by default (`CONNECTOR_SYNC_MIN_INTERVAL_MS`). A 429 response waits out its `Retry-After`, and a conflict re-applies the waiting writes. A daily cap applies per user (`CONNECTOR_DAILY_WRITE_CAP`, default 500).
 - **The connector's `brain_memorize` description names every sensitive category** the engine already handles: sex life, trade-union membership, and genetic and biometric data.
+- **Links on the legal pages are visible**, and the security contact is support@omelas.tech.
+- The stemmer tests read their reference vocabulary with Windows (CRLF) line endings too, so they pass on a Windows checkout.
 
 ## [0.10.0] - 2026-12-08
 
