@@ -583,7 +583,8 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
         ),
         sensitivity: z.enum(["standard", "sensitive", "blocked"]).optional().describe(
           "Classify the memory's contents. Use sensitive for health, race, ethnicity, religion, " +
-          "politics, gender identity, or sexual orientation. These require the user's opt-in or " +
+          "politics, gender identity or sexual orientation, sex life, trade-union membership, or " +
+          "genetic or biometric data. These require the user's opt-in or " +
           "per-memory approval. Use blocked for government IDs, criminal history, or immigration " +
           "status. Brain refuses to store blocked content.",
         ),
