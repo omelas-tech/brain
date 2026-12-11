@@ -44,6 +44,8 @@ export interface EnsureOpts {
 // the previous brain, and pushing this copy into it would overwrite that brain.
 interface PullState { at: number; checksum: string | null; dirty: boolean; brainId?: string | null }
 const pullState = new Map<string, PullState>();
+/** The pull now running for a working copy, if any (see ensureUserBrain). */
+const pulls = new Map<string, Promise<unknown>>();
 
 /** The cloud brain a working copy was pulled from, once it has been pulled. */
 export function pulledBrainId(brainDir: string): string | null {
@@ -350,9 +352,19 @@ export async function ensureUserBrain(opts: EnsureOpts): Promise<{ source: strin
     if (kind === "local") {
       ensureLocalLink(brainDir, process.env.DEV_LOCAL_BRAIN!);
     } else if (kind === "brain-cloud" && opts.idToken) {
+      // One pull per working copy at a time. A call that arrives while another is
+      // pulling waits for it, then decides again below: two pulls unpacking into
+      // one directory do the work twice and can leave a mixed copy, and a call
+      // that did not wait could read a brain that is only half unpacked.
+      // If that pull failed, its caller falls back to an empty brain; this call
+      // must not take that for the user's brain, so it pulls for itself.
+      let waitedOnFailure = false;
+      for (let running = pulls.get(brainDir); running; running = pulls.get(brainDir)) {
+        waitedOnFailure = await running.then(() => false, () => true);
+      }
       const st = pullState.get(brainDir);
       const have = hasBrain();
-      const forced = opts.refresh || !have; // login, or no brain yet → must pull
+      const forced = opts.refresh || !have || waitedOnFailure; // login, no brain yet, or the pull we waited on failed → must pull
       const stale = !forced && opts.ttlMs != null && st != null && Date.now() - st.at > opts.ttlMs;
       // Correctness guard: a TTL re-pull must never overwrite an unsynced local write.
       // If the last sync-back failed (dirty), keep serving the local copy and skip the
@@ -362,11 +374,16 @@ export async function ensureUserBrain(opts: EnsureOpts): Promise<{ source: strin
         // On a stale re-pull, pass the last-known checksum so the pull skips the
         // download when the cloud brain is unchanged (cheap: just the list call).
         const skipIfChecksum = stale ? st?.checksum ?? null : undefined;
-        const pulled = await pullFromBrainCloud(brainDir, opts.idToken, skipIfChecksum, getBrainChoice(opts.userId), opts.signupClient);
+        // Registered before the first await, and marked synced before it is
+        // released, so a waiting call sees the finished state.
+        const pull = pullFromBrainCloud(brainDir, opts.idToken, skipIfChecksum, getBrainChoice(opts.userId), opts.signupClient)
+          .then((p) => { markSynced(brainDir, p.checksum, Date.now(), p.brainId); return p; })
+          .finally(() => { if (pulls.get(brainDir) === pull) pulls.delete(brainDir); });
+        pulls.set(brainDir, pull);
+        const pulled = await pull;
         brainId = pulled.brainId ?? undefined;
         brains = pulled.brains;
         identity = describeIdentity(pulled.brainCount, pulled.served ?? undefined);
-        markSynced(brainDir, pulled.checksum, Date.now(), pulled.brainId);
       }
     }
   } catch (e) {

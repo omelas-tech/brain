@@ -136,6 +136,29 @@ async function main() {
   assert.equal(calls.downloads, dl6, "after successful push, checksum matches → no re-download");
   console.log(`  ⑥ after push → freshness resumes, no redundant download (downloads ${calls.downloads})`);
 
+  // 7. Calls that arrive together for a copy that is not there share one pull.
+  const cold = path.join(tmp, "u-cold", ".brain");
+  const ls7 = calls.lists, dl7 = calls.downloads;
+  const both = await Promise.all([1, 2, 3].map(() => ensureUserBrain({ userId: "u-cold", brainDir: cold, idToken, ttlMs: 60_000 })));
+  assert.equal(calls.downloads, dl7 + 1, "three concurrent cold calls: one download");
+  assert.equal(calls.lists, ls7 + 1, "three concurrent cold calls: one list");
+  assert.ok(both.every((b) => b.memoryCount === 2 && !/failed/.test(b.source)), "every call sees the pulled brain");
+  console.log(`  ⑦ 3 concurrent cold calls → one pull (downloads ${calls.downloads})`);
+
+  // 8. A failed pull is not handed to the calls that waited on it: the next one pulls again.
+  const flaky = path.join(tmp, "u-flaky", ".brain");
+  const okFetch = globalThis.fetch;
+  let failNext = true;
+  globalThis.fetch = (async (url: any, init?: any) => {
+    if (failNext && String(url).endsWith("/api/brains")) { failNext = false; throw new Error("store unreachable"); }
+    return okFetch(url, init);
+  }) as typeof fetch;
+  const [first, second] = await Promise.all([1, 2].map(() => ensureUserBrain({ userId: "u-flaky", brainDir: flaky, idToken, ttlMs: 60_000 })));
+  globalThis.fetch = okFetch;
+  assert.match(first.source, /failed/, "the call whose pull failed reports it");
+  assert.equal(second.memoryCount, 2, "the waiting call pulled for itself");
+  console.log("  ⑧ a failed pull → the waiting call pulls again and gets the brain");
+
   console.log("\n✅ FRESHNESS: TTL re-pull is cheap, change-aware, and never clobbers an unsynced write.");
 }
 
