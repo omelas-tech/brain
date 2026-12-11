@@ -499,7 +499,11 @@ function notLocalState(p: string): boolean {
  *     legitimate and dropping them removes the symlink-traversal class entirely;
  *   • archived mode bits are ignored, so no setuid/setgid is ever restored.
  */
-export async function extractBrainTar(file: string, dest: string): Promise<void> {
+/** Where an unpack's time went: the size-check pass, then the write pass split into file-system calls and the rest (reading and parsing the archive). */
+export interface UnpackStats { entries: number; files: number; checkMs: number; fsMs: number; parseMs: number }
+
+export async function extractBrainTar(file: string, dest: string): Promise<UnpackStats> {
+  const started = performance.now();
   // Bound what an archive may inflate to before writing any of it: working copies
   // live on a RAM-backed tmpfs shared by every user of this process.
   let bytes = 0, entries = 0;
@@ -514,7 +518,10 @@ export async function extractBrainTar(file: string, dest: string): Promise<void>
   if (entries > MAX_ARCHIVE_ENTRIES || bytes > MAX_EXTRACTED_BYTES) {
     throw new Error(`brain archive too large (${entries} entries, ${bytes} bytes)`);
   }
-  await writeEntries(file, dest);
+  const checkMs = performance.now() - started;
+  const wrote = await writeEntries(file, dest);
+  const writeMs = performance.now() - started - checkMs;
+  return { entries, files: wrote.files, checkMs, fsMs: wrote.fsMs, parseMs: writeMs - wrote.fsMs };
 }
 
 /**
@@ -534,7 +541,10 @@ export async function extractBrainTar(file: string, dest: string): Promise<void>
  *   - archived permission bits are ignored; archived modification times are kept.
  * Bodies are streamed to disk as they are parsed, never held whole in memory.
  */
-async function writeEntries(file: string, dest: string): Promise<void> {
+async function writeEntries(file: string, dest: string): Promise<{ files: number; fsMs: number }> {
+  // Time spent inside file-system calls, for the pull timing line.
+  let fsMs = 0, files = 0;
+  const timed = <T>(f: () => T): T => { const t = performance.now(); try { return f(); } finally { fsMs += performance.now() - t; } };
   const root = fs.realpathSync(dest);
   const realDirs = new Set<string>([root]);
   const ensureDir = (dir: string): void => {
@@ -571,19 +581,20 @@ async function writeEntries(file: string, dest: string): Promise<void> {
       if (entry.type !== "File" && entry.type !== "Directory") continue; // the body is skipped unread
       const to = target(String(entry.path));
       if (!to) continue;
-      if (entry.type === "Directory") { ensureDir(to); continue; }
-      ensureDir(path.dirname(to));
-      const fd = openFile(to);
+      if (entry.type === "Directory") { timed(() => ensureDir(to)); continue; }
+      const fd = timed(() => { ensureDir(path.dirname(to)); return openFile(to); });
+      files++;
       try {
-        for await (const chunk of entry.body) fs.writeSync(fd, chunk);
-        if (entry.mtime) fs.futimesSync(fd, entry.mtime, entry.mtime);
+        for await (const chunk of entry.body) timed(() => fs.writeSync(fd, chunk));
+        if (entry.mtime) { const mtime = entry.mtime; timed(() => fs.futimesSync(fd, mtime, mtime)); }
       } finally {
-        fs.closeSync(fd);
+        timed(() => fs.closeSync(fd));
       }
     }
   } finally {
     input.destroy();
   }
+  return { files, fsMs };
 }
 
 /** Read a response body, refusing it once it passes `max` bytes (declared or actual). */
@@ -674,13 +685,14 @@ async function pullFromBrainCloud(
     const downloadMs = performance.now() - t0 - listMs;
     fs.writeFileSync(tmp, archive);
     fs.mkdirSync(brainDir, { recursive: true });
-    await extractBrainTar(tmp, brainDir);
+    const unpack = await extractBrainTar(tmp, brainDir);
     // Where a cold pull's time went. Names the working copy's owner and sizes only:
     // never a token, never content.
     const ms = (n: number) => Math.round(n);
     console.log(
       `[connector] pull ${path.basename(path.dirname(brainDir))} list=${ms(listMs)}ms download=${ms(downloadMs)}ms ` +
-      `unpack=${ms(performance.now() - t0 - listMs - downloadMs)}ms total=${ms(performance.now() - t0)}ms bytes=${archive.byteLength}`,
+      `unpack=${ms(performance.now() - t0 - listMs - downloadMs)}ms (check=${ms(unpack.checkMs)}ms parse=${ms(unpack.parseMs)}ms fs=${ms(unpack.fsMs)}ms) ` +
+      `total=${ms(performance.now() - t0)}ms bytes=${archive.byteLength} entries=${unpack.entries} files=${unpack.files}`,
     );
   } finally {
     fs.rmSync(work, { recursive: true, force: true });

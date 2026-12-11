@@ -90,7 +90,7 @@ async function main() {
   try { r = await ensure(undefined, true); } finally { console.log = realLog; }
   const timing = lines.filter((l) => l.startsWith("[connector] pull "));
   assert.equal(timing.length, 1, "a pull that downloads logs its timing once");
-  assert.match(timing[0], /^\[connector\] pull u-fresh list=\d+ms download=\d+ms unpack=\d+ms total=\d+ms bytes=\d+$/);
+  assert.match(timing[0], /^\[connector\] pull u-fresh list=\d+ms download=\d+ms unpack=\d+ms \(check=\d+ms parse=\d+ms fs=\d+ms\) total=\d+ms bytes=\d+ entries=\d+ files=\d+$/);
   assert.ok(!timing[0].includes(idToken), "the timing line carries no token");
   assert.equal(calls.downloads, 1, "login pulls once");
   assert.equal(r.memoryCount, 1);
