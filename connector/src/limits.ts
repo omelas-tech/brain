@@ -20,6 +20,17 @@ export const ENGINE_TIMEOUT_MS = int("CONNECTOR_ENGINE_TIMEOUT_MS", 30_000);
 export const MAX_ARCHIVE_BYTES = int("CONNECTOR_MAX_ARCHIVE_BYTES", 64 * 1024 * 1024);
 export const MAX_EXTRACTED_BYTES = int("CONNECTOR_MAX_EXTRACTED_BYTES", 512 * 1024 * 1024);
 export const MAX_ARCHIVE_ENTRIES = int("CONNECTOR_MAX_ARCHIVE_ENTRIES", 200_000);
+/**
+ * /mcp request limits, per minute. Hosts such as Perplexity send every user's
+ * traffic from a handful of egress IPs, so a per-IP limit alone would make all of
+ * their users share one budget. Requests with a live token are therefore counted
+ * per account, with a much higher per-IP ceiling kept as a backstop against one
+ * address holding tokens for many accounts. Requests without a live token keep
+ * the plain per-IP limit (they only ever get a 401).
+ */
+export const MCP_RATE_PER_USER = int("CONNECTOR_MCP_RATE_PER_USER", 300);
+export const MCP_RATE_PER_IP_AUTHED = int("CONNECTOR_MCP_RATE_PER_IP_AUTHED", 3000);
+export const MCP_RATE_PER_IP_ANON = int("CONNECTOR_MCP_RATE_PER_IP_ANON", 300);
 /** Largest JSON-RPC batch /mcp accepts in one POST. */
 export const MCP_MAX_BATCH = int("CONNECTOR_MCP_MAX_BATCH", 8);
 
