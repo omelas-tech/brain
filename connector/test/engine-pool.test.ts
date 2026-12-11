@@ -48,6 +48,28 @@ async function main() {
   assert.ok(enginePoolSize() >= 1 && enginePoolSize() <= 8, `pool size ${enginePoolSize()}`);
   log(`① 40 interleaved recalls over two brains, never mixed; ${enginePoolSize()} worker(s) reused`);
 
+  // 1b. The same worker, one user after the other. Promise.all above may hand the
+  // two users to different workers; awaiting each call returns the worker to the
+  // idle list before the next checkout, so these jobs all run in one process. A
+  // query made of the other user's words must still find nothing of theirs, in
+  // recall and in review: module-level state in the engine would show up here.
+  const { attachContent } = await import("../src/engine.js");
+  const aliceIds = new Set((await recall(alice, "billing deploy")).map((h) => h.id));
+  const bobIds = new Set((await recall(bob, "billing deploy")).map((h) => h.id));
+  for (let i = 0; i < 10; i++) {
+    const before = enginePoolSize();
+    const a = attachContent(alice, await recall(alice, "Render Bob"));
+    const b = attachContent(bob, await recall(bob, "Fly.io Alice"));
+    const ra = JSON.stringify(await review(alice));
+    const rb = JSON.stringify(await review(bob));
+    assert.equal(enginePoolSize(), before, "sequential calls reuse the same worker");
+    assert.ok(a.every((h) => aliceIds.has(h.id) && !/Bob|Render/.test(JSON.stringify(h))), `alice saw ${JSON.stringify(a)}`);
+    assert.ok(b.every((h) => bobIds.has(h.id) && !/Alice|Fly\.io/.test(JSON.stringify(h))), `bob saw ${JSON.stringify(b)}`);
+    for (const id of bobIds) assert.ok(!ra.includes(String(id)), "alice's review names a memory of bob's");
+    for (const id of aliceIds) assert.ok(!rb.includes(String(id)), "bob's review names a memory of alice's");
+  }
+  log("①b one worker, users in turn: each one's words, recall and review never reach the other's brain");
+
   // 2. Same ranking as the one-process-per-call path.
   const pooled = await recall(alice, "billing deploy");
   const spawned = JSON.parse(execFileSync(process.execPath, [path.resolve(HERE, "..", "..", "bin", "recall.js"), "billing deploy", "--top", "10"], {
