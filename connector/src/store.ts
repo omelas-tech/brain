@@ -492,9 +492,9 @@ function notLocalState(p: string): boolean {
  * target points outside the tree (the connector runs co-located with brain-cloud,
  * so an escape = cross-user tampering or reading the cloud's secrets). Defense in
  * depth:
- *   • node-tar sanitizes paths (strips leading "/", refuses ".." segments) and
- *     refuses to write THROUGH a symlink (post-CVE-2021-32803/4 hardening);
- *   • we additionally DROP every entry that isn't a plain file or directory —
+ *   • paths are confined to `dest` (leading "/" stripped, ".." entries skipped)
+ *     and nothing is written THROUGH a symlink (see writeEntries);
+ *   • we DROP every entry that isn't a plain file or directory —
  *     a brain is only Markdown + JSON, so symlinks/hardlinks/devices are never
  *     legitimate and dropping them removes the symlink-traversal class entirely;
  *   • archived mode bits are ignored, so no setuid/setgid is ever restored.
@@ -514,13 +514,76 @@ export async function extractBrainTar(file: string, dest: string): Promise<void>
   if (entries > MAX_ARCHIVE_ENTRIES || bytes > MAX_EXTRACTED_BYTES) {
     throw new Error(`brain archive too large (${entries} entries, ${bytes} bytes)`);
   }
-  await tar.x({
-    file,
-    cwd: dest,
-    preservePaths: false, // sanitize: no absolute paths, no ".."
-    noChmod: true,        // ignore archived permission bits (drops setuid/setgid)
-    filter: (_p, entry) => "type" in entry && (entry.type === "File" || entry.type === "Directory"),
-  });
+  await writeEntries(file, dest);
+}
+
+/**
+ * Second pass of extractBrainTar: write the archive's plain files and directories
+ * under `dest`.
+ *
+ * node-tar's own extractor spends about a millisecond a file on this host (a brain
+ * of 2,000 files took 3 s to unpack, against under 0.2 s for the writes
+ * themselves), so the archive is still parsed by node-tar but written here. What
+ * this keeps from the extractor it replaces:
+ *   - only File and Directory entries are written; links and devices are dropped;
+ *   - a path is taken relative to `dest` (leading "/" stripped) and an entry with
+ *     a ".." segment is skipped, so no entry names a path outside `dest`;
+ *   - nothing is written through a symlink: every directory on the way is checked
+ *     to be a real directory (a link or file in its place is removed first), and
+ *     files are opened with O_NOFOLLOW;
+ *   - archived permission bits are ignored; archived modification times are kept.
+ * Bodies are streamed to disk as they are parsed, never held whole in memory.
+ */
+async function writeEntries(file: string, dest: string): Promise<void> {
+  const root = fs.realpathSync(dest);
+  const realDirs = new Set<string>([root]);
+  const ensureDir = (dir: string): void => {
+    if (realDirs.has(dir)) return;
+    ensureDir(path.dirname(dir));
+    const st = fs.lstatSync(dir, { throwIfNoEntry: false });
+    if (st && !st.isDirectory()) fs.unlinkSync(dir); // a file or link where a directory belongs
+    if (!st || !st.isDirectory()) fs.mkdirSync(dir, { mode: 0o777 });
+    realDirs.add(dir);
+  };
+  /** The entry's place under root, or null when its path must not be written. */
+  const target = (entryPath: string): string | null => {
+    if (entryPath.includes("\0")) return null;
+    const segs = entryPath.split("/").filter((seg) => seg !== "" && seg !== ".");
+    if (segs.length === 0 || segs.includes("..")) return null;
+    return path.join(root, ...segs);
+  };
+  const openFile = (to: string): number => {
+    const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW;
+    try {
+      return fs.openSync(to, flags, 0o666);
+    } catch (e: any) {
+      if (e?.code !== "ELOOP" && e?.code !== "EMLINK") throw e;
+      fs.unlinkSync(to); // a link where the file belongs: replace it, never follow it
+      return fs.openSync(to, flags, 0o666);
+    }
+  };
+
+  // Read from disk in small chunks: decompression stays streaming, and each read
+  // gives the event loop a turn, so other users' calls are served meanwhile.
+  const input = fs.createReadStream(file, { highWaterMark: 256 * 1024 });
+  try {
+    for await (const entry of tar.entries(input as AsyncIterable<Uint8Array>)) {
+      if (entry.type !== "File" && entry.type !== "Directory") continue; // the body is skipped unread
+      const to = target(String(entry.path));
+      if (!to) continue;
+      if (entry.type === "Directory") { ensureDir(to); continue; }
+      ensureDir(path.dirname(to));
+      const fd = openFile(to);
+      try {
+        for await (const chunk of entry.body) fs.writeSync(fd, chunk);
+        if (entry.mtime) fs.futimesSync(fd, entry.mtime, entry.mtime);
+      } finally {
+        fs.closeSync(fd);
+      }
+    }
+  } finally {
+    input.destroy();
+  }
 }
 
 /** Read a response body, refusing it once it passes `max` bytes (declared or actual). */

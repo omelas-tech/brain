@@ -13,6 +13,27 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import * as tar from "tar";
+import zlib from "node:zlib";
+
+/** A ustar archive with exactly these paths, however hostile. */
+function rawTar(files: Array<[string, string]>): Buffer {
+  const blocks: Buffer[] = [];
+  for (const [name, text] of files) {
+    const body = Buffer.from(text);
+    const h = Buffer.alloc(512);
+    h.write(name, 0, 100);
+    h.write("0000644\0", 100); h.write("0000000\0", 108); h.write("0000000\0", 116);
+    h.write(body.length.toString(8).padStart(11, "0") + "\0", 124);
+    h.write("00000000000\0", 136);
+    h.write("        ", 148); // checksum field counts as spaces while summing
+    h.write("0", 156); h.write("ustar\0" + "00", 257);
+    let sum = 0; for (const b of h) sum += b;
+    h.write(sum.toString(8).padStart(6, "0") + "\0 ", 148);
+    blocks.push(h, body, Buffer.alloc((512 - (body.length % 512)) % 512));
+  }
+  blocks.push(Buffer.alloc(1024));
+  return Buffer.concat(blocks);
+}
 
 import { extractBrainTar } from "../src/store.js";
 
@@ -48,8 +69,63 @@ async function main() {
   // (c) the out-of-tree secret is untouched and intact
   assert.equal(fs.readFileSync(path.join(secret, "keep.txt"), "utf-8"), "do-not-touch", "out-of-tree dir untouched");
 
-  fs.rmSync(work, { recursive: true, force: true });
   console.log("  extractBrainTar: legit file kept, symlink member dropped, no escape");
+
+  // Hostile paths, written as raw headers (no tool will create these for us):
+  // a ".." climb, an absolute path, and a climb hidden mid-path.
+  const outside = path.join(work, "outside.txt");
+  const hostile = path.join(work, "paths.tar.gz");
+  fs.writeFileSync(hostile, zlib.gzipSync(rawTar([
+    ["../outside.txt", "climbed"],
+    ["a/../../outside.txt", "climbed"],
+    [outside, "absolute"],
+    ["ok/inside.md", "fine"],
+  ])));
+  const dest2 = path.join(work, "brain2");
+  fs.mkdirSync(dest2, { recursive: true });
+  await extractBrainTar(hostile, dest2);
+  assert.ok(!fs.existsSync(outside), "no entry may land outside the brain dir");
+  assert.equal(fs.readFileSync(path.join(dest2, "ok", "inside.md"), "utf-8"), "fine", "the plain entry is written");
+  // An absolute path is taken relative to the brain dir, like the extractor before it.
+  assert.equal(fs.readFileSync(path.join(dest2, outside), "utf-8"), "absolute");
+  assert.deepEqual(fs.readdirSync(work).filter((f) => f === "outside.txt"), []);
+  console.log("  '..' entries skipped, absolute path confined to the brain dir");
+
+  // Links already in the working copy, where an entry wants a file and a directory:
+  // each is replaced, and nothing is written through it.
+  const dest3 = path.join(work, "brain3");
+  fs.mkdirSync(dest3, { recursive: true });
+  fs.symlinkSync(path.join(secret, "keep.txt"), path.join(dest3, "note.md")); // file slot -> secret file
+  fs.symlinkSync(secret, path.join(dest3, "dir"));                            // dir slot  -> secret dir
+  const over = path.join(work, "over.tar.gz");
+  fs.writeFileSync(over, zlib.gzipSync(rawTar([["note.md", "new note"], ["dir/planted.md", "planted"]])));
+  await extractBrainTar(over, dest3);
+  assert.equal(fs.readFileSync(path.join(secret, "keep.txt"), "utf-8"), "do-not-touch", "not written through a file link");
+  assert.deepEqual(fs.readdirSync(secret), ["keep.txt"], "not written through a directory link");
+  assert.ok(fs.lstatSync(path.join(dest3, "note.md")).isFile() && fs.lstatSync(path.join(dest3, "dir")).isDirectory());
+  assert.equal(fs.readFileSync(path.join(dest3, "dir", "planted.md"), "utf-8"), "planted");
+  console.log("  links in the working copy are replaced, never followed");
+
+  // Same bytes and modification times as node-tar's own extractor.
+  const plainSrc = path.join(work, "plain");
+  fs.mkdirSync(path.join(plainSrc, "professional", "deep"), { recursive: true });
+  fs.writeFileSync(path.join(plainSrc, "index.json"), "{}");
+  fs.writeFileSync(path.join(plainSrc, "professional", "deep", "m.md"), "# memory\n".repeat(5000));
+  fs.writeFileSync(path.join(plainSrc, "empty.md"), "");
+  fs.utimesSync(path.join(plainSrc, "index.json"), 1_700_000_000, 1_700_000_000);
+  const plain = path.join(work, "plain.tar.gz");
+  await tar.c({ gzip: true, file: plain, cwd: plainSrc, portable: true }, ["."]);
+  const mine = path.join(work, "mine"), theirs = path.join(work, "theirs");
+  fs.mkdirSync(mine); fs.mkdirSync(theirs);
+  await extractBrainTar(plain, mine);
+  await tar.x({ file: plain, cwd: theirs });
+  for (const rel of ["index.json", "empty.md", path.join("professional", "deep", "m.md")]) {
+    assert.deepEqual(fs.readFileSync(path.join(mine, rel)), fs.readFileSync(path.join(theirs, rel)), `${rel}: same bytes`);
+    assert.equal(Math.floor(fs.statSync(path.join(mine, rel)).mtimeMs / 1000), Math.floor(fs.statSync(path.join(theirs, rel)).mtimeMs / 1000), `${rel}: same mtime`);
+  }
+  console.log("  same bytes and modification times as node-tar's extractor");
+
+  fs.rmSync(work, { recursive: true, force: true });
   console.log("\n✅ EXTRACT SAFETY: malicious symlink bundle cannot escape the brain dir.");
 }
 
