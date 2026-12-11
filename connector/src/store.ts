@@ -334,7 +334,7 @@ function provider(opts: EnsureOpts): "brain-cloud" | "local" | "none" {
   return "none";
 }
 
-export async function ensureUserBrain(opts: EnsureOpts): Promise<{ source: string; memoryCount: number; brainId?: string; identity?: IdentityInfo }> {
+export async function ensureUserBrain(opts: EnsureOpts): Promise<{ source: string; memoryCount: number; brainId?: string; identity?: IdentityInfo; brains?: CloudBrain[] }> {
   const { brainDir } = opts;
   recordBrainActivity(brainDir); // touch so the idle reaper keeps an in-use copy
   const kind = provider(opts);
@@ -342,6 +342,9 @@ export async function ensureUserBrain(opts: EnsureOpts): Promise<{ source: strin
   let source: string = kind;
   let brainId: string | undefined;
   let identity: IdentityInfo | undefined;
+  // The account's brains, when this call asked the store for them (a pull or a
+  // freshness check): the caller can use the list instead of asking again.
+  let brains: CloudBrain[] | undefined;
 
   try {
     if (kind === "local") {
@@ -361,6 +364,7 @@ export async function ensureUserBrain(opts: EnsureOpts): Promise<{ source: strin
         const skipIfChecksum = stale ? st?.checksum ?? null : undefined;
         const pulled = await pullFromBrainCloud(brainDir, opts.idToken, skipIfChecksum, getBrainChoice(opts.userId), opts.signupClient);
         brainId = pulled.brainId ?? undefined;
+        brains = pulled.brains;
         identity = describeIdentity(pulled.brainCount, pulled.served ?? undefined);
         markSynced(brainDir, pulled.checksum, Date.now(), pulled.brainId);
       }
@@ -373,7 +377,7 @@ export async function ensureUserBrain(opts: EnsureOpts): Promise<{ source: strin
     initEmptyBrain(brainDir);
     if (source === "none" || source === "brain-cloud") source += " → empty-init";
   }
-  return { source, memoryCount: readMemoryCount(brainDir), brainId, identity };
+  return { source, memoryCount: readMemoryCount(brainDir), brainId, identity, brains };
 }
 
 /**
@@ -548,10 +552,10 @@ async function pullFromBrainCloud(
   skipIfChecksum?: string | null,
   choice?: string,
   signupClient?: string,
-): Promise<{ brainId: string | null; brainCount: number; checksum: string | null; downloaded: boolean; served: CloudBrain | null }> {
+): Promise<{ brainId: string | null; brainCount: number; checksum: string | null; downloaded: boolean; served: CloudBrain | null; brains: CloudBrain[] }> {
   const headers = { Authorization: `Bearer ${idToken}` };
   const brains = await listCloudBrains(idToken, signupClient);
-  if (brains.length === 0) return { brainId: null, brainCount: 0, checksum: null, downloaded: false, served: null };
+  if (brains.length === 0) return { brainId: null, brainCount: 0, checksum: null, downloaded: false, served: null, brains };
   const served = servedBrain(brains, choice);
   const brainId = served.id;
   const checksum = served.checksum ?? null;
@@ -569,14 +573,14 @@ async function pullFromBrainCloud(
   // would be a coincidence of identical archives, but never skip on it.
   const sameBrain = pullState.get(brainDir)?.brainId === brainId;
   if (sameBrain && skipIfChecksum != null && checksum != null && skipIfChecksum === checksum) {
-    return { brainId, brainCount: brains.length, checksum, downloaded: false, served };
+    return { brainId, brainCount: brains.length, checksum, downloaded: false, served, brains };
   }
 
   const dl = await fetch(`${cloudApi()}/api/brains/${brainId}/sync`, { headers });
   // A brain that exists but has never been pushed to has no archive yet. That is
   // a new user, not an outage: there is simply nothing to download.
   if (dl.status === 404 && checksum == null) {
-    return { brainId, brainCount: brains.length, checksum: null, downloaded: false, served };
+    return { brainId, brainCount: brains.length, checksum: null, downloaded: false, served, brains };
   }
   if (!dl.ok) throw new Error(`sync download ${dl.status}`);
   // Stage the download in a private random temp dir, then extract through the
@@ -590,7 +594,7 @@ async function pullFromBrainCloud(
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
-  return { brainId, brainCount: brains.length, checksum, downloaded: true, served };
+  return { brainId, brainCount: brains.length, checksum, downloaded: true, served, brains };
 }
 
 function initEmptyBrain(brainDir: string) {

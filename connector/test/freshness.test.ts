@@ -90,7 +90,8 @@ async function main() {
 
   // 2. Within TTL → no network at all.
   const listsBefore = calls.lists, dlBefore = calls.downloads;
-  await ensure(60_000);
+  const within = await ensure(60_000);
+  assert.equal(within.brains, undefined, "within TTL: no list to hand back");
   assert.equal(calls.lists, listsBefore, "within TTL: no list");
   assert.equal(calls.downloads, dlBefore, "within TTL: no download");
   console.log(`  ② within TTL → no network (lists=${calls.lists}, downloads=${calls.downloads})`);
@@ -98,7 +99,8 @@ async function main() {
   // 3. Stale, checksum UNCHANGED → cheap list, NO download.
   await sleep(5);
   const dl3 = calls.downloads, ls3 = calls.lists;
-  await ensure(1);
+  const checked = await ensure(1);
+  assert.deepEqual(checked.brains?.map((b) => b.id), ["b1"], "the freshness check hands back the list it fetched");
   assert.equal(calls.downloads, dl3, "unchanged checksum: no download");
   assert.equal(calls.lists, ls3 + 1, "unchanged checksum: one cheap list");
   console.log(`  ③ stale + unchanged → list only (downloads still ${calls.downloads})`);

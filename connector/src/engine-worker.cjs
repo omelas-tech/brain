@@ -29,6 +29,13 @@ class JobExit {
 
 process.on("disconnect", () => realExit(0)); // parent gone: never outlive it
 
+// Load the engine now rather than inside the first job. Loading only defines
+// functions (each script runs main() only when it is the entry point); a script
+// that fails to load here fails again, with its error reported, in the job.
+for (const script of allowed) {
+  try { require(script); } catch { /* reported by the first job */ }
+}
+
 process.on("message", async (job) => {
   const out = [];
   const err = [];

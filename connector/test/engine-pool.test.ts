@@ -25,7 +25,14 @@ function freshBrain(): string {
 
 async function main() {
   const { memorize } = await import("../src/write.js");
-  const { recall, review, enginePoolSize } = await import("../src/engine.js");
+  const { recall, review, enginePoolSize, warmEngine } = await import("../src/engine.js");
+
+  // 0. A worker can be started ahead of the first call, once.
+  assert.equal(enginePoolSize(), 0);
+  warmEngine();
+  warmEngine();
+  assert.equal(enginePoolSize(), 1, "one warm worker, not one per call");
+  log("⓪ warmEngine starts a single worker ahead of the first call");
 
   const alice = freshBrain();
   const bob = freshBrain();

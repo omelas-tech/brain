@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { recall, attachContent, status, review } from "./engine.js";
+import { recall, attachContent, status, review, warmEngine } from "./engine.js";
 import {
   authenticate,
   hasScope,
@@ -445,7 +445,7 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
       annotations: { title: "Brain status", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async () => {
-      await ensureFresh();
+      const fresh = await ensureFresh();
       const s = status(session.brainDir);
       // brain_status is the diagnostic tool — always report the identity hint here
       // (e.g. "this account has no brain in Brain Cloud") so a wrong-account
@@ -454,7 +454,8 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
       let brains: BrainSummary[] | undefined;
       if (session.idToken) {
         try {
-          const cloud = await listCloudBrains(session.idToken);
+          // A freshness check a moment ago already listed them: one store call, not two.
+          const cloud = fresh.brains ?? await listCloudBrains(session.idToken);
           const activeId = pulledBrainId(session.brainDir) ?? session.brainId ?? null;
           brains = summarizeBrains(cloud, activeId);
           note = describeIdentity(cloud.length, cloud.find((b) => b.id === activeId)).note;
@@ -989,6 +990,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (startBrainReaper({ idleMs: idlePurgeMs, intervalMs: purgeSweepMs })) {
     console.log(`  reaper: purging idle brain working copies after ${Math.round(idlePurgeMs / 1000)}s of inactivity`);
   }
+  // Start an engine worker now, so the first recall does not wait for one.
+  warmEngine();
   // Bind to loopback only: the connector is reached via the local reverse proxy,
   // never directly from the network (defense in depth alongside the host firewall).
   const host = process.env.CONNECTOR_BIND_HOST || "127.0.0.1";

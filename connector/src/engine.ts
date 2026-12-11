@@ -89,10 +89,27 @@ function checkin(w: Worker) {
     w.child.kill();
     return;
   }
-  w.idleTimer = setTimeout(() => { dropIdle(w); w.child.kill(); }, WORKER_IDLE_MS);
-  w.idleTimer.unref();
   hold(w, false);
   idle.push(w);
+  armIdleTimer(w);
+}
+
+// Idle workers exit to return their memory, except the last one: starting a
+// worker costs more than a recall, so the first call after a quiet spell should
+// not pay for it.
+function armIdleTimer(w: Worker) {
+  w.idleTimer = setTimeout(() => {
+    if (idle.length <= 1 && idle[0] === w) { armIdleTimer(w); return; }
+    dropIdle(w);
+    w.child.kill();
+  }, WORKER_IDLE_MS);
+  w.idleTimer.unref();
+}
+
+/** Start one worker ahead of the first call (no-op in spawn mode or when one is idle). */
+export function warmEngine(): void {
+  if (ENGINE_MODE !== "pool" || idle.length > 0) return;
+  checkin(startWorker());
 }
 
 /** Run one engine script in a pooled worker. Same contract as execFile: resolves
