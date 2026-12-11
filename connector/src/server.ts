@@ -45,11 +45,16 @@ export const EMPTY_BRAIN_HINT =
   "conversation (a decision, a preference, a fact about their work) and ask whether to store " +
   "them with brain_memorize. If the conversation has nothing durable yet, ask what they are " +
   "working on and how they like answers, and store what they tell you. Store only what they " +
-  "agree to. Keep any overview of features to a few lines: the first saved memory teaches more " +
+  "agree to. Tell them how saving works from now on: in any chat they can say \"remember that " +
+  "…\" (or \"remember this\"), and you will offer to save decisions, preferences and facts about " +
+  "their work as they come up. " +
+  "Keep any overview of features to a few lines: the first saved memory teaches more " +
   "than a tour. Only if they mention the brain CLI: `brain cloud push` uploads existing memories.";
 
 /**
- * Added to the server instructions when the brain is empty as the client connects.
+ * Placed right after the opening of the server instructions (what the server is, when to
+ * recall and memorize) when the brain is empty as the client connects. Appended at the end
+ * of a long text, it went unread by hosts that weigh the first few hundred characters most.
  * The tool hints above only fire if the model calls a tool, and with nothing stored
  * it has no reason to: new users connected and never stored anything.
  */
@@ -59,7 +64,9 @@ export const EMPTY_BRAIN_INSTRUCTION =
   "line that Brain is connected and empty, and offer to start it: propose storing one or " +
   "two durable things they have already said (a decision and its reason, a preference, a " +
   "fact about their work), or, if there is nothing yet, ask what they are working on and " +
-  "how they like answers. Store only what they agree to, with origin 'user'.";
+  "how they like answers. Tell them how saving works: in any chat they can say \"remember " +
+  "that …\", and you will offer to save things worth keeping as they come up. " +
+  "Store only what they agree to, with origin 'user'.";
 
 /**
  * Whether a request (or JSON-RPC batch) opens a connection: `initialize` on the
@@ -283,6 +290,7 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
         "what you remember or know about them, refers to something decided or said earlier, or " +
         "starts a task where their past decisions or preferences would change the answer. Use " +
         "brain_memorize when the user asks you to remember something. " +
+        (opts.brainEmpty ? `${EMPTY_BRAIN_INSTRUCTION} ` : "") +
         "brain_recall matches the words of the query, not its meaning, then ranks by the brain's " +
         "own scoring: for a broad question pass a few other phrasings in also ('dermatologist', " +
         "'ENT appointment' for 'doctors I visited'); for how many / how much in total / every X, " +
@@ -300,8 +308,7 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
         "for pin, unpin and forget come from brain_recall results. Approving a memory in " +
         "brain_verify is the user's decision — never approve one the user has not reviewed; " +
         "brain_pending lists what is waiting. " +
-        "Call brain_use only when the user asks to switch brains." +
-        (opts.brainEmpty ? ` ${EMPTY_BRAIN_INSTRUCTION}` : ""),
+        "Call brain_use only when the user asks to switch brains.",
     },
   );
 

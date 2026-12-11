@@ -91,6 +91,10 @@ async function main() {
     assert.match(instructions, /offer in one short line to remember it/);
     assert.match(instructions, /store it only after they agree/, "offering is not consent: the user still decides");
     assert.ok(instructions.includes(EMPTY_BRAIN_INSTRUCTION), "an empty brain is named in the instructions");
+    assert.ok(instructions.indexOf(EMPTY_BRAIN_INSTRUCTION) < 500, "the empty-brain note follows the opening, not the end of the text");
+    assert.ok(instructions.startsWith("Brain Memory is the user's long-term memory"), "what the server is still comes first");
+    assert.match(EMPTY_BRAIN_INSTRUCTION, /remember that/, "the user is told how to save");
+    assert.match(EMPTY_BRAIN_HINT, /remember that/, "the tool hint tells the user how to save too");
     log("① instructions: offer to remember durable things, store only on agreement; brain is empty");
 
     const st: any = await client.callTool({ name: "brain_status", arguments: {} });
