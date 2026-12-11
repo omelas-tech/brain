@@ -1,0 +1,14 @@
+[Unit]
+Description=Brain Memory Connector (listening socket)
+
+# systemd owns the connector's listening socket, so it stays open while
+# brain-connector.service restarts: a request that arrives during a deploy waits
+# in this socket's queue for the new process instead of being refused (nginx
+# would answer 502). The service takes the socket over as fd 3 (src/lifecycle.ts).
+[Socket]
+# Loopback only: the connector is reached through the local reverse proxy.
+ListenStream=127.0.0.1:8788
+Backlog=1024
+
+[Install]
+WantedBy=sockets.target

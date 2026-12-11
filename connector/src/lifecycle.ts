@@ -1,0 +1,103 @@
+// Restarts without refused connections.
+//
+// Two halves, both needed for a deploy that no client notices:
+//
+//   • Socket activation. Under systemd the listening socket belongs to
+//     brain-connector.socket, not to this process, so it stays open while the
+//     service restarts. A request that arrives in that window waits in the
+//     socket's queue for the new process instead of being refused (which nginx
+//     answers with 502).
+//   • Draining. On SIGTERM the process stops taking new connections and lets the
+//     requests it already has finish, within a bound, before it exits.
+
+import type { Server } from "node:http";
+import type { RequestHandler } from "express";
+
+const SD_LISTEN_FDS_START = 3;
+
+/**
+ * The listening socket systemd passed to this process, or null when it was not
+ * started by a socket unit. systemd names the receiving process in LISTEN_PID, so
+ * a value inherited by some other process is ignored. The variables are removed
+ * either way: the engine workers inherit this environment and must not act on it.
+ */
+export function inheritedListener(env: NodeJS.ProcessEnv = process.env, pid = process.pid): { fd: number } | null {
+  const fds = Number(env.LISTEN_FDS);
+  const mine = Number(env.LISTEN_PID) === pid;
+  delete env.LISTEN_FDS;
+  delete env.LISTEN_PID;
+  delete env.LISTEN_FDNAMES;
+  if (!mine || !Number.isInteger(fds) || fds < 1) return null;
+  if (fds > 1) throw new Error(`expected one listening socket from systemd, got ${fds}`);
+  return { fd: SD_LISTEN_FDS_START };
+}
+
+// Requests being served now, by start time. A request older than `streamAfterMs`
+// is a long-lived stream (a client holding a subscription open), not work that a
+// restart should wait for.
+const inflight = new Map<object, number>();
+
+/** Express middleware: track each request from arrival until its response closes. */
+export const trackInflight: RequestHandler = (_req, res, next) => {
+  inflight.set(res, Date.now());
+  res.once("close", () => inflight.delete(res));
+  next();
+};
+
+/** Requests still worth waiting for: in flight and younger than `streamAfterMs`. */
+export function pendingRequests(streamAfterMs: number, now = Date.now()): number {
+  let n = 0;
+  for (const startedAt of inflight.values()) if (now - startedAt < streamAfterMs) n++;
+  return n;
+}
+
+export interface DrainOpts {
+  /** Longest the drain may take before open connections are cut. */
+  graceMs?: number;
+  /** A request in flight for longer than this is treated as a stream and not waited for. */
+  streamAfterMs?: number;
+  /** Runs after the requests are done and before the connections are closed (e.g. upload waiting writes). */
+  beforeExit?: () => Promise<unknown>;
+  log?: (line: string) => void;
+}
+
+/**
+ * Stop accepting, wait for the requests in flight, run `beforeExit`, then close
+ * every connection. Resolves when done; never rejects. With socket activation,
+ * closing this process's handle leaves systemd's open, so connections keep
+ * queueing for the next process.
+ */
+export async function drain(server: Server, opts: DrainOpts = {}): Promise<void> {
+  const graceMs = opts.graceMs ?? 10_000;
+  const streamAfterMs = opts.streamAfterMs ?? 35_000;
+  const deadline = Date.now() + graceMs;
+  server.close(() => undefined);
+  server.closeIdleConnections();
+  while (pendingRequests(streamAfterMs) > 0 && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 25));
+    server.closeIdleConnections(); // keep-alive connections whose request just finished
+  }
+  const left = pendingRequests(streamAfterMs);
+  if (left > 0) opts.log?.(`[connector] shutdown: ${left} request(s) still running after ${graceMs}ms, closing them`);
+  if (opts.beforeExit) {
+    const remaining = Math.max(1_000, deadline - Date.now());
+    await Promise.race([
+      opts.beforeExit().catch((e) => opts.log?.(`[connector] shutdown: ${(e as Error).message}`)),
+      new Promise((r) => setTimeout(r, remaining)),
+    ]);
+  }
+  server.closeAllConnections();
+}
+
+/** Drain on SIGTERM / SIGINT, then exit. A second signal exits at once. */
+export function drainOnSignal(server: Server, opts: DrainOpts = {}): void {
+  let draining = false;
+  const onSignal = (signal: NodeJS.Signals) => {
+    if (draining) process.exit(1);
+    draining = true;
+    opts.log?.(`[connector] ${signal}: draining`);
+    void drain(server, opts).then(() => process.exit(0));
+  };
+  process.on("SIGTERM", onSignal);
+  process.on("SIGINT", onSignal);
+}

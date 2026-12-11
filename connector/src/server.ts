@@ -14,6 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { recall, attachContent, status, review, warmEngine } from "./engine.js";
+import { inheritedListener, drainOnSignal, trackInflight } from "./lifecycle.js";
 import {
   authenticate,
   hasScope,
@@ -137,6 +138,18 @@ interface PendingSync {
 const pendingSync = new Map<string, PendingSync>();
 
 /** Writes waiting for an upload, for a working copy (0 when none). */
+/**
+ * Upload every working copy's waiting writes now. For shutdown: the working
+ * copies do not survive the process, so a write still waiting would be lost.
+ */
+export async function flushAllPending(): Promise<void> {
+  const dirs = [...pendingSync.keys()];
+  if (dirs.length === 0) return;
+  const results = await Promise.allSettled(dirs.map((d) => flushPending(d)));
+  const failed = results.filter((r) => r.status === "rejected" || !r.value.pushed).length;
+  console.log(`[connector] shutdown: uploaded waiting writes for ${dirs.length - failed} of ${dirs.length} working ${dirs.length === 1 ? "copy" : "copies"}`);
+}
+
 export function pendingWriteCount(brainDir: string): number {
   return pendingSync.get(brainDir)?.ops.length ?? 0;
 }
@@ -798,6 +811,7 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
 
 export function createApp() {
   const app = express();
+  app.use(trackInflight); // first, so a restart can wait for every request in flight
   // Behind a TLS-terminating proxy (nginx / Cloudflare tunnel), trust
   // X-Forwarded-Proto so issuer/resource URLs are https (Claude requires it).
   // Trust ONLY the loopback proxy — NOT `true`, which would let a direct client
@@ -995,9 +1009,21 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   // Bind to loopback only: the connector is reached via the local reverse proxy,
   // never directly from the network (defense in depth alongside the host firewall).
   const host = process.env.CONNECTOR_BIND_HOST || "127.0.0.1";
-  createApp().listen(port, host, () => {
+  const onListening = () => {
     console.log(`brain-connector on http://${host}:${port}`);
     console.log(`  PRM:  http://${host}:${port}/.well-known/oauth-protected-resource`);
     console.log(`  MCP:  http://${host}:${port}/mcp`);
+  };
+  // Under systemd the socket comes from brain-connector.socket (same address) and
+  // outlives this process, so a restart refuses no connection. See lifecycle.ts.
+  const inherited = inheritedListener();
+  const app = createApp();
+  const server = inherited
+    ? app.listen(inherited, () => { console.log("  listening on the socket systemd holds (restarts refuse no connection)"); onListening(); })
+    : app.listen(port, host, onListening);
+  drainOnSignal(server, {
+    graceMs: Number(process.env.CONNECTOR_SHUTDOWN_GRACE_MS) || undefined,
+    beforeExit: flushAllPending,
+    log: (line) => console.log(line),
   });
 }

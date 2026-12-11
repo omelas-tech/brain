@@ -1,6 +1,8 @@
 [Unit]
 Description=Brain Memory Connector (remote MCP server)
-After=network.target
+After=network.target brain-connector.socket
+# The listening socket is brain-connector.socket's; see that unit.
+Requires=brain-connector.socket
 
 [Service]
 Type=simple
@@ -13,6 +15,12 @@ WorkingDirectory=/opt/brain-connector/connector
 # /opt/brain-connector/connector/.env via the app's built-in loader.
 ExecStart=/usr/bin/node --import tsx src/server.ts
 Restart=on-failure
+# On SIGTERM the connector finishes the requests it has (10s at most) and uploads
+# waiting writes before it exits; leave it room to do so.
+TimeoutStopSec=30
+# SIGTERM goes to the connector only: its engine workers must keep serving the
+# requests it is finishing. They exit with it; anything left is then killed.
+KillMode=mixed
 RestartSec=3
 Environment=NODE_ENV=production
 # Per-user brain working copies are a disposable cache (re-pulled from brain-cloud

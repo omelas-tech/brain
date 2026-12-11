@@ -78,9 +78,21 @@ if [ -f .env ] && ! grep -q '^CONNECTOR_STATE_KEY=' .env; then
 fi
 
 cp deploy/brain-connector.service /etc/systemd/system/brain-connector.service
+cp deploy/brain-connector.socket /etc/systemd/system/brain-connector.socket
 systemctl daemon-reload
 systemctl enable brain-connector >/dev/null 2>&1 || true
-systemctl restart brain-connector
+if systemctl is-active --quiet brain-connector.socket; then
+  # The socket unit keeps listening across the restart: requests that arrive
+  # meanwhile wait for the new process, none is refused.
+  systemctl restart brain-connector
+else
+  # One-time switch to socket activation. The running service still owns the
+  # port, so it has to release it before the socket unit can bind: this restart,
+  # and only this one, refuses connections for a moment.
+  systemctl stop brain-connector
+  systemctl enable --now brain-connector.socket >/dev/null 2>&1
+  systemctl start brain-connector
+fi
 sleep 3
 echo "service: $(systemctl is-active brain-connector)"
 echo "health:  $(curl -s http://127.0.0.1:8788/health || echo UNREACHABLE)"
