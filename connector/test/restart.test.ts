@@ -63,7 +63,13 @@ async function main() {
   // This process must not accept: only the children hold the socket from here on.
   await new Promise((r) => listener.close(r));
 
+  // An open subscription must not hold the restart for the whole grace period.
+  const stream = http.get({ host: "127.0.0.1", port, path: "/listen", agent: false });
+  stream.on("error", () => undefined); // cut when the process exits
+  await new Promise((r) => stream.on("response", r));
+
   // ① in flight across SIGTERM.
+  const stopAt = Date.now() + 150;
   const inFlight = get(port, 500);
   await sleep(150);
   first.child.kill("SIGTERM");
@@ -75,7 +81,8 @@ async function main() {
   assert.equal(a.status, 200, "the request in flight was answered");
   assert.equal(a.pid, first.child.pid);
   assert.equal(await first.exited, 0, "the drained process exits cleanly");
-  console.log("  ① SIGTERM mid-request: the request was answered, then the process exited 0");
+  assert.ok(Date.now() - stopAt < 2_500, `an open subscription held the restart for ${Date.now() - stopAt}ms`);
+  console.log("  ① SIGTERM mid-request: the request was answered, then the process exited 0 (an open subscription did not hold it)");
 
   await sleep(200);
   assert.equal(waitingDone, false, "nothing is accepting: the request waits (and was not refused)");

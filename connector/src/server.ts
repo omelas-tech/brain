@@ -14,7 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { recall, attachContent, status, review, warmEngine } from "./engine.js";
-import { inheritedListener, drainOnSignal, trackInflight } from "./lifecycle.js";
+import { inheritedListener, drainOnSignal, trackInflight, notWaitedFor } from "./lifecycle.js";
 import {
   authenticate,
   hasScope,
@@ -899,6 +899,9 @@ export function createApp() {
     // names the brain id, so this adds no new identifier to the journal. It is what
     // tells us whether a new user ever reached a first recall or memorize.
     for (const tool of toolCalls(req.body)) console.log(`[connector] tool ${tool} ${session.userId}`);
+
+    // A subscription stays open until the client leaves: a restart must not wait for it.
+    if ((Array.isArray(req.body) ? req.body : [req.body]).some((m: any) => m?.method === "subscriptions/listen")) notWaitedFor(res);
 
     // On initialize, find out whether the brain is empty so the instructions can say
     // so. A failed check is not a failed connection: the instructions just stay general.

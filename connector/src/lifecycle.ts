@@ -44,6 +44,14 @@ export const trackInflight: RequestHandler = (_req, res, next) => {
   next();
 };
 
+/**
+ * Mark a response as a long-lived stream (a client's open subscription): it ends
+ * only when the client leaves, so a restart does not wait for it.
+ */
+export function notWaitedFor(res: object): void {
+  inflight.delete(res);
+}
+
 /** Requests still worth waiting for: in flight and younger than `streamAfterMs`. */
 export function pendingRequests(streamAfterMs: number, now = Date.now()): number {
   let n = 0;
