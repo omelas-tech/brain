@@ -82,8 +82,16 @@ async function main() {
   const ensure = (ttlMs?: number, refresh?: boolean) =>
     ensureUserBrain({ userId: "u-fresh", brainDir: dir, idToken, ttlMs, refresh });
 
-  // 1. Login pull (refresh) → one download.
-  let r = await ensure(undefined, true);
+  // 1. Login pull (refresh) → one download, and one timing line for it.
+  const lines: string[] = [];
+  const realLog = console.log;
+  console.log = (...a: unknown[]) => { lines.push(a.join(" ")); };
+  let r: Awaited<ReturnType<typeof ensure>>;
+  try { r = await ensure(undefined, true); } finally { console.log = realLog; }
+  const timing = lines.filter((l) => l.startsWith("[connector] pull "));
+  assert.equal(timing.length, 1, "a pull that downloads logs its timing once");
+  assert.match(timing[0], /^\[connector\] pull u-fresh list=\d+ms download=\d+ms unpack=\d+ms total=\d+ms bytes=\d+$/);
+  assert.ok(!timing[0].includes(idToken), "the timing line carries no token");
   assert.equal(calls.downloads, 1, "login pulls once");
   assert.equal(r.memoryCount, 1);
   console.log(`  ① login → download #${calls.downloads} (${r.memoryCount} memories)`);

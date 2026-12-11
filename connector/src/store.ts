@@ -634,7 +634,9 @@ async function pullFromBrainCloud(
   signupClient?: string,
 ): Promise<{ brainId: string | null; brainCount: number; checksum: string | null; downloaded: boolean; served: CloudBrain | null; brains: CloudBrain[] }> {
   const headers = { Authorization: `Bearer ${idToken}` };
+  const t0 = performance.now();
   const brains = await listCloudBrains(idToken, signupClient);
+  const listMs = performance.now() - t0;
   if (brains.length === 0) return { brainId: null, brainCount: 0, checksum: null, downloaded: false, served: null, brains };
   const served = servedBrain(brains, choice);
   const brainId = served.id;
@@ -668,9 +670,18 @@ async function pullFromBrainCloud(
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "brain-pull-"));
   const tmp = path.join(work, "brain.tar.gz");
   try {
-    fs.writeFileSync(tmp, await readCapped(dl, MAX_ARCHIVE_BYTES));
+    const archive = await readCapped(dl, MAX_ARCHIVE_BYTES);
+    const downloadMs = performance.now() - t0 - listMs;
+    fs.writeFileSync(tmp, archive);
     fs.mkdirSync(brainDir, { recursive: true });
     await extractBrainTar(tmp, brainDir);
+    // Where a cold pull's time went. Names the working copy's owner and sizes only:
+    // never a token, never content.
+    const ms = (n: number) => Math.round(n);
+    console.log(
+      `[connector] pull ${path.basename(path.dirname(brainDir))} list=${ms(listMs)}ms download=${ms(downloadMs)}ms ` +
+      `unpack=${ms(performance.now() - t0 - listMs - downloadMs)}ms total=${ms(performance.now() - t0)}ms bytes=${archive.byteLength}`,
+    );
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
