@@ -26,10 +26,21 @@ export interface RegisteredClient {
   redirectUris: string[];
   name?: string;
   /** How the client authenticates at /token. Absent = "none" (public client + PKCE). */
-  authMethod?: "none" | "private_key_jwt";
+  authMethod?: "none" | "private_key_jwt" | "client_secret_basic" | "client_secret_post";
   /** private_key_jwt only: where the client's signing keys are published. */
   jwksUri?: string;
+  /** client_secret_* only: SHA-256 (hex) of the secret minted at registration. Never the secret. */
+  secretHash?: string;
 }
+
+/**
+ * Which host a login belongs to, when it changes how the connector behaves.
+ * "gemini": Google's Connected Apps (Gemini). Its OAuth client keeps one refresh
+ * token for the life of the link ("Persistent Linking"), and its instructions and
+ * tool results follow the Connected Apps policy (no instructions inside results,
+ * one fixed instruction text). Absent: every other host, unchanged.
+ */
+export type ClientProfile = "gemini";
 
 export interface RefreshGrant {
   familyId: string; // all rotations of one login share a family — revoked together
@@ -48,6 +59,9 @@ export interface RefreshGrant {
   successorToken?: string; // successor kept (encrypted at rest) ONLY through the grace
   // window so a benign concurrent refresh gets the same answer, not a family kill
   revoked?: boolean;
+  /** Gemini: the same refresh token is returned on every refresh and its expiry slides. */
+  persistent?: boolean;
+  profile?: ClientProfile;
 }
 
 /** What an access token resolves to (auth.ts calls this a Session). */
@@ -60,6 +74,7 @@ export interface AccessSession {
   brainId?: string; // brain-cloud brain id — for sync-back after writes (Phase 2)
   idToken?: string; // identity token from login — decrypted in memory, encrypted at rest
   identityNote?: string; // hygiene hint computed at login (e.g. wrong/empty account)
+  profile?: ClientProfile; // host-specific behaviour (see ClientProfile); absent = default
 }
 
 const STATE_FILE = "oauth-state.json";

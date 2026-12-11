@@ -6,7 +6,7 @@
 
 import crypto from "node:crypto";
 
-import { putSession, getSession, takeExpiredSessions, liveSessions, type AccessSession } from "./persist.js";
+import { putSession, getSession, takeExpiredSessions, liveSessions, type AccessSession, type ClientProfile } from "./persist.js";
 
 /** A live access token's session. Stored by persist.ts so it survives a restart. */
 export type Session = AccessSession;
@@ -17,7 +17,7 @@ export const TOKEN_TTL_MS = 3600_000;
 export function issueToken(
   userId: string,
   brainDir: string,
-  opts: { scope?: string; aud: string; brainId?: string; idToken?: string; identityNote?: string },
+  opts: { scope?: string; aud: string; brainId?: string; idToken?: string; identityNote?: string; profile?: ClientProfile },
 ): string {
   const token = "at_" + crypto.randomBytes(24).toString("base64url");
   putSession(token, {
@@ -29,6 +29,7 @@ export function issueToken(
     brainId: opts.brainId,
     idToken: opts.idToken,
     identityNote: opts.identityNote,
+    ...(opts.profile ? { profile: opts.profile } : {}),
   });
   return token;
 }

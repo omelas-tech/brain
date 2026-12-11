@@ -7,10 +7,14 @@
 //     the client_id IS an https URL serving the client's metadata. ChatGPT's app
 //     review connects this way, and so can claude.ai. Fetched on demand, cached.
 //
-// Two ways a client authenticates at /token:
+// Ways a client authenticates at /token:
 //   • `none` — a public client; PKCE is the proof (the Claude path).
 //   • `private_key_jwt` (RFC 7523) — a signed client assertion verified against the
 //     client's key set at `jwks_uri`. ChatGPT's metadata document declares this.
+//   • `client_secret_basic` / `client_secret_post` (RFC 6749 §2.3.1) — a secret we
+//     mint at registration and keep only as a hash. DCR clients only (a metadata
+//     document cannot hold a secret). Confidential DCR clients such as Google's
+//     register this way. PKCE stays required for every client.
 //
 // Dependency-free: JWS verification is node:crypto over JWKs (RS256 / ES256).
 
@@ -205,9 +209,13 @@ export function validateClientMetadata(meta: unknown, documentUrl?: string): Reg
   }
 
   const method = (m.token_endpoint_auth_method ?? "none") as string;
-  if (method !== "none" && method !== "private_key_jwt") {
-    bad(`unsupported token_endpoint_auth_method ${method} (use none or private_key_jwt)`);
+  const secretMethod = method === "client_secret_basic" || method === "client_secret_post";
+  if (method !== "none" && method !== "private_key_jwt" && !secretMethod) {
+    bad(`unsupported token_endpoint_auth_method ${method} (use none, private_key_jwt, client_secret_basic or client_secret_post)`);
   }
+  // A metadata document is public: it cannot carry a secret, so a CIMD client
+  // authenticates with private_key_jwt or not at all.
+  if (secretMethod && documentUrl !== undefined) bad(`${method} needs Dynamic Client Registration, not a metadata document`);
   let jwksUri: string | undefined;
   if (method === "private_key_jwt") {
     jwksUri = typeof m.jwks_uri === "string" ? m.jwks_uri : undefined;
@@ -360,7 +368,15 @@ export async function verifyClientAssertion(
 export async function authenticateTokenClient(
   body: Record<string, unknown>,
   audiences: string[],
+  authorization?: string,
 ): Promise<string> {
+  // client_secret_basic: credentials in the Authorization header, each part
+  // form-urlencoded before base64 (RFC 6749 §2.3.1).
+  // A header naming a different client than the body is ignored, not trusted: the
+  // body's client then has to authenticate on its own terms below.
+  let basic = parseBasicAuth(authorization);
+  if (basic && body.client_id && body.client_id !== basic.id) basic = null;
+  if (basic && !body.client_id) body.client_id = basic.id;
   const hasAssertion = body.client_assertion !== undefined;
   if (hasAssertion && body.client_assertion_type !== CLIENT_ASSERTION_TYPE) {
     throw new ClientError("invalid_client", "unsupported client_assertion_type");
@@ -377,6 +393,52 @@ export async function authenticateTokenClient(
     await verifyClientAssertion(body.client_assertion, { clientId, jwksUri: client.jwksUri!, audiences });
   } else if (hasAssertion) {
     throw new ClientError("invalid_client", "this client is public; it must not send a client assertion");
+  } else if (client.authMethod === "client_secret_basic" || client.authMethod === "client_secret_post") {
+    // Either place is accepted: clients disagree on where to put it, and the
+    // secret proves the same thing wherever it travels.
+    const secret = basic?.secret ?? (typeof body.client_secret === "string" ? body.client_secret : undefined);
+    if (!secret || !client.secretHash || !secretMatches(secret, client.secretHash)) {
+      throw new ClientError("invalid_client", "client authentication failed");
+    }
   }
   return clientId;
+}
+
+/** SHA-256 hex of a client secret: what the registry keeps instead of the secret. */
+export function hashClientSecret(secret: string): string {
+  return crypto.createHash("sha256").update(secret, "utf8").digest("hex");
+}
+
+function secretMatches(secret: string, expectedHash: string): boolean {
+  const a = Buffer.from(hashClientSecret(secret), "hex");
+  const b = Buffer.from(expectedHash, "hex");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function parseBasicAuth(header: string | undefined): { id: string; secret: string } | null {
+  if (!header || !/^basic /i.test(header)) return null;
+  let decoded: string;
+  try { decoded = Buffer.from(header.slice(6).trim(), "base64").toString("utf8"); } catch { return null; }
+  const i = decoded.indexOf(":");
+  if (i <= 0) return null;
+  const dec = (v: string) => { try { return decodeURIComponent(v.replace(/\+/g, " ")); } catch { return v; } };
+  return { id: dec(decoded.slice(0, i)), secret: dec(decoded.slice(i + 1)) };
+}
+
+/** Google's OAuth callback hosts for Connected Apps (Gemini), per its OAuth guide. */
+const GOOGLE_REDIRECT_HOSTS = new Set([
+  "oauth-redirect.googleusercontent.com",
+  "oauth-redirect-sandbox.googleusercontent.com",
+  "oauth-redirect-test.googleusercontent.com",
+]);
+
+/** True when a redirect URI is one of Google's Connected Apps callbacks. */
+export function isGoogleConnectedAppsRedirect(uri: string): boolean {
+  try {
+    const u = new URL(uri);
+    return u.protocol === "https:" && GOOGLE_REDIRECT_HOSTS.has(u.hostname.toLowerCase())
+      && /^\/(r|a)\//.test(u.pathname);
+  } catch {
+    return false;
+  }
 }

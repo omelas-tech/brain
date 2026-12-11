@@ -12,6 +12,8 @@
 //   host, is refused before any redirect
 // ⑥ DCR still registers public clients, accepts private_key_jwt with an https
 //   jwks_uri, and refuses unsupported auth methods and javascript: redirects
+//   (client secrets are DCR-only: gemini.test.ts covers them; a metadata document
+//   claiming one is refused here)
 //
 // Run: npm test   (from connector/)
 
@@ -44,6 +46,10 @@ const docs: Record<string, unknown> = {
   [JWKS_URI]: { keys: [jwk(rsa.publicKey, "rsa-1"), jwk(ec.publicKey, "ec-1")] },
   "https://evil.example/client.json": {
     client_id: "https://someone-else.example/client.json", redirect_uris: [REDIRECT],
+  },
+  "https://secret.example/client.json": {
+    client_id: "https://secret.example/client.json", redirect_uris: [REDIRECT],
+    token_endpoint_auth_method: "client_secret_basic",
   },
   "https://split.example/client.json": {
     client_id: "https://split.example/client.json", redirect_uris: [REDIRECT],
@@ -112,7 +118,7 @@ async function main() {
     // ①
     const asm: any = await (await fetch(`${base}/.well-known/oauth-authorization-server`)).json();
     assert.equal(asm.client_id_metadata_document_supported, true);
-    assert.deepEqual(asm.token_endpoint_auth_methods_supported, ["none", "private_key_jwt"]);
+    assert.deepEqual(asm.token_endpoint_auth_methods_supported, ["none", "private_key_jwt", "client_secret_basic", "client_secret_post"]);
     assert.deepEqual(asm.token_endpoint_auth_signing_alg_values_supported, ["RS256", "ES256"]);
     log("① AS metadata: CIMD + private_key_jwt (RS256, ES256) advertised");
 
@@ -196,7 +202,7 @@ async function main() {
     log("④ wrong key / audience / lifetime / issuer, replayed jti, assertion from a public client → invalid_client");
 
     // ⑤ bad documents are refused before any redirect
-    for (const bad of ["https://evil.example/client.json", "https://split.example/client.json", "https://missing.example/client.json"]) {
+    for (const bad of ["https://evil.example/client.json", "https://split.example/client.json", "https://secret.example/client.json", "https://missing.example/client.json"]) {
       const { res: r } = await authorize(base, bad);
       assert.equal(r.status, 400, `${bad} refused`);
       assert.equal(r.headers.get("location"), null, "no redirect to an unvalidated URI");
@@ -221,10 +227,10 @@ async function main() {
     assert.equal(pkjwt.status, 201);
     assert.equal(pkjwt.body.token_endpoint_auth_method, "private_key_jwt");
     assert.equal(pkjwt.body.jwks_uri, JWKS_URI);
-    assert.equal((await reg({ redirect_uris: [REDIRECT], token_endpoint_auth_method: "client_secret_basic" })).status, 400);
+    assert.equal((await reg({ redirect_uris: [REDIRECT], token_endpoint_auth_method: "tls_client_auth" })).status, 400);
     assert.equal((await reg({ redirect_uris: ["javascript:alert(1)"] })).status, 400);
     assert.equal((await reg({ redirect_uris: [REDIRECT], token_endpoint_auth_method: "private_key_jwt" })).status, 400, "jwks_uri required");
-    log("⑥ DCR: public + app-scheme + private_key_jwt registered; secrets, javascript: and missing jwks_uri refused");
+    log("⑥ DCR: public + app-scheme + private_key_jwt registered; unknown methods, javascript: and missing jwks_uri refused");
 
     console.log("\n✅ CIMD + PRIVATE_KEY_JWT: ChatGPT-style clients connect end-to-end; forged, replayed and malformed clients are refused.");
   } finally {

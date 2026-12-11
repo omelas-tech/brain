@@ -25,6 +25,8 @@ import {
   ClientError,
   ASSERTION_ALGS,
   authenticateTokenClient,
+  hashClientSecret,
+  isGoogleConnectedAppsRedirect,
   resolveClient,
   validateClientMetadata,
 } from "./clients.js";
@@ -194,7 +196,7 @@ export function registerOAuthRoutes(app: Express): void {
       code_challenge_methods_supported: ["S256"],
       // Public clients prove themselves with PKCE (Claude); ChatGPT's metadata
       // document declares private_key_jwt (RFC 7523) with its own key set.
-      token_endpoint_auth_methods_supported: ["none", "private_key_jwt"],
+      token_endpoint_auth_methods_supported: ["none", "private_key_jwt", "client_secret_basic", "client_secret_post"],
       token_endpoint_auth_signing_alg_values_supported: [...ASSERTION_ALGS],
       // A client_id may be an https URL serving its own metadata (CIMD).
       client_id_metadata_document_supported: true,
@@ -221,11 +223,15 @@ export function registerOAuthRoutes(app: Express): void {
       return;
     }
     const clientId = "client_" + rand();
-    putClient(clientId, client);
     const method = client.authMethod ?? "none";
+    // A confidential DCR client gets a secret, shown once; only its hash is kept.
+    const clientSecret = method === "client_secret_basic" || method === "client_secret_post"
+      ? "cs_" + crypto.randomBytes(32).toString("base64url") : undefined;
+    putClient(clientId, clientSecret ? { ...client, secretHash: hashClientSecret(clientSecret) } : client);
     res.status(201).json({
       client_id: clientId,
       client_id_issued_at: Math.floor(Date.now() / 1000),
+      ...(clientSecret ? { client_secret: clientSecret, client_secret_expires_at: 0 } : {}),
       redirect_uris: client.redirectUris,
       token_endpoint_auth_method: method,
       ...(client.jwksUri ? { jwks_uri: client.jwksUri } : {}),
@@ -256,6 +262,9 @@ export function registerOAuthRoutes(app: Express): void {
     if (q.response_type !== "code") return fail("unsupported_response_type");
     if (q.code_challenge_method !== "S256") return fail("invalid_request", "PKCE S256 required");
     if (!q.code_challenge) return fail("invalid_request", "code_challenge required");
+    // RFC 8707: a client that names a resource must name this one. One that names
+    // none gets this server's — there is only one resource to bind tokens to.
+    if (q.resource === undefined || q.resource === "") q.resource = mcpResource(issuer);
     if (q.resource !== mcpResource(issuer)) return fail("invalid_target", "resource must be this MCP server");
 
     const params = {
@@ -411,7 +420,7 @@ export function registerOAuthRoutes(app: Express): void {
     // assertion's audience may be our issuer or this token endpoint.
     const issuer = issuerOf(req);
     try {
-      b.client_id = await authenticateTokenClient(b, [issuer, `${issuer}/token`]);
+      b.client_id = await authenticateTokenClient(b, [issuer, `${issuer}/token`], req.headers.authorization);
     } catch (e) {
       if (!(e instanceof ClientError)) throw e;
       console.warn(`[connector] token: client authentication failed: ${e.message}`);
@@ -437,15 +446,19 @@ export function registerOAuthRoutes(app: Express): void {
       res.status(400).json({ error: "invalid_grant", error_description: "PKCE verification failed" });
       return;
     }
-    if (b.resource !== entry.resource) {
+    // Omitted is fine (the code is already bound to its resource); a different one is not.
+    if (b.resource && b.resource !== entry.resource) {
       res.status(400).json({ error: "invalid_target", error_description: "resource mismatch" });
       return;
     }
+    // Gemini (Google Connected Apps) logins: told apart by Google's callback host.
+    const profile = isGoogleConnectedAppsRedirect(entry.redirectUri) ? "gemini" as const : undefined;
     const access_token = issueToken(entry.userId, resolveBrainDir(entry.userId), {
       scope: entry.scope,
       aud: entry.resource, // RFC 8707 audience binding
       brainId: entry.brainId, idToken: entry.idToken, // for write sync-back
       identityNote: entry.identityNote, // login-time identity-hygiene hint
+      profile,
     });
     const now = Date.now();
     const refresh_token = createRefreshGrant({
@@ -453,6 +466,9 @@ export function registerOAuthRoutes(app: Express): void {
       clientId: entry.clientId, userId: entry.userId, scope: entry.scope, aud: entry.resource,
       brainId: entry.brainId, identityNote: entry.identityNote, fbRefreshToken: entry.fbRefreshToken,
       exp: now + refreshTtlMs(), createdAt: now, lastUsedAt: now,
+      // Google keeps one refresh token per link and does not take a new one back
+      // ("Persistent Linking"): rotating would log Gemini users out at the next refresh.
+      ...(profile ? { profile, persistent: true } : {}),
     });
     res.json({ access_token, token_type: "Bearer", expires_in: ACCESS_TOKEN_TTL_S, refresh_token, scope: entry.scope });
   });
@@ -501,7 +517,9 @@ async function handleRefreshGrant(b: Record<string, string>, res: Response): Pro
     console.error(`[connector] refresh-token reuse detected for ${grant.userId} — revoked ${n} grant(s) in family`);
     return invalid("Refresh token reuse detected. Refresh tokens for this login were revoked. Existing access tokens remain valid until they expire (up to one hour).");
   }
-  return renewSession(hash, grant, { rotate: true, presentedToken: b.refresh_token }, res);
+  // Persistent (Gemini) grants are never rotated: the same token comes back, with
+  // its expiry slid forward. Every other grant rotates, single-use, as before.
+  return renewSession(hash, grant, { rotate: !grant.persistent, presentedToken: b.refresh_token }, res);
 }
 
 /** Steps ②+③ of the refresh grant: renew identity, re-provision, mint tokens. */
@@ -570,7 +588,7 @@ async function renewSession(
       return invalid("Refresh token reuse detected. Refresh tokens for this login were revoked. Existing access tokens remain valid until they expire (up to one hour).");
     }
     updateGrant(raced.hash, { brainId, identityNote, fbRefreshToken, lastUsedAt: now });
-    const access_token = issueToken(grant.userId, brainDir, { scope: grant.scope, aud: grant.aud, brainId, idToken, identityNote });
+    const access_token = issueToken(grant.userId, brainDir, { scope: grant.scope, aud: grant.aud, brainId, idToken, identityNote, profile: grant.profile });
     res.json({ access_token, token_type: "Bearer", expires_in: ACCESS_TOKEN_TTL_S, refresh_token: current.successorToken, scope: grant.scope });
     return;
   }
@@ -585,12 +603,16 @@ async function renewSession(
     });
   } else {
     // Grace replay: hand back the SAME successor token; just keep its grant current
-    // (Google may have rotated the Firebase refresh token underneath us).
+    // (Google may have rotated the Firebase refresh token underneath us). A
+    // persistent grant also slides its expiry, as a rotation would have.
     refresh_token = opts.presentedToken;
-    updateGrant(hash, { brainId, identityNote, fbRefreshToken, lastUsedAt: now });
+    updateGrant(hash, {
+      brainId, identityNote, fbRefreshToken, lastUsedAt: now,
+      ...(grant.persistent ? { exp: now + refreshTtlMs() } : {}),
+    });
   }
   const access_token = issueToken(grant.userId, brainDir, {
-    scope: grant.scope, aud: grant.aud, brainId, idToken, identityNote,
+    scope: grant.scope, aud: grant.aud, brainId, idToken, identityNote, profile: grant.profile,
   });
   res.json({ access_token, token_type: "Bearer", expires_in: ACCESS_TOKEN_TTL_S, refresh_token, scope: grant.scope });
 }
