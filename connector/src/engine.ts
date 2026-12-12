@@ -47,6 +47,7 @@ interface Worker {
 }
 
 const idle: Worker[] = [];
+const running = new Set<ChildProcess>(); // every worker process, idle or busy
 let nextJob = 1;
 
 function startWorker(): Worker {
@@ -57,8 +58,9 @@ function startWorker(): Worker {
     serialization: "json",
   });
   const w: Worker = { child, jobs: 0 };
-  child.on("exit", () => dropIdle(w));
-  child.on("error", () => { dropIdle(w); child.kill("SIGKILL"); });
+  running.add(child);
+  child.on("exit", () => { running.delete(child); dropIdle(w); });
+  child.on("error", () => { if (child.pid === undefined) running.delete(child); dropIdle(w); child.kill("SIGKILL"); });
   return w;
 }
 
@@ -110,6 +112,21 @@ function armIdleTimer(w: Worker) {
 export function warmEngine(): void {
   if (ENGINE_MODE !== "pool" || idle.length > 0) return;
   checkin(startWorker());
+}
+
+/**
+ * Stop every worker and wait until they have exited, `waitMs` at most. For
+ * shutdown: a worker exits by itself once the connector is gone, but systemd looks
+ * first, finds it still running and logs that it had to kill it.
+ */
+export async function stopEngine(waitMs = 1_000): Promise<void> {
+  const exits = [...running].map((child) => new Promise<void>((resolve) => {
+    child.once("exit", () => resolve());
+    child.kill();
+  }));
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([Promise.all(exits), new Promise((r) => { timer = setTimeout(r, waitMs); })]);
+  clearTimeout(timer);
 }
 
 /** Run one engine script in a pooled worker. Same contract as execFile: resolves

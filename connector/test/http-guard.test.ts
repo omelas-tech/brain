@@ -35,7 +35,7 @@ async function main() {
     // 401 = past the Origin check and on to authentication.
     const status = async (origin?: string, host?: string) =>
       (await send("POST", "/mcp", { ...(origin ? { origin } : {}), ...(host ? { host } : {}) })).statusCode;
-    for (const ok of [undefined, "https://claude.ai", "https://chatgpt.com", "https://app.example.com", "https://two.example", "vscode-file://vscode-app"]) {
+    for (const ok of [undefined, "https://claude.ai", "https://chatgpt.com", "https://grok.com", "https://lovable.dev", "https://replit.com", "https://app.example.com", "https://two.example", "vscode-file://vscode-app"]) {
       assert.equal(await status(ok), 401, `allowed: ${ok}`);
     }
     for (const bad of ["https://evil.example", "https://claude.ai.evil.example", "http://claude.ai", "null"]) {

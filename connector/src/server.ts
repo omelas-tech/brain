@@ -13,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { recall, attachContent, status, review, warmEngine } from "./engine.js";
+import { recall, attachContent, status, review, warmEngine, stopEngine } from "./engine.js";
 import { inheritedListener, drainOnSignal, trackInflight, notWaitedFor } from "./lifecycle.js";
 import {
   authenticate,
@@ -1086,7 +1086,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     : app.listen(port, host, onListening);
   drainOnSignal(server, {
     graceMs: Number(process.env.CONNECTOR_SHUTDOWN_GRACE_MS) || undefined,
-    beforeExit: flushAllPending,
+    beforeExit: async () => { await flushAllPending(); await stopEngine(); },
     log: (line) => console.log(line),
   });
 }

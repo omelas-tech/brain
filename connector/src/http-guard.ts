@@ -19,6 +19,7 @@ const WEB_CLIENTS = [
   "https://chatgpt.com", "https://chat.openai.com",
   "https://gemini.google.com",
   "https://www.perplexity.ai", "https://perplexity.ai",
+  "https://grok.com", "https://lovable.dev", "https://replit.com",
 ];
 
 /**

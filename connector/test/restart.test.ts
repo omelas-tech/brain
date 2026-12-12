@@ -7,10 +7,11 @@
 //   ① a request in flight when SIGTERM arrives is answered, and the process exits 0;
 //   ② a request that arrives while nothing is accepting waits, and the next
 //      process answers it;
-//   ③ the socket variables are taken only by the process systemd named.
+//   ③ the socket variables are taken only by the process systemd named;
+//   ④ the real connector leaves no engine worker behind when it exits.
 
 import assert from "node:assert/strict";
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import http from "node:http";
 import net from "node:net";
 import path from "node:path";
@@ -95,6 +96,29 @@ async function main() {
 
   next.child.kill("SIGTERM");
   assert.equal(await next.exited, 0);
+
+  // ④ the real server: its engine worker is gone by the time it exits.
+  const srv = spawn(process.execPath, ["--import", "tsx", "src/server.ts"], {
+    cwd: path.resolve(HERE, ".."),
+    env: { ...process.env, PORT: String(port), NODE_ENV: "test", CONNECTOR_STATE_DIR: "" },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  await new Promise<void>((r) => srv.stdout!.on("data", (d) => { if (String(d).includes("MCP:")) r(); }));
+  const ps = spawnSync("ps", ["-A", "-o", "pid=,ppid=,command="], { encoding: "utf8" }).stdout;
+  const worker = ps.split("\n").map((l) => l.trim().split(/\s+/)).find((c) => Number(c[1]) === srv.pid && c.join(" ").includes("engine-worker"));
+  assert.ok(worker, "the server started an engine worker");
+  // Frozen, so it cannot leave on its own when the server goes: only a server that
+  // waits for its workers is still there after the signal.
+  const workerPid = Number(worker[0]);
+  process.kill(workerPid, "SIGSTOP");
+  const srvExited = new Promise<number | null>((r) => srv.on("exit", (code) => r(code)));
+  srv.kill("SIGTERM");
+  await sleep(400);
+  assert.equal(srv.exitCode, null, "the server waits for its worker");
+  process.kill(workerPid, "SIGCONT");
+  assert.equal(await srvExited, 0);
+  assert.throws(() => process.kill(workerPid, 0), "no worker outlives the server");
+  console.log("  ④ the connector stops its engine worker before it exits");
   console.log("\n✅ RESTART: no connection refused, no request in flight dropped.");
 }
 
