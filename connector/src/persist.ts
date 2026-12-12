@@ -75,6 +75,9 @@ export interface AccessSession {
   idToken?: string; // identity token from login — decrypted in memory, encrypted at rest
   identityNote?: string; // hygiene hint computed at login (e.g. wrong/empty account)
   profile?: ClientProfile; // host-specific behaviour (see ClientProfile); absent = default
+  clientId?: string; // the client it was issued to; absent on tokens from before /revoke existed
+  familyId?: string; // the login it came from: revoking that login ends this token too
+  revoked?: boolean; // refused from now on; swept (and its working copy purged) at `exp`
 }
 
 const STATE_FILE = "oauth-state.json";
@@ -297,6 +300,34 @@ export function takeExpiredSessions(now = Date.now()): AccessSession[] {
   }
   if (expired.length) persistNow();
   return expired;
+}
+
+// A revoked session is kept this long before the session-end sweep takes it, so a
+// write whose upload is paced (12s by default) reaches the store before the
+// sweep purges the working copy.
+const REVOKED_LINGER_MS = 60_000;
+
+function revokeSessions(match: (hash: string, s: AccessSession) => boolean, now = Date.now()): number {
+  ensureLoaded();
+  let n = 0;
+  for (const [hash, s] of sessions) {
+    if (s.revoked || !match(hash, s)) continue;
+    sessions.set(hash, { ...s, revoked: true, idToken: undefined, exp: Math.min(s.exp, now + REVOKED_LINGER_MS) });
+    n++;
+  }
+  if (n) persistNow();
+  return n;
+}
+
+/** Refuse one access token from now on. */
+export function revokeSession(token: string): number {
+  const target = hashToken(token);
+  return revokeSessions((hash) => hash === target);
+}
+
+/** Refuse every access token that came from one login. */
+export function revokeFamilySessions(familyId: string): number {
+  return revokeSessions((_hash, s) => s.familyId === familyId);
 }
 
 /** Every session still held, live or not yet swept. */

@@ -38,6 +38,9 @@ import {
   rotateGrant,
   updateGrant,
   revokeFamily,
+  revokeFamilySessions,
+  revokeSession,
+  getSession,
   sweepGrants,
   refreshGraceMs,
   type RefreshGrant,
@@ -190,6 +193,7 @@ export function registerOAuthRoutes(app: Express): void {
       authorization_endpoint: `${issuer}/authorize`,
       token_endpoint: `${issuer}/token`,
       registration_endpoint: `${issuer}/register`,
+      revocation_endpoint: `${issuer}/revoke`, // RFC 7009
       scopes_supported: SCOPES,
       response_types_supported: ["code"],
       grant_types_supported: ["authorization_code", "refresh_token"],
@@ -198,6 +202,8 @@ export function registerOAuthRoutes(app: Express): void {
       // document declares private_key_jwt (RFC 7523) with its own key set.
       token_endpoint_auth_methods_supported: ["none", "private_key_jwt", "client_secret_basic", "client_secret_post"],
       token_endpoint_auth_signing_alg_values_supported: [...ASSERTION_ALGS],
+      revocation_endpoint_auth_methods_supported: ["none", "private_key_jwt", "client_secret_basic", "client_secret_post"],
+      revocation_endpoint_auth_signing_alg_values_supported: [...ASSERTION_ALGS],
       // A client_id may be an https URL serving its own metadata (CIMD).
       client_id_metadata_document_supported: true,
       authorization_response_iss_parameter_supported: true, // RFC 9207
@@ -453,16 +459,18 @@ export function registerOAuthRoutes(app: Express): void {
     }
     // Gemini (Google Connected Apps) logins: told apart by Google's callback host.
     const profile = isGoogleConnectedAppsRedirect(entry.redirectUri) ? "gemini" as const : undefined;
+    const familyId = "fam_" + rand();
     const access_token = issueToken(entry.userId, resolveBrainDir(entry.userId), {
       scope: entry.scope,
       aud: entry.resource, // RFC 8707 audience binding
       brainId: entry.brainId, idToken: entry.idToken, // for write sync-back
       identityNote: entry.identityNote, // login-time identity-hygiene hint
       profile,
+      clientId: entry.clientId, familyId,
     });
     const now = Date.now();
     const refresh_token = createRefreshGrant({
-      familyId: "fam_" + rand(),
+      familyId,
       clientId: entry.clientId, userId: entry.userId, scope: entry.scope, aud: entry.resource,
       brainId: entry.brainId, identityNote: entry.identityNote, fbRefreshToken: entry.fbRefreshToken,
       exp: now + refreshTtlMs(), createdAt: now, lastUsedAt: now,
@@ -471,6 +479,42 @@ export function registerOAuthRoutes(app: Express): void {
       ...(profile ? { profile, persistent: true } : {}),
     });
     res.json({ access_token, token_type: "Bearer", expires_in: ACCESS_TOKEN_TTL_S, refresh_token, scope: entry.scope });
+  });
+
+  // Token revocation (RFC 7009): how a client ends a login when the user
+  // disconnects. A refresh token ends the whole login, access tokens included; an
+  // access token ends only itself. An unknown token is a success: it is already dead.
+  app.post("/revoke", async (req: Request, res: Response) => {
+    const b = { ...(req.body ?? {}) };
+    const issuer = issuerOf(req);
+    try {
+      b.client_id = await authenticateTokenClient(b, [issuer, `${issuer}/token`, `${issuer}/revoke`], req.headers.authorization);
+    } catch (e) {
+      if (!(e instanceof ClientError)) throw e;
+      console.warn(`[connector] revoke: client authentication failed: ${e.message}`);
+      res.status(401).json({ error: "invalid_client", error_description: e.message });
+      return;
+    }
+    if (typeof b.token !== "string" || !b.token) {
+      res.status(400).json({ error: "invalid_request", error_description: "token required" });
+      return;
+    }
+    // token_type_hint is only a lookup hint; our two kinds never collide.
+    const grant = lookupGrant(b.token)?.grant;
+    const session = grant ? undefined : getSession(b.token);
+    const owner = grant?.clientId ?? session?.clientId;
+    if (owner && owner !== b.client_id) {
+      res.status(400).json({ error: "invalid_grant", error_description: "token was not issued to this client" });
+      return;
+    }
+    if (grant) {
+      revokeFamily(grant.familyId);
+      revokeFamilySessions(grant.familyId);
+      console.log(`[connector] login revoked by its client for ${grant.userId}`);
+    } else if (session) {
+      revokeSession(b.token);
+    }
+    res.status(200).end();
   });
 }
 
@@ -588,7 +632,7 @@ async function renewSession(
       return invalid("Refresh token reuse detected. Refresh tokens for this login were revoked. Existing access tokens remain valid until they expire (up to one hour).");
     }
     updateGrant(raced.hash, { brainId, identityNote, fbRefreshToken, lastUsedAt: now });
-    const access_token = issueToken(grant.userId, brainDir, { scope: grant.scope, aud: grant.aud, brainId, idToken, identityNote, profile: grant.profile });
+    const access_token = issueToken(grant.userId, brainDir, { scope: grant.scope, aud: grant.aud, brainId, idToken, identityNote, profile: grant.profile, clientId: grant.clientId, familyId: grant.familyId });
     res.json({ access_token, token_type: "Bearer", expires_in: ACCESS_TOKEN_TTL_S, refresh_token: current.successorToken, scope: grant.scope });
     return;
   }
@@ -613,6 +657,7 @@ async function renewSession(
   }
   const access_token = issueToken(grant.userId, brainDir, {
     scope: grant.scope, aud: grant.aud, brainId, idToken, identityNote, profile: grant.profile,
+    clientId: grant.clientId, familyId: grant.familyId,
   });
   res.json({ access_token, token_type: "Bearer", expires_in: ACCESS_TOKEN_TTL_S, refresh_token, scope: grant.scope });
 }

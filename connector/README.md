@@ -40,6 +40,13 @@ Two things to know in production:
   token for that login. Previously issued access tokens can still access the connector until
   their individual expiration, up to one hour after issuance. Account for that window when
   investigating a reuse alert.
+- **Clients can end a login** — `POST /revoke` (RFC 7009), with the same client authentication as
+  `/token`. Revoking a refresh token ends the whole login at once, its access tokens included;
+  revoking an access token ends only that token. The working copy is purged about a minute later,
+  so a write still waiting for its upload gets to the store first.
+- **Unknown websites are refused** — a browser request to `/mcp` from an origin that is not on the
+  list in `src/http-guard.ts` gets `403`, and the origin is logged. Add origins with
+  `CONNECTOR_ALLOWED_ORIGINS`. Clients that send no `Origin` are not affected.
 
 `npm test` typechecks and proves the whole path end-to-end **in one server** — the
 complete OAuth 2.1 handshake through to real scored recall (token request is **form-urlencoded**,

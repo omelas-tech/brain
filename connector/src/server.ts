@@ -33,6 +33,7 @@ import {
 } from "./store.js";
 import { memorize, pin, unpin, forget, verifyList, verifyApprove, verifyReject } from "./write.js";
 import { rateLimit } from "./ratelimit.js";
+import { securityHeaders, checkOrigin } from "./http-guard.js";
 import { memoryResult } from "./result.js";
 
 /**
@@ -855,7 +856,9 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
 
 export function createApp() {
   const app = express();
+  app.disable("x-powered-by");
   app.use(trackInflight); // first, so a restart can wait for every request in flight
+  app.use(securityHeaders);
   // Behind a TLS-terminating proxy (nginx / Cloudflare tunnel), trust
   // X-Forwarded-Proto so issuer/resource URLs are https (Claude requires it).
   // Trust ONLY the loopback proxy — NOT `true`, which would let a direct client
@@ -883,6 +886,7 @@ export function createApp() {
   app.use("/register", rateLimit({ windowMs: 60_000, max: 10 }));
   app.use(["/authorize", "/authorize/complete", "/oidc/callback", "/oidc/consent"], rateLimit({ windowMs: 60_000, max: 30 }));
   app.use("/token", rateLimit({ windowMs: 60_000, max: 60 }));
+  app.use("/revoke", rateLimit({ windowMs: 60_000, max: 60 }));
   const rateUser = new WeakMap<Request, string>();
   const mcpAnonLimit = rateLimit({ windowMs: 60_000, max: MCP_RATE_PER_IP_ANON });
   const mcpIpLimit = rateLimit({ windowMs: 60_000, max: MCP_RATE_PER_IP_AUTHED });
@@ -893,6 +897,7 @@ export function createApp() {
     rateUser.set(req, session.userId);
     mcpIpLimit(req, res, () => mcpUserLimit(req, res, next));
   });
+  app.use("/mcp", checkOrigin());
 
   // RFC 9728 — Protected Resource Metadata (how clients discover the AS).
   // Served at the root and at the path-inserted form for the /mcp resource,

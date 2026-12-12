@@ -17,7 +17,7 @@ export const TOKEN_TTL_MS = 3600_000;
 export function issueToken(
   userId: string,
   brainDir: string,
-  opts: { scope?: string; aud: string; brainId?: string; idToken?: string; identityNote?: string; profile?: ClientProfile },
+  opts: { scope?: string; aud: string; brainId?: string; idToken?: string; identityNote?: string; profile?: ClientProfile; clientId?: string; familyId?: string },
 ): string {
   const token = "at_" + crypto.randomBytes(24).toString("base64url");
   putSession(token, {
@@ -30,6 +30,8 @@ export function issueToken(
     idToken: opts.idToken,
     identityNote: opts.identityNote,
     ...(opts.profile ? { profile: opts.profile } : {}),
+    clientId: opts.clientId,
+    familyId: opts.familyId,
   });
   return token;
 }
@@ -60,7 +62,7 @@ export function authenticate(authHeader: string | undefined): Session | null {
   const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
   if (!token) return null;
   const s = getSession(token);
-  if (!s || s.exp < Date.now()) return null;
+  if (!s || s.revoked || s.exp < Date.now()) return null;
   return s;
 }
 
