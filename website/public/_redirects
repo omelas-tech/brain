@@ -1,0 +1,18 @@
+# Cloudflare static-asset redirects.
+# Commands removed when the surface was reduced to the core set; old links still arrive.
+/docs/commands/unpin /docs/commands/pin/ 301
+/docs/commands/unpin/ /docs/commands/pin/ 301
+/docs/commands/consolidate /docs/commands/sleep/ 301
+/docs/commands/consolidate/ /docs/commands/sleep/ 301
+/docs/commands/review /docs/commands/sleep/ 301
+/docs/commands/review/ /docs/commands/sleep/ 301
+/docs/commands/sunshine /docs/commands/forget/ 301
+/docs/commands/sunshine/ /docs/commands/forget/ 301
+/docs/commands/init /docs/getting-started/installation/ 301
+/docs/commands/init/ /docs/getting-started/installation/ 301
+/docs/commands/explore /docs/reference/file-structure/ 301
+/docs/commands/explore/ /docs/reference/file-structure/ 301
+
+# People and crawlers guess this path for the hosted MCP connector.
+/mcp /docs/getting-started/installation/ 301
+/mcp/ /docs/getting-started/installation/ 301

@@ -20,7 +20,7 @@ const jbmono = JetBrains_Mono({
 
 const TITLE = "Brain Memory — Memory for AI Agents";
 const DESCRIPTION =
-  "Long-term memory for AI agents. Decisions, conventions and preferences are stored as Markdown files and recalled across sessions in Claude Code, Codex, ChatGPT and other agents.";
+  "Long-term memory for AI agents. Decisions and preferences are stored as Markdown files and recalled in Claude Code, Codex, ChatGPT and other agents.";
 const OG_DESCRIPTION =
   "Long-term memory for AI agents, stored as Markdown files and shared by every agent you use.";
 
@@ -53,6 +53,10 @@ export const metadata: Metadata = {
   ],
   alternates: {
     canonical: "/",
+  },
+  // Bing Webmaster Tools ownership. Keep it: removing the tag un-verifies the site.
+  verification: {
+    other: { "msvalidate.01": "CDEB686A77D027BE808A17B56CFD6842" },
   },
   robots: {
     index: true,

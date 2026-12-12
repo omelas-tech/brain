@@ -13,6 +13,7 @@ export interface DocPage {
   href: string;
   category: string;
   order: number;
+  noindex?: boolean;
 }
 
 export interface NavCategory {
@@ -41,10 +42,12 @@ export function docMeta(
     order?: number;
   }
 ): Metadata {
+  const noindex = docPages.some((p) => p.href === href && p.noindex);
   return {
     title: meta.title,
     description: meta.description,
     alternates: { canonical: href },
+    ...(noindex && { robots: { index: false, follow: true } }),
     openGraph: {
       title: meta.title,
       description: meta.description,

@@ -36,7 +36,7 @@ export default function FilmPlayer({ eager = false }: { eager?: boolean }) {
       ) : (
         <button type="button" onClick={() => setPlaying(true)} aria-label={`Play: ${FILM.title} (1:04)`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={FILM.poster} alt="" loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : "auto"} width={1280} height={720} />
+          <img src={FILM.poster} alt={`Video: ${FILM.title}`} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : "auto"} width={1280} height={720} />
           <span className="film-play">
             <span className="disc">
               <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">

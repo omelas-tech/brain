@@ -55,7 +55,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.6,
   }));
 
-  const docRoutes: MetadataRoute.Sitemap = getAllDocPages().map((page) => ({
+  const docRoutes: MetadataRoute.Sitemap = getAllDocPages()
+    .filter((page) => !page.noindex)
+    .map((page) => ({
     url: `${SITE_URL}${page.href}/`,
     lastModified,
     changeFrequency: "weekly",

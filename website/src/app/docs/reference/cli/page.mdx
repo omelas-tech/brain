@@ -3,7 +3,7 @@ import Callout from "@/app/components/docs/Callout";
 import { docMeta } from "@/lib/docs";
 
 export const metadata = docMeta("/docs/reference/cli", {
-  title: "CLI Reference - Brain Memory",
+  title: "brain CLI Reference: Commands & Options - Brain Memory",
   description:
     "The brain CLI commands that have no slash command: supersede, review, audit, keys, episodes, port, restore, session-start, reinforce, unpin and cloud.",
   category: "Reference",
@@ -42,7 +42,7 @@ brain review
 
 ## audit
 
-Scans the audit log, the index and the associations for anomalous writes: write bursts, co-tagged low-trust cliques and quietly reinforced low-trust memories. It also reports `content_drift`, memories whose bytes no longer match the baseline taken when they were written. The [sleep cycle](/docs/commands/sleep/) runs it as Phase 0. See [Provenance & Trust](/docs/concepts/provenance-trust/#anomaly-detection).
+Scans the audit log, the index and the associations for anomalous writes: write bursts, co-tagged low-trust cliques and quietly reinforced low-trust memories. It also reports `content_drift`, memories whose bytes no longer match the baseline taken when they were written. The [sleep cycle](/docs/commands/sleep/) runs it as Phase 0. See [Provenance & Trust](/docs/concepts/provenance-trust/#detection-brain-audit).
 
 ```bash
 brain audit [--window 24h|7d] [--apply] [--max-apply N]

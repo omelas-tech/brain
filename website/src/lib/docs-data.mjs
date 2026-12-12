@@ -11,7 +11,10 @@
 
 export const SITE_URL = "https://brainmemory.ai";
 
-/** @typedef {{ title: string, description: string, href: string, category: string, order: number }} DocPage */
+/** @typedef {{ title: string, description: string, href: string, category: string, order: number, noindex?: boolean }} DocPage */
+
+// `noindex: true` keeps a page in the docs menu but out of search engines: docMeta
+// emits a robots noindex tag and sitemap.ts leaves the page out.
 
 /** @type {DocPage[]} */
 export const docPages = [
@@ -290,6 +293,14 @@ export const docPages = [
     category: "Advanced",
     order: 7,
   },
+  {
+    title: "Moving Memory In and Out",
+    description:
+      "Export brain memories to Claude Code memory files, a pasteable text list, AWS AgentCore, or the draft shared agent-memory record, and import them back.",
+    href: "/docs/advanced/moving-memory",
+    category: "Advanced",
+    order: 8,
+  },
 
   // Reference
   {
@@ -363,6 +374,7 @@ export const docPages = [
     description:
       "The earlier preregistered internal scenarios A–G: distractors, contradictions, skills and a poisoned memory. Archived.",
     href: "/docs/benchmarks/internal-suite",
+    noindex: true,
     category: "Benchmarks",
     order: 3,
   },
@@ -371,6 +383,7 @@ export const docPages = [
     description:
       "Archived. How the internal suite scored retrieval, its cross-family judge panel and distractor haystacks.",
     href: "/docs/benchmarks/methodology",
+    noindex: true,
     category: "Benchmarks",
     order: 4,
   },
@@ -379,6 +392,7 @@ export const docPages = [
     description:
       "Archived. The internal suite's scenarios with fixtures, rubrics and arm matrices.",
     href: "/docs/benchmarks/scenarios",
+    noindex: true,
     category: "Benchmarks",
     order: 5,
   },
@@ -387,6 +401,7 @@ export const docPages = [
     description:
       "Archived. Results of the internal suite run on 2026-11-10, with raw JSON.",
     href: "/docs/benchmarks/results",
+    noindex: true,
     category: "Benchmarks",
     order: 6,
   },

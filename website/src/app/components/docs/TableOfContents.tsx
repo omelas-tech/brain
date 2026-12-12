@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { usePathname } from "next/navigation";
 
 interface TocEntry {
   id: string;
@@ -9,10 +10,12 @@ interface TocEntry {
 }
 
 export default function TableOfContents() {
+  const pathname = usePathname();
   const [headings, setHeadings] = useState<TocEntry[]>([]);
   const [activeId, setActiveId] = useState<string>("");
 
-  // Extract headings from the article
+  // Extract headings from the article. The docs layout stays mounted between
+  // pages, so this re-runs on every route change.
   useEffect(() => {
     const article = document.querySelector("article");
     if (!article) return;
@@ -31,7 +34,8 @@ export default function TableOfContents() {
     });
 
     setHeadings(entries);
-  }, []);
+    setActiveId("");
+  }, [pathname]);
 
   // Track active heading with IntersectionObserver
   useEffect(() => {
@@ -67,7 +71,7 @@ export default function TableOfContents() {
 
   return (
     <nav className="hidden xl:block w-56 shrink-0">
-      <div className="sticky top-20 py-10">
+      <div className="sticky top-16 max-h-[calc(100vh-4rem)] overflow-y-auto py-10">
         <h4 className="mb-3 font-mono text-[12px] text-[var(--text-tertiary)]">
           on this page
         </h4>

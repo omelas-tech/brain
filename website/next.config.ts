@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 import createMDX from "@next/mdx";
 import remarkGfm from "remark-gfm";
 import rehypePrettyCode from "rehype-pretty-code";
+import rehypeHeadingIds from "./src/lib/rehype-heading-ids.mjs";
 
 const nextConfig: NextConfig = {
   output: "export",
@@ -16,6 +17,7 @@ const withMDX = createMDX({
   options: {
     remarkPlugins: [remarkGfm],
     rehypePlugins: [
+      rehypeHeadingIds,
       [
         rehypePrettyCode,
         {
