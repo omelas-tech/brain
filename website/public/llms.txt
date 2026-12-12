@@ -16,6 +16,7 @@ Brain Memory stores every memory as a human-readable Markdown file with YAML fro
 
 ## Concepts
 
+- [What Is AI Agent Memory?](https://brainmemory.ai/docs/concepts/ai-agent-memory): What agent memory is, the four types, five ways to build it, what goes wrong, and how to choose.
 - [Memory Types](https://brainmemory.ai/docs/concepts/memory-types): Learn about the 8 memory types: decision, insight, goal, experience, learning, relationship, preference, and observation.
 - [Cognitive Types](https://brainmemory.ai/docs/concepts/cognitive-types): Understand episodic, semantic, and procedural memory — modeled after human cognition.
 - [Strength & Decay](https://brainmemory.ai/docs/concepts/strength-decay): How memories strengthen through recall and weaken over time via exponential decay.

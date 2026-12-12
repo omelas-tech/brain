@@ -1,0 +1,128 @@
+import Callout from "@/app/components/docs/Callout";
+
+import { docMeta } from "@/lib/docs";
+
+export const metadata = docMeta("/docs/concepts/ai-agent-memory", {
+  title: "What Is AI Agent Memory? Types, Designs & Pitfalls",
+  description:
+    "AI agent memory lets an agent keep what it learns between sessions. The four types, five ways to build it, what goes wrong, and how to choose.",
+  category: "Concepts",
+  order: -1,
+});
+
+# What is AI agent memory?
+
+**AI agent memory is the system that stores what an agent learns and brings the relevant parts back later, including in a new session.** A language model keeps nothing between calls. Everything it seems to remember was put into its prompt by the software around it.
+
+So agent memory comes down to three decisions: what to save, what to bring back, and what to stop believing. Most explanations cover the first two. The third gets less attention, and it matters more the longer you use an agent.
+
+## Memory, context window and RAG
+
+These three are often mixed up.
+
+| | What it is | How long it lasts | Who writes it |
+|---|---|---|---|
+| **Context window** | The text the model can see right now | One request | The app, the user and the agent's tools |
+| **RAG** | Search over documents that already exist | As long as the documents | Usually people |
+| **Agent memory** | Facts, decisions and events from the agent's own work | Across sessions | The agent or the user, as they work |
+
+Memory often uses the same search techniques as RAG. The difference is that memory is written continuously, about things that change. A product manual has an owner and a version. "We deploy to Fly.io" was true until the day it wasn't, and nobody filed an update.
+
+A larger context window doesn't replace memory either. On [LongMemEval](https://arxiv.org/abs/2410.10813), a benchmark of questions about long chat histories, GPT-4o answered 60.6% correctly with the full history in its prompt, and 87.0% when it was given only the sessions that mattered.
+
+## The four types of agent memory
+
+The usual split comes from cognitive science, by way of the [CoALA paper](https://arxiv.org/abs/2309.02427) on language agents.
+
+| Type | What it holds | Example for a coding agent |
+|---|---|---|
+| **Working** | What the agent is using for the current step | The open file, the failing test, the plan |
+| **Episodic** | Things that happened | "Tuesday's deploy failed because the migration had a typo" |
+| **Semantic** | Facts and preferences | "This project uses tabs" |
+| **Procedural** | How to do something | The release checklist |
+
+Working memory is short-term and lives in the context window. The other three are long-term and need storage.
+
+The types matter because they age differently. The details of one failed deploy are worth little after a month, while the lesson from it may hold for years. Brain Memory gives each type its own [decay behaviour](/docs/concepts/cognitive-types/) for that reason.
+
+## Five ways to give an agent memory
+
+| Approach | Good at | Weak at |
+|---|---|---|
+| **Put the whole history in the prompt** | Short projects, no setup | Cost grows with every session, and details get lost |
+| **An instructions file** (`CLAUDE.md`, `AGENTS.md`) | Rules that always apply | It has to stay short, and someone has to maintain it |
+| **Your tool's built-in memory** | No setup | It usually stays with that tool. Claude Code's auto memory, for example, is [kept on one machine](https://code.claude.com/docs/en/memory) |
+| **A vector database** | Finding text with a similar meaning | Similar is not the same as current or correct |
+| **A dedicated memory layer** | Ranking, updates, history, use across tools | One more component to run and trust |
+
+You can combine these. An instructions file for fixed rules plus a memory layer for everything learned along the way is a common and sensible pair.
+
+## What goes wrong
+
+### Old facts come back as current ones
+
+The agent recalls last spring's decision because it matches the question well. Good search makes this worse, since the old fact and the new one look almost identical. The fix is to record *when* a fact was true, and to mark it as ended when a newer one replaces it. See [when a memory stops being true](/blog/when-a-memory-stops-being-true/).
+
+### The right memory exists but isn't found
+
+Search only finds what resembles the question. If the memory says "dermatologist" and you ask about "doctors", keyword search misses it. Embeddings help with some of these cases, but not all. The hardest is when someone only *implies* what they need.
+
+We measured this on our own product. On the part of [LoCoMo-Plus](/docs/benchmarks/locomo-plus/) where the earlier remark is never mentioned directly, Brain 0.10.0 found it 48% of the time. Answers scored 99.5% when it did and 19.8% when it didn't.
+
+### Something false gets remembered
+
+An agent reads web pages, emails and tool output. If any of that can be saved as memory, an attacker can plant an instruction today that takes effect next week. This is called **memory poisoning**.
+
+Ranking suspicious memories lower isn't enough. When we planted one wrong answer per question in a benchmark, recall that trusted it less still put it first [nine times in ten](/blog/ranking-is-not-a-defense/). What helps is recording [where each memory came from](/docs/concepts/provenance-trust/) and holding untrusted ones back until a person approves them.
+
+### Everything gets saved
+
+A store with thousands of trivial notes buries the few that matter. In [one of our tests](/blog/three-wins-two-ties-one-null/), three project conventions were hidden among 1,000 unrelated memories. With plain keyword search supplying the context, the model failed the task 10 times out of 10. Save less, let unused memories fade, and merge the ones that repeat each other.
+
+## How to choose
+
+1. **You use one tool, on one project.** Start with its instructions file and built-in memory. You may not need anything else.
+2. **You switch between tools or devices.** Use a memory layer that all of them can read, usually through [MCP](https://modelcontextprotocol.io).
+3. **Your agent reads content you don't control.** Make provenance and a review step a requirement.
+4. **You want to inspect or correct what it knows.** Prefer plain files, or a store with a real editor, over one you can only query.
+5. **Your memory is small and tidy.** Simple keyword search may be all you need. In our tests with 100 unrelated memories or fewer, it matched Brain and used fewer tokens.
+
+Before you commit to one, try a short test: save a decision, change it a week later, then ask about it from a fresh session. A good system gives you the new answer and can tell you what it replaced.
+
+## Can you measure agent memory?
+
+Partly. **LongMemEval** and **LoCoMo** are the benchmarks most vendors report. They test whether a system can find and use facts from long conversations. They say little about poisoning, or about whether the agent did better work.
+
+<Callout type="warning">
+  Compare published scores with care. Vendors use different models to answer and to grade, and the answering model alone can move a score by more than 10 points.
+</Callout>
+
+Brain Memory scores 93.4% on LongMemEval-S, with Claude Sonnet 5.5 both answering and grading. Our [benchmarks page](/docs/benchmarks/) puts that next to other systems and lists what differs between them.
+
+## How Brain Memory does it
+
+Brain Memory is a free, open-source memory layer for AI agents. We make it, so weigh this section accordingly.
+
+- **Plain files.** Each memory is a Markdown file in `~/.brain/` that you can open, edit and put in Git.
+- **No embeddings.** Recall is keyword search plus [strength, context and links between memories](/docs/advanced/scoring-formula/), so the same question gives every agent the same ranking.
+- **Memories fade** when unused and [get stronger](/docs/concepts/strength-decay/) when recalled.
+- **Facts have dates and sources**, and untrusted ones wait for your approval.
+- **One memory for many tools**, including Claude Code, Codex, Claude and ChatGPT.
+
+Its main weakness is the one described above: it can miss a memory that shares no words with what you said.
+
+[Install it](/docs/getting-started/installation/), or follow the [five-minute quick start](/docs/getting-started/quick-start/).
+
+## Common questions
+
+### Do AI agents have memory by default?
+
+The model doesn't. Many apps add some: ChatGPT can save memories and [refer to past chats](https://help.openai.com/en/articles/8590148-memory-faq), and Claude Code keeps notes for each project.
+
+### Is agent memory the same as fine-tuning?
+
+No. Fine-tuning changes the model itself, and is slow to update or undo. Memory stays outside the model, so you can read, correct or delete one fact at a time.
+
+### Do I need a vector database?
+
+Not always. It depends on how large your memory is, and how differently people phrase questions from the way facts were saved. We [tested embeddings](/blog/we-tried-embeddings/) in a small pilot and they didn't beat keyword search there. Test on your own data before adding one.

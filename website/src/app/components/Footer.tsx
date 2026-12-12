@@ -15,6 +15,7 @@ export default function Footer() {
         <nav aria-label="Product">
           <span className="label">product</span>
           <Link href="/docs">Docs</Link>
+          <Link href="/docs/concepts/ai-agent-memory">What is agent memory?</Link>
           <Link href="/docs/benchmarks">Benchmarks</Link>
           <Link href="/blog">Blog</Link>
           <a href="https://app.brainmemory.ai/login">Brain Cloud</a>

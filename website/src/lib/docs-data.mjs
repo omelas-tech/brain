@@ -73,6 +73,14 @@ export const docPages = [
 
   // Concepts
   {
+    title: "What Is AI Agent Memory?",
+    description:
+      "What agent memory is, the four types, five ways to build it, what goes wrong, and how to choose.",
+    href: "/docs/concepts/ai-agent-memory",
+    category: "Concepts",
+    order: -1,
+  },
+  {
     title: "Memory Types",
     description:
       "Learn about the 8 memory types: decision, insight, goal, experience, learning, relationship, preference, and observation.",
