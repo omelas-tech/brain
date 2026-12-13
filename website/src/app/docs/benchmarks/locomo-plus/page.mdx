@@ -15,7 +15,7 @@ export const metadata = docMeta("/docs/benchmarks/locomo-plus", {
 [LoCoMo-Plus](https://arxiv.org/abs/2602.10715) asks two kinds of question:
 
 - **The five classic LoCoMo categories** (1,986 questions): facts from long conversations between two people.
-- **Cognitive memory** (401 samples): one person mentions something in passing, and weeks or months later says something whose best reply depends on it, without asking about it. For example, a family put non-slip mats down after a toddler slipped on the kitchen floor, and months later one parent says they still hold their breath when the kids run through the hallway.
+- **Cognitive memory** (401 samples): one person mentions something in passing, and weeks or months later says something whose best reply depends on it, without asking about it. For example, a family put non-slip mats down after a toddler slipped on the kitchen floor, and a week later one parent says they still hold their breath when the kids run through the hallway.
 
 Brain Memory 0.10.0 scored:
 
@@ -126,7 +126,7 @@ We measured it on the half of the 401 Cognitive samples held out from all guidan
 Of the 187 samples, 44 went from a wrong answer to a right one and 3 went the other way. Recall on the five LoCoMo categories stayed at or above the run with plain topic tags in every category.
 
 <Callout type="warning">
-  The cues are in Brain's next release, not 0.10.0. The wording went through several versions, and only the first was fixed in advance. The held-out half was not used to choose between them. The scores above were measured with the cue wording before a final change to the tag guidance (tags now name specific people, places and things), which left cue recall unchanged (82.8% across all 401 samples both before and after). They cover the held-out half only, so the headline 58.4% is unchanged. In this benchmark one memory is a whole conversation session. A real memory is one distilled fact, so the gain may be smaller in practice. Full figures, including the cost (about 100 extra tokens per memorize) and how the tag change affects links between memories, are in [`benchmark/results/cue-tagging/`](https://github.com/omelas-tech/brain/tree/main/benchmark/results/cue-tagging).
+  The cues shipped in Brain 0.11.0, after the 0.10.0 run above. The wording went through several versions, and only the first was fixed in advance. The held-out half was not used to choose between them. The scores above were measured with the cue wording before a final change to the tag guidance (tags now name specific people, places and things), which left cue recall unchanged (82.8% across all 401 samples both before and after). They cover the held-out half only, so the headline 58.4% is unchanged. In this benchmark one memory is a whole conversation session. A real memory is one distilled fact, so the gain may be smaller in practice. Full figures, including the cost (about 100 extra tokens per memorize) and how the tag change affects links between memories, are in [`benchmark/results/cue-tagging/`](https://github.com/omelas-tech/brain/tree/main/benchmark/results/cue-tagging).
 </Callout>
 
 ## Reproduce it

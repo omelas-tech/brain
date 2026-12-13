@@ -1,0 +1,101 @@
+import { blogMeta } from "@/lib/blog";
+
+export const metadata = blogMeta("/blog/finding-the-memory", {
+  title: "Our agent scored 99.5% when it found the right memory, and 19.8% when it didn't",
+  description:
+    "On memories nobody asks for by name, our agent's weak point was search. Writing down when a memory will matter raised the LoCoMo-Plus score from 61.5% to 83.4% on 187 held-out samples.",
+  publishedTime: "2026-12-13",
+});
+
+<div className="mb-10 font-mono text-[12px] text-[var(--text-tertiary)]">
+  <span className="text-[var(--accent-text)]">Benchmarks</span> · 13 December 2026 · 6 min
+</div>
+
+# Our agent scored 99.5% when it found the right memory, and 19.8% when it didn't
+
+A man called Evan mentions that since he stopped comparing himself to others, he has found more peace. A month later he says he felt really frustrated when a colleague got the promotion he wanted.
+
+A friend would connect the two. Our agent offered sympathy and suggested he talk to his manager. The earlier remark was in its memory the whole time, but search never found it, because the two messages have almost no words in common.
+
+Evan comes from [LoCoMo-Plus](https://arxiv.org/abs/2602.10715), a public benchmark for long-term memory in AI agents. We ran all 2,387 of its samples on Brain Memory 0.10.0. Evan's kind of question was our worst result, and working out why changed what Brain writes down when it saves a memory.
+
+## Remembering what nobody asked about
+
+Most memory benchmarks ask direct questions: where did she move, when did he start the job. Brain does reasonably well on those. It scored 76.6% on the five question types LoCoMo-Plus takes from the older LoCoMo benchmark, and [93.4% on LongMemEval-S](/docs/benchmarks/longmemeval/).
+
+The other 401 samples are what LoCoMo-Plus calls Cognitive memory. Nobody asks a question. Someone says something, and the best reply depends on a remark from weeks or months earlier, in a pair the benchmark's authors chose because the wording has little in common. Brain scored 58.4%, and the average hides two very different results:
+
+| | Samples | Score |
+|---|---:|---:|
+| Search found the remark | 194 | **99.5%** |
+| Search missed it | 207 | **19.8%** |
+
+With the right memory in front of it, the model almost always used it, so a better model or a better answer prompt had little left to fix. Search was finding the remark only 48% of the time. Even that flatters us: it returned about 9 of the 27 or so stored sessions on each try, and picking 9 at random would have found the remark about 33% of the time.
+
+## The model was guessing at the wrong moment
+
+Brain searches by keyword (BM25), with no embeddings. To widen the net, the model first rewrites each message into several phrasings. For Evan's promotion it tried "job promotion at work", "coworker got promoted", "career advancement jealousy" and "feeling passed over at work".
+
+Those are sensible guesses, and none of them matched a remark about comparison and peace. We could have asked for more guesses, but the model would still have been trying to describe a memory it didn't know existed. When a memory is being *saved*, the whole remark is right there, and the question becomes much easier: when might this matter?
+
+So we moved the guessing to the save. Along with each memory, the agent now writes up to 12 **cues**, which are later situations where the memory should come back, in the words the person would use then. The instruction turns on one question:
+
+> What would the user be talking about when knowing this changes the right reply?
+
+For Evan's remark, the model's cues included "feeling jealous of a friend's success", "scrolling social media and feeling behind", "class reunion or catching up with old classmates" and, usefully, **"a colleague getting promoted"**. It wrote them from the remark alone, without seeing the later message. This time search found the memory, and the reply brought up what Evan had said about comparing himself to others.
+
+Cues go into the same keyword index as everything else, so there's no embedding model and no new ranking formula. The price is about 100 extra tokens each time a memory is saved.
+
+## What we got for 100 tokens
+
+We had set aside 187 of the 401 samples while we worked on the wording. On those, with the same model, judge and search phrasings as before:
+
+| What is stored | Remark found | Score |
+|---|---:|---:|
+| The raw conversation (the 0.10.0 run) | 49.2% | 61.5% |
+| Plus a title and ordinary topic tags | 63.1% | not scored |
+| **Plus a title, tags and cues** | **83.4%** | **83.4%** |
+
+The score rose by 21.9 points (95% CI 15.5 to 28.3), with 44 answers going from wrong to right and 3 going the other way. The two matching 83.4% figures are a coincidence.
+
+Cues don't get credit for all of it. Our first run stored raw conversations, without the title and tags Brain adds in normal use, and putting those back accounts for about 14 of the 34 points gained in search. The other 20 came from the cues.
+
+Search wasn't finding more by returning more, either. It returned about as many sessions as before, but the remark was the top result 63% of the time, up from 29%. On all five older question types, it found the evidence at least as often as it did with ordinary tags.
+
+## Where it still fails
+
+Search still misses about one remark in six, and those answers score 16.1%.
+
+In one of them, a person replaces an old phone battery after it died in the middle of a call. Two months later they say they've signed up for a course on managing digital tools and now plan regular backups. The cues covered dropped calls, portable chargers and buying a new phone. They didn't anticipate a course about backups, and it's hard to blame them.
+
+Values were the hardest type. When the earlier remark expressed something the person cares about, the score was 70.5%, against 84.7% or more for the other three types.
+
+## How far to trust this
+
+Claude Sonnet 5.5 wrote the cues, answered the questions and judged the answers. A model may favour its own answers, and we haven't checked its verdicts against another judge.
+
+The 83.4% also covers only the 187 held-out samples, so it isn't a new benchmark score. Our result on the full Cognitive set is still 58.4%, from 0.10.0. Each memory in this test is a whole conversation, too, while in normal use it's a single fact, so the gain may be smaller in practice.
+
+Then there's the wording, which took several attempts. We fixed the first version, and the bar it had to clear, before looking at the data, and it passed. The version scored above was written after we'd seen those results, although we didn't use the held-out samples to choose between versions. What we shipped is slightly different again, because we later changed the instructions for tags. Search finds the remark just as often with the shipped version across all 401 samples (82.8% for both), but we haven't scored its answers.
+
+The obvious missing comparison is embeddings, which we didn't test on these samples. They didn't win in [our earlier embeddings test](/blog/we-tried-embeddings/), but that was a pilot with one fairly literal query. These questions would be a much fairer test for them.
+
+## Try it with your own agent
+
+You don't need Brain for this. If your agent saves memories and searches them later, add one field when it saves, ask the question above, and index the answers with the memory. Two of our mistakes are worth skipping.
+
+**Keep cues separate from tags.** Brain links memories that share tags. When we put the situations in the tag list, more than half of those links joined memories from different people's conversations. Cues are now used only for search.
+
+**Tell the model not to copy your examples.** Our first instructions used a carsick dog and mentioned "vacation planning". That phrase then turned up on 54 of 673 memories, including one about picking up litter on hikes. With ordinary tag instructions it appeared on one.
+
+Cues shipped in Brain Memory 0.11.0, which is open source (MIT):
+
+```bash
+npm i -g brain-memory
+```
+
+The [full report](/docs/benchmarks/locomo-plus/) covers the setup, every deviation from the official benchmark and how to reproduce the run, which cost us $36.32. The instructions, every version we tried and the per-sample results are in [the cue experiment folder](https://github.com/omelas-tech/brain/tree/main/benchmark/results/cue-tagging).
+
+If you run this with embeddings, we'd like to see the result, especially if they win.
+
+*We build Brain Memory at [Omelas](https://omelas.tech).*

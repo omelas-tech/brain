@@ -13,6 +13,15 @@
 /** @type {BlogPost[]} */
 export const blogPosts = [
   {
+    title: "Our agent scored 99.5% when it found the right memory, and 19.8% when it didn't",
+    description:
+      "On memories nobody asks for by name, our agent's weak point was search. Writing down when a memory will matter raised the LoCoMo-Plus score from 61.5% to 83.4% on 187 held-out samples.",
+    href: "/blog/finding-the-memory",
+    date: "2026-12-13",
+    readingTime: "6 min",
+    tag: "Benchmarks",
+  },
+  {
     title: "Three wins, two ties, one null: benchmarking Brain on Claude Sonnet 5.5",
     description:
       "370 graded runs across six memory scenarios. Brain beat BM25 and a vector store under heavy noise, cut skill tokens by 28%, and kept a poisoned memory from killing the task. On small clean haystacks, plain keyword search tied it for fewer tokens.",
