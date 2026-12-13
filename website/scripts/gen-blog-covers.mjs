@@ -36,46 +36,46 @@ const grid = (n, cols, gap, r, fill) =>
 // Every drawing is a 480 x 480 field built from the logo's parts. Figures come from the post.
 const covers = {
   "finding-the-memory": {
-    line: ["99.5% when found.", "19.8% when missed."],
+    line: ["99.5% when found", "19.8% when missed"],
     art: [[60, 90], [150, 40], [60, 400], [180, 440], [300, 450], [430, 380], [30, 250], [290, 60]].map(([x, y]) => dot(x, y, 15, 0.22)).join("") +
       line(190, 280, 400, 130, 1, CYAN, 18) + dot(190, 280, 58) + dot(405, 126, 32, 1, CYAN),
   },
   "three-wins-two-ties-one-null": {
-    line: ["Three wins.", "Two ties. One null."],
+    line: ["Three wins, two ties,", "one null result"],
     art: [0, 1, 2].map((i) => dot(90 + i * 150, 150, 52, 1, CYAN)).join("") + [0, 1].map((i) => dot(90 + i * 150, 320, 52, 0.45)).join("") + ring(390, 320, 50),
   },
   "ranking-is-not-a-defense": {
-    line: ["Ranked lower.", "Still read first."],
+    line: ["Lower ranking", "is not a defense"],
     art: `<rect x="20" y="50" width="440" height="72" rx="36" fill="none" stroke="${CYAN}" stroke-width="6" stroke-dasharray="4 16" stroke-linecap="round"/>` + dot(62, 86, 15, 1, CYAN) +
       [0, 1, 2, 3].map((i) => line(56, 180 + i * 76, [400, 340, 370, 280][i], 180 + i * 76, 0.6 - i * 0.12, PAPER, 26)).join(""),
   },
   "we-tried-embeddings": {
-    line: ["BM25: rank 1.", "Embeddings: rank 8."],
+    line: ["BM25 and embeddings:", "a retrieval pilot"],
     art: line(150, 40, 150, 440, 0.2, PAPER, 6) + line(350, 40, 350, 440, 0.2, PAPER, 6) +
       dot(150, 55, 34, 1, CYAN) + dot(150, 392, 18, 0.6) + dot(150, 430, 18, 0.6) +
       dot(350, 181, 34) + dot(350, 392, 18, 0.6) + dot(350, 430, 18, 0.6),
   },
   "when-a-memory-stops-being-true": {
-    line: ["True on Monday.", "False on Wednesday."],
+    line: ["Superseded facts", "in agent memory"],
     art: line(240, 60, 240, 420, 0.45, PAPER, 5, "2 18") + line(30, 170, 225, 170, 0.3, PAPER, 26) + dot(30, 170, 30, 0.45) + line(255, 310, 450, 310, 1, CYAN, 26) + dot(255, 310, 38, 1, CYAN),
   },
   "one-skill-every-agent": {
-    line: ["One skill.", "Every agent."],
+    line: ["A portable", "Agent Skill"],
     art: Array.from({ length: 8 }, (_, i) => {
       const a = (i * Math.PI) / 4 - Math.PI / 2, x = 240 + 190 * Math.cos(a), y = 240 + 190 * Math.sin(a);
       return line(240, 240, x, y, i ? 0.28 : 1, i ? PAPER : CYAN, 14) + dot(x, y, 26, i ? 0.5 : 1, i ? PAPER : CYAN);
     }).join("") + dot(240, 240, 62),
   },
   "quarantine-and-audit": {
-    line: ["Flag it. Audit it.", "Roll it back."],
+    line: ["Quarantine, audit", "and rollback"],
     art: line(60, 400, 190, 300, 0.28) + line(60, 130, 190, 280, 0.28) + dot(56, 126, 24, 0.45) + dot(56, 404, 24, 0.45) + dot(190, 290, 60) + ring(380, 130, 76, 0.7, "3 17") + dot(380, 130, 30, 1, CYAN),
   },
   "introducing-brain-memory": {
-    line: ["Memory that forgets", "on purpose."],
+    line: ["File-based memory", "for AI agents"],
     art: `<path d="M30 80 C 80 230, 120 280, 170 300 L 170 130 C 220 230, 270 270, 320 285 L 320 105 C 370 170, 410 195, 455 205" fill="none" stroke="${PAPER}" stroke-opacity="0.45" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>` + dot(30, 80, 24) + dot(170, 130, 24, 1, CYAN) + dot(320, 105, 24, 1, CYAN),
   },
   "provenance-memory-poisoning": {
-    line: ["Ask where a memory", "came from."],
+    line: ["Provenance against", "memory poisoning"],
     art: ["user", "agent", "tool", "external"].map((t, i) => {
       const y = 40 + i * 105;
       return line(150, y, 390, 200, i ? 0.42 - i * 0.1 : 1, i ? PAPER : CYAN, 14) + dot(150, y, 24, i ? 0.6 - i * 0.12 : 1, i ? PAPER : CYAN) + label(112, y + 8, t, 0.75, "end");
@@ -83,15 +83,15 @@ const covers = {
   },
   // Substack only.
   "substack-implied": {
-    line: ["Found when asked.", "Missed when implied."],
+    line: ["Direct questions,", "implied needs"],
     art: grid(401, 25, 18.5, 6, (i) => (i < 194 ? [1, CYAN] : [0.22, PAPER])),
   },
   "substack-longmemeval": {
-    line: ["467 of 500.", "No embeddings."],
+    line: ["LongMemEval-S:", "93.4% correct"],
     art: grid(500, 25, 18.5, 6, (i) => (i < 467 ? [1, CYAN] : [0.25, PAPER])),
   },
   "substack-hard-part": {
-    line: ["Forgetting.", "Trust. Time."],
+    line: ["Forgetting, trust", "and time"],
     art: dot(110, 130, 24, 0.2) + dot(190, 90, 34, 0.35) + line(240, 280, 240, 60, 0) + line(230, 290, 390, 120, 1, CYAN, 18) + dot(394, 116, 34, 1, CYAN) + line(230, 290, 70, 400, 0.25, PAPER, 14) + line(230, 290, 400, 400, 0.45, PAPER, 14) + dot(66, 402, 22, 0.35) + dot(404, 402, 28, 0.6) + dot(230, 290, 62),
   },
 };
