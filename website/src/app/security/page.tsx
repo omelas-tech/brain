@@ -14,7 +14,7 @@ export default function SecurityPage() {
     <div className="min-h-dvh">
       <Header />
 
-      <PageShell title="Security" meta="last updated · july 2026" current="security">
+      <PageShell title="Security" meta="last updated · december 2026" current="security">
 
         <div className="space-y-8 text-[var(--text-secondary)] leading-relaxed text-[0.9375rem]">
           <section>
@@ -152,6 +152,32 @@ export default function SecurityPage() {
                 <strong className="text-[var(--text-primary)]">Least privilege.</strong> The connector
                 runs as an unprivileged, sandboxed service (systemd hardening: no new privileges,
                 read-only filesystem, private tmp).
+              </li>
+              <li>
+                <strong className="text-[var(--text-primary)]">External check.</strong> INITE runs a
+                passive MCP security check of the connector at{" "}
+                <code className="font-mono text-xs bg-[var(--surface-2)] border border-[var(--border)] px-1.5 py-0.5 rounded">mcp.brainmemory.ai</code>,
+                covering what any client can see without signing in, such as TLS, sign-in metadata,
+                and response headers. It is not a full audit. The badge shows the result on the date
+                printed on it; the{" "}
+                <a
+                  href="https://inite.ai/en/mcp-check/mcp.brainmemory.ai/mcp"
+                  className="text-[var(--accent-text)] hover:text-[var(--accent-hover)] underline underline-offset-2"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  current report on inite.ai
+                </a>{" "}
+                lists every check.
+                {/* Served locally so the page makes no third-party request; refresh the file after a new check. */}
+                <img
+                  src="/mcp-security-badge.svg"
+                  alt="MCP security: grade A, 23 of 33 checks judged, 12 December 2026"
+                  width={256}
+                  height={20}
+                  loading="lazy"
+                  className="mt-2 block"
+                />
               </li>
             </ul>
             <p className="mt-3">
