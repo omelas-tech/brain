@@ -35,6 +35,11 @@ const grid = (n, cols, gap, r, fill) =>
 
 // Every drawing is a 480 x 480 field built from the logo's parts. Figures come from the post.
 const covers = {
+  "one-memory-every-agent": {
+    line: ["One memory for", "every AI agent"],
+    art: [["ChatGPT", 240, 62, -44], ["Claude", 408, 150, -44], ["Codex", 408, 330, 58], ["Copilot", 240, 418, 58], ["OpenCode", 72, 330, 58], ["Kilo", 72, 150, -44]].map(([t, x, y, dy], i) =>
+      line(240, 240, x, y, 1, CYAN, 12) + dot(x, y, 26, 1, i % 2 ? PAPER : CYAN) + label(x, y + dy, t, 0.85, "middle")).join("") + dot(240, 240, 64),
+  },
   "finding-the-memory": {
     line: ["99.5% when found", "19.8% when missed"],
     art: [[60, 90], [150, 40], [60, 400], [180, 440], [300, 450], [430, 380], [30, 250], [290, 60]].map(([x, y]) => dot(x, y, 15, 0.22)).join("") +

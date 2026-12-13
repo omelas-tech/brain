@@ -16,6 +16,17 @@
 /** @type {BlogPost[]} */
 export const blogPosts = [
   {
+    title: "One memory for every AI agent: keeping context when you change tools",
+    description:
+      "Brain Memory gives Claude Code, Codex, ChatGPT and other AI agents one shared memory. This article explains how to connect each tool, tests the behaviour with a replaced decision and states the limits.",
+    href: "/blog/one-memory-every-agent",
+    date: "2026-12-13",
+    readingTime: "6 min",
+    tag: "Guides",
+    coverAlt:
+      "One central memory joined by bright lines to ChatGPT, Claude, Codex, Copilot, OpenCode and Kilo.",
+  },
+  {
     title: "Our agent scored 99.5% when it found the right memory, and 19.8% when it didn't",
     description:
       "On LoCoMo-Plus Cognitive samples, retrieval was the limiting factor for an AI agent with Brain Memory. Recording when a memory is likely to matter raised the score from 61.5% to 83.4% on 187 held-out samples.",
