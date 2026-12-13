@@ -7,8 +7,11 @@
 //
 // Keep this list in sync with the MDX files under src/app/blog/. The directory
 // of each post is derived from its `href`. Newest first.
+//
+// `coverAlt` describes the post's cover, public/blog/covers/<slug>.png, which
+// scripts/gen-blog-covers.mjs draws. Leave it out when a post has no cover.
 
-/** @typedef {{ title: string, description: string, href: string, date: string, readingTime: string, tag: string }} BlogPost */
+/** @typedef {{ title: string, description: string, href: string, date: string, readingTime: string, tag: string, coverAlt?: string }} BlogPost */
 
 /** @type {BlogPost[]} */
 export const blogPosts = [
@@ -20,6 +23,8 @@ export const blogPosts = [
     date: "2026-12-13",
     readingTime: "6 min",
     tag: "Benchmarks",
+    coverAlt:
+      "One memory joined to a larger one by a bright line, with eight unconnected memories around them. 99.5% when found, 19.8% when missed.",
   },
   {
     title: "Three wins, two ties, one null: benchmarking Brain on Claude Sonnet 5.5",
@@ -29,6 +34,8 @@ export const blogPosts = [
     date: "2026-11-10",
     readingTime: "8 min",
     tag: "Benchmarks",
+    coverAlt:
+      "Six circles: three bright, two grey and one empty, for three wins, two ties and one null.",
   },
   {
     title: "Ranking a poisoned memory lower is not a defense",
@@ -38,6 +45,8 @@ export const blogPosts = [
     date: "2026-10-18",
     readingTime: "6 min",
     tag: "Security",
+    coverAlt:
+      "A ranked list with the planted memory, outlined in dashes, still in first place.",
   },
   {
     title: "We tried to add embeddings. Our own benchmark said no.",
@@ -47,6 +56,8 @@ export const blogPosts = [
     date: "2026-09-07",
     readingTime: "7 min",
     tag: "Benchmarks",
+    coverAlt:
+      "The three target memories on two rank scales. BM25 puts one at rank 1; embeddings put it at rank 8. The other two are level.",
   },
   {
     title: "When a memory stops being true",
@@ -56,6 +67,8 @@ export const blogPosts = [
     date: "2026-08-08",
     readingTime: "5 min",
     tag: "Concepts",
+    coverAlt:
+      "A timeline where a grey fact ends and a bright one begins.",
   },
   {
     title: "One skill, every agent: Brain as a portable SKILL.md",
@@ -65,6 +78,8 @@ export const blogPosts = [
     date: "2026-08-08",
     readingTime: "5 min",
     tag: "Distribution",
+    coverAlt:
+      "One central circle joined to eight others.",
   },
   {
     title: "Closing the loop on memory poisoning: quarantine, audit, and rollback",
@@ -74,6 +89,8 @@ export const blogPosts = [
     date: "2026-08-07",
     readingTime: "7 min",
     tag: "Security",
+    coverAlt:
+      "A memory held inside a dashed ring, apart from the connected ones.",
   },
   {
     title: "Introducing Brain Memory: a memory system that forgets on purpose",
@@ -83,6 +100,8 @@ export const blogPosts = [
     date: "2026-07-26",
     readingTime: "9 min",
     tag: "Introduction",
+    coverAlt:
+      "A memory's strength falling over time and jumping back up at each recall.",
   },
   {
     title: "Provenance, not filtering: hardening brain against memory poisoning",
@@ -92,6 +111,8 @@ export const blogPosts = [
     date: "2026-07-26",
     readingTime: "8 min",
     tag: "Security",
+    coverAlt:
+      "Four sources, user, agent, tool and external, joined to one memory by lines that get fainter.",
   },
 ];
 

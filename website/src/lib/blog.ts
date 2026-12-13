@@ -9,6 +9,7 @@ export interface BlogPost {
   date: string;
   readingTime: string;
   tag: string;
+  coverAlt?: string;
 }
 
 const blogPosts = rawBlogPosts as BlogPost[];
@@ -18,6 +19,12 @@ export type { BlogPost as BlogPostType };
 
 export function getBlogPost(href: string): BlogPost | undefined {
   return blogPosts.find((p) => p.href === href);
+}
+
+/** The post's cover image, or undefined when it has none. */
+export function getBlogCover(href: string): { src: string; alt: string } | undefined {
+  const alt = getBlogPost(href)?.coverAlt;
+  return alt ? { src: `/blog/covers/${href.split("/").pop()}.png`, alt } : undefined;
 }
 
 /** Human-readable post date — "26 July 2026". */
@@ -40,6 +47,10 @@ export function blogMeta(
   meta: { title: string; description: string; publishedTime?: string }
 ): Metadata {
   const title = `${meta.title} — Brain Memory`;
+  const cover = getBlogCover(href);
+  const images = cover
+    ? [{ url: cover.src, width: 1200, height: 630, alt: cover.alt }]
+    : ["/opengraph-image"];
   return {
     title,
     description: meta.description,
@@ -53,13 +64,13 @@ export function blogMeta(
       publishedTime: meta.publishedTime,
       // Explicit because Next does not auto-inherit the root
       // app/opengraph-image when a nested route redefines `openGraph`.
-      images: ["/opengraph-image"],
+      images,
     },
     twitter: {
       card: "summary_large_image",
       title,
       description: meta.description,
-      images: ["/opengraph-image"],
+      images,
     },
   };
 }

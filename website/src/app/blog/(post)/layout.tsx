@@ -1,3 +1,5 @@
+import BlogCover from "@/app/components/blog/BlogCover";
+
 /**
  * Prose wrapper for blog posts only.
  *
@@ -14,6 +16,7 @@ export default function BlogPostLayout({
   return (
     <div className="wrap prose-w post-wrap">
       <a className="label back-link" href="/blog">← Blog</a>
+      <BlogCover />
       <article className="prose-doc">{children}</article>
     </div>
   );
