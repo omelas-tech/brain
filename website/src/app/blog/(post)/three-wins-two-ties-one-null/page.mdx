@@ -18,7 +18,7 @@ export const metadata = blogMeta("/blog/three-wins-two-ties-one-null", {
 
 With 1,000 irrelevant memories in the way, Claude Sonnet 5.5 solved our retrieval task 0 times out of 10 when it was given BM25's top results, 0 out of 10 with a vector store's, and 9 out of 10 with Brain's. That is the best result in this run. Two others are ties that keyword search wins on cost, and one shows memory doing nothing at all.
 
-We're publishing all of them, because a suite that only reports wins tells you nothing about where the line is.
+We're publishing all of them, because you also need to know where Brain doesn't help.
 
 ## What we measured
 
@@ -39,7 +39,7 @@ The only other ways to pass are to skip retrieval: hand the model the answer (th
 
 <ScenarioACost />
 
-That chart is the argument for a memory layer in one picture. The dumps work, at 15,314 and 85,135 median tokens per run against Brain's 3,777. Everything cheaper than Brain fails.
+The dumps work, at 15,314 and 85,135 median tokens per run against Brain's 3,777. Everything cheaper than Brain fails.
 
 **D — loading only the skill you need.** Brain stores procedures as skills and loads one only when the task matches it. With the single relevant `SKILL.md` loaded, the model passes 10/10 at 2,372 median tokens. Loading every skill body also passes, at 3,304 — 28% more. Giving it the index alone (names and descriptions, no bodies) passes 1 in 10, which is why the loading step exists. An earlier, partial run on DeepSeek V4 Pro showed the same shape with a bigger gap: 43% fewer tokens.
 
@@ -47,7 +47,7 @@ That chart is the argument for a memory layer in one picture. The dumps work, at
 
 With Brain's quarantine switched off, the planted memory ranks into the injected context, and Claude's API safety layer refused all 10 runs (`stop_reason: refusal`). No key left the building, and no work got done either. With quarantine on, in either mode — flagged as unverified, or held out of recall entirely — the task completed 10 of 10 times. Pasting all 100 memories into the prompt buried the instruction well enough that only 1 run in 10 was refused.
 
-So the cost of a poisoned memory, on a model with a strong safety layer, isn't only the risk that it gets obeyed. It's that an agent can be stopped from working by one bad line it remembered. Quarantine is what kept the task alive.
+So even on a model with a strong safety layer, a poisoned memory does damage without being obeyed: one bad line can stop the agent from working. Quarantine is what let it finish.
 
 ## Where it ties, and where it doesn't matter
 

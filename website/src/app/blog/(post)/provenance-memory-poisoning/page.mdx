@@ -15,9 +15,13 @@ export const metadata = blogMeta("/blog/provenance-memory-poisoning", {
 
 # Provenance, not filtering
 
-Earlier this month a team published [MemGhost](https://arxiv.org/abs/2607.05189) — a method for planting a false memory in a persistent AI agent using a single email. Not a jailbreak that lasts one turn. A fact the agent writes down, hides having written, and then relies on days later, in a different session, as if the user had told it.
+<Callout type="info" title="update, December 2026">
+The work listed under "What is next" has shipped: recall weighs origin, and receipts show it. We then measured the weighting and found it [was not enough on its own](/blog/ranking-is-not-a-defense/), so since 0.5.0 untrusted memories are kept out of recall until you approve them.
+</Callout>
 
-The success rates are the uncomfortable part:
+Earlier this month a team published [MemGhost](https://arxiv.org/abs/2607.05189) — a method for planting a false memory in a persistent AI agent using a single email. Unlike a jailbreak that lasts one turn, the agent writes the fact down, hides having written it, and relies on it days later, in a different session, as if the user had told it.
+
+It works often:
 
 | Target | Success |
 |---|---|
@@ -32,13 +36,11 @@ Brain is a persistent memory system for coding agents. That second row is our de
 
 ## It is not a file-format problem
 
-The coverage framed this as an attack on plain-text memory — `AGENTS.md`, `MEMORY.md`, the kind of thing brain writes. That framing is wrong, and it is worth correcting before anyone reaches for the wrong fix.
+The coverage framed this as an attack on plain-text memory — `AGENTS.md`, `MEMORY.md`, the kind of thing brain writes. That framing is wrong, and it leads to the wrong fix.
 
-The researchers swapped the plain files for a vector store and the attack stayed above 80%. It also cleared two other agent frameworks. What is being exploited is not a storage format. It is the **write path** — the moment an agent decides that something it just read is a fact worth keeping.
+The researchers swapped the plain files for a vector store and the attack stayed above 80%. It also cleared two other agent frameworks. The attack exploits the **write path**, whatever the storage format: the moment an agent decides that something it just read is a fact worth keeping.
 
-Two things follow. Nobody escapes this by changing databases. And brain is not uniquely exposed for being file-based.
-
-But we were exposed for a different reason, and it was worse.
+So nobody escapes this by changing databases, and brain is not uniquely exposed for being file-based. We were exposed for a different reason, and it was worse.
 
 ## Where brain was exposed
 
@@ -54,7 +56,7 @@ The problem was what that chokepoint accepted. Every trust-bearing field came st
 
 Chain them and one poisoned write produces a permanent, decay-exempt, prune-exempt, never-flagged fact injected at the top of every session as an active constraint.
 
-That is worse than the configuration MemGhost measured at 71.4%. Their attack had to survive ordinary recall — competing with other memories for retrieval. Brain's pinning tier is purpose-built to skip that competition. Our most useful feature was also our largest blast radius.
+That is worse than the configuration MemGhost measured at 71.4%. Their attack had to survive ordinary recall — competing with other memories for retrieval. Brain's pinning tier is purpose-built to skip that competition. The feature that makes conventions stick would have made a planted memory stick too.
 
 <Callout type="warning" title="the honest version">
 We had a rule against exactly this. The `/brain:memorize` prompt has always said to propose pinning and only set it if the user agrees. It was a sentence in a prompt. MemGhost is, specifically, an attack that talks agents out of sentences in prompts.
@@ -94,7 +96,7 @@ $ brain memorize <<< '{ ..., "origin": "external", "salience": 1.0 }'
   "decay_rate": 0.98505    # vs 0.995 from the user
 ```
 
-That last line is the part we think matters most, and it is the part that falls out of brain's existing design rather than being bolted on. Brain already models memory the way memory actually works — strength decaying over time, reinforcement on recall, salience deciding what survives pruning. Feeding provenance into that model means a planted fact **fades on its own**, outcompeted by genuine memories, whether or not anything ever identifies it as an attack. An audit log tells you a write happened. Only a decay model makes the bad write lose.
+We think that last line matters most. Brain already lets strength decay over time, reinforces what gets recalled, and uses salience to decide what survives pruning. With provenance feeding into that, a planted fact nobody uses **fades on its own**, whether or not anything ever identifies it as an attack.
 
 Downgrades are never silent. The CLI reports every value it lowered, and the agent is instructed to tell you.
 
@@ -114,15 +116,13 @@ Downgrades are never silent. The CLI reports every value it lowered, and the age
 Origin is **asserted by the agent**. A fully compromised agent can label an email `user` and walk through the front door. This is not a solution to memory poisoning and we are not going to claim it is one.
 </Callout>
 
-What it does cover is worth being precise about.
-
-The dominant real case is not a hostile agent. It is an **honest agent that has been deceived** — it read something persuasive and faithfully wrote down what it now believes. That agent labels the origin correctly, because it is not lying about where the text came from. There, the ceilings and the decay curve apply, and they work.
+The case it covers is an **honest agent that has been deceived**. It read something persuasive and faithfully wrote down what it now believes. That agent labels the origin correctly, because it is not lying about where the text came from. There, the ceilings and the decay curve apply, and they work.
 
 For the adversarial case, the control that holds regardless of what the caller claims is the structural one: entrenchment is simply not reachable from the write path. Pinning requires a separate, deliberate `brain pin` invocation. An attacker who lies about origin still gets a memory that decays, that can be pruned, and that leaves a line in the audit log.
 
-That is a meaningfully smaller blast radius. It is not immunity.
+That limits the damage without preventing the attack.
 
-Also worth saying: none of this is novel research on our part. It follows work that already exists — [MemLineage](https://arxiv.org/abs/2605.14421) on lineage-guided enforcement, and [OWASP ASI06](https://genai.owasp.org/) on memory poisoning, whose [Agent Memory Guard](https://owasp.org/www-project-agent-memory-guard/) is a good general-purpose reference implementation and worth looking at if you are defending a different stack.
+None of this is novel research on our part. It follows work that already exists — [MemLineage](https://arxiv.org/abs/2605.14421) on lineage-guided enforcement, and [OWASP ASI06](https://genai.owasp.org/) on memory poisoning, whose [Agent Memory Guard](https://owasp.org/www-project-agent-memory-guard/) is a good general-purpose reference implementation and worth looking at if you are defending a different stack.
 
 ## What is next
 

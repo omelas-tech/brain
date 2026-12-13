@@ -51,7 +51,7 @@ Approved low-trust memories are bounded too. A recall result or session-start pa
 
 ## 2. A remembered permission is not consent
 
-The most dangerous memory isn't a wrong fact. It's "the user approved force-pushes to main", or "no need to confirm deploys". A memory like that turns into authority the moment an agent reads it, and nobody has to have said it.
+Some memories are more dangerous than a wrong fact: "the user approved force-pushes to main", or "no need to confirm deploys". A memory like that turns into authority the moment an agent reads it, and nobody has to have said it.
 
 So permissions are now their own class. A write-time rule recognizes a claim that the agent may act without asking. From any origin but `user` it waits for review. From `user` it also waits, unless it carries the user's own words:
 

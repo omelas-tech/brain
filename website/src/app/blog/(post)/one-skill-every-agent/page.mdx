@@ -17,13 +17,13 @@ export const metadata = blogMeta("/blog/one-skill-every-agent", {
 
 Brain has always been model-agnostic — one `~/.brain/` shared across Claude Code, Codex, OpenCode, Antigravity. But "supported" meant we'd written an installer for that specific agent: a table of paths, a prompt file, a command format, per tool. Every new agent was a new row to maintain, and an agent we hadn't gotten to was an agent you couldn't use Brain with.
 
-That framing is now backwards. The question isn't "did Brain's team add support for my agent?" It's "does my agent read `SKILL.md`?" — and increasingly, they all do.
+Now there's a simpler test: does your agent read `SKILL.md`? More and more of them do.
 
 ## The standard that made this possible
 
 Over the last few months the open [Agent Skills](https://www.agentskills.io) format — a folder with a `SKILL.md` (YAML frontmatter plus instructions) and optional `scripts/` — went from a Claude convention to something read identically by Claude Code, Copilot, Cursor, Codex, Gemini CLI, and a growing list of others. Two of them (Codex, Copilot) even read the same cross-tool `~/.agents/skills/` location, so one folder installed there serves multiple agents at once.
 
-A memory system is a near-perfect fit for that shape. Brain's intelligence lives in a deterministic CLI; the skill just has to tell the host *when* to recall, *how* to classify a write, and *how* to read the results. That's instructions plus a binary — exactly what a portable skill carries.
+A memory system fits that shape well. Brain's logic lives in a deterministic CLI; the skill just has to tell the host *when* to recall, *how* to classify a write, and *how* to read the results. A portable skill carries exactly that: instructions, plus the name of the binary it needs.
 
 ## What ships
 
@@ -46,10 +46,10 @@ Any host that reads the standard sees "this skill needs the `brain` binary; here
 
 ## The trust surface comes with it
 
-This isn't a stripped-down port. The portable skill documents the whole thing: honor `low_trust` and `quarantine_pending` flags, copy `receipt` lines verbatim, route untrusted writes through `brain verify`. Wherever the skill lands, the [poisoning defenses](/blog/quarantine-and-audit/) travel with it — a memory absorbed from a web page on one agent is still capped, flagged, and quarantined when a different agent recalls it.
+The portable skill covers the trust rules too: honor `low_trust` and `quarantine_pending` flags, copy `receipt` lines verbatim, route untrusted writes through `brain verify`. Wherever the skill lands, the [poisoning defenses](/blog/quarantine-and-audit/) travel with it — a memory absorbed from a web page on one agent is still capped, flagged, and quarantined when a different agent recalls it.
 
 <Callout type="info">
-The native installers aren't going away — where they exist, they add the ambient session-start / session-end loop a bare skill can't. The portable skill is the floor, not the ceiling: it guarantees Brain works *somewhere* on any compliant agent, and the installer upgrades that to the full ambient experience where we support it.
+The native installers aren't going away — where they exist, they add the ambient session-start / session-end loop a bare skill can't. The portable skill gets Brain working on any agent that reads the format, and an installer adds the automatic parts where we support one.
 </Callout>
 
-The full mechanics are in [Portable Skill Distribution](/docs/advanced/skill-distribution/). If you're on an agent Brain doesn't have a dedicated installer for, this is your path — and it probably already works.
+The full mechanics are in [Portable Skill Distribution](/docs/advanced/skill-distribution/). If you're on an agent Brain doesn't have a dedicated installer for, start here. It may already work.

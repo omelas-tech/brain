@@ -19,7 +19,7 @@ Brain's whole premise is that [forgetting is a feature](/blog/introducing-brain-
 
 It does not handle the memory that was true on Monday and false on Wednesday.
 
-"We deploy to Heroku" isn't low-salience noise that should quietly fade — it's a load-bearing fact you referenced constantly, right up until you migrated to Fly.io. Decay works on *disuse*. This is a different axis: *disproof*. A frequently-used, high-strength memory can become exactly wrong, and strength-based ranking will keep surfacing it with confidence precisely because it used to matter.
+"We deploy to Heroku" is a fact you relied on constantly, right up until you migrated to Fly.io. Decay works on *disuse*, and this memory was never out of use. It was *disproved*. A frequently used, high-strength memory can become exactly wrong, and strength-based ranking will keep surfacing it with confidence precisely because it used to matter.
 
 ## Decay is time-based; this is truth-based
 
@@ -36,16 +36,16 @@ Brain stamps `superseded_by` on the old memory — in both its index entry and i
 
 ## Demote, don't delete
 
-The obvious move is to delete the old fact. Brain doesn't, and the reason is the interesting part.
+The obvious move is to delete the old fact. Brain keeps it, because people ask about the past.
 
-"Where do we deploy?" — the answer is Fly.io, and the superseded Heroku memory must never outrank it. But "didn't we used to be on Heroku?" is a real question with a real answer, and a deleted memory can't answer it. So a superseded memory is **strongly demoted, not excluded**: the recall engine multiplies its score down far enough that the successor always wins, but not to zero. It still surfaces when nothing else is relevant, and it carries `superseded_by` so the agent frames it correctly — "that was true until we moved to Fly.io" — instead of presenting a corpse as current.
+"Where do we deploy?" — the answer is Fly.io, and the superseded Heroku memory must never outrank it. But "didn't we used to be on Heroku?" is a real question with a real answer, and a deleted memory can't answer it. So a superseded memory is **strongly demoted, not excluded**: the recall engine multiplies its score down far enough that the successor always wins, but not to zero. It still surfaces when nothing else is relevant, and it carries `superseded_by` so the agent frames it correctly — "that was true until we moved to Fly.io" — instead of presenting it as current.
 
 <Callout type="info">
-This is the axis the memory-benchmark field has been converging on — temporal validity, "true-then / true-now" — and it's where a plain vector store struggles most: cosine similarity has no notion of one fact retiring another. A superseded memory and its successor look nearly identical to an embedding; the difference is a relationship, not a distance.
+This is the axis the memory-benchmark field has been converging on — temporal validity, "true-then / true-now" — and it's where a plain vector store struggles most: cosine similarity has no notion of one fact retiring another. A superseded memory and its successor look nearly identical to an embedding; what separates them is a relationship, which distance can't express.
 </Callout>
 
-## It falls out of contradiction handling
+## Sleep proposes it for you
 
-You rarely have to think about `supersedes` by hand. When `brain sleep` consolidates, it already looks for memories that overlap. Now it distinguishes two cases: memories that are *compatible* get merged as before; memories that *contradict* get proposed as a supersession instead of silently averaged into mush. Brain never auto-resolves a contradiction — it surfaces the pair and lets you decide — but when you do decide, "the new one replaces the old" is now a first-class, recorded outcome rather than a delete-and-hope.
+You rarely have to think about `supersedes` by hand. When `brain sleep` consolidates, it already looks for memories that overlap. Now it distinguishes two cases: memories that are *compatible* get merged as before; memories that *contradict* get proposed as a supersession instead of silently averaged into mush. Brain never auto-resolves a contradiction — it surfaces the pair and lets you decide — but when you do decide, "the new one replaces the old" is now recorded, where before you could only delete the old one.
 
-Details in the [memorize](/docs/commands/memorize/) command docs. It's a small addition with an outsized effect on one specific, corrosive failure: an agent that's confidently, fluently wrong because it remembers something that used to be right.
+Details in the [memorize](/docs/commands/memorize/) command docs. It's a small addition aimed at one failure: an agent that is confidently wrong because it remembers something that used to be right.

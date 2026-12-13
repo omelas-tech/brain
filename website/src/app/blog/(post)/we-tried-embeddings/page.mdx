@@ -15,7 +15,7 @@ export const metadata = blogMeta("/blog/we-tried-embeddings", {
 
 # We tried to add embeddings. Our own benchmark said no.
 
-There is no embedding model in Brain. That is not a purity stance about dependencies — it is a result. We built the arm, ran it, and it lost.
+There is no embedding model in Brain, because we built one into our benchmark, ran it, and it lost.
 
 Claims like that are cheap to assert and annoying to verify, so here is the whole experiment, including the parts that don't flatter us.
 
@@ -59,13 +59,13 @@ Retrieval only. No agent, no generation, no LLM judge, no API spend — just Rec
 
 Read the third row and then the fourth. Plain cosine loses outright — R@10 of zero, nothing in the top ten. Given the prefixes it expects, the model climbs back to parity on two of the three oracles and still loses the third, **rank 8 against rank 1**.
 
-That is the entire case. Not a rout — a tie on two, a loss on the one that matters most, in exchange for a model download, a new runtime dependency, and non-determinism.
+So embeddings tied on two and lost the third, in exchange for a model download, a new runtime dependency, and non-determinism.
 
 ## Three things this says
 
 **1. The semantic stream doesn't pay for itself here.** This was the decision gate for adding one to the production scorer, and it reads *no*. If dense had won even narrowly we'd have shipped it and eaten the dependency.
 
-**2. Our own clever relevance function bought nothing.** `brain-bm25` is rank-identical to plain BM25 — the title-3×, tags-2× field weighting and the stemmer changed not a single position. That is humbling, and it is also useful: whatever advantage the full brain shows over these baselines is *not* coming from the relevance function. It comes from decay, spreading activation, context matching, and pinning. That is where the moat is, and now we know to aim the ablations there instead of tuning term weights.
+**2. Our own clever relevance function bought nothing.** `brain-bm25` is rank-identical to plain BM25 — the title-3×, tags-2× field weighting and the stemmer changed not a single position. That is humbling, and it is also useful: whatever advantage the full brain shows over these baselines is *not* coming from the relevance function. It comes from decay, spreading activation, context matching, and pinning. So that's where our next ablations should go, instead of into tuning term weights.
 
 **3. The convenient baseline is a trap.** We'd have looked much better publishing `vector-baseline` as "vector search" and moving on. It would also have been false.
 
@@ -75,7 +75,7 @@ That is the entire case. Not a rout — a tie on two, a loss on the one that mat
 **n=1 query, one scenario, synthetic distractors.** This is a pilot, not a settled finding. The prior moved; it did not close.
 </Callout>
 
-The honest limits are worth naming precisely, because they're also the roadmap. One query is one query. The distractors are generated, and generated text may be lexically distinctive in ways real memories aren't — which would flatter BM25. And the query here is fairly literal; we'd expect dense to close ground on paraphrase-heavy asks where the vocabulary genuinely diverges.
+One query is one query. The distractors are generated, and generated text may be lexically distinctive in ways real memories aren't — which would flatter BM25. And the query here is fairly literal; we'd expect dense to close ground on paraphrase-heavy asks where the vocabulary genuinely diverges.
 
 If you have a corpus where a real embedding model clearly wins, we want it. The result that changes the product is the one that goes against it.
 
@@ -95,4 +95,8 @@ Everything is in [the benchmark directory](https://github.com/omelas-tech/brain/
 
 The version of this post we expected to write ended with "…and so we added a hybrid retriever." Instead the measurement sent us back to the mechanisms that were already earning their place: [truth-based invalidation](/blog/when-a-memory-stops-being-true/) so a stale fact stops being served as current, [provenance weighting](/blog/provenance-memory-poisoning/) so a fact scraped off a web page can't outrank one you stated, and the association graph that pulls in what you didn't think to ask for.
 
-None of those are retrieval-relevance problems. Which, in hindsight, is the actual finding: for agent memory, *knowing which fact is still true and where it came from* turns out to matter more than measuring how close two sentences are.
+None of those are about measuring how close two sentences are. They're about knowing which fact is still true and where it came from.
+
+<Callout type="info" title="update, December 2026">
+We have since found where keyword search struggles: remarks that matter later in a conversation that never mentions them. We fixed much of that [by changing what gets saved](/blog/finding-the-memory/). Embeddings haven't been tested on those samples yet, and they'd be a fairer test than the one above.
+</Callout>
