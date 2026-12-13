@@ -1,37 +1,30 @@
 import Callout from "@/app/components/docs/Callout";
-
 import { blogMeta } from "@/lib/blog";
 
 export const metadata = blogMeta("/blog/introducing-brain-memory", {
-  title: "Introducing Brain Memory: a memory system that forgets on purpose",
+  title: "Introducing Brain Memory: file-based agent memory that models forgetting",
   description:
-    "AI agents start every session at zero. The usual fixes treat memory as storage plus search. Brain models it the way remembering actually works — decay, reinforcement, association — in plain files you can read.",
+    "Brain Memory stores an AI agent's memories as Markdown files and ranks them by relevance, decayed strength and context. This article describes the design, the research behind it, the first benchmark results and the known limits.",
   publishedTime: "2026-07-26",
 });
 
 <div className="mb-10 font-mono text-[12px] text-[var(--text-tertiary)]">
-  <span className="text-[var(--accent-text)]">Introduction</span> · 26 July 2026 · 9 min
+  <span className="text-[var(--accent-text)]">Introduction</span> · 26 July 2026 · 5 min
 </div>
 
-# Memory that forgets on purpose
+# Introducing Brain Memory: file-based agent memory that models forgetting
 
-<Callout type="info" title="update, December 2026">
-This post describes the first public release. The benchmark below has since been replaced by public ones: [93.4% on LongMemEval-S](/docs/benchmarks/longmemeval/) and [LoCoMo-Plus](/docs/benchmarks/locomo-plus/). Maintenance now runs only when you ask for it.
+<Callout type="info" title="revised 13 December 2026">
+This article describes the first public release of 26 July 2026. It was revised to add references and to correct the description of one benchmark baseline. The internal results reported below have since been superseded by public benchmarks: [LongMemEval-S](/docs/benchmarks/longmemeval/) and [LoCoMo-Plus](/docs/benchmarks/locomo-plus/).
 </Callout>
 
-Your coding agent is good at its job and has no idea who you are. Every session starts at zero. You re-explain that the project uses Postgres, that you commit straight to main, that the Mongo prototype was abandoned in March and please stop suggesting it.
+An AI coding agent does not retain project decisions between sessions unless they are stored and supplied again. Two approaches are common. The first places more material in the context window, although language models use long contexts unevenly: accuracy falls when the relevant passage lies in the middle of the input [[1]](https://arxiv.org/abs/2307.03172). The second stores facts in an index and retrieves those most similar to the current query. Similarity alone does not indicate whether a fact is still in use, still true or trustworthy.
 
-There are two standard fixes. You can put more in the context window, which is expensive and gets worse as the window fills. Or you can add a vector database, a flat store where every fact is equally true and equally permanent, ranked by how close it sits to your phrasing.
+Brain Memory adds those signals. It is an open-source memory system that stores each memory as a file and ranks memories by relevance, decayed strength, context and salience [[2]](https://github.com/omelas-tech/brain/blob/main/src/scorer.js).
 
-Both treat memory as storage plus search, and remembering involves more than that.
+## Storage format
 
-Human memory decays unless it's used. It gets stronger each time you retrieve it, and stronger still if the gap since the last retrieval was long. Recalling one thing drags associated things along with it. What matters resists forgetting; what doesn't, fades. So forgetting does useful work: **it decides what ranks first.**
-
-Brain Memory models that, in plain files.
-
-## What it actually is
-
-A directory tree in `~/.brain/`. Every memory is a Markdown file with YAML frontmatter:
+Memories are Markdown files with YAML frontmatter, held in a directory tree at `~/.brain/` [[3]](https://brainmemory.ai/docs/reference/memory-format/):
 
 ```yaml
 ---
@@ -49,97 +42,85 @@ related: ["mem_20260408_77b2de"]
 ---
 
 # Postgres over Mongo for the primary store
-...
 ```
 
-No database. No server. No embeddings. No API key. The tree itself carries meaning — `professional/companies/acme/projects/` tells an agent where it is before a single word is read — and subdirectories get created on demand rather than defined up front.
+The local installation requires no database, server, embedding model or API key. Because the store consists of text files, its contents can be read, searched, corrected and placed under version control with standard tools.
 
-Which means you can `cd` into your agent's memory, `grep` it, read it in any editor, and put it under version control to watch what your agent believed change over time. If you disagree with something it remembered, you can open the file and fix it.
+## Design principles and their sources
 
-## Forgetting, concretely
+The design borrows from research on human memory. These are engineering analogies: the cited studies motivate the mechanisms, but they do not establish that the same parameters are optimal for software agents.
 
-Every memory has a strength and a per-memory decay rate:
+**Decay.** Retention declines with time since learning, a result first reported by Ebbinghaus and replicated in 2015 [[4]](https://doi.org/10.1371/journal.pone.0120644). Anderson and Milson argue that such forgetting is adaptive, because the availability of a memory tracks the probability that it will be needed [[5]](https://doi.org/10.1037/0033-295X.96.4.703). Brain applies the same reasoning to ranking:
 
 ```
 effective_strength = strength × (decay_rate ^ days_since_access)
 ```
 
-Recall it, and it gets a boost. The boost is larger when more time has passed since the last recall, following the spacing effect: cramming produces diminishing returns. Each recall also improves the memory's resistance to future decay. Memories that keep proving useful become nearly permanent; a passing observation from April quietly stops competing for attention.
+**Reinforcement.** Retrieving information improves its later retention [[6]](https://doi.org/10.1111/j.1467-9280.2006.01693.x), and a meta-analysis covering 839 assessments supports spacing practice over time instead of massing it [[7]](https://doi.org/10.1037/0033-2909.132.3.354). In Brain, each recall raises a memory's strength. The increase grows with the interval since the previous recall, up to a limit reached after three days, and shrinks as recalls accumulate [[2]](https://github.com/omelas-tech/brain/blob/main/src/scorer.js).
 
-Different kinds of memory behave differently, as they do in people:
+**Association.** In the spreading-activation account of semantic memory, activating one concept partially activates those linked to it [[8]](https://doi.org/10.1037/0033-295X.82.6.407). Brain keeps weighted links between memories, so recalling one can surface related ones.
 
-| Cognitive type | Behaviour |
+**Context.** Recall is better when the retrieval context matches the learning context [[9]](https://doi.org/10.1111/j.2044-8295.1975.tb01468.x). Brain records the project and task in which a memory was stored and favours memories from a matching context.
+
+**Maintenance.** The synaptic homeostasis hypothesis proposes that sleep rescales synaptic strength after learning [[10]](https://doi.org/10.1016/j.neuron.2013.12.025). Brain's optional maintenance cycle similarly rescales strengths, merges overlapping memories and archives weak ones [[11]](https://brainmemory.ai/docs/advanced/sleep-cycle/). It runs only on request.
+
+Two further values affect retention and presentation. Memories with a salience of 0.7 or higher are exempt from automatic pruning, and memories with low confidence are flagged at recall [[12]](https://brainmemory.ai/docs/concepts/salience-confidence/).
+
+## Features without a biological counterpart
+
+- **Pinned memories** load in every session and do not decay. They are intended for standing conventions [[13]](https://brainmemory.ai/docs/concepts/pinned-memory/).
+- **Procedural skills** store repeated workflows. The agent first sees an index of names and descriptions and loads a full skill only when a task requires it [[14]](https://brainmemory.ai/docs/concepts/procedural-skills/).
+- **Receipts** identify the memory behind an answer, for example `◉ memory: "brain repo: commit directly to main" (preference, 2mo ago)`. The retrieval engine generates the receipt text [[15]](https://github.com/omelas-tech/brain/blob/main/src/receipt.js). A model could still write a false one, so since version 0.5.0 a hook checks cited receipts against the memories actually shown [[16]](https://github.com/omelas-tech/brain/blob/main/src/surfaced.js).
+
+## Initial evaluation
+
+The first evaluation, dated 26 June 2026, covered five scenarios with DeepSeek V4 Pro as the agent and a three-model judging panel from other model families [[17]](https://github.com/omelas-tech/brain/blob/main/benchmark/results/REPORT.md). Each arm ran three times. At that sample size, differences in token use are directional and not statistically significant.
+
+| Scenario | Outcome |
 |---|---|
-| **Episodic** | Event-specific. Starts strong, fades fast — details go, the lesson stays |
-| **Semantic** | Abstracted knowledge. Stable, default decay |
-| **Procedural** | Skills and workflows. Starts weaker, then decays extremely slowly once established |
+| Retrieval among 1,000 distractors | Brain passed 3 of 3 at 3,199 tokens per success. BM25 and the vector baseline passed 0 of 3. |
+| Decision made across three sessions | Brain and BM25 both passed 3 of 3. Brain used fewer tokens (1,871 against 2,721). |
+| Skill loading | Loading one relevant skill passed 3 of 3 with about 31% fewer tokens than loading all skills. |
+| Contradicting conventions | No benefit. Brain passed 2 of 3, as did the arm without memory. A chronological dump passed 3 of 3. |
+| Abstention | No benefit. The model declined to invent an answer with or without Brain. |
 
-Two scores sit on top. **Salience** is how much a memory matters — anything at or above 0.7 is never auto-pruned. **Confidence** is how sure the agent is, and low-confidence memories get flagged at recall rather than presented as fact.
+Two qualifications apply. First, the vector baseline was a hashed bag-of-words model, not a trained embedding model [[18]](https://github.com/omelas-tech/brain/blob/main/benchmark/harness/retrievers/vector-baseline.js), so this result does not show that Brain outperforms embedding-based retrieval. A [later pilot](/blog/we-tried-embeddings/) tested a trained model. Second, supplying the whole corpus also solved the first scenario, at 5,856 to 20,689 tokens per success.
 
-## Recall is more than search
+The suite was repeated in November with ten runs per arm on another model. Those [results](/blog/three-wins-two-ties-one-null/) should be preferred.
 
-When brain retrieves, it scores on relevance *and* decayed strength *and* how well the current session's context matches the context the memory was encoded in *and* salience. It also does four things a vector store doesn't.
+## Known limits
 
-**Spreading activation.** Memories are linked by weighted edges. Recalling A surfaces linked B and C, the way one thought pulls another along. And links strengthen through use: memories retrieved together become more tightly bound, which is Hebbian learning, more or less.
+- **Memory poisoning.** A system that stores what an agent reads can be given false information. The exposure and the first countermeasures are described in a [separate article](/blog/provenance-memory-poisoning/).
+- **Vocabulary.** Recall matches words. A memory phrased differently from the query may be missed, as the [LoCoMo-Plus analysis](/blog/finding-the-memory/) shows.
+- **Encryption.** The local plugin keeps memories on the user's machine. The optional hosted service, Brain Cloud, encrypts memories at rest with server-held keys and is therefore not zero-knowledge [[19]](https://brainmemory.ai/security/).
 
-**A pinned tier.** Some facts shouldn't have to win a relevance contest — your conventions, your stack, how you like commits written. Pin them and they load every session, bypassing recall, exempt from decay.
-
-**Procedural skills.** Repeated workflows get abstracted into reusable `SKILL.md` files with progressive disclosure: the agent sees an index of what it knows how to do, and loads the full body only when a task matches.
-
-**A sleep cycle.** A nine-phase maintenance pass does replay, synaptic downscaling to stop strength inflation, consolidation of weak related memories into stronger combined ones, crystallization of episodic memories into semantic principles, pruning, and review scheduling.
-
-## Memory you can see fire
-
-Every recalled memory carries a receipt, minted by the retrieval engine:
-
-```
-◉ memory: "brain repo: commit directly to main" (preference, 2mo ago)
-```
-
-When a memory shapes an answer, the agent ends with that line. You see exactly which memory did it, how old it was, and how confident the system is — so when an answer is wrong you can tell whether the reasoning failed or a stale memory misled it. Because receipts are minted by the engine and not by the model, one can't exist for a memory that wasn't actually retrieved.
-
-## Does it work?
-
-We ran a preregistered benchmark: five scenarios, real retriever baselines (BM25 and a local vector store), a no-memory floor, an oracle ceiling, and ablations of brain's own features, graded by a cross-family judge panel.
-
-<Callout type="warning" title="read this before the numbers">
-  n=3 per arm. Token differences are **directional, not statistically significant** at that sample size. The pass-rate gradient is the result. Two of five scenarios are honest nulls, reported rather than dropped.
-</Callout>
-
-It helped most when there was noise. Under a haystack of 1,000 distractor memories, brain was the only retrieval method whose results let the model succeed — BM25 managed Recall@5 of 0.33, the vector store 0.00, and both failed the task. Brain retrieved enough to pass 100%, at **3,199 tokens per success — below the oracle's 3,572**, and a fraction of the 20,689 it took to brute-force the same answer by dumping 60k of context.
-
-On procedural skills, loading just the one relevant skill passed 100% at ~31% fewer tokens than loading every skill body. On multi-session continuity, brain passed at the lowest token cost of any real memory arm — behind only the synthetic oracle — though plain BM25 also passed there, so the edge was efficiency, not correctness.
-
-Elsewhere it didn't help. On the contradiction scenario everything clustered around 67% and a naive chronological dump beat every retriever. On abstention, the base model already declined to invent an answer, and brain changed nothing — while a noisy keyword retriever actively made it worse.
-
-[Full results, raw JSON, and the preregistration](/docs/benchmarks/results) are public.
-
-## Getting started
-
-Local-first, free, no account — memories are files on your machine:
+## Installation
 
 ```bash
 npm i -g brain-memory
 ```
 
-That covers Claude Code, Codex CLI, OpenCode, Copilot CLI, Kilo, and Antigravity. There's also a hosted MCP connector that reaches any MCP-capable host, including the Claude and ChatGPT apps, if you want the same brain on web and mobile:
+Brain Memory is available under the MIT licence [[20]](https://github.com/omelas-tech/brain). The [installation guide](/docs/getting-started/installation/) lists the supported agents and the hosted connector.
 
-```bash
-claude mcp add --transport http brain https://mcp.brainmemory.ai/mcp
-```
+## References
 
-After that you rarely type a command. Recall happens at session start, the agent proposes what to memorize at session end, and session start tells you when maintenance is due.
-
-<Callout type="info" title="where your memories live">
-  The plugin is local-first: `~/.brain/` on your machine, nothing leaves it. Sync is always manual, never automatic — push to any private Git repo, or export to a single portable file, both optionally end-to-end encrypted with a passphrase only you hold. The optional hosted Brain Cloud is different: it encrypts memories at rest with **server-held keys**, so it is not zero-knowledge. We spell that out on the [security page](/security) rather than blur it.
-</Callout>
-
-## The part we got wrong
-
-A memory system that writes down what an agent learns is also a system that can be taught something false. Research published this month showed a single email can plant a persistent false memory in a coding agent, and brain's pinned tier — the feature that makes conventions stick — was the worst possible landing spot for one.
-
-We shipped a fix, and wrote up [both the exposure and its limits](/blog/provenance-memory-poisoning). If you're evaluating anything in this space, that post is probably more useful than this one.
-
----
-
-Brain Memory is MIT-licensed and open source. [GitHub](https://github.com/omelas-tech/brain) · [Docs](/docs) · [Benchmarks](/docs/benchmarks/results)
+1. Liu, N. F., et al. (2023). *Lost in the Middle: How Language Models Use Long Contexts*. arXiv:2307.03172. [https://arxiv.org/abs/2307.03172](https://arxiv.org/abs/2307.03172)
+2. Brain Memory. Ranking implementation, `src/scorer.js`. [https://github.com/omelas-tech/brain/blob/main/src/scorer.js](https://github.com/omelas-tech/brain/blob/main/src/scorer.js)
+3. Brain Memory. *Memory format*. [https://brainmemory.ai/docs/reference/memory-format/](https://brainmemory.ai/docs/reference/memory-format/)
+4. Murre, J. M. J., & Dros, J. (2015). Replication and Analysis of Ebbinghaus' Forgetting Curve. *PLOS ONE*, 10(7), e0120644. [https://doi.org/10.1371/journal.pone.0120644](https://doi.org/10.1371/journal.pone.0120644)
+5. Anderson, J. R., & Milson, R. (1989). Human memory: An adaptive perspective. *Psychological Review*, 96(4), 703–719. [https://doi.org/10.1037/0033-295X.96.4.703](https://doi.org/10.1037/0033-295X.96.4.703)
+6. Roediger, H. L., & Karpicke, J. D. (2006). Test-Enhanced Learning. *Psychological Science*, 17(3), 249–255. [https://doi.org/10.1111/j.1467-9280.2006.01693.x](https://doi.org/10.1111/j.1467-9280.2006.01693.x)
+7. Cepeda, N. J., Pashler, H., Vul, E., Wixted, J. T., & Rohrer, D. (2006). Distributed practice in verbal recall tasks: A review and quantitative synthesis. *Psychological Bulletin*, 132(3), 354–380. [https://doi.org/10.1037/0033-2909.132.3.354](https://doi.org/10.1037/0033-2909.132.3.354)
+8. Collins, A. M., & Loftus, E. F. (1975). A spreading-activation theory of semantic processing. *Psychological Review*, 82(6), 407–428. [https://doi.org/10.1037/0033-295X.82.6.407](https://doi.org/10.1037/0033-295X.82.6.407)
+9. Godden, D. R., & Baddeley, A. D. (1975). Context-dependent memory in two natural environments: On land and underwater. *British Journal of Psychology*, 66(3), 325–331. [https://doi.org/10.1111/j.2044-8295.1975.tb01468.x](https://doi.org/10.1111/j.2044-8295.1975.tb01468.x)
+10. Tononi, G., & Cirelli, C. (2014). Sleep and the Price of Plasticity. *Neuron*, 81(1), 12–34. [https://doi.org/10.1016/j.neuron.2013.12.025](https://doi.org/10.1016/j.neuron.2013.12.025)
+11. Brain Memory. *Sleep cycle*. [https://brainmemory.ai/docs/advanced/sleep-cycle/](https://brainmemory.ai/docs/advanced/sleep-cycle/)
+12. Brain Memory. *Salience and confidence*. [https://brainmemory.ai/docs/concepts/salience-confidence/](https://brainmemory.ai/docs/concepts/salience-confidence/)
+13. Brain Memory. *Pinned memory*. [https://brainmemory.ai/docs/concepts/pinned-memory/](https://brainmemory.ai/docs/concepts/pinned-memory/)
+14. Brain Memory. *Procedural skills*. [https://brainmemory.ai/docs/concepts/procedural-skills/](https://brainmemory.ai/docs/concepts/procedural-skills/)
+15. Brain Memory. Receipt generation, `src/receipt.js`. [https://github.com/omelas-tech/brain/blob/main/src/receipt.js](https://github.com/omelas-tech/brain/blob/main/src/receipt.js)
+16. Brain Memory. Record of surfaced memories, `src/surfaced.js`. [https://github.com/omelas-tech/brain/blob/main/src/surfaced.js](https://github.com/omelas-tech/brain/blob/main/src/surfaced.js)
+17. Brain Memory. *Benchmark report, 26 June 2026*. [https://github.com/omelas-tech/brain/blob/main/benchmark/results/REPORT.md](https://github.com/omelas-tech/brain/blob/main/benchmark/results/REPORT.md)
+18. Brain Memory. Hashed vector baseline, `vector-baseline.js`. [https://github.com/omelas-tech/brain/blob/main/benchmark/harness/retrievers/vector-baseline.js](https://github.com/omelas-tech/brain/blob/main/benchmark/harness/retrievers/vector-baseline.js)
+19. Brain Memory. *Security*. [https://brainmemory.ai/security/](https://brainmemory.ai/security/)
+20. Brain Memory. Source code and licence. [https://github.com/omelas-tech/brain](https://github.com/omelas-tech/brain)

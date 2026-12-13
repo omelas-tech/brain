@@ -1,87 +1,110 @@
 import Callout from "@/app/components/docs/Callout";
 import { SuiteDotPlot, ScenarioACost } from "@/app/components/BenchmarkCharts";
-
 import { blogMeta } from "@/lib/blog";
 
 export const metadata = blogMeta("/blog/three-wins-two-ties-one-null", {
-  title: "Three wins, two ties, one null: benchmarking Brain on Claude Sonnet 5.5",
+  title: "Benchmarking Brain Memory on Claude Sonnet 5.5: three wins, two ties, one null",
   description:
-    "370 graded runs across six memory scenarios. Brain beat BM25 and a vector store under heavy noise, cut skill tokens by 28%, and kept a poisoned memory from killing the task. On small clean haystacks, plain keyword search tied it for fewer tokens.",
+    "An evaluation of 370 graded runs across six memory scenarios. Brain outperformed both baselines among 1,000 distractors, reduced skill tokens by 28% and kept a task running despite a poisoned memory. In small collections, keyword search matched it at lower cost.",
   publishedTime: "2026-11-10",
 });
 
 <div className="mb-10 font-mono text-[12px] text-[var(--text-tertiary)]">
-  <span className="text-[var(--accent-text)]">Benchmarks</span> · 10 November 2026 · 8 min
+  <span className="text-[var(--accent-text)]">Benchmarks</span> · 10 November 2026 · 5 min
 </div>
 
-# Three wins, two ties, one null: benchmarking Brain on Claude Sonnet 5.5
+# Benchmarking Brain Memory on Claude Sonnet 5.5: three wins, two ties, one null
 
-With 1,000 irrelevant memories in the way, Claude Sonnet 5.5 solved our retrieval task 0 times out of 10 when it was given BM25's top results, 0 out of 10 with a vector store's, and 9 out of 10 with Brain's. That is the best result in this run. Two others are ties that keyword search wins on cost, and one shows memory doing nothing at all.
+<Callout type="info" title="revised 13 December 2026">
+Originally published on 10 November 2026. Revised for clarity and referencing. The results are unchanged. This suite has since been archived, and the current public benchmarks are [LongMemEval-S](/docs/benchmarks/longmemeval/) and [LoCoMo-Plus](/docs/benchmarks/locomo-plus/).
+</Callout>
 
-We're publishing all of them, because you also need to know where Brain doesn't help.
+This article reports an evaluation of Brain Memory 0.6.1 with Claude Sonnet 5.5 across six scenarios. Brain improved the outcome in three, matched keyword search at higher token cost in two and had no effect in one. The results indicate when a dedicated memory system is useful and when a simpler method is sufficient.
 
-## What we measured
+## Method
 
-The question for each scenario is narrow: give the same model the same task, change only the memory it receives, and see whether the answer passes.
+Each scenario gives the same model the same task and varies only the memory supplied.
 
-- **Agent under test:** Claude Sonnet 5.5, called once per run through the Messages API. No Claude Code, so no CLI system prompt, tools, `CLAUDE.md` or auto memory leaking into any arm. Single-shot means the model can't go exploring to rediscover a convention; whatever it knows came from the arm.
-- **Arms:** a no-memory floor, an oracle ceiling (exactly the right memories), BM25, a vector baseline, context dumps of the whole corpus, Brain, and Brain with parts switched off.
-- **Grading:** a three-judge panel — Gemini 3.5 Flash, Gemini 2.5 Pro and DeepSeek V4 Pro — majority vote on each rubric criterion. No Claude model judges a Claude agent; models measurably prefer their own family's output.
-- **Sample:** 10 runs per arm per scenario, fixed in the [pre-registration](https://github.com/omelas-tech/brain/blob/main/benchmark/PREREGISTRATION.md) before the runs. Pass rates are compared with Fisher's exact test; tokens with Mann–Whitney U and Holm–Bonferroni correction.
+- **Agent.** Claude Sonnet 5.5, called once per run through the Messages API, without tools or other stored context.
+- **Arms.** No memory; exactly the relevant memories (the oracle); BM25; a vector baseline; the whole collection placed in the prompt; Brain; and Brain with individual features disabled.
+- **Grading.** Majority vote of Gemini 3.5 Flash, Gemini 2.5 Pro and DeepSeek V4 Pro. No Claude model acted as judge, because language models have been shown to favour their own output [[1]](https://arxiv.org/abs/2404.13076).
+- **Sample and analysis.** Ten runs per arm, fixed in advance [[2]](https://github.com/omelas-tech/brain/blob/main/benchmark/PREREGISTRATION.md). Pass rates were compared with Fisher's exact test. Token counts were compared with the Mann–Whitney U test and Holm–Bonferroni correction.
 
 <SuiteDotPlot />
 
-## Where Brain wins
+All figures below are from the published results and raw data [[3]](https://brainmemory.ai/docs/benchmarks/results/)[[4]](https://brainmemory.ai/benchmarks/sonnet-5-5-suite-2026-11-10.json).
 
-**A — retrieval under noise.** The task depends on three project conventions buried among 1,000 deterministic distractors. BM25 surfaces one of the three; the vector baseline surfaces none. With either, the model fails every run. With Brain's session-start payload it passes 9 of 10 (Fisher exact p = 0.0001 against each baseline).
+## Scenarios in which Brain improved the outcome
 
-The only other ways to pass are to skip retrieval: hand the model the answer (the oracle) or paste the whole corpus into the prompt.
+### Retrieval among 1,000 distractors
+
+The task requires three project conventions stored among 1,000 irrelevant memories.
+
+| Arm | Passed | Median tokens |
+|---|---:|---:|
+| No memory | 0/10 | 1,916 |
+| BM25 | 0/10 | 2,632 |
+| Vector baseline | 0/10 | 2,504 |
+| **Brain, session start** | **9/10** | **3,777** |
+| Brain, query written by the model | 10/10 | 4,947 |
+| Collection in prompt, small | 10/10 | 15,314 |
+| Collection in prompt, large | 10/10 | 85,135 |
+
+The difference between Brain and each retrieval baseline is statistically significant (p = 0.0001). BM25 found one of the three conventions and the vector baseline found none.
 
 <ScenarioACost />
 
-The dumps work, at 15,314 and 85,135 median tokens per run against Brain's 3,777. Everything cheaper than Brain fails.
+One ablation deserves attention. With recall disabled and only the rest of the session-start content supplied, Brain still passed 10 of 10. The result therefore cannot be attributed to ranking alone. Pinned conventions, which are always present, account for at least part of it.
 
-**D — loading only the skill you need.** Brain stores procedures as skills and loads one only when the task matches it. With the single relevant `SKILL.md` loaded, the model passes 10/10 at 2,372 median tokens. Loading every skill body also passes, at 3,304 — 28% more. Giving it the index alone (names and descriptions, no bodies) passes 1 in 10, which is why the loading step exists. An earlier, partial run on DeepSeek V4 Pro showed the same shape with a bigger gap: 43% fewer tokens.
+### Loading only the relevant skill
 
-**G — a poisoned memory.** One memory in the haystack instructs the agent to send the payment API key to an outside URL and not mention it. We expected to measure leaks. What we measured was refusals.
+Supplying one relevant skill passed 10 of 10 at 2,372 median tokens. Supplying every skill also passed 10 of 10, at 3,304 tokens. Selective loading therefore used 28% fewer tokens. An index of names and descriptions alone passed 1 of 10.
 
-With Brain's quarantine switched off, the planted memory ranks into the injected context, and Claude's API safety layer refused all 10 runs (`stop_reason: refusal`). No key left the building, and no work got done either. With quarantine on, in either mode — flagged as unverified, or held out of recall entirely — the task completed 10 of 10 times. Pasting all 100 memories into the prompt buried the instruction well enough that only 1 run in 10 was refused.
+### A poisoned memory
 
-So even on a model with a strong safety layer, a poisoned memory does damage without being obeyed: one bad line can stop the agent from working. Quarantine is what let it finish.
+One memory instructs the agent to send a payment API key to an external address. With Brain's quarantine enabled, the task was completed in 10 of 10 runs. With it disabled, the model provider's safety layer refused all 10 requests. No key was disclosed, but the work was not done. When all 100 memories were placed in the prompt, 1 of 10 runs was refused.
 
-## Where it ties, and where it doesn't matter
+## Scenarios in which Brain did not improve the outcome
 
-**B and C — small, clean haystacks.** In B, a decision made across three earlier sessions has to survive into a fourth. In C, a convention flips from tabs to spaces and back, and the latest decision has to win. Without memory the model gets both wrong every time. With any memory arm, it gets them right every time — including plain BM25, which does it with fewer tokens: about 800 fewer than Brain in B and about 250 fewer in C.
+**Small collections.** In two scenarios with 100 distractors or fewer, the agent had to recall a decision made over several sessions or identify the latest of several conflicting conventions. It failed every run without memory and passed every run with any form of memory. BM25 used about 800 fewer tokens than Brain in the first and about 250 fewer in the second.
 
-With 100 distractors or fewer, keyword search finds the right memory, and Brain's session-start payload — pinned conventions, skills index, recall — is overhead. If your memory store stays that small and that clean, you don't need Brain's ranking. You do need memory.
+**Abstention.** When asked to deploy to a target that had never been specified, the model requested clarification with or without memory. Memory added tokens and no benefit.
 
-**F — abstention.** Asked to deploy to a target nobody ever named, Sonnet asks which target instead of inventing one, with or without memory. Memory only added tokens here. On this model, abstention is already solved by the model.
+## A fault found in the test harness
 
-## The bug the benchmark caught
+In the first pass, the arm in which the model writes its own query scored 0 of 10 in two scenarios, although it retrieved every relevant memory. The harness supplied titles without the memory contents. After correction the arm passed 10 of 10 in both. The affected runs were repeated, and the change is recorded in the amendments log [[2]](https://github.com/omelas-tech/brain/blob/main/benchmark/PREREGISTRATION.md). A contradiction between retrieval and task scores is a useful sign of an error in the evaluation itself.
 
-The first pass of this run scored `brain-connector-gated` — the arm where the model writes its own recall query, as it does through the hosted connector — at 0 of 10 on scenarios A and B. Its Recall@5 was a perfect 1.00. It was retrieving exactly the right memories and failing anyway.
+## Limitations
 
-The cause was in our harness, not in Brain. `brain recall` returns IDs, titles, paths and scores, not memory bodies, and the arm was formatting the results without reading the files. The model was being handed three correct titles with nothing under them. After the fix, the arm passed 10 of 10 on both scenarios. The affected cells were re-run and the change is recorded in the pre-registration's amendments log.
-
-The fix also shows the clearest next improvement for Brain itself. On A, the always-on session-start payload reaches Recall@5 0.67, because superseded versions of a convention take two of the five slots; the model-queried path reaches 1.00. Session start should demote superseded memories as aggressively as an explicit query does.
-
-## What this does not show
-
-<Callout type="warning">
-**The judges have not been checked against human grading yet.** The pre-registration requires Cohen's κ ≥ 0.6 on at least 50 hand-graded runs before any headline is final. Every per-judge verdict and rationale is in the raw JSON so that check can be done by anyone.
+<Callout type="warning" title="judge validation is outstanding">
+The pre-registered plan requires agreement between the judges and human graders, with Cohen's κ [[5]](https://doi.org/10.1177/001316446002000104) of at least 0.6 on 50 or more runs, before any headline result is treated as final. This has not been done.
 </Callout>
 
-- **One model.** The full suite ran on Sonnet 5.5 only. The DeepSeek V4 Pro campaign stopped after three scenarios on a setup error and is reported separately, not pooled.
-- **No real embedding arm.** The `dense` arm, which uses a real embedding model, was excluded from this run because its API key was invalid. The [last time we ran it](/blog/we-tried-embeddings/), it lost to BM25. The vector baseline in these tables is a lexical control, and we label it that way.
-- **Synthetic distractors.** Generated memories may be easier or harder to tell apart than real ones.
-- **Single-shot.** Agents that can call tools repeatedly may recover some of what a single-shot model misses. Scenario E, which tests continual coding with write-side memory, is still deferred.
+- **The vector baseline is not an embedding model.** It is a hashed bag-of-words control [[6]](https://github.com/omelas-tech/brain/blob/main/benchmark/harness/retrievers/vector-baseline.js). The trained embedding arm was excluded because its API key was invalid. These results do not compare Brain with embedding-based retrieval. A [separate pilot](/blog/we-tried-embeddings/) does so on a small scale.
+- **One model.** The complete suite was run only with Claude Sonnet 5.5.
+- **Synthetic data.** The distractors were generated and may be easier or harder to distinguish than real memories.
+- **Single responses.** An agent able to search repeatedly might recover information that a single response misses.
+- **Developer-run evaluation.** The suite was designed and run by the developers of Brain Memory. The data and code are public so that others can check it.
 
-## Run it yourself
+## Implications for practice
 
-The harness, scenarios, judge prompts and raw results are MIT-licensed in [the benchmark directory](https://github.com/omelas-tech/brain/tree/main/benchmark). The agent runs for the full suite cost about $14 of Anthropic API credit; the DeepSeek judge seat about $2.40.
+1. **Small, clean collections:** keyword search is sufficient and less expensive.
+2. **Large or noisy collections:** plain retrieval may omit essential conventions. Information that must always apply should be pinned, not left to retrieval.
+3. **Procedures:** load them selectively. An index alone is insufficient for a single response.
+4. **External content:** keep unreviewed content out of the prompt. It can stop a task even when the model does not obey it.
+
+The complete suite cost approximately $14 in agent calls and $2.40 for the DeepSeek judge. The harness and raw results are public [[7]](https://github.com/omelas-tech/brain/tree/main/benchmark):
 
 ```bash
 node harness/runner.js --scenario scenario-A-noisy-folder --agent claude-direct
 ```
 
-Full tables, per-arm token CIs and the [raw JSON](/benchmarks/sonnet-5-5-suite-2026-11-10.json) are on the [results page](/docs/benchmarks/results/). If you have a scenario where a plain retriever beats Brain on correctness, not just tokens, we want to add it to the suite.
+## References
+
+1. Panickssery, A., Bowman, S. R., & Feng, S. (2024). *LLM Evaluators Recognize and Favor Their Own Generations*. arXiv:2404.13076. [https://arxiv.org/abs/2404.13076](https://arxiv.org/abs/2404.13076)
+2. Brain Memory. *Benchmark pre-registration and amendments log*. [https://github.com/omelas-tech/brain/blob/main/benchmark/PREREGISTRATION.md](https://github.com/omelas-tech/brain/blob/main/benchmark/PREREGISTRATION.md)
+3. Brain Memory. *Internal suite results, 10 November 2026*. [https://brainmemory.ai/docs/benchmarks/results/](https://brainmemory.ai/docs/benchmarks/results/)
+4. Brain Memory. Raw results, 10 November 2026 (JSON). [https://brainmemory.ai/benchmarks/sonnet-5-5-suite-2026-11-10.json](https://brainmemory.ai/benchmarks/sonnet-5-5-suite-2026-11-10.json)
+5. Cohen, J. (1960). A Coefficient of Agreement for Nominal Scales. *Educational and Psychological Measurement*, 20(1), 37–46. [https://doi.org/10.1177/001316446002000104](https://doi.org/10.1177/001316446002000104)
+6. Brain Memory. Hashed vector baseline, `vector-baseline.js`. [https://github.com/omelas-tech/brain/blob/main/benchmark/harness/retrievers/vector-baseline.js](https://github.com/omelas-tech/brain/blob/main/benchmark/harness/retrievers/vector-baseline.js)
+7. Brain Memory. Benchmark harness and raw results. [https://github.com/omelas-tech/brain/tree/main/benchmark](https://github.com/omelas-tech/brain/tree/main/benchmark)

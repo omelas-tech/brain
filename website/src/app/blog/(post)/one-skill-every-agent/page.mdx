@@ -1,55 +1,86 @@
 import Callout from "@/app/components/docs/Callout";
-
 import { blogMeta } from "@/lib/blog";
 
 export const metadata = blogMeta("/blog/one-skill-every-agent", {
-  title: "One skill, every agent: Brain as a portable SKILL.md",
+  title: "Brain Memory as a portable Agent Skill",
   description:
-    "Brain already installed natively into a handful of coding agents. Now it ships as a single portable Agent Skill folder that runs unmodified across ~40 clients — the ones we support, and the ones we've never heard of.",
+    "Brain Memory is distributed as a single SKILL.md folder that any client supporting the open Agent Skills format can load. This article explains the format, the package contents, the trust rules it carries and its limits.",
   publishedTime: "2026-08-08",
 });
 
 <div className="mb-10 font-mono text-[12px] text-[var(--text-tertiary)]">
-  <span className="text-[var(--accent-text)]">Distribution</span> · 8 August 2026 · 5 min
+  <span className="text-[var(--accent-text)]">Distribution</span> · 8 August 2026 · 3 min
 </div>
 
-# One skill, every agent
+# Brain Memory as a portable Agent Skill
 
-Brain has always been model-agnostic — one `~/.brain/` shared across Claude Code, Codex, OpenCode, Antigravity. But "supported" meant we'd written an installer for that specific agent: a table of paths, a prompt file, a command format, per tool. Every new agent was a new row to maintain, and an agent we hadn't gotten to was an agent you couldn't use Brain with.
+<Callout type="info" title="revised 13 December 2026">
+Originally published on 8 August 2026. Revised to add references, and to correct a broken link to the specification and the description of how far trust rules carry over.
+</Callout>
 
-Now there's a simpler test: does your agent read `SKILL.md`? More and more of them do.
+Brain Memory keeps one store, `~/.brain/`, that several coding agents can share. Until this release, each agent required its own installer, because each expected prompts and commands in a different location and format. An agent without an installer could not be supported without additional work.
 
-## The standard that made this possible
+The Agent Skills format removes most of that work. This article describes how Brain Memory uses it, and what the approach does not provide.
 
-Over the last few months the open [Agent Skills](https://www.agentskills.io) format — a folder with a `SKILL.md` (YAML frontmatter plus instructions) and optional `scripts/` — went from a Claude convention to something read identically by Claude Code, Copilot, Cursor, Codex, Gemini CLI, and a growing list of others. Two of them (Codex, Copilot) even read the same cross-tool `~/.agents/skills/` location, so one folder installed there serves multiple agents at once.
+## The format
 
-A memory system fits that shape well. Brain's logic lives in a deterministic CLI; the skill just has to tell the host *when* to recall, *how* to classify a write, and *how* to read the results. A portable skill carries exactly that: instructions, plus the name of the binary it needs.
+An Agent Skill is a folder containing a `SKILL.md` file, with YAML metadata and instructions, and optional scripts and resources [[1]](https://agentskills.io). Anthropic developed the format and released it as an open standard [[1]](https://agentskills.io). The project's client showcase listed more than 40 compatible products on 13 December 2026, including Claude Code, Cursor, Gemini CLI, GitHub Copilot and OpenCode [[2]](https://agentskills.io/clients).
 
-## What ships
+Some clients also share an installation location. Both Codex and GitHub Copilot document support for `.agents/skills` directories [[3]](https://developers.openai.com/codex/skills)[[4]](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills), so one installed folder can serve more than one agent.
 
-A single committed folder, included in the npm package, so `npm i -g brain-memory` drops it where cross-agent registries can find it:
+## Why a memory system suits the format
+
+Brain's ranking and storage logic resides in a command-line program. The agent has to know only when to recall, how to classify a new memory and how to interpret the results. Those are instructions, which is what a skill contains.
+
+The package is included in the npm distribution [[5]](https://github.com/omelas-tech/brain/tree/main/integrations/agentskills/brain-memory):
 
 ```
 brain-memory/
-  SKILL.md              # frontmatter + the full recall / memorize / verify loop
+  SKILL.md              # metadata and the recall, memorize and verify instructions
   scripts/
     session-start.mjs   # dependency-free wrapper over `brain session-start`
 ```
 
-The frontmatter declares what it needs, in the open format's own vocabulary:
+The metadata declares the required program:
 
 ```yaml
 metadata: {"requires": {"bins": ["brain"]}, "install": [{"kind": "node", "package": "brain-memory", "bins": ["brain"]}]}
 ```
 
-Any host that reads the standard sees "this skill needs the `brain` binary; here's how to install it" and offers the same deterministic recall, provenance-aware memorize, and verification workflow every other integration uses. Because the skill only ever depends on the global CLI — never on a specific host's APIs — it stays byte-identical everywhere it runs.
+The skill depends on the `brain` program and not on any client's interface, so the same files are used everywhere. Support for the metadata varies by client. Where a client does not act on it, the program must be installed manually.
 
-## The trust surface comes with it
+## How the trust rules carry over
 
-The portable skill covers the trust rules too: honor `low_trust` and `quarantine_pending` flags, copy `receipt` lines verbatim, route untrusted writes through `brain verify`. Wherever the skill lands, the [poisoning defenses](/blog/quarantine-and-audit/) travel with it — a memory absorbed from a web page on one agent is still capped, flagged, and quarantined when a different agent recalls it.
+Two kinds of protection should be distinguished.
 
-<Callout type="info">
-The native installers aren't going away — where they exist, they add the ambient session-start / session-end loop a bare skill can't. The portable skill gets Brain working on any agent that reads the format, and an installer adds the automatic parts where we support one.
-</Callout>
+- **Enforced by the program.** Origin limits, quarantine and the cap on low-trust results are applied by `brain` itself [[6]](https://github.com/omelas-tech/brain/blob/main/docs/security/asi06.md). They hold whichever agent calls it.
+- **Requested by the instructions.** The skill asks the agent to label the origin of each memory accurately, to heed low-trust flags and to reproduce receipts verbatim. These depend on the model's compliance.
 
-The full mechanics are in [Portable Skill Distribution](/docs/advanced/skill-distribution/). If you're on an agent Brain doesn't have a dedicated installer for, start here. It may already work.
+A memory correctly labelled as external on one agent therefore remains restricted when another agent reads the same store. An incorrectly labelled memory does not receive that protection, as a [later experiment](/blog/ranking-is-not-a-defense/) confirmed.
+
+## Choosing between the skill and an installer
+
+| Requirement | Portable skill | Native installer |
+|---|---|---|
+| Works on clients without dedicated support | Yes, if the client reads `SKILL.md` | No |
+| Recall and storage on request | Yes | Yes |
+| Automatic session-start and session-end behaviour | No | Yes, on supported agents |
+
+A native installer is preferable where one exists. The portable skill is intended for other clients. Installation steps are given in the [skill distribution guide](/docs/advanced/skill-distribution/).
+
+## Guidance for other tool authors
+
+The experience suggests three practices for distributing a tool as a skill:
+
+1. Place behaviour that must be reliable in a program, and use the skill only for judgement and sequencing.
+2. Declare dependencies in the metadata, and also state them in the instructions, because clients differ in what they read.
+3. State which safeguards are enforced and which are requested, so that users can assess the difference.
+
+## References
+
+1. Agent Skills. *Overview*. [https://agentskills.io](https://agentskills.io)
+2. Agent Skills. *Client Showcase*. Accessed 13 December 2026. [https://agentskills.io/clients](https://agentskills.io/clients)
+3. OpenAI. *Codex: Agent Skills*. [https://developers.openai.com/codex/skills](https://developers.openai.com/codex/skills)
+4. GitHub. *About agent skills*. [https://docs.github.com/en/copilot/concepts/agents/about-agent-skills](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills)
+5. Brain Memory. Portable skill package. [https://github.com/omelas-tech/brain/tree/main/integrations/agentskills/brain-memory](https://github.com/omelas-tech/brain/tree/main/integrations/agentskills/brain-memory)
+6. Brain Memory. *OWASP ASI06 control mapping*. [https://github.com/omelas-tech/brain/blob/main/docs/security/asi06.md](https://github.com/omelas-tech/brain/blob/main/docs/security/asi06.md)

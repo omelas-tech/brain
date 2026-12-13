@@ -1,102 +1,94 @@
 import Callout from "@/app/components/docs/Callout";
-
 import { blogMeta } from "@/lib/blog";
 
 export const metadata = blogMeta("/blog/we-tried-embeddings", {
-  title: "We tried to add embeddings. Our own benchmark said no.",
+  title: "BM25 versus embeddings for agent memory: a pilot with 1,021 memories",
   description:
-    "A real embedding model, given every advantage, failed to beat BM25 on a 1,021-memory corpus with 1,000 distractors. Here is the experiment, the numbers, and what would change our mind.",
+    "A trained embedding model did not outperform BM25 in a retrieval pilot with 1,021 memories. This article reports the ranks, explains why a common baseline is misleading and sets out what the pilot cannot show.",
   publishedTime: "2026-09-07",
 });
 
 <div className="mb-10 font-mono text-[12px] text-[var(--text-tertiary)]">
-  <span className="text-[var(--accent-text)]">Benchmarks</span> · 7 September 2026 · 7 min
+  <span className="text-[var(--accent-text)]">Benchmarks</span> · 7 September 2026 · 3 min
 </div>
 
-# We tried to add embeddings. Our own benchmark said no.
+# BM25 versus embeddings for agent memory: a pilot with 1,021 memories
 
-There is no embedding model in Brain, because we built one into our benchmark, ran it, and it lost.
-
-Claims like that are cheap to assert and annoying to verify, so here is the whole experiment, including the parts that don't flatter us.
-
-## The question we actually had
-
-Brain's recall is [arithmetic over files](/blog/introducing-brain-memory/): BM25 relevance, strength decayed by time since last access, spreading activation across the association graph, a context-match term for the project you're in, salience. No model call anywhere in the path.
-
-The obvious hole in that design is semantics. BM25 matches words. "How do we ship this?" and "deploy target is Fly.io" share almost no terms, and a human would call them the same question. Every competing memory system reaches for embeddings precisely here, and the reasoning is sound.
-
-So the question was narrow and answerable: **does adding a semantic stream to the scorer actually buy a rank?**
-
-It had better, because the price is not small. An embedding model means a download, a runtime dependency, and — the one we cared about most — the loss of determinism. Today, Claude Code, Codex, and Gemini querying the same brain get the same ranking, in the same order, offline. Add a model and an embedding-version bump can silently reshuffle what your agent remembers. That is a real cost, so it deserved a real measurement rather than a vibe.
-
-## Most comparisons like this are rigged
-
-Before the result, the methodology, because this is where these comparisons usually go wrong.
-
-Our harness has an arm called `vector-baseline`: a hashed bag-of-words projected into vector geometry. It is a *lexical control wearing a vector costume* — its own docstring says so. It needs no model, no keys, and no network, which makes it very convenient and completely unsuitable as a stand-in for a real vector store.
-
-When we finally ran both, the gap was embarrassing. On the same corpus, the hash ranked the three target memories **260, 221, 45**. A real embedding model ranked them **45, 20, 15**. Any "our thing vs. vector search" claim resting on an arm like the first one has proven nothing at all, and a lot of them do.
-
-So the comparison here uses `dense`: a real model — `nomic-embed-text`, served locally through Ollama — with plain cosine similarity. And we gave it the advantages it asks for, including the `search_query:` / `search_document:` task prefixes it was trained to expect, because a benchmark that cripples the opponent isn't worth running.
-
-## The setup
-
-Retrieval only. No agent, no generation, no LLM judge, no API spend — just Recall@k against labeled oracle memories, which makes the whole thing reproducible in seconds by anyone who doubts it.
-
-- **1,021 memories.** The scenario's own, plus 1,000 deterministic plausible-but-irrelevant distractors. Retrieval under noise is the entire problem; a corpus of five memories where everything is relevant measures nothing.
-- **Three labeled oracle memories** — the ones a correct system must surface.
-- **Whole-corpus ranking, not top-k.** This one matters more than it sounds. A top-k cutoff renders a miss at rank 11 and a miss at rank 900 identically, as "a miss," and hides which methods were close. We rank all 1,021 and report the positions.
-
-## The result
-
-| retriever | oracle ranks (of 1021) | R@10 |
-|---|---|---|
-| `keyword` (BM25) | 21, 20, **1** | 0.33 |
-| `brain-bm25` (Brain's own relevance function) | 21, 20, **1** | 0.33 |
-| `dense` (real embeddings, plain cosine) | 45, 20, 15 | 0.00 |
-| `dense` (with the model's own task prefixes) | 21, 20, 8 | 0.33 |
-| `vector-baseline` (hashed bag-of-words) | 260, 221, 45 | 0.00 |
-
-Read the third row and then the fourth. Plain cosine loses outright — R@10 of zero, nothing in the top ten. Given the prefixes it expects, the model climbs back to parity on two of the three oracles and still loses the third, **rank 8 against rank 1**.
-
-So embeddings tied on two and lost the third, in exchange for a model download, a new runtime dependency, and non-determinism.
-
-## Three things this says
-
-**1. The semantic stream doesn't pay for itself here.** This was the decision gate for adding one to the production scorer, and it reads *no*. If dense had won even narrowly we'd have shipped it and eaten the dependency.
-
-**2. Our own clever relevance function bought nothing.** `brain-bm25` is rank-identical to plain BM25 — the title-3×, tags-2× field weighting and the stemmer changed not a single position. That is humbling, and it is also useful: whatever advantage the full brain shows over these baselines is *not* coming from the relevance function. It comes from decay, spreading activation, context matching, and pinning. So that's where our next ablations should go, instead of into tuning term weights.
-
-**3. The convenient baseline is a trap.** We'd have looked much better publishing `vector-baseline` as "vector search" and moving on. It would also have been false.
-
-## What would change our mind
-
-<Callout type="info">
-**n=1 query, one scenario, synthetic distractors.** This is a pilot, not a settled finding. The prior moved; it did not close.
+<Callout type="info" title="revised 13 December 2026">
+Originally published on 7 September 2026. Revised to add references and to state the conclusion more cautiously. The measurements are unchanged. Keyword search has since been shown to perform poorly on [implicit references](/blog/finding-the-memory/), and embeddings have not yet been tested on that data.
 </Callout>
 
-One query is one query. The distractors are generated, and generated text may be lexically distinctive in ways real memories aren't — which would flatter BM25. And the query here is fairly literal; we'd expect dense to close ground on paraphrase-heavy asks where the vocabulary genuinely diverges.
+Brain Memory ranks memories with BM25 [[1]](https://doi.org/10.1561/1500000019) and several non-semantic signals, and does not use embeddings. The principal objection to that design is well established. People use different words for the same thing, a difficulty known as the vocabulary problem [[2]](https://doi.org/10.1145/32206.32212), and keyword search cannot match words that do not occur in the text.
 
-If you have a corpus where a real embedding model clearly wins, we want it. The result that changes the product is the one that goes against it.
+This pilot tested whether adding a trained embedding model would improve the ranking enough to justify its costs: a model download, an additional dependency and the possibility that a model update changes the ranking.
 
-## Run it yourself
+## Prior evidence
 
-The harness is MIT, offline, and needs no API keys for the lexical arms:
+The BEIR benchmark compared retrieval methods on 18 datasets without task-specific training. It found BM25 to be a robust baseline and reported that dense retrieval models often underperformed other approaches [[3]](https://arxiv.org/abs/2104.08663). That study predates many current embedding models, so the question merits repeated testing.
+
+## Method
+
+The pilot measures retrieval only. No language model generates or judges answers.
+
+- **Collection.** 1,021 memories, of which 1,000 are generated distractors.
+- **Targets.** Three memories that a correct system should retrieve for one query.
+- **Measure.** The rank of each target in the complete collection. Reporting only the first ten results would conceal whether a missed target was ranked 11th or 900th.
+- **Embedding model.** `nomic-embed-text` [[4]](https://arxiv.org/abs/2402.01613), run locally and compared by cosine similarity. It was tested with and without the `search_query` and `search_document` prefixes that its documentation specifies [[5]](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5).
+
+## Results
+
+| Method | Ranks of the three targets | Recall in first 10 |
+|---|---|---:|
+| BM25 | 21, 20, **1** | 0.33 |
+| Brain's relevance function | 21, 20, **1** | 0.33 |
+| Embeddings, without prefixes | 45, 20, 15 | 0.00 |
+| Embeddings, with prefixes | 21, 20, 8 | 0.33 |
+| Hashed bag-of-words vector | 260, 221, 45 | 0.00 |
+
+With the correct prefixes, the embedding model matched BM25 on two targets and ranked the third lower (8 against 1). Within the first ten results, the two methods performed equally.
+
+## Interpretation
+
+**The pilot did not support adding embeddings.** No target improved in rank. It does not show that BM25 is generally superior.
+
+**Configuration matters.** Omitting the documented prefixes lowered two of the three targets. A comparison that omits them understates the model.
+
+**A hashed vector is not a substitute for an embedding model.** The last row represents words as a vector but carries no learned meaning [[6]](https://github.com/omelas-tech/brain/blob/main/benchmark/harness/retrievers/vector-baseline.js). It ranked the targets far lower than the trained model did. Results obtained with such a control, including those in Brain's own [internal suite](/blog/three-wins-two-ties-one-null/), should not be presented as a comparison with vector search.
+
+**Field weighting had no effect here.** Brain gives additional weight to titles and tags. On this query, its ranking of the three targets was identical to that of plain BM25.
+
+## Limitations
+
+<Callout type="warning" title="one query">
+The pilot uses one query, one scenario and generated distractors. It supports a provisional engineering decision, not a general finding.
+</Callout>
+
+- The query shares vocabulary with one target, which favours keyword search.
+- Generated distractors may be unusually easy to separate by wording.
+- Only one embedding model was tested. Hybrid retrieval and reranking were not. In BEIR, reranking and late-interaction models achieved the best average results, at higher computational cost [[3]](https://arxiv.org/abs/2104.08663).
+
+A stronger test would use many queries whose wording differs from the stored text. The 401 Cognitive samples of LoCoMo-Plus [[7]](https://arxiv.org/abs/2602.10715) meet that description.
+
+## Guidance for similar evaluations
+
+1. Report ranks over the entire collection as well as recall at a cut-off.
+2. Use a trained embedding model, configured as documented.
+3. Include queries that paraphrase the stored text.
+4. State the number of queries beside the result.
+
+The lexical arms require no API key. The embedding arm requires a local or hosted model [[8]](https://github.com/omelas-tech/brain/tree/main/benchmark):
 
 ```bash
 node harness/retrieval-only.js --scenario A --distractor-size 1000
 ```
 
-It prints whole-corpus ranks per retriever, so you can see not just whether a method missed but by how far. The `dense` arm is gated on `BRAIN_EMBED_URL` or `OPENAI_API_KEY` if you want to reproduce the embedding rows too.
+## References
 
-Everything is in [the benchmark directory](https://github.com/omelas-tech/brain/tree/main/benchmark), including the arm matrix and the scenario definitions.
-
-## What we shipped instead
-
-The version of this post we expected to write ended with "…and so we added a hybrid retriever." Instead the measurement sent us back to the mechanisms that were already earning their place: [truth-based invalidation](/blog/when-a-memory-stops-being-true/) so a stale fact stops being served as current, [provenance weighting](/blog/provenance-memory-poisoning/) so a fact scraped off a web page can't outrank one you stated, and the association graph that pulls in what you didn't think to ask for.
-
-None of those are about measuring how close two sentences are. They're about knowing which fact is still true and where it came from.
-
-<Callout type="info" title="update, December 2026">
-We have since found where keyword search struggles: remarks that matter later in a conversation that never mentions them. We fixed much of that [by changing what gets saved](/blog/finding-the-memory/). Embeddings haven't been tested on those samples yet, and they'd be a fairer test than the one above.
-</Callout>
+1. Robertson, S., & Zaragoza, H. (2009). The Probabilistic Relevance Framework: BM25 and Beyond. *Foundations and Trends in Information Retrieval*, 3(4), 333–389. [https://doi.org/10.1561/1500000019](https://doi.org/10.1561/1500000019)
+2. Furnas, G. W., Landauer, T. K., Gomez, L. M., & Dumais, S. T. (1987). The vocabulary problem in human-system communication. *Communications of the ACM*, 30(11), 964–971. [https://doi.org/10.1145/32206.32212](https://doi.org/10.1145/32206.32212)
+3. Thakur, N., et al. (2021). *BEIR: A Heterogenous Benchmark for Zero-shot Evaluation of Information Retrieval Models*. arXiv:2104.08663. [https://arxiv.org/abs/2104.08663](https://arxiv.org/abs/2104.08663)
+4. Nussbaum, Z., Morris, J. X., Duderstadt, B., & Mulyar, A. (2024). *Nomic Embed: Training a Reproducible Long Context Text Embedder*. arXiv:2402.01613. [https://arxiv.org/abs/2402.01613](https://arxiv.org/abs/2402.01613)
+5. Nomic AI. *nomic-embed-text-v1.5* model card. [https://huggingface.co/nomic-ai/nomic-embed-text-v1.5](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5)
+6. Brain Memory. Hashed vector baseline, `vector-baseline.js`. [https://github.com/omelas-tech/brain/blob/main/benchmark/harness/retrievers/vector-baseline.js](https://github.com/omelas-tech/brain/blob/main/benchmark/harness/retrievers/vector-baseline.js)
+7. Li, Y., et al. (2026). *Locomo-Plus: Beyond-Factual Cognitive Memory Evaluation Framework for LLM Agents*. arXiv:2602.10715. [https://arxiv.org/abs/2602.10715](https://arxiv.org/abs/2602.10715)
+8. Brain Memory. Benchmark harness and raw results. [https://github.com/omelas-tech/brain/tree/main/benchmark](https://github.com/omelas-tech/brain/tree/main/benchmark)

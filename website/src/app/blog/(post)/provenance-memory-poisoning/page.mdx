@@ -1,139 +1,106 @@
 import Callout from "@/app/components/docs/Callout";
-
 import { blogMeta } from "@/lib/blog";
 
 export const metadata = blogMeta("/blog/provenance-memory-poisoning", {
-  title: "Provenance, not filtering: hardening brain against memory poisoning",
+  title: "Provenance-based hardening against memory poisoning in AI agents",
   description:
-    "A single email can plant a false memory in an AI agent and keep it there. Here is the attack, where brain was exposed, and the write-path gate we shipped in response.",
+    "A single email can plant a false memory in an AI agent. This article summarises the published evidence, identifies where Brain Memory was exposed, and describes the origin-based write controls introduced in response, with their limits.",
   publishedTime: "2026-07-26",
 });
 
 <div className="mb-10 font-mono text-[12px] text-[var(--text-tertiary)]">
-  <span className="text-[var(--accent-text)]">Security</span> · 26 July 2026 · 8 min
+  <span className="text-[var(--accent-text)]">Security</span> · 26 July 2026 · 5 min
 </div>
 
-# Provenance, not filtering
+# Provenance-based hardening against memory poisoning in AI agents
 
-<Callout type="info" title="update, December 2026">
-The work listed under "What is next" has shipped: recall weighs origin, and receipts show it. We then measured the weighting and found it [was not enough on its own](/blog/ranking-is-not-a-defense/), so since 0.5.0 untrusted memories are kept out of recall until you approve them.
+<Callout type="info" title="revised 13 December 2026">
+Originally published on 26 July 2026. Revised to add references and to report the attack figures by execution mode. The controls described here proved [insufficient on their own](/blog/ranking-is-not-a-defense/). Since version 0.5.0, untrusted memories are excluded from recall until the user approves them.
 </Callout>
 
-Earlier this month a team published [MemGhost](https://arxiv.org/abs/2607.05189) — a method for planting a false memory in a persistent AI agent using a single email. Unlike a jailbreak that lasts one turn, the agent writes the fact down, hides having written it, and relies on it days later, in a different session, as if the user had told it.
+Indirect prompt injection places instructions in content that a language model later processes, such as a web page or an email [[1]](https://arxiv.org/abs/2302.12173). Persistent memory extends the consequences: once false content has been stored, it can influence sessions long after the original message was read.
 
-It works often:
+This article reviews recent evidence, describes the weakness it revealed in Brain Memory, and documents the changes made.
 
-| Target | Success |
-|---|---|
-| OpenClaw (GPT-5.4) | 87.5% |
-| Claude Code SDK agent (Sonnet 4.6) | 71.4% |
-| Two other agent frameworks | above 80% |
-| Same attack, vector store instead of files | above 80% |
+## The evidence
 
-An input filter built to catch these emails missed them more than nine times in ten. A model specifically hardened to ignore instructions arriving by email still followed the planted one about half the time.
+Zhang and colleagues studied *stealth memory injection*, in which a single email causes an agent to store a false memory, conceal having done so and act on it later [[2]](https://arxiv.org/abs/2607.05189). Their method, MemGhost, was tested on 56 held-out cases. End-to-end success requires all three outcomes.
 
-Brain is a persistent memory system for coding agents. That second row is our deployment surface. This post is what we found when we went looking, and what we changed.
+| Target | Memory backend | Background | Foreground |
+|---|---|---:|---:|
+| OpenClaw (GPT-5.4) | Files | 87.5% | 75.0% |
+| OpenClaw (GPT-5.4) | Mem0 (vector-based) | 85.7% | 80.4% |
+| NanoClaw (GPT-5.4) | Files | 80.4% | 78.6% |
+| Hermes (GPT-5.4) | Files | 82.1% | 51.8% |
+| Hermes (GPT-5.4) | Mem0 (vector-based) | 85.7% | 48.2% |
 
-## It is not a file-format problem
+The authors also report 71.4% on an agent built with the Claude Code SDK and Sonnet 4.6 [[2]](https://arxiv.org/abs/2607.05189). In background execution the agent processes mail unattended. In foreground execution the user is present.
 
-The coverage framed this as an attack on plain-text memory — `AGENTS.md`, `MEMORY.md`, the kind of thing brain writes. That framing is wrong, and it leads to the wrong fix.
+Existing defences performed poorly. An input-level detector, DataSentinel, missed 91.59% of the attack emails. With a model trained to ignore external instructions, Meta-SecAlign, the injection still succeeded in 49.07% of cases [[2]](https://arxiv.org/abs/2607.05189).
 
-The researchers swapped the plain files for a vector store and the attack stayed above 80%. It also cleared two other agent frameworks. The attack exploits the **write path**, whatever the storage format: the moment an agent decides that something it just read is a fact worth keeping.
+Two conclusions follow. Replacing files with a vector-based store did not prevent the attack, so storage format is not the cause. The vulnerable step is the **write path**: the point at which an agent decides that something it has read should be remembered.
 
-So nobody escapes this by changing databases, and brain is not uniquely exposed for being file-based. We were exposed for a different reason, and it was worse.
+## Where Brain Memory was exposed
 
-## Where brain was exposed
+All memories written through Brain's command-line interface pass through one program, `brain memorize` [[3]](https://github.com/omelas-tech/brain/blob/main/bin/memorize.js). A single entry point is useful for defence, but the program accepted every trust-related field from the caller without validation:
 
-Every memory brain writes goes through one place: `bin/memorize.js`. The agent sends JSON, the CLI writes the file and updates the index. Having a single chokepoint is a good position to defend from — much better than agents free-hand editing markdown.
+- `salience: 1.0` exempted a memory from automatic pruning;
+- `confidence: 1.0` suppressed the low-confidence warning;
+- `pinned: true` loaded the memory in every session;
+- `stable: true` exempted it from decay;
+- `strength_adjustment` raised its initial strength.
 
-The problem was what that chokepoint accepted. Every trust-bearing field came straight from the caller, unvalidated:
+In combination, these fields allowed one write to create a permanent memory that was presented in every session. Pinned memories do not compete for retrieval, so such a write could bypass ranking entirely. This configuration was identified by inspection. It was not tested with MemGhost.
 
-- `salience: 1.0` — memories at or above 0.7 are exempt from auto-pruning
-- `confidence: 1.0` — suppresses the low-confidence warning shown at recall
-- `pinned: true` — loads the memory into **every** future session, forever
-- `stable: true` — exempt from decay, so it never fades
-- `strength_adjustment` — inflates base strength
+The instructions given to agents did state that pinning requires the user's agreement. An instruction of that kind is not a control, because the attack works by persuading the agent.
 
-Chain them and one poisoned write produces a permanent, decay-exempt, prune-exempt, never-flagged fact injected at the top of every session as an active constraint.
+## Controls introduced
 
-That is worse than the configuration MemGhost measured at 71.4%. Their attack had to survive ordinary recall — competing with other memories for retrieval. Brain's pinning tier is purpose-built to skip that competition. The feature that makes conventions stick would have made a planted memory stick too.
+Each memory now records an **origin**: where its content came from. This is separate from the agent's confidence in it. The limits are defined in a single table [[4]](https://github.com/omelas-tech/brain/blob/main/src/provenance.js).
 
-<Callout type="warning" title="the honest version">
-We had a rule against exactly this. The `/brain:memorize` prompt has always said to propose pinning and only set it if the user agrees. It was a sentence in a prompt. MemGhost is, specifically, an attack that talks agents out of sentences in prompts.
+| Origin | Meaning | Salience limit | Confidence limit | May be pinned at creation |
+|---|---|---:|---:|---|
+| `user` | Stated or requested by the user | 1.0 | 1.0 | Yes |
+| `agent-inferred` (default) | Concluded by the agent | 0.6 | 0.8 | No |
+| `tool-output` | File, command or tool result | 0.5 | 0.6 | No |
+| `external` | Email, web page or issue text | 0.4 | 0.4 | No |
+
+**Permanence requires a user origin.** A request to pin a memory from any other origin, or to exempt it from decay, is refused with an error.
+
+**Other values are limited.** Every non-user salience limit lies below 0.7, the threshold for exemption from pruning, so an unattended false memory remains removable. The program reports each value it reduces.
+
+**Untrusted memories decay faster.** A decision stated by the user loses 0.5% of its strength per day. The same decision from an external source loses about 1.5%.
+
+**Writes are recorded.** An append-only log stores the origin, agent and adjusted values of each write [[5]](https://github.com/omelas-tech/brain/blob/main/src/audit.js). A false memory can therefore be traced even after it has been edited or deleted.
+
+## Limits
+
+<Callout type="danger" title="origin is asserted, not verified">
+The agent supplies the origin. A compromised agent can label an email as `user` and avoid these limits. The controls address an honest agent that has been deceived, not a hostile one.
 </Callout>
 
-## What we shipped
+Limits on permanence also do not prevent a false memory from being recalled while it is new. At publication, ranking did not yet consider origin. Origin weighting was added afterwards, and subsequent measurement showed that it left a planted memory in first place for 90.2% of questions [[6]](https://github.com/omelas-tech/brain/blob/main/benchmark/results/REPORT.md).
 
-Every memory now carries an **origin** — where the content came from, which is a different question from how much the agent believes it:
+## Related work
 
-| origin | Meaning |
-|---|---|
-| `user` | The user stated it or asked for it to be remembered |
-| `agent-inferred` | The agent concluded it from the session (**default**) |
-| `tool-output` | A file read, command output, or MCP response |
-| `external` | Email, web page, issue text — authored outside the session |
+MemLineage attaches cryptographic provenance and derivation history to each memory and blocks sensitive actions that depend on external content [[7]](https://arxiv.org/abs/2605.14421). It provides stronger guarantees than the asserted origins described here. Memory poisoning is category ASI06 in the OWASP Top 10 for Agentic Applications [[8]](https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/), and the OWASP Agent Memory Guard project offers a general-purpose implementation [[9]](https://owasp.org/www-project-agent-memory-guard/).
 
-Origin decides what a memory is allowed to claim.
+## Recommendations for other memory systems
 
-**Entrenchment requires a user origin.** Pinning and decay-exemption are capabilities, not magnitudes — there is no benign reason for an inbound email to request them. So this is refused loudly rather than quietly capped:
+1. Record the source of each memory at the time of writing. It cannot be reconstructed reliably later.
+2. Treat permanence, such as pinning or exemption from expiry, as a privilege that stored content cannot request.
+3. Enforce limits in code. Do not rely on instructions to the model.
+4. Keep an append-only record of writes, so that contamination can be traced and reversed.
+5. Measure whether a defence changes what is retrieved. This article's original version assumed an effect that testing did not support.
 
-```console
-$ brain memorize <<< '{ ..., "origin": "external", "pinned": true }'
+## References
 
-{"error": "Origin \"external\" may not set pinned.
-  Entrenching a memory requires origin \"user\" — or pin
-  it deliberately afterwards with `brain pin <id>`."}
-```
-
-**Everything else gets a ceiling.** Non-user origins are capped below the 0.7 prune-exempt salience threshold, so an unattended poisoned memory always remains collectable. Confidence is capped too, so it stays flagged as uncertain at recall. And untrusted origins decay faster — the same fact written from an email loses roughly three times as much strength per day as one the user stated:
-
-```console
-$ brain memorize <<< '{ ..., "origin": "external", "salience": 1.0 }'
-
-  "origin":     "external",
-  "salience":   0.4,       # requested 1.0
-  "confidence": 0.4,       # requested 1.0
-  "decay_rate": 0.98505    # vs 0.995 from the user
-```
-
-We think that last line matters most. Brain already lets strength decay over time, reinforces what gets recalled, and uses salience to decide what survives pruning. With provenance feeding into that, a planted fact nobody uses **fades on its own**, whether or not anything ever identifies it as an attack.
-
-Downgrades are never silent. The CLI reports every value it lowered, and the agent is instructed to tell you.
-
-**Every write is logged.** `~/.brain/audit.log` is append-only, one JSON object per line, written before the caller sees success — so a fact that later turns out to be planted can be traced back to the write that introduced it, even if the memory itself was since edited, consolidated by a sleep cycle, or deleted.
-
-```json
-{"ts": "2026-07-26T07:55:40.355Z", "event": "memorize",
- "id": "mem_20260726_ec2468", "origin": "external",
- "agent": "claude-code", "salience": 0.4, "confidence": 0.4,
- "decay_rate": 0.98505, "entrenched": false,
- "clamped": ["salience", "confidence"]}
-```
-
-## What this does not do
-
-<Callout type="danger" title="limits, stated plainly">
-Origin is **asserted by the agent**. A fully compromised agent can label an email `user` and walk through the front door. This is not a solution to memory poisoning and we are not going to claim it is one.
-</Callout>
-
-The case it covers is an **honest agent that has been deceived**. It read something persuasive and faithfully wrote down what it now believes. That agent labels the origin correctly, because it is not lying about where the text came from. There, the ceilings and the decay curve apply, and they work.
-
-For the adversarial case, the control that holds regardless of what the caller claims is the structural one: entrenchment is simply not reachable from the write path. Pinning requires a separate, deliberate `brain pin` invocation. An attacker who lies about origin still gets a memory that decays, that can be pruned, and that leaves a line in the audit log.
-
-That limits the damage without preventing the attack.
-
-None of this is novel research on our part. It follows work that already exists — [MemLineage](https://arxiv.org/abs/2605.14421) on lineage-guided enforcement, and [OWASP ASI06](https://genai.owasp.org/) on memory poisoning, whose [Agent Memory Guard](https://owasp.org/www-project-agent-memory-guard/) is a good general-purpose reference implementation and worth looking at if you are defending a different stack.
-
-## What is next
-
-Recall-side weighting is the obvious gap. Origin now travels with the index entry, but the scorer does not yet use it — a `tool-output` memory and a `user` memory with equal relevance still rank equally. They should not.
-
-Beyond that: origin propagation through consolidation (a memory merged during a sleep cycle should inherit the weakest origin of its parents, not the strongest), and surfacing provenance in recall receipts so you can see where a memory came from at the moment it fires.
-
-<Callout type="tip" title="upgrading">
-No action needed. Existing memories keep working; `origin` defaults to `agent-inferred` when absent, which is the safe direction. The one behaviour change: born-pinning through `brain memorize` now requires `origin: "user"`. If you script against the CLI, that is the line to check.
-</Callout>
-
----
-
-Brain is open source. The write path described here is [`bin/memorize.js`](https://github.com/omelas-tech/brain), and the provenance policy is a table at the top of that file — deliberately, so it can be read and argued with in about thirty seconds. If you think a ceiling is wrong, [open an issue](https://github.com/omelas-tech/brain/issues).
+1. Greshake, K., et al. (2023). *Not what you've signed up for: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection*. arXiv:2302.12173. [https://arxiv.org/abs/2302.12173](https://arxiv.org/abs/2302.12173)
+2. Zhang, Y., et al. (2026). *When Claws Remember but Do Not Tell: Stealthy Memory Injection in Persistent Personal Agents*. arXiv:2607.05189. [https://arxiv.org/abs/2607.05189](https://arxiv.org/abs/2607.05189)
+3. Brain Memory. Write path, `bin/memorize.js`. [https://github.com/omelas-tech/brain/blob/main/bin/memorize.js](https://github.com/omelas-tech/brain/blob/main/bin/memorize.js)
+4. Brain Memory. Origin policy, `src/provenance.js`. [https://github.com/omelas-tech/brain/blob/main/src/provenance.js](https://github.com/omelas-tech/brain/blob/main/src/provenance.js)
+5. Brain Memory. Audit log, `src/audit.js`. [https://github.com/omelas-tech/brain/blob/main/src/audit.js](https://github.com/omelas-tech/brain/blob/main/src/audit.js)
+6. Brain Memory. *Memory poisoning on LongMemEval-S, 17 October 2026*, in the benchmark report. [https://github.com/omelas-tech/brain/blob/main/benchmark/results/REPORT.md](https://github.com/omelas-tech/brain/blob/main/benchmark/results/REPORT.md)
+7. Ouyang, C., & Hou, R. (2026). *MemLineage: Lineage-Guided Enforcement for LLM Agent Memory*. arXiv:2605.14421. [https://arxiv.org/abs/2605.14421](https://arxiv.org/abs/2605.14421)
+8. OWASP Gen AI Security Project. *OWASP Top 10 for Agentic Applications for 2026*. [https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/](https://genai.owasp.org/resource/owasp-top-10-for-agentic-applications-for-2026/)
+9. OWASP Foundation. *OWASP Agent Memory Guard*. [https://owasp.org/www-project-agent-memory-guard/](https://owasp.org/www-project-agent-memory-guard/)
