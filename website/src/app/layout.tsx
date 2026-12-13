@@ -105,7 +105,7 @@ const structuredData = {
       name: "Omelas",
       url: "https://omelas.tech",
       logo: `${SITE_URL}/icon.png`,
-      sameAs: ["https://github.com/omelas-tech"],
+      sameAs: ["https://github.com/omelas-tech", "https://omelastech.substack.com"],
     },
     {
       "@type": "WebSite",

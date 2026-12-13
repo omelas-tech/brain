@@ -25,6 +25,7 @@ export default function Footer() {
           <Link href="/support">Support</Link>
           <a href="https://github.com/omelas-tech/brain" target="_blank" rel="noopener noreferrer">GitHub</a>
           <a href="https://www.npmjs.com/package/brain-memory" target="_blank" rel="noopener noreferrer">npm</a>
+          <a href="https://omelastech.substack.com" target="_blank" rel="noopener noreferrer">Substack</a>
         </nav>
         <nav aria-label="Legal">
           <span className="label">legal</span>
