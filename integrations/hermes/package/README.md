@@ -17,6 +17,15 @@ pip install hermes-brain-memory       # or: uv tool install / pipx install herme
 hermes-brain-memory install           # copies the provider into $HERMES_HOME/plugins/brain
 ```
 
+## Upgrade
+
+```bash
+pip install --upgrade hermes-brain-memory
+hermes-brain-memory install --force   # replaces the installed provider files
+```
+
+Upgrading the package alone does not change the provider Hermes loads; the second command does.
+
 ## Activate
 
 ```bash
@@ -46,6 +55,10 @@ Only one external memory provider can be active at a time; Hermes' built-in MEMO
 | Built-in memory writes | Mirrors MEMORY.md entries into `~/.brain` as content-hash-deduplicated observations |
 | Backup | `~/.brain` is declared via `backup_paths()` so `hermes backup` captures it |
 
+Cron jobs and subagents can recall and use the tools, but nothing is written automatically on their behalf.
+
+The store belongs to one person: anyone who can message the agent, including in a group chat, can draw on and add to it. Use it with an agent only you can message.
+
 No transcript dumping: `sync_turn` does lightweight in-memory topic tracking only. Nothing leaves the machine unless you enable Brain's own sync (Brain Cloud or a private Git remote).
 
 ## Installer commands
@@ -60,7 +73,7 @@ hermes-brain-memory status              # install state, brain CLI, active memor
 
 ## Configuration
 
-Stored in `$HERMES_HOME/brain.json` (written by `hermes memory setup`); environment variables override.
+Stored in `$HERMES_HOME/brain.json` (written by `hermes memory setup`); values in this file take precedence over the environment variables, which take precedence over the defaults.
 
 | Key | Default | Env var | Description |
 |---|---|---|---|

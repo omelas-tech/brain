@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "hermes-brain-memory"
-version = "0.1.0"
+version = "0.1.1"
 description = "Brain Memory provider for Hermes Agent — local-first, cross-agent Markdown memory (~/.brain) shared with Claude Code, Codex, OpenCode, and OpenClaw. No runtime dependencies."
 readme = "README.md"
 license = "MIT"
@@ -33,6 +33,7 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Utilities",
 ]
@@ -47,9 +48,12 @@ Changelog = "https://github.com/omelas-tech/brain/blob/main/integrations/hermes/
 hermes-brain-memory = "hermes_brain_memory.installer:main"
 
 [tool.hatch.build.targets.wheel]
+# Newer metadata versions are rejected by current upload tools.
+core-metadata-version = "2.4"
 packages = ["src/hermes_brain_memory"]
 
 [tool.hatch.build.targets.sdist]
+core-metadata-version = "2.4"
 include = [
     "src/hermes_brain_memory",
     "tests",

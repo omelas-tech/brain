@@ -1,11 +1,15 @@
 # Changelog — hermes-brain-memory
 
-## Unreleased
+## 0.1.1 (2026-12-14)
 
 - Provider payload v1.0.1: cron jobs and subagents no longer write to the brain
   automatically (session entries, MEMORY.md mirroring, auto-reinforcement).
 - A recall query that starts with `--` is no longer read as a CLI flag.
-- README: corrected configuration precedence; added what the plugin accesses.
+- README: corrected configuration precedence; added upgrade steps and what the
+  plugin accesses.
+
+To update an existing install, upgrade the package and run
+`hermes-brain-memory install --force`.
 
 ## 0.1.0 (2026-07-04)
 
