@@ -404,6 +404,9 @@ class BrainMemoryProvider(MemoryProvider):
         self._hermes_home = ""
         self._session_started_at = ""
         self._index_present = False
+        # Cron jobs and subagents may read and use the tools, but nothing is
+        # written on their behalf automatically (Hermes provider contract).
+        self._automatic_writes = True
         self._warned_unavailable = False
 
         # Session bookkeeping fed into ~/.brain/contexts.json at session end.
@@ -536,6 +539,7 @@ class BrainMemoryProvider(MemoryProvider):
         self._session_started_at = _now_iso()
         hermes_home = str(kwargs.get("hermes_home") or "")
         self._hermes_home = hermes_home
+        self._automatic_writes = str(kwargs.get("agent_context") or "primary") == "primary"
         self._load_config(hermes_home)
         self._index_present = (brain_dir() / "index.json").exists()
         if not self.is_available():
@@ -706,6 +710,9 @@ class BrainMemoryProvider(MemoryProvider):
 
     def _recall_raw(self, query: str, top: Optional[int] = None) -> List[Dict[str, Any]]:
         top = top or int(self._config["top_recall"])
+        if query.startswith("-"):
+            # The CLI would read a leading "--word" as a flag and drop it.
+            query = " " + query
         result = self._run_brain_json(
             [
                 "recall",
@@ -841,6 +848,8 @@ class BrainMemoryProvider(MemoryProvider):
 
     def on_session_end(self, messages: List[Dict[str, Any]]) -> None:
         """Append a session entry to ~/.brain/contexts.json (keep last 100)."""
+        if not self._automatic_writes:
+            return
         with self._state_lock:
             if self._context_saved:
                 return
@@ -906,7 +915,7 @@ class BrainMemoryProvider(MemoryProvider):
     ) -> None:
         """Mirror built-in MEMORY.md/USER.md writes into ~/.brain as a guarded,
         content-hash-deduplicated observation memory (daemon thread)."""
-        if not self.is_available():
+        if not self._automatic_writes or not self.is_available():
             return
         if not isinstance(content, str) or len(content.strip()) < _MIRROR_MIN_CONTENT:
             return
@@ -1006,7 +1015,7 @@ class BrainMemoryProvider(MemoryProvider):
                 "name": "brain_recall",
                 "description": (
                     "Recall relevant memories from the Brain Memory store "
-                    "(~/.brain). Deterministic scoring: TF-IDF relevance, decayed "
+                    "(~/.brain). Deterministic scoring: BM25 relevance, decayed "
                     "strength, spreading activation, context match, salience. "
                     "Returns full memory bodies. Use before answering anything "
                     "that depends on the user's history, people, preferences, or "
@@ -1197,7 +1206,11 @@ class BrainMemoryProvider(MemoryProvider):
             with self._state_lock:
                 self._recalled_ids.extend(i for i in recalled if i not in self._recalled_ids)
         reinforce = args.get("reinforce")
-        do_reinforce = bool(self._config["auto_reinforce"]) if reinforce is None else bool(reinforce)
+        do_reinforce = (
+            bool(self._config["auto_reinforce"]) and self._automatic_writes
+            if reinforce is None
+            else bool(reinforce)
+        )
         if do_reinforce and recalled:
             if self._run_brain(["reinforce"] + recalled) is not None:
                 chunks.append(f"_Reinforced {len(recalled)} memories (spaced reinforcement applied)._")

@@ -9,7 +9,7 @@ Backs Hermes Agent's memory slot with [Brain Memory](https://brainmemory.ai) —
 
 ## Setup
 
-1. Copy this directory to `$HERMES_HOME/plugins/brain/` (usually `~/.hermes/plugins/brain/`), or use it in-tree at `plugins/memory/brain/`.
+1. Copy this directory to `$HERMES_HOME/plugins/brain/` (usually `~/.hermes/plugins/brain/`).
 2. Activate it:
 
 ```bash
@@ -36,9 +36,20 @@ memory:
 | Session end | Appends a session entry to `~/.brain/contexts.json` (last 100 kept) |
 | Built-in memory writes | Mirrors MEMORY.md entries into `~/.brain` as deduplicated observations |
 
+Cron jobs and subagents can recall and use the tools, but nothing is written automatically on their behalf: no session entry, no mirroring, no automatic reinforcement.
+
+## What it accesses
+
+- **Runs the `brain` CLI as a subprocess.** You install it separately (`npm install -g brain-memory`); this plugin does not install, pin, or update it.
+- **Reads and writes `~/.brain/`** (or `BRAIN_DIR`), which is outside `$HERMES_HOME` and shared with your other AI tools and every Hermes agent that uses this provider. It also writes `brain.json` and `brain-mirror.json` in `$HERMES_HOME`.
+- **Adds memories to the model's context**, so your model provider receives them: pinned memories and titles at session start, relevant memories before each turn, and whatever `brain_recall` returns.
+- **Stores automatically** a session entry (session ID, times, up to 12 topic words from your messages, memory IDs) and a copy of entries added to Hermes's built-in MEMORY.md/USER.md. Removing a built-in entry does not remove its copy. Transcripts are not stored.
+- **Does not separate people.** Anyone allowed to talk to the agent, including in a group chat, can draw on and add to the same store. Use it with an agent only you can message.
+- **No network access by default.** With `sync_on_memorize` on, or when the model passes `sync`, the CLI syncs the store to the Brain Cloud account or Git remote you set up. No telemetry and no credentials are read by the plugin.
+
 ## Configuration
 
-Stored in `$HERMES_HOME/brain.json`; environment variables override defaults.
+Stored in `$HERMES_HOME/brain.json`; values in this file take precedence over the environment variables, which take precedence over the defaults.
 
 | Key | Default | Env var | Description |
 |---|---|---|---|
