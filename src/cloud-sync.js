@@ -254,8 +254,20 @@ function writeConfig(brainDir, config) {
 }
 
 function deleteConfig(brainDir) {
-  const { cloudDir } = resolvePaths(brainDir);
-  fs.rmSync(cloudDir, { recursive: true, force: true });
+  const { cloudDir, configPath } = resolvePaths(brainDir);
+  // The credentials first: without them a background process stops, and writes
+  // nothing more here. Until it has noticed it can still add a file while the
+  // folder is being emptied (ENOTEMPTY), so that is tried again.
+  retryBusy(() => fs.rmSync(configPath, { force: true }));
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.rmSync(cloudDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
+      return;
+    } catch (err) {
+      if (attempt >= 20 || !['ENOTEMPTY', 'EEXIST', 'EPERM', 'EBUSY'].includes(err.code)) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------

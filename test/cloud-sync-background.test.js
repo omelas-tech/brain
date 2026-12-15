@@ -128,6 +128,24 @@ describe('one login, several processes', () => {
     assert.equal(fs.existsSync(cfg(dir)), false);
   });
 
+  it('a logout succeeds while another process is writing in the same folder', async () => {
+    const script = `
+      const fs = require('fs');
+      const end = Date.now() + 250;
+      process.stdout.write('go');
+      for (let i = 0; Date.now() < end; i++) try { fs.writeFileSync(process.argv[1] + '/.cloud/f' + (i % 50), 'x'); } catch {}`;
+    for (let i = 0; i < 8; i++) {
+      const dir = expired();
+      const busy = spawn(process.execPath, ['-e', script, dir]);
+      const closed = new Promise((r) => busy.on('close', r));
+      await new Promise((r) => busy.stdout.once('data', r));
+      cloud.logout(dir);
+      assert.equal(cloud.readConfig(dir), null);
+      await closed;
+      assert.equal(fs.existsSync(path.join(dir, '.cloud')), false);
+    }
+  });
+
   it('a new login during the refresh wins', async () => {
     const dir = expired();
     handler = (req, res) => {
