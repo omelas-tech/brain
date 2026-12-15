@@ -138,6 +138,10 @@ export default function Home() {
               </div>
             ))}
           </div>
+          <p className="small-note reveal" style={{ marginTop: 28 }}>
+            New to the subject? Read <a href="/docs/concepts/ai-agent-memory">what AI agent memory is</a>, the
+            four types and five ways to build it.
+          </p>
         </section>
 
         {/* ============ A MEMORY ============ */}
