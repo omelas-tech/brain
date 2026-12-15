@@ -26,7 +26,8 @@
  *     memory_count, pinned[], skills_index[], context_recall[],
  *     due_for_review, low_confidence_alerts[], budget{},
  *     sleep_due? {due, days_since_last, memorized_since},
- *     unsaved_notables? {count, items[]}
+ *     unsaved_notables? {count, items[]},
+ *     sync_attention? {kind, message}
  *   }
  *
  * pinned[] (Phase 1) and skills_index[] (Phase 2) are present but empty here;
@@ -506,6 +507,9 @@ function computeSessionStart(projectRoot, args = {}) {
       if (sd.due) extra.sleep_due = sd;
       const un = unsavedNotables(projectRoot, index, args.project || null, nowMs);
       if (un) extra.unsaved_notables = un;
+      // Automatic sync needs the user (signed out, cloud full…). Absent otherwise.
+      const sync = require('../src/auto-sync').attention(getBrainDir(projectRoot));
+      if (sync) extra.sync_attention = sync;
       return extra;
     })(),
     // How much of what brain surfaced over the last week the agent used

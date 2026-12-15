@@ -67,7 +67,7 @@ The cloud has changes this device has not seen. Merging both sides...
 ✓ Synced. Both sides had changes; they were merged.
 ```
 
-`brain cloud sync` does the same on any machine, in either direction. The store keeps the last five archives it replaced, so even `brain cloud push --force` can be undone with `brain restore --from cloud`. The same protection applies to Brain Cloud.
+`brain cloud sync` does the same on any machine, in either direction. The store keeps the last five archives it replaced, and the first of each of the last 14 days, so even `brain cloud push --force` can be undone with `brain restore --from cloud`. The same protection applies to Brain Cloud.
 
 ## Configuration
 

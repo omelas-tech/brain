@@ -219,24 +219,43 @@ function pendingViolations(brainDir, session) {
 /**
  * Surfaced vs used over a window — how much of what brain injects the agent
  * actually relies on. A low ratio means injection is mostly noise.
+ *
+ * The rate covers only surfacings tied to a session. Use is recorded by the Stop
+ * hook, and the hooks always name their session; a bare CLI call usually cannot,
+ * and on a host without the hook nothing would ever record a citation. Counting
+ * those as unused would report noise where nothing was measured, so they are
+ * reported as `untracked` and the rate is null when nothing was trackable.
  */
 function usageSummary(brainDir, { sinceMs }) {
   let surfaced = 0;
   let used = 0;
   const surfacedIds = new Set();
   const usedIds = new Set();
+  const trackedIds = new Set();
+  const trackedUsedIds = new Set();
+  let untracked = 0;
   for (const e of readLedger(brainDir)) {
     if (Date.parse(e.ts) < sinceMs) continue;
-    if (e.kind === 'surfaced') { surfaced++; surfacedIds.add(e.id); }
-    else if (e.kind === 'used') { used++; usedIds.add(e.id); }
+    if (e.kind === 'surfaced') {
+      surfaced++;
+      surfacedIds.add(e.id);
+      if (e.session) trackedIds.add(e.id);
+      else untracked++;
+    } else if (e.kind === 'used') {
+      used++;
+      usedIds.add(e.id);
+      if (e.session) trackedUsedIds.add(e.id);
+    }
   }
   const usedOfSurfaced = [...usedIds].filter((id) => surfacedIds.has(id)).length;
+  const usedOfTracked = [...trackedUsedIds].filter((id) => trackedIds.has(id)).length;
   return {
     surfaced,
     used,
     distinct_surfaced: surfacedIds.size,
     distinct_used_of_surfaced: usedOfSurfaced,
-    use_rate: surfacedIds.size ? Math.round((usedOfSurfaced / surfacedIds.size) * 1000) / 1000 : null,
+    untracked,
+    use_rate: trackedIds.size ? Math.round((usedOfTracked / trackedIds.size) * 1000) / 1000 : null,
   };
 }
 

@@ -209,6 +209,24 @@ describe('store contract', () => {
     });
   });
 
+  describe('deleting snapshots (optional)', () => {
+    it('deletes them all and leaves the live archive, or says it is not supported', async (t) => {
+      const before = (await api.download(brainId)).body;
+      const res = await api.json('DELETE', `/api/brains/${brainId}/versions`);
+      const { data: health } = await api.json('GET', '/health');
+      if (!(health.capabilities || []).includes('delete-snapshots')) {
+        assert.ok([404, 405, 501].includes(res.status));
+        return t.skip('the store does not offer delete-snapshots');
+      }
+      assert.equal(res.status, 200);
+      assert.ok(res.data.deleted >= 1);
+      assert.equal((await api.json('GET', `/api/brains/${brainId}/versions`)).data.total, 0);
+      assert.ok((await api.download(brainId)).body.equals(before));
+      assert.equal((await api.json('DELETE', `/api/brains/${brainId}/versions`)).data.deleted, 0);
+      return undefined;
+    });
+  });
+
   describe('the empty-push guard', () => {
     it('refuses an empty archive over a brain that has memories', async () => {
       const res = await api.upload(brainId, makeArchive({}));

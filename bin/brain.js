@@ -15,7 +15,7 @@
  *   brain recall "<query>" [--project P] [--task T] [--top N] [--context] [--reindex]
  *   brain memorize [--sync]          Store memories from a JSON payload on stdin
  *   brain reinforce <id> [<id>...]   Spaced reinforcement + Hebbian co-retrieval
- *   brain cloud <login|logout|sync|push|pull|status|brains|use>
+ *   brain cloud <login|logout|sync|auto|push|pull|status|brains|use>
  *   brain --help | brain --version
  */
 
@@ -120,8 +120,9 @@ Portability
                               memory dirs) with the command to import each
 
 Sync
-  cloud <login|logout|sync|push|pull|status|brains|use>
-                              Brain Cloud or a self-hosted store; sync merges both ways
+  cloud <login|logout|sync|auto|push|pull|status|brains|use>
+                              Brain Cloud or a self-hosted store; sync merges both ways,
+                              \`cloud auto on\` keeps it in sync by itself
   restore --list [--from git|cloud]
                               List restore points (Git history or Cloud snapshots)
   restore --to <point> [--from git|cloud]
@@ -140,6 +141,20 @@ Other
   --help, -h                  Show this help
   --version, -v               Show version
 `;
+
+/**
+ * With automatic sync on, let it know once the command is done (src/auto-sync.js).
+ * On exit, because several commands end with process.exit(). A failed command
+ * changed nothing worth syncing.
+ */
+function syncAfter(command, args) {
+  const auto = require('../src/auto-sync');
+  const kind = auto.kindOf(command, args);
+  if (!kind) return;
+  const brainDir = require('../src/index-manager').getBrainDir();
+  if (auto.mode(brainDir) !== 'on') return;
+  process.on('exit', (code) => { if (code === 0) auto.trigger(brainDir, kind); });
+}
 
 function main() {
   const sub = process.argv[2];
@@ -163,6 +178,7 @@ function main() {
   const file = DELEGATED[sub];
   if (file) {
     process.argv.splice(2, 1); // drop the subcommand token
+    syncAfter(sub, process.argv.slice(2));
     const mod = require(path.join(__dirname, file));
     // Modules guarded with `require.main === module` (e.g. session-start) export
     // a main() that we must invoke; legacy modules already ran on require.

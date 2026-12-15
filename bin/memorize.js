@@ -91,6 +91,7 @@ const COGNITIVE_ADJUSTMENTS = {
 // that holds regardless of caller honesty: entrenchment is simply not
 // reachable from this path without an explicit user origin.
 const { ORIGIN_POLICY, DEFAULT_ORIGIN } = require('../src/provenance');
+const { cleanSources, staleDerivatives } = require('../src/derived');
 const { sensitivityDecision, SENSITIVE_OPT_OUT_REASON } = require('../src/sensitivity');
 
 // --- Args ---
@@ -231,6 +232,11 @@ function buildMemoryFileContent(mem, id, now, origin, originDecayMultiplier, qua
   }
   // Bitemporal valid time — when the fact was true, as opposed to `created`
   // (when it was recorded). Emitted only when the author bounded it.
+  // Memories this one was built from (src/derived.js), so it can be flagged when
+  // one of them is later replaced.
+  if (mem.derived_from && mem.derived_from.length) {
+    fmLines.push(`derived_from: [${mem.derived_from.map((s) => `"${s}"`).join(', ')}]`);
+  }
   if (mem.valid_from) fmLines.push(`valid_from: "${mem.valid_from}"`);
   if (mem.valid_until) fmLines.push(`valid_until: "${mem.valid_until}"`);
   // Consent tier (src/sensitivity.js) — only non-standard levels are written.
@@ -319,6 +325,7 @@ function buildIndexEntry(mem, id, strength, decayRate, now, origin, quarantine) 
     if (mem.authorized_by) entry.authorized_by = mem.authorized_by;
   }
   if (mem.supersedes && mem.supersedes.length) entry.supersedes = mem.supersedes;
+  if (mem.derived_from && mem.derived_from.length) entry.derived_from = mem.derived_from;
   if (mem.valid_from) entry.valid_from = mem.valid_from;
   if (mem.valid_until) entry.valid_until = mem.valid_until;
   if (mem.sensitivity && mem.sensitivity !== 'standard') entry.sensitivity = mem.sensitivity;
@@ -624,6 +631,7 @@ async function main() {
       process.exit(1);
     }
     mem.cues = cueCheck.cues;
+    mem.derived_from = cleanSources(mem.derived_from);
 
     // ASI06 content lint + quarantine decision. Lint runs for every origin
     // (cheap, and the flags feed forensics even when nothing is quarantined);
@@ -816,6 +824,10 @@ async function main() {
       for (const t of supersededNow) reinforceEdge(associations, id, t.id, 'manual', 0.20);
     }
 
+    const staleDerived = targets.length && !deferSupersede
+      ? staleDerivatives(brainDir, index, { replacedBy: id })
+      : [];
+
     // Update associations — explicit related links
     for (const relatedId of (mem.related || [])) {
       if (index.memories[relatedId]) {
@@ -883,6 +895,9 @@ async function main() {
       ...(mem.authorization ? { authorization_claim: true } : {}),
       ...(pinDropped ? { pin_dropped: 'pending verification — pin it after `brain verify approve`' } : {}),
       ...(supersededNow.length ? { superseded: supersededNow } : {}),
+      // Summaries and lessons built from a memory just replaced: they still
+      // state the old fact (src/derived.js).
+      ...(staleDerived.length ? { stale_derivatives: staleDerived } : {}),
       // Held back until verification — surfaced so the agent can tell the user
       // the replacement it asked for has not taken effect yet.
       ...(deferSupersede ? { supersede_pending: targets } : {}),

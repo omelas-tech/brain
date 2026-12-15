@@ -89,10 +89,40 @@ brain cloud sync           # Merge this device and the cloud
 brain cloud push           # Upload ~/.brain/ (merges first if the cloud changed)
 brain cloud pull           # Merge the cloud's changes into ~/.brain/
 brain cloud status         # Show connection info
+brain cloud auto on        # Sync automatically from now on (off by default)
 brain cloud brains         # List the account's brains
 brain cloud use <name>     # Sync with another brain
 brain cloud logout         # Clear credentials
 ```
+
+### Automatic Sync
+
+Off by default. Turn it on once per device and you no longer have to remember to sync:
+
+```bash
+brain cloud auto on
+```
+
+It syncs once right away. After that:
+
+- **Your changes go up** about a minute after the last one, or when the session ends in Claude Code and Codex. Many changes in a row become one upload.
+- **Changes from elsewhere come down** when a session starts or when your agent recalls something, at most once every 15 minutes during use. What you save in Claude.ai or ChatGPT arrives the same way. The check runs in the background, so a memory saved elsewhere a moment ago may show up slightly later.
+- **Your agent never waits for it.** Offline, it tries again later and says nothing. It speaks up only when you have to act, for example when the session expired or the storage is full.
+
+There is no permanently running program. The `brain` command and the session hooks start a short background process that syncs and exits. It uses the same memory-by-memory merge as `brain cloud sync`, with the same protections: a backup first, and a stop when more than a fifth of the brain would disappear.
+
+| Command | What it does |
+|---|---|
+| `brain cloud auto` | Shows whether it is on, when it last synced, and what to do if it stopped |
+| `brain cloud auto off` | Turns it off. Nothing is deleted on either side |
+| `brain cloud auto pause --for 60m` | Holds it back for a while, up to 24 hours. `resume` ends the pause early |
+
+- **It belongs to one brain.** If you switch with `brain cloud use`, it stays off for the new brain until you turn it on there, so two brains are never merged by accident.
+- **After `brain restore` it waits.** Otherwise it could carry the older state to the cloud. Run `brain cloud sync` when you want to keep the restored state.
+- **If you edit memory files by hand,** the edits go up with the next sync: after the next `brain` command that changes something, or at the end of a session.
+- Set `BRAIN_AUTO_SYNC=0` to switch it off in one environment, such as a CI job.
+
+Turning it on means new and changed memories are uploaded to your cloud brain without asking each time. Memories are encrypted at rest there with keys held by the server; this is [not end-to-end encryption](/security/).
 
 ### Several Brains
 
@@ -123,7 +153,7 @@ Memories saved from Claude or ChatGPT land in Brain Cloud, not on your machine, 
 - A memory you forgot on one device is archived everywhere: it moves to `_archived/` on your other devices and in the cloud, where it can be recovered. The archive is part of what syncs, so a memory forgotten in Claude or ChatGPT stays recoverable there too.
 - A memory you erased for good (`/brain:forget --deep`) is removed from the cloud and, over the next syncs, from the archive on your other devices.
 - If both sides changed the same memory, the newer one wins. If both edited its text, the other version is kept in `~/.brain/.cloud/conflicts/`.
-- Before anything local changes, a backup of the brain is written to `~/.brain/.cloud/backups/` (the last five are kept).
+- Before anything local changes, a backup of the brain is written to `~/.brain/.cloud/backups/` (the last five are kept, and the first of each of the last seven days).
 
 A sync that would remove more than a fifth of the brain stops and changes nothing, because that usually means one copy is damaged. If the removal is intended, run `brain cloud sync --allow-deletions`.
 
@@ -287,7 +317,7 @@ This directory is local-only and is never pushed to the remote.
 |---|---|
 | **Brain Cloud** | One-command sync via `cloud sync`, which merges both sides. No Git required |
 | **No confirmation for merges** | `cloud sync`, `cloud push`, a plain `cloud pull` and Git push run immediately. Git pull, import and `cloud pull --overwrite` confirm before overwriting. |
-| **Manual sync** | No background watchers. Nothing syncs by itself: data moves when you run a sync command or pass `--sync` to `/brain:memorize`. |
+| **Manual by default** | Data moves when you run a sync command or pass `--sync` to `/brain:memorize`. [Automatic sync](#automatic-sync) with Brain Cloud is opt-in. |
 | **Optional encryption** | AES-256-GCM with user-provided passphrase (Git sync and export) |
 | **Merge mode** | Import can take only newer files, preserving local changes |
 | **Zero dependencies** | Uses Node.js built-in `https` and `crypto`, and the system `git` and `tar` binaries |
@@ -298,5 +328,5 @@ This directory is local-only and is never pushed to the remote.
 </Callout>
 
 <Callout type="info">
-  Sync is manual by design. Your brain data never leaves your machine unless you run a sync command, export, or pass `--sync` to `/brain:memorize`.
+  Your brain data never leaves your machine unless you run a sync command, export, pass `--sync` to `/brain:memorize`, or turn on automatic sync.
 </Callout>

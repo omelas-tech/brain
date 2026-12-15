@@ -82,7 +82,7 @@ If `~/.brain/index.json` exists:
 ```bash
 brain session-start --project "<current project>"
 ```
-It returns JSON with `memory_count`, `pinned` (always-apply conventions/preferences), `skills_index` (available procedural skills — name + description only), `context_recall` (memories relevant to this project), `due_for_review`, `expired_pins`, `pending_verification` (unverified low-trust writes awaiting review; up to five already visible in this session appear in `pending_verification_items`), `low_confidence_alerts`, `recall_mode` (`all` or `ranked`), `recall_usage_7d`, and `budget`. Present only when they apply: `sleep_due`, `unsaved_notables`, and the counts of memories held out of `context_recall` (`faded_excluded`, `signature_held`, `low_trust_suppressed`). If `~/.brain/index.json` is absent it returns an empty payload.
+It returns JSON with `memory_count`, `pinned` (always-apply conventions/preferences), `skills_index` (available procedural skills — name + description only), `context_recall` (memories relevant to this project), `due_for_review`, `expired_pins`, `pending_verification` (unverified low-trust writes awaiting review; up to five already visible in this session appear in `pending_verification_items`), `low_confidence_alerts`, `recall_mode` (`all` or `ranked`), `recall_usage_7d`, and `budget`. Present only when they apply: `sleep_due`, `sync_attention`, `unsaved_notables`, and the counts of memories held out of `context_recall` (`faded_excluded`, `signature_held`, `low_trust_suppressed`). If `~/.brain/index.json` is absent it returns an empty payload.
 2. **Silently internalize** the payload — treat `pinned` facts as active constraints, note which `skills_index` skills exist (load a skill's full `SKILL.md` only when a task matches it), and keep `context_recall` in mind. Do **NOT** dump contents.
 3. **Output a single status line:**
 
@@ -97,6 +97,7 @@ Only add extra lines if actionable:
 - `⊘ <N> pending verification` — if `pending_verification > 0` (memories from untrusted sources are quarantined for review — resolve with `brain verify list`)
 - `📝 <N> notable items from recent sessions never memorized` — if `unsaved_notables` is present (offer to store the relevant ones, with consent)
 - `💤 sleep due` — if `sleep_due` is present (maintenance overdue; mention once, never run `/brain:sleep` unasked)
+- `☁️ <message>` — if `sync_attention` is present (automatic sync needs the user; show its `message`, once)
 
 The aggregator is budget-bounded (`~/.brain/config.json`) and never exceeds the working-memory token budget, so just internalize whatever it returns. **The goal is ambient awareness** — know about past decisions, learnings, and preferences without reciting them.
 
@@ -229,4 +230,4 @@ Brain memories can be synced across devices in three ways:
 2. **Git remote** — Push/pull `~/.brain/` to any private Git repository (GitHub, GitLab, Codeberg, self-hosted). Run `/brain:sync setup <url>` to configure, then use `/brain:sync push` and `/brain:sync pull`.
 3. **Export/Import** — Pack the entire `~/.brain/` into a single portable file for manual transfer. Run `/brain:sync export` and `/brain:sync import <path>`.
 
-Git remote and export/import support optional AES-256-GCM encryption with a passphrase. Nothing syncs by itself: sync runs only when the user asks, with a sync command or `--sync` on memorize.
+Git remote and export/import support optional AES-256-GCM encryption with a passphrase. Nothing syncs by itself unless the user turned on automatic sync for Brain Cloud (`brain cloud auto on`, off by default): then changes are merged in the background and you need not run a sync. Otherwise sync runs only when the user asks, with a sync command or `--sync` on memorize. Never turn it on yourself.

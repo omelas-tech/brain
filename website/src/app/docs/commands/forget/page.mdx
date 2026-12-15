@@ -100,7 +100,7 @@ If you sync with Brain Cloud, what happens there follows what you chose here:
 | Archive | Moved to `_archived/` | Kept in the brain's archive, recoverable | Moved to `_archived/` |
 | Remove, or `--deep` | Deleted | Removed from the stored brain | Removed from their archive over the next syncs |
 
-An archived memory stays in the cloud until you erase it. An erased memory can remain in the five earlier versions Brain Cloud keeps for `brain restore --from cloud` until later uploads replace them.
+An archived memory stays in the cloud until you erase it. Brain Cloud also keeps earlier versions of a synced brain for `brain restore --from cloud`. When you erase a memory, the next sync from that device deletes all of those versions, and the local sync backups, because they still hold it. You then can't go back to an older state of the brain; new versions build up from there. The sync says so, and tells you if a self-hosted store is too old to do it. In our encrypted server backups an erased memory can remain for up to 30 days.
 
 ## Standard forget vs. `--deep` (forensic erasure)
 

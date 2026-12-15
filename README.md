@@ -108,7 +108,8 @@ Some command-line commands are used directly:
 | Command | Purpose |
 |---|---|
 | `brain cloud sync` | Merge `~/.brain/` and Brain Cloud, memory by memory, in both directions. |
-| `brain review` | List duplicates, likely replaced memories, faded memories and signature problems. Changes nothing. |
+| `brain cloud auto on` | Do that automatically in the background from now on. Off by default. |
+| `brain review` | List duplicates, likely replaced memories, summaries built on a replaced memory, faded memories and signature problems. Changes nothing. |
 | `brain keys` | Show this machine's signing key and manage trusted signers. |
 | `brain episodes` | Ingest, search and read past Claude Code and Codex sessions. They stay on this machine. |
 | `brain port` | Export memories to, or import them from, another memory system. |

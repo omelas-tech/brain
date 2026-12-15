@@ -190,6 +190,7 @@ Other optional fields on a memory:
 |---|---|
 | `origin` | Where the fact came from: `user`, `agent-inferred` (default), `tool-output` or `external`. Low-trust origins get capped salience and confidence, and their writes wait in [`/brain:verify`](/docs/commands/verify/). See [Provenance & Trust](/docs/concepts/provenance-trust/). |
 | `supersedes` | Ids of older memories this one replaces. Each gets `superseded_by` and a `valid_until`, and is demoted at recall, not deleted. For two memories that are both already stored, use [`brain supersede`](/docs/reference/cli/#supersede). |
+| `derived_from` | Ids of the memories this one was built from. Sleep sets it on consolidated and crystallized memories. When one of those sources is later replaced, the write reports this memory under `stale_derivatives`, because it may still state the old fact. |
 | `valid_from`, `valid_until` | When the fact was true, as a half-open window. Omit both for a fact that is simply true. An inverted or unparseable window is rejected. |
 | `pinned`, `pin_scope`, `pin_priority`, `stable` | Pin the memory or exempt it from decay at write time. Requires `origin: "user"`. |
 | `authorized_by` | `{ "quote": "<the user's words>" }`, for a memory that grants the agent a standing permission. Without it such a memory waits for review. |
@@ -209,7 +210,7 @@ The result lists each stored memory with its `id`, `path`, computed `strength` a
 
 Every memory written this way is signed with this device's key (see [`brain keys`](/docs/reference/cli/#keys)).
 
-Add `--sync` to auto-push after storing. Setting `"auto_sync": true` at the top level of the payload does the same:
+Add `--sync` to auto-push after storing. Setting `"auto_sync": true` at the top level of the payload does the same. You need neither when [automatic sync](/docs/commands/sync/#automatic-sync) is on.
 
 ```bash
 brain memorize --sync <<'EOF'

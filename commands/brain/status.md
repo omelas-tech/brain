@@ -118,6 +118,7 @@ Calculate aggregate stats:
 
 ## Sync
   Brain Cloud:  <linked brain name and last push/pull, or "not connected">
+  Auto Sync:    <what `brain cloud auto` reports>
   Remote:       <remote URL or "not configured">
   Encryption:   <enabled/disabled>
   Last Push:    <timestamp or "never">
@@ -142,4 +143,5 @@ Analyze the brain's health and provide recommendations:
 - **"Unverified backlog"** — More than 5 memories are pending verification. Suggest `/brain:verify` — an unreviewed queue weakens the poisoning defense.
 - **"Sleep due"** — `sleep-log.json` shows the last sleep was 7 or more days ago and 10 or more memories were created since (the rule `brain session-start` uses for `sleep_due`). Suggest `/brain:sleep`.
 - **"Sync available"** — Neither Brain Cloud nor Git sync is configured. Suggest `/brain:sync cloud login` or `/brain:sync setup` for cross-device access.
-- **"Sync stale"** — Last push was more than 7 days ago. Suggest `/brain:sync cloud sync` when Brain Cloud is configured, otherwise `/brain:sync push`.
+- **"Automatic sync needs you"** — `brain cloud auto` reports that it stopped. Show its message.
+- **"Sync stale"** — Last push was more than 7 days ago and automatic sync is off. Suggest `/brain:sync cloud sync` when Brain Cloud is configured, otherwise `/brain:sync push`.

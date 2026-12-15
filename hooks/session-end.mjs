@@ -12,7 +12,7 @@
  * and does a single read-modify-write. Output has no effect on the session.
  */
 
-import { hasBrain, isMain, loadModule, projectFromInput, runHook } from "./lib.mjs";
+import { autoSync, hasBrain, isMain, loadModule, projectFromInput, runHook } from "./lib.mjs";
 
 // 100, not 20: at a few sessions a day, 20 entries was about three days of
 // history, and `notable_unsaved` rotated out before anyone read it back.
@@ -59,6 +59,7 @@ export function handleSessionEnd(input, options = {}) {
   const im = options.indexManager || loadModule("src/index-manager.js");
   const entry = buildContextEntry(input, options.now);
   im.writeContexts(appendContextEntry(im.readContexts(), entry));
+  (options.autoSync || autoSync)("end");
   return {};
 }
 

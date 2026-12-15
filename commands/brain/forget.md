@@ -161,7 +161,7 @@ file path) and any flags. If no target is provided, ask the user what memory to 
 5. If multiple matches, present them and ask the user to pick one.
 
 Once located, read the full memory file to capture its ID, title, path, tags, `related` array,
-`consolidated_from` array, and content.
+`derived_from` / `consolidated_from` array, and content.
 
 ### 3. Trace All References (Blast Radius Scan)
 
@@ -173,8 +173,9 @@ whose `related` array contains the target ID (with the current array contents).
 **3b. Content body mentions** — search the Markdown body of all memory files for the target ID
 and the target title (exact). Record each file path and matching line.
 
-**3c. `consolidated_from` arrays** — among memories with `type: consolidated`, record any whose
-`consolidated_from` contains the target ID, plus how many other sources remain.
+**3c. `derived_from` / `consolidated_from` arrays** — record any memory whose `derived_from` (or
+`consolidated_from`, its name in older consolidations) contains the target ID, plus how many other
+sources remain. Everything below about `consolidated_from` applies to both fields.
 
 **3d. Association edges** (`associations.json`) — find outgoing `edges[target_id][*]` and
 incoming `edges[*][target_id]`; record each with neighbor, weight, origin.
@@ -351,7 +352,12 @@ report them and note they can be fixed by running `/brain:sleep`.
 8. **Recursive safety** — maintain a `visited` set with `--cascade`.
 9. **Never delete top-level category directories** even if empty.
 10. **Context sessions are preserved** — remove IDs from arrays, never the session itself.
-11. **Brain Cloud keeps the last 5 versions** of a synced brain as a safety net. An erased
-    memory leaves the live cloud copy at the next sync, but stays in those earlier versions until
-    5 newer syncs replace them, and restoring one of them brings it back. Say so in the summary
-    when the brain syncs to Brain Cloud.
+11. **Earlier copies in Brain Cloud.** The cloud keeps earlier versions of a synced brain as a
+    safety net, and they still hold the erased memory. The next sync from this device removes it
+    from the live copy and then deletes all earlier versions in the cloud and the local sync
+    backups. Say so in the summary when the brain syncs to Brain Cloud, including that older
+    states of the brain can no longer be restored. If the sync prints that the store could not
+    delete them, pass that on.
+12. **Automatic sync.** Run `brain cloud auto pause --for 30m` before Step 7 and
+    `brain cloud auto resume` after Step 9, so a half-finished erasure is never uploaded. Both do
+    nothing when automatic sync is off.

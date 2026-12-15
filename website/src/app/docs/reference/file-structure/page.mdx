@@ -238,9 +238,10 @@ Local Git sync state. Never pushed to the remote or included in exports.
 Brain Cloud state for this device. Never uploaded, and never written from a downloaded archive.
 
 - `config.json` — The cloud session (account, brain ID, tokens)
+- `auto.json`, `auto-state.json`, `auto-pending.json` — [Automatic sync](/docs/commands/sync/#automatic-sync): whether it is on and for which brain, how the last run went, and whether changes are waiting. They hold no memories and no tokens
 - `base.json` — Record of the last state this device shared with the cloud, used to merge
 - `removed.json` — Record of removed memories, so a removal reaches other devices
-- `backups/` — Copies of the brain taken before a merge changes it. Older copies are removed, 5 are kept per kind of backup
+- `backups/` — Copies of the brain taken before a merge changes it. The newest 5 of each kind are kept, and the first of each of the last seven days
 - `conflicts/` — When both sides changed the same file, the losing copy is kept here
 
 ### .local/

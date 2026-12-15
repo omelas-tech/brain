@@ -105,6 +105,17 @@ describe('surfaced: usage summary', () => {
     assert.equal(u.use_rate, 0.5);
   });
 
+  it('does not count surfacings no hook could track as unused', () => {
+    surfaced.recordSurfaced(brainDir, { session: null, source: 'session-start', results: [{ id: 'a', title: 'A' }] });
+    let u = surfaced.usageSummary(brainDir, { sinceMs: 0 });
+    assert.equal(u.use_rate, null);
+    assert.equal(u.untracked, 1);
+    surfaced.recordSurfaced(brainDir, { session: 's', source: 'prompt-recall', results: [{ id: 'b', title: 'B' }] });
+    surfaced.recordUsed(brainDir, { session: 's', ids: ['b'] });
+    u = surfaced.usageSummary(brainDir, { sinceMs: 0 });
+    assert.equal(u.use_rate, 1);
+  });
+
   it('is empty, not an error, when nothing was recorded', () => {
     assert.equal(surfaced.usageSummary(brainDir, { sinceMs: 0 }).use_rate, null);
   });

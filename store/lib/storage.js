@@ -23,6 +23,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { planRetention } = require('./retention');
 
 const MAGIC = Buffer.from('BSTORE1\0', 'latin1');
 const NONCE_LEN = 12;
@@ -85,7 +86,9 @@ class Storage {
    * @param {string} dataDir
    * @param {Object} [opts]
    * @param {Buffer|null} [opts.encryptionKey] 32-byte master key
-   * @param {number} [opts.versionRetention=5] snapshots kept per brain
+   * @param {number} [opts.versionRetention=5] newest snapshots kept per brain
+   * @param {number} [opts.dailyVersionDays=14] days that also keep their first snapshot
+   * @param {number} [opts.maxDailyVersionBytes] room for those daily snapshots, per brain
    * @param {number} [opts.maxUserBytes=0] per-user file bytes, zero for unlimited
    */
   constructor(dataDir, opts = {}) {
@@ -93,6 +96,8 @@ class Storage {
     this.masterKey = opts.encryptionKey || null;
     this.maxUserBytes = opts.maxUserBytes || 0;
     this.versionRetention = opts.versionRetention == null ? 5 : opts.versionRetention;
+    this.dailyVersionDays = opts.dailyVersionDays == null ? 14 : opts.dailyVersionDays;
+    this.maxDailyVersionBytes = opts.maxDailyVersionBytes == null ? 256 * 1024 * 1024 : opts.maxDailyVersionBytes;
     this.locks = new Map();
     fs.mkdirSync(this.root, { recursive: true });
   }
@@ -291,7 +296,7 @@ class Storage {
       const metaFile = path.join(dir, 'meta.json');
       const previous = fs.statSync(live, { throwIfNoEntry: false });
       const versions = path.join(dir, 'versions');
-      const { snapshot, prune } = previous ? this.planSnapshot(versions) : { snapshot: null, prune: [] };
+      const { snapshot, prune, daily } = previous ? this.planSnapshot(versions, previous.size) : { snapshot: null, prune: [], daily: [] };
       const stored = this.seal(userId, args.archive);
       meta.size_bytes = args.archive.length;
       meta.file_count = args.fileCount;
@@ -303,6 +308,12 @@ class Storage {
         let change = stored.length + Buffer.byteLength(json) - fs.statSync(metaFile).size;
         if (previous && !snapshot) change -= previous.size;
         for (const file of prune) change -= fs.statSync(file).size;
+        // The daily snapshots are an extra. They make room before an upload is refused.
+        while (daily.length && this.userBytes(userId) + change > this.maxUserBytes) {
+          const oldest = daily.shift();
+          change -= fs.statSync(oldest).size;
+          prune.push(oldest);
+        }
         this.checkQuota(userId, change);
       }
       if (snapshot) {
@@ -322,7 +333,7 @@ class Storage {
   }
 
   /** Plan exactly which snapshot files the commit will create and remove. */
-  planSnapshot(versions) {
+  planSnapshot(versions, size) {
     let names;
     try { names = fs.readdirSync(versions).filter((n) => VERSION_RE.test(n)); } catch (err) {
       if (err.code !== 'ENOENT') throw err;
@@ -334,12 +345,18 @@ class Storage {
       when = new Date(when.getTime() + 1);
       name = versionName(when);
     }
-    names.push(name);
-    names.sort();
-    const discarded = names.slice(0, Math.max(0, names.length - this.versionRetention));
+    const copies = names.map((n) => ({ name: n, time: Date.parse(versionDate(n)), size: fs.statSync(path.join(versions, n)).size }));
+    copies.push({ name, time: when.getTime(), size });
+    const { drop, daily } = planRetention(copies, {
+      recent: this.versionRetention,
+      days: this.dailyVersionDays,
+      maxDailyBytes: this.maxDailyVersionBytes,
+      now: when.getTime(),
+    });
     return {
-      snapshot: discarded.includes(name) ? null : path.join(versions, name),
-      prune: discarded.filter((n) => n !== name).map((n) => path.join(versions, n)),
+      snapshot: drop.includes(name) ? null : path.join(versions, name),
+      prune: drop.filter((n) => n !== name).map((n) => path.join(versions, n)),
+      daily: daily.filter((n) => n !== name).map((n) => path.join(versions, n)),
     };
   }
 
@@ -355,6 +372,16 @@ class Storage {
       .sort()
       .reverse()
       .map((version) => ({ version, date: versionDate(version) || undefined }));
+  }
+
+  /** Delete every snapshot of a brain. The live archive stays. Returns how many there were. */
+  deleteVersions(userId, brainId) {
+    return this.withLock(userId + '/' + brainId, () => {
+      const dir = path.join(this.brainDir(userId, brainId), 'versions');
+      const names = this.listVersions(userId, brainId).map((v) => v.version);
+      for (const name of names) fs.rmSync(path.join(dir, name), { force: true });
+      return names.length;
+    });
   }
 
   readVersion(userId, brainId, version) {

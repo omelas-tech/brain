@@ -1605,7 +1605,7 @@ describe('sync: devices and a chat app sharing one brain', () => {
     assert.deepEqual(snapshot(path.join(laptop, '_archived')), before);
   });
 
-  it('keeps at most five pre-sync backups', async () => {
+  it('keeps the newest pre-sync backups and the first of the day', async () => {
     const laptop = await fresh('laptop');
     add(laptop, 'mem_a');
     await cloud.sync(laptop);
@@ -1617,7 +1617,8 @@ describe('sync: devices and a chat app sharing one brain', () => {
       await cloud.sync(laptop);
       await new Promise((r) => setTimeout(r, 5));
     }
-    assert.equal(backups(laptop).length, 5);
+    const left = backups(laptop).length;
+    assert.ok(left === 6 || left === 7, `${left} backups (7 only when this runs at midnight)`);
     if (process.platform !== 'win32') for (const name of backups(laptop)) assert.equal(fs.statSync(path.join(laptop, '.cloud', 'backups', name)).mode & 0o077, 0, 'backups are private');
   });
 

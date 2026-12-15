@@ -177,7 +177,16 @@ the brain's snapshots.
 ```
 
 newest first. `version` is an opaque name; `date` is optional. A store keeps at
-least the most recent snapshot and MAY prune older ones.
+least the most recent snapshot and MAY prune older ones. Clients can sync many
+times a day, so a store SHOULD also keep one snapshot per day for a while: the
+reference store keeps the last 5, and the first of each of the last 14 days.
+
+`DELETE /api/brains/{id}/versions` deletes every snapshot and leaves the live
+archive as it is. `200` with `{ "deleted": <count> }`, also when there were none.
+A client calls it after uploading a brain from which a memory was erased for
+good, because the snapshots still hold that memory. It is optional: a store that
+offers it lists `delete-snapshots` in `capabilities`, one that does not answers
+`404` or `405`, and a client MUST accept either.
 
 `POST /api/brains/{id}/versions/{version}/restore` makes that snapshot the live
 archive, first keeping the current archive as a new snapshot. `200` with

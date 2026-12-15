@@ -26,6 +26,7 @@ const { PRUNE_EXEMPT_SALIENCE } = require('./provenance');
 const { trustContext, verifyEntry, signatureMode } = require('./signing');
 const { classifySensitivity } = require('./sensitivity');
 const { readMemoryFile } = require('./memory-file');
+const { staleDerivatives } = require('./derived');
 
 const FADED_BELOW = 0.05;
 const MIN_SHARED_TAGS = 2;
@@ -109,6 +110,13 @@ function computeReview(brainDir, index, config = {}) {
   }
   supersessions.sort((a, b) => b.shared_tags.length - a.shared_tags.length || (a.older.id < b.older.id ? -1 : 1));
 
+  // Derived memories whose source was replaced: the summary or lesson may still
+  // state the old fact (src/derived.js).
+  const stale = staleDerivatives(brainDir, index).map((d) => ({
+    ...d,
+    apply: `If it still states the old fact, store a corrected version with "supersedes": ["${d.id}"]`,
+  }));
+
   // Faded: below ambient use, not protected by salience, pin or stability.
   const faded = [];
   for (const [id, e] of live) {
@@ -159,6 +167,7 @@ function computeReview(brainDir, index, config = {}) {
     pending_verification: mems.length - live.length,
     duplicates: cap(duplicates),
     supersession_candidates: cap(supersessions),
+    stale_derivatives: cap(stale),
     faded: cap(faded),
     sensitivity_candidates: cap(sensitivity),
     ...(signatures ? { signatures } : {}),

@@ -136,7 +136,7 @@ Push and pull your brain to any private Git repository. This is the recommended 
 /brain:sync push
 ```
 
-Nothing on your machine syncs by itself: there are no background watchers and no hooks that sync. Two things push or pull without a sync command, and only when you use them:
+Git sync never runs by itself. Brain Cloud doesn't either, unless you turn on [automatic sync](/docs/commands/sync/#automatic-sync). Two more things push or pull without a sync command, and only when you use them:
 
 - `brain memorize --sync` pushes after storing, to Brain Cloud if this device is logged in, otherwise to the Git remote.
 - The hosted connector, when you use it, uploads its copy after each write. When its copy is older than 120 seconds, the next request checks the cloud copy and downloads it if it changed.

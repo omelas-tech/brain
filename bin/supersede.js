@@ -31,6 +31,7 @@ const {
 const { applySupersession, supersessionInstant, parseInstant } = require('../src/temporal');
 const { setFrontmatterFields } = require('../src/pinning');
 const { appendAudit } = require('../src/audit');
+const { staleDerivatives } = require('../src/derived');
 
 function parseArgs(argv) {
   const args = { olds: [], by: null, validUntil: undefined, dryRun: false };
@@ -111,9 +112,13 @@ function main() {
     });
   }
 
+  // Memories built from what was just replaced still state the old fact.
+  const stale = applied.length ? staleDerivatives(brainDir, index, { replacedBy: args.by }) : [];
+
   console.log(JSON.stringify({
     successor: { id: args.by, title: successor.title },
     superseded: applied.map((a) => ({ ...a, valid_until: index.memories[a.id].valid_until })),
+    ...(stale.length ? { stale_derivatives: stale } : {}),
     skipped,
   }, null, 2));
 }

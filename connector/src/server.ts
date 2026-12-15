@@ -479,7 +479,9 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
         "Show the user these proposals and apply only the ones they confirm. Duplicates and faded " +
         "memories: brain_forget with the id. Supersessions: there is no connector tool yet; the " +
         "user can run the `apply` command with the brain CLI, or you can store the newer fact again " +
-        "with brain_memorize passing the older id in supersedes. Invalid signatures mean the memory " +
+        "with brain_memorize passing the older id in supersedes. Stale derivatives are memories built " +
+        "from one that was later replaced: recall each, and if it still states the old fact, offer a " +
+        "corrected version that supersedes it. Invalid signatures mean the memory " +
         "was edited outside Brain: tell the user, do not fix it yourself. Sensitivity candidates " +
         "are memories stored as ordinary that now read as sensitive or blocked: tell the user, " +
         "without repeating their text. A blocked one should not be kept: brain_forget archives it, " +
@@ -705,12 +707,16 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
       const heldBack = stored?.supersede_pending?.length
         ? ` — the replacement of ${stored.supersede_pending.join(", ")} is HELD until you approve this write (brain_verify); those memories are still current`
         : "";
+      // Summaries and lessons built from the replaced memory may still state the old fact.
+      const staleDerived = stored?.stale_derivatives?.length
+        ? ` — built from what was replaced and may still state the old fact: ${stored.stale_derivatives.map((s: any) => `"${s.title}" (${s.id})`).join(", ")}. Tell the user and offer to correct them`
+        : "";
       // A repeat of a write that just landed (a retried or replayed call) is
       // answered with the memory already stored — say so, so it is not read as
       // a second memory.
       const verb = stored?.duplicate ? "Already stored" : "Stored";
       return memoryResult(
-        `${verb} "${stored.title ?? title ?? "memory"}" (${stored.id ?? "ok"})${syncMsg}${pending}${replaced}${heldBack}`,
+        `${verb} "${stored.title ?? title ?? "memory"}" (${stored.id ?? "ok"})${syncMsg}${pending}${replaced}${heldBack}${staleDerived}`,
         { stored, synced: sync.pushed },
       );
     },

@@ -89,12 +89,25 @@ async function main(argv) {
       process.exit(1);
     }
 
+    // A restored brain lacks what was stored since. To automatic sync that looks
+    // like deletions, and it would carry them to the cloud before the user has
+    // seen the result. So it waits for a sync they run themselves.
+    const auto = require('../src/auto-sync');
+    const before = auto.readState(brainDir).paused;
+    const paused = auto.pause(brainDir, { reason: 'restore' });
+
     let result;
-    if (args.from === 'cloud') {
-      const cloud = require('../src/cloud-sync');
-      result = await cloud.restoreVersion(brainDir, args.to);
-    } else {
-      result = restoreTo(brainDir, args.to, args.passphrase || undefined);
+    try {
+      if (args.from === 'cloud') {
+        const cloud = require('../src/cloud-sync');
+        result = await cloud.restoreVersion(brainDir, args.to);
+      } else {
+        const { withSyncLock } = require('../src/cloud-sync');
+        result = await withSyncLock(brainDir, {}, async () => restoreTo(brainDir, args.to, args.passphrase || undefined));
+      }
+    } catch (err) {
+      if (paused) auto.patchState(brainDir, (s) => { if (before) s.paused = before; else delete s.paused; });
+      throw err;
     }
 
     const reindexed = reindexIfStale(brainDir);
@@ -108,7 +121,10 @@ async function main(argv) {
         : { restored_to: result.restored_to, safety_commit: result.safety_commit, restore_commit: result.restore_commit }),
     });
 
-    console.log(JSON.stringify({ source: args.from, ...result, reindexed }, null, 2));
+    console.log(JSON.stringify({
+      source: args.from, ...result, reindexed,
+      ...(paused ? { automatic_sync: 'paused until you run `brain cloud sync`' } : {}),
+    }, null, 2));
   } catch (err) {
     console.error(JSON.stringify({ error: err.message }));
     process.exit(1);

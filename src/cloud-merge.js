@@ -478,6 +478,13 @@ function erasureLedger(localDir) {
   return out;
 }
 
+/** Every id this brain erased for good: `erase` events in the audit log and the `_erased.json` ledger. */
+function erasedIds(localDir) {
+  const ids = new Set(erasureLedger(localDir).map((e) => e.id));
+  try { for (const id of erasedIdsIn(fs.readFileSync(path.join(localDir, AUDIT_FILE), 'utf-8'))) ids.add(id); } catch { /* no audit log */ }
+  return ids;
+}
+
 /**
  * Union of two audit logs, oldest first. Records about an erased memory (an
  * `erase` event on either side, or an entry in this device's `_erased.json`)
@@ -1073,6 +1080,7 @@ module.exports = {
   validBase,
   checkLocalRemovals,
   archiveOf,
+  erasedIds,
   mergeArchive,
   fold,
   planMerge,

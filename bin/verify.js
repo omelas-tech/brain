@@ -44,6 +44,7 @@ const { applySupersession, supersessionInstant } = require('../src/temporal');
 const { appendAudit, contentFields } = require('../src/audit');
 const { setFrontmatterFields } = require('../src/pinning');
 const { rebaseline } = require('../src/integrity');
+const { staleDerivatives } = require('../src/derived');
 const { archiveMemory } = require('./forget');
 
 function fail(message) {
@@ -147,7 +148,10 @@ function main(argv) {
         });
       } catch (_) { /* approval already applied */ }
       approved.push(id);
-      if (superseded.length) supersededOnApproval.push({ id, superseded });
+      if (superseded.length) {
+        const stale = staleDerivatives(brainDir, index, { replacedBy: id });
+        supersededOnApproval.push({ id, superseded, ...(stale.length ? { stale_derivatives: stale } : {}) });
+      }
     }
     if (approved.length > 0) writeIndex(index);
     const output = {

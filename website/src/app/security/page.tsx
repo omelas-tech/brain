@@ -92,7 +92,8 @@ export default function SecurityPage() {
               <strong className="text-[var(--text-primary)]">Brain Cloud</strong> sync hub and the{" "}
               <strong className="text-[var(--text-primary)]">Claude connector</strong> are entirely
               opt-in. If you never enable a sync provider, nothing is ever sent to external servers,
-              and the smallest attack surface is the one you get out of the box.
+              and the smallest attack surface is the one you get out of the box. Automatic sync is off
+              until you turn it on for a device.
             </p>
           </section>
 
@@ -204,8 +205,16 @@ export default function SecurityPage() {
                 collects no usage data or analytics and operates entirely offline.
               </li>
               <li>
-                <strong className="text-[var(--text-primary)]">No stored credentials.</strong> Brain
-                Memory never persists auth tokens; sync uses your existing Git/SSH authentication.
+                <strong className="text-[var(--text-primary)]">No AI provider keys.</strong> Brain
+                does not store OpenAI, Anthropic or other model keys, on your machine or in Brain
+                Cloud. Recall and scoring call no model, and your own agent does the
+                writing.
+              </li>
+              <li>
+                <strong className="text-[var(--text-primary)]">Few credentials.</strong> Git sync
+                uses your existing Git/SSH authentication. If you log in to Brain Cloud, its session
+                tokens are kept in a file only your user account can read, and are left out of
+                exports and sync.
               </li>
               <li>
                 <strong className="text-[var(--text-primary)]">Independent analysis.</strong> Every

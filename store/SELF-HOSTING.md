@@ -53,9 +53,11 @@ The cloud has changes this device has not seen. Merging both sides...
 ```
 
 `brain cloud sync` does the same on any machine, in either direction. The store
-keeps the last five archives it replaced, so even `brain cloud push --force` can
-be undone: `brain restore --list --from cloud`, then
+keeps the last five archives it replaced, and the first of each of the last 14
+days, so even `brain cloud push --force` can be undone: `brain restore --list --from cloud`, then
 `brain restore --to <version> --from cloud`.
+
+To sync without thinking about it, run `brain cloud auto on` on each machine.
 
 ### Configuration
 

@@ -85,6 +85,15 @@ export function parseHookInput(raw) {
   }
 }
 
+/** Tell automatic sync about a session boundary. Does nothing unless the user turned it on. */
+export function autoSync(kind) {
+  try {
+    loadModule("src/auto-sync.js").trigger(brainDir(), kind);
+  } catch {
+    /* syncing never gets in the way of a session */
+  }
+}
+
 /** ~4 chars per token; used only to enforce injection ceilings. */
 export function estimateTokens(text) {
   return Math.ceil(String(text).length / 4);

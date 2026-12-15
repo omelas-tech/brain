@@ -19,6 +19,7 @@ Brain keeps settings in two places. `~/.brain/config.json` holds everything the 
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `BRAIN_DIR` | `~/.brain` | Location of the brain folder. Point it at a synced folder (Google Drive, Dropbox, iCloud Drive, OneDrive, Syncthing) or a git working copy to sync across devices with no account. A leading `~/` is expanded; honored everywhere — recall, memorize, init, and Cloud sync. |
+| `BRAIN_AUTO_SYNC` | not set | Set to `0` to switch [automatic sync](/docs/commands/sync/#automatic-sync) off in this environment, for example in CI. It cannot switch it on. |
 
 ## The `config` Key in `index.json`
 

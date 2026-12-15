@@ -34,7 +34,7 @@ An unknown id, a memory superseding itself, and a pair that would form a cycle a
 
 ## review
 
-Lists maintenance proposals: duplicate memories, likely supersessions, faded memories, signature problems, and `sensitivity_candidates`: memories stored as ordinary, often before a category existed, that would now be classified `sensitive` or `blocked`. Each proposal names the command that would apply it (`brain verify requeue <id> --sensitive` for a sensitive one, `/brain:forget --deep <id>` for a blocked one). Candidates are named by title and category; their text is never quoted. It changes nothing.
+Lists maintenance proposals: duplicate memories, likely supersessions, `stale_derivatives` (memories built from one that was later replaced, which may still state the old fact), faded memories, signature problems, and `sensitivity_candidates`: memories stored as ordinary, often before a category existed, that would now be classified `sensitive` or `blocked`. Each proposal names the command that would apply it (`brain verify requeue <id> --sensitive` for a sensitive one, `/brain:forget --deep <id>` for a blocked one). Candidates are named by title and category; their text is never quoted. It changes nothing.
 
 ```bash
 brain review
@@ -186,7 +186,7 @@ The payload:
 | `low_trust_suppressed` | Present when low-trust memories were held back by `recall_low_trust_max`. |
 | `sleep_due` | Present when maintenance is overdue: seven days since the last sleep with at least 10 new memories, or 40 new memories at any age. |
 | `unsaved_notables` | Present when recent sessions flagged items in `notable_unsaved` that no later write picked up. |
-| `recall_usage_7d` | How much of what brain surfaced over the last week the agent used. |
+| `recall_usage_7d` | How much of what brain surfaced over the last week the agent used. `use_rate` covers sessions with Brain's hooks, which record use; `untracked` counts the rest. It is `null` when nothing could be tracked. |
 | `budget` | The caps, the tokens used, and how many entries were included and excluded. |
 
 ## reinforce
@@ -231,6 +231,7 @@ brain cloud sync [--allow-deletions]
 brain cloud push [--force] [--allow-deletions]
 brain cloud pull [--overwrite] [--allow-deletions]
 brain cloud status
+brain cloud auto [on|off|status|pause [--for 60m]|resume]
 ```
 
 | Command | Description |
@@ -245,6 +246,7 @@ brain cloud status
 | `push --force` | Uploads without merging and replaces what the cloud holds. |
 | `pull` | Merges the cloud's changes into `~/.brain/` without uploading. |
 | `pull --overwrite` | Writes the cloud's files over the local ones, after taking a local backup. `_archived/` and `config.json` are left as they are. |
+| `auto` | Turns [automatic sync](/docs/commands/sync/#automatic-sync) on or off for this device, or shows its state. Off by default. `login --auto` turns it on while logging in. |
 | `status` | Shows the API URL, the account, the linked brain, the cloud size and file count, and the last push, pull and sync. |
 
 A sync that would remove more than a fifth of the brain (and more than five memories) stops and changes nothing. `--allow-deletions` lets it through.

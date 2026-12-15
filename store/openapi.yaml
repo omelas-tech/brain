@@ -201,6 +201,22 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/Error" }
 
+    delete:
+      summary: Delete every snapshot
+      description: Optional (capability `delete-snapshots`). The live archive is not touched.
+      responses:
+        "200":
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/Error" }
+
   /api/brains/{id}/versions/{version}/restore:
     parameters:
       - $ref: "#/components/parameters/BrainId"

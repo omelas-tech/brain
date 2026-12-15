@@ -152,7 +152,7 @@ describe('storage', () => {
   it('keeps only the configured number of snapshots', async () => {
     const dir = tmpDir('brain-store-retention-');
     try {
-      const storage = new Storage(dir, { versionRetention: 3 });
+      const storage = new Storage(dir, { versionRetention: 3, dailyVersionDays: 0 });
       const brain = storage.createBrain('usr_r', 'default');
       for (let i = 0; i < 8; i++) {
         await storage.commitArchive('usr_r', brain.id, { archive: sampleArchive(1, 'v' + i), fileCount: 2 });
@@ -163,10 +163,58 @@ describe('storage', () => {
     }
   });
 
+  it('keeps the first snapshot of each recent day besides the newest ones', async () => {
+    const dir = tmpDir('brain-store-daily-');
+    try {
+      const storage = new Storage(dir, { versionRetention: 2, dailyVersionDays: 3 });
+      const brain = storage.createBrain('usr_d', 'default');
+      const commit = (i) => storage.commitArchive('usr_d', brain.id, { archive: sampleArchive(1, 'v' + i), fileCount: 2 });
+      const versions = path.join(storage.brainDir('usr_d', brain.id), 'versions');
+      const day = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10).replace(/-/g, '');
+      const planted = [5, 2, 1].flatMap((n) => [`${day(n)}T010000.000000000.tar.gz`, `${day(n)}T020000.000000000.tar.gz`]);
+      for (const name of planted) fs.writeFileSync(path.join(versions, name), name);
+      for (let i = 0; i < 6; i++) await commit(i);
+      const names = storage.listVersions('usr_d', brain.id).map((v) => v.version);
+      assert.ok(names.includes(planted[2]) && names.includes(planted[4]), 'the first of the last two days');
+      assert.ok(![0, 1, 3, 5].some((i) => names.includes(planted[i])), 'older days and later copies are gone');
+      assert.ok(names.length <= 2 + 3);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('gives up daily snapshots, oldest first, before refusing an upload for space', async () => {
+    const dir = tmpDir('brain-store-room-');
+    try {
+      const user = 'usr_room';
+      const loose = new Storage(dir, { versionRetention: 1 });
+      const brain = loose.createBrain(user, 'default');
+      const commit = (store, byte) => store.commitArchive(user, brain.id, { archive: Buffer.alloc(1000, byte), fileCount: 1 });
+      await commit(loose, 1);
+      const versions = path.join(loose.brainDir(user, brain.id), 'versions');
+      const name = (n) => `${new Date(Date.now() - n * 86400000).toISOString().slice(0, 10).replace(/-/g, '')}T010000.000000000.tar.gz`;
+      for (const n of [3, 2, 1]) fs.writeFileSync(path.join(versions, name(n)), Buffer.alloc(1000, n));
+      // Room for one more kilobyte is missing; the oldest day makes it.
+      const tight = new Storage(dir, { versionRetention: 1, maxUserBytes: loose.userBytes(user) + 10 });
+      await commit(tight, 2);
+      let names = tight.listVersions(user, brain.id).map((v) => v.version);
+      assert.ok(!names.includes(name(3)));
+      assert.ok(names.includes(name(2)) && names.includes(name(1)));
+      // With no room at all the daily ones do not help, and nothing is lost over a refusal.
+      const none = new Storage(dir, { versionRetention: 1, maxUserBytes: 10 });
+      await assert.rejects(commit(none, 3), /quota/);
+      names = none.listVersions(user, brain.id).map((v) => v.version);
+      assert.ok(names.includes(name(2)) && names.includes(name(1)));
+      assert.deepEqual(none.readArchive(user, brain.id), Buffer.alloc(1000, 2));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('charges retained snapshots, sealed bytes and metadata against the quota', async () => {
     const dir = tmpDir('brain-store-quota-');
     try {
-      const opts = { encryptionKey: crypto.randomBytes(32), versionRetention: 1 };
+      const opts = { encryptionKey: crypto.randomBytes(32), versionRetention: 1, dailyVersionDays: 0 };
       const storage = new Storage(dir, opts);
       const user = 'usr_quota';
       const brain = storage.createBrain(user, 'default');

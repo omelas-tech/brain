@@ -18,6 +18,8 @@ const os = require('os');
 const https = require('https');
 const http = require('http');
 const merge = require('./cloud-merge');
+const { waitLock } = require('./process-lock');
+const { planRetention } = require('../store/lib/retention');
 
 const CLOUD_DIR = '.cloud';
 const CONFIG_FILE = 'config.json';
@@ -37,6 +39,15 @@ function storeRedirect(from, location) {
     throw new Error('Store redirect changes the authorized origin');
   }
   return target.href;
+}
+
+/** An error that says which HTTP status caused it, so a caller can tell "try later" from "needs you". */
+function httpError(message, status, headers) {
+  const err = new Error(message);
+  err.status = status;
+  const wait = headers && parseInt(headers['retry-after'], 10);
+  if (wait > 0) err.retry_after = wait;
+  return err;
 }
 
 /**
@@ -185,7 +196,7 @@ function downloadFile(url, destPath, token, _redirectCount = 0) {
         const chunks = [];
         res.on('data', (c) => chunks.push(c));
         res.on('end', () => {
-          reject(new Error(`Download failed (${res.statusCode}): ${Buffer.concat(chunks).toString()}`));
+          reject(httpError(`Download failed (${res.statusCode}): ${Buffer.concat(chunks).toString()}`, res.statusCode, res.headers));
         });
         return;
       }
@@ -230,7 +241,13 @@ function writeConfig(brainDir, config) {
   // The file holds the session tokens: readable by the owner only. `mode` on a
   // write applies to a new file, so one written by an earlier version is
   // tightened here too. Windows has no such mode and ignores both.
-  fs.writeFileSync(configPath, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
+  // Written beside it and moved into place: another process reading at the same
+  // moment must never see half a file and take it for a logout.
+  const tmp = `${configPath}.tmp.${require('crypto').randomBytes(4).toString('hex')}`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
+    fs.renameSync(tmp, configPath);
+  } finally { fs.rmSync(tmp, { force: true }); }
   try { fs.chmodSync(configPath, 0o600); fs.chmodSync(cloudDir, 0o700); } catch (_) { /* not supported here */ }
 }
 
@@ -258,14 +275,73 @@ function patchConfig(brainDir, change) {
 }
 
 /**
+ * Save the outcome of a sync. The login can be gone or changed by the time a
+ * background sync finishes (a logout, `brain cloud use`, another account). Then
+ * nothing may be written: it would put deleted credentials back, or record one
+ * brain's state as another's.
+ */
+function saveLinked(brainDir, linked, change) {
+  const fresh = readConfig(brainDir);
+  if (!fresh || fresh.brain_id !== linked.brain_id || fresh.api_url !== linked.api_url) {
+    const err = new Error('The Brain Cloud login changed while syncing, so the result was not recorded. Run `brain cloud sync` again.');
+    err.code = 'LINK_CHANGED';
+    throw err;
+  }
+  change(fresh);
+  writeConfig(brainDir, fresh);
+  return fresh;
+}
+
+const SYNC_LOCK = 'sync.lock';
+const TOKEN_LOCK = 'token.lock';
+
+/** Run one sync at a time per brain, whichever process asks for it. */
+async function withSyncLock(brainDir, opts, fn) {
+  if (!readConfig(brainDir)) return fn(); // not logged in: fn says so
+  const lock = await waitLock(path.join(resolvePaths(brainDir).cloudDir, SYNC_LOCK), {
+    waitMs: opts.lockWaitMs == null ? 120000 : opts.lockWaitMs,
+  });
+  if (!lock) {
+    const err = new Error('Another sync of this brain is still running. Try again in a moment.');
+    err.code = 'SYNC_BUSY';
+    throw err;
+  }
+  try {
+    if (opts.before) opts.before();
+    return await fn();
+  } finally {
+    lock.release();
+  }
+}
+
+/**
  * Get a valid access token, refreshing if needed.
+ *
+ * A refresh token works once, and using it twice ends the whole session. So
+ * only one process refreshes at a time, and the others use what it got.
  *
  * @param {string} brainDir
  * @returns {Promise<string>} access token
  */
 async function getValidToken(brainDir) {
-  const config = readConfig(brainDir);
-  if (!config) throw new Error('Not logged in. Run cloud login first.');
+  const current = usableToken(readConfig(brainDir));
+  if (current) return current;
+  const lock = await waitLock(path.join(resolvePaths(brainDir).cloudDir, TOKEN_LOCK), { waitMs: 90000, staleMs: 5 * 60 * 1000 });
+  if (!lock) {
+    const err = new Error('Another process is renewing the session. Try again in a moment.');
+    err.code = 'SYNC_BUSY';
+    throw err;
+  }
+  try {
+    return usableToken(readConfig(brainDir)) || await refreshToken(brainDir);
+  } finally {
+    lock.release();
+  }
+}
+
+/** The stored access token while it is good, null when it needs a refresh. Throws when nothing can help. */
+function usableToken(config) {
+  if (!config) throw needsLogin('Not logged in. Run cloud login first.');
 
   // A static token never expires and has nothing to refresh; the store's
   // operator revokes it by rotating it.
@@ -280,25 +356,42 @@ async function getValidToken(brainDir) {
 
   // Try refresh
   if (!config.refresh_token) {
-    throw new Error('Session expired and no refresh token. Run cloud login again.');
+    throw needsLogin('Session expired and no refresh token. Run cloud login again.');
   }
+  return null;
+}
 
+function needsLogin(message) {
+  const err = new Error(message);
+  err.code = 'NEEDS_LOGIN';
+  return err;
+}
+
+async function refreshToken(brainDir) {
+  const config = readConfig(brainDir);
   const res = await jsonRequest(
     `${config.api_url}/auth/refresh`,
     'POST',
     { refresh_token: config.refresh_token }
   );
 
+  if (res.status === 429 || res.status >= 500) {
+    // The server is having trouble. The session may be perfectly good.
+    throw httpError(`Could not renew the session (${res.status}). Try again in a moment.`, res.status);
+  }
   if (res.status !== 200) {
-    throw new Error('Token refresh failed. Run cloud login again.');
+    throw needsLogin('Token refresh failed. Run cloud login again.');
   }
 
-  config.access_token = res.data.access_token;
-  config.refresh_token = res.data.refresh_token;
-  config.expires_at = res.data.expires_at;
-  writeConfig(brainDir, config);
+  const fresh = readConfig(brainDir);
+  if (!fresh) throw needsLogin('Not logged in. Run cloud login first.'); // logged out meanwhile
+  if (fresh.refresh_token !== config.refresh_token) return fresh.access_token; // logged in again meanwhile
+  fresh.access_token = res.data.access_token;
+  fresh.refresh_token = res.data.refresh_token;
+  fresh.expires_at = res.data.expires_at;
+  writeConfig(brainDir, fresh);
 
-  return config.access_token;
+  return fresh.access_token;
 }
 
 // ---------------------------------------------------------------------------
@@ -714,6 +807,10 @@ class PushConflictError extends Error {
  * @throws {PushConflictError}
  */
 async function push(brainDir, opts = {}) {
+  return withSyncLock(brainDir, opts, () => pushLocked(brainDir, opts));
+}
+
+async function pushLocked(brainDir, opts) {
   const config = readConfig(brainDir);
   if (!config) throw new Error('Not logged in. Run cloud login first.');
   if (!config.brain_id) throw new Error('No brain linked. Run cloud login again.');
@@ -726,7 +823,9 @@ async function push(brainDir, opts = {}) {
   const manifest = localManifest(brainDir);
   // An ordinary push that would empty most of the store is more likely a
   // damaged local index than an intention. --force says it is intended.
-  if (!opts.force) merge.checkLocalRemovals(manifest, readBase(brainDir), opts.allowDeletions);
+  const shared = readBase(brainDir);
+  if (!opts.force) merge.checkLocalRemovals(manifest, shared, opts.allowDeletions);
+  planPurge(brainDir, config, manifest, shared);
 
   // Pack ~/.brain/ into tar.gz
   const tarPath = packBrain(brainDir);
@@ -755,19 +854,19 @@ async function push(brainDir, opts = {}) {
     if (res.status !== 200) {
       let message = res.body;
       try { message = JSON.parse(res.body).error || res.body; } catch { /* not JSON */ }
-      throw new Error(`Push failed (${res.status}): ${message}`);
+      throw httpError(`Push failed (${res.status}): ${message}`, res.status, res.headers);
     }
 
     const result = JSON.parse(res.body);
 
     // Update config with last push time, and remember what the store now holds.
-    patchConfig(brainDir, (c) => {
+    saveLinked(brainDir, config, (c) => {
       c.last_push = new Date().toISOString();
       if (result.checksum) c.base_checksum = result.checksum;
     });
     writeBase(brainDir, manifest, result.checksum, { uploaded: true });
 
-    return { ...result, local_size: tarSize };
+    return { ...result, local_size: tarSize, ...(await purgeRestorePoints(brainDir, config, token)) };
   } finally {
     // Clean up temp file
     rmTmp(tarPath);
@@ -783,6 +882,9 @@ const TOMBS_FILE = 'removed.json';
 const MAX_TOMBS = 20000;
 const BACKUP_DIR = 'backups';
 const MAX_BACKUPS = 5;
+const BACKUP_DAYS = 7; // and the first of each of these days
+const MAX_DAILY_BACKUP_BYTES = 200 * 1024 * 1024;
+const PURGE_FILE = 'purge.json';
 const MAX_SYNC_ATTEMPTS = 4;
 
 function localManifest(brainDir) {
@@ -867,9 +969,78 @@ function backupBrain(brainDir, prefix) {
   const file = path.join(dir, `${prefix}-${new Date().toISOString().replace(/[:.]/g, '')}.tar.gz`);
   const packed = packBrain(brainDir);
   try { fs.copyFileSync(packed, file); fs.chmodSync(file, 0o600); } finally { rmTmp(packed); }
-  const old = fs.readdirSync(dir).filter((n) => n.startsWith(`${prefix}-`)).sort();
-  while (old.length > MAX_BACKUPS) fs.rmSync(path.join(dir, old.shift()), { force: true });
+  const copies = fs.readdirSync(dir).filter((n) => n.startsWith(`${prefix}-`)).map((name) => {
+    let size = 0;
+    try { size = fs.statSync(path.join(dir, name)).size; } catch { /* gone */ }
+    return { name, time: backupTime(name), size };
+  });
+  const { drop } = planRetention(copies, { recent: MAX_BACKUPS, days: BACKUP_DAYS, maxDailyBytes: MAX_DAILY_BACKUP_BYTES });
+  for (const name of drop) fs.rmSync(path.join(dir, name), { force: true });
   return file;
+}
+
+/** When a backup was taken, from its name (…-2026-12-15T101500123Z.tar.gz). */
+function backupTime(name) {
+  const m = /-(\d{4}-\d{2}-\d{2})T(\d{2})(\d{2})(\d{2})(\d{3})Z\.tar\.gz$/.exec(name);
+  return m ? Date.parse(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`) : null;
+}
+
+// ---------------------------------------------------------------------------
+// Erased memories and restore points
+// ---------------------------------------------------------------------------
+
+/**
+ * Note, before an upload, that it takes an erased memory out of the store. The
+ * store keeps earlier copies of the brain, and those still hold the memory; once
+ * the upload is through they are deleted too (purgeRestorePoints). The note is
+ * on disk so that a crash or a lost connection in between does not lose it.
+ *
+ * Only `/brain:forget --deep` counts. An ordinary forget is meant to be undoable.
+ *
+ * @param {Object|null} shared manifest of what the store holds now, null when unknown
+ */
+function planPurge(brainDir, config, manifest, shared) {
+  const erased = merge.erasedIds(brainDir);
+  if (erased.size === 0) return;
+  const has = (o, id) => !!o && Object.prototype.hasOwnProperty.call(o, id);
+  const gone = [...erased].some((id) => {
+    if (manifest && (has(manifest.memories, id) || has(manifest.archive, id))) return false;
+    return !shared || has(shared.memories, id) || has(shared.archive, id);
+  });
+  if (!gone) return;
+  const { cloudDir } = resolvePaths(brainDir);
+  fs.writeFileSync(path.join(cloudDir, PURGE_FILE), JSON.stringify({ brain_id: config.brain_id, at: new Date().toISOString() }), { mode: 0o600 });
+}
+
+/**
+ * Delete the copies that still hold an erased memory: the store's restore points
+ * and this device's own sync backups. Never fails a sync that already succeeded;
+ * what could not be done is retried by the next one.
+ *
+ * @returns {Promise<{restore_points?: 'purged'|'unsupported'|'pending'}>}
+ */
+async function purgeRestorePoints(brainDir, config, token) {
+  const file = path.join(resolvePaths(brainDir).cloudDir, PURGE_FILE);
+  let note;
+  try { note = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return {}; }
+  if (!note || note.brain_id !== config.brain_id) return {};
+  const { cloudDir } = resolvePaths(brainDir);
+  fs.rmSync(path.join(cloudDir, BACKUP_DIR), { recursive: true, force: true });
+  for (const name of fs.readdirSync(cloudDir)) if (name.startsWith('pre-restore-')) fs.rmSync(path.join(cloudDir, name), { force: true });
+  const done = (restore_points) => ({ restore_points, backup: null }); // the backup this sync took is gone too
+  try {
+    const headers = { Authorization: `Bearer ${token}` };
+    const res = await request(`${config.api_url}/api/brains/${config.brain_id}/versions`, { method: 'DELETE', headers });
+    if (res.status === 200 || res.status === 204) {
+      fs.rmSync(file, { force: true });
+      return done('purged');
+    }
+    if (res.status === 404 || res.status === 405 || res.status === 501) {
+      fs.rmSync(file, { force: true }); // a store from before this existed
+      return done('unsupported');
+    }
+  } catch { /* offline: the note stays */ }
+  return done('pending');
 }
 
 function rebuildSearchIndex(brainDir) {
@@ -963,6 +1134,10 @@ async function mergeFromStore(brainDir, config, token, opts = {}) {
  * @returns {Promise<{size_bytes: number, checksum: string|null, report?: Object}>}
  */
 async function pull(brainDir, opts = {}) {
+  return withSyncLock(brainDir, opts, () => pullLocked(brainDir, opts));
+}
+
+async function pullLocked(brainDir, opts) {
   const config = readConfig(brainDir);
   if (!config) throw new Error('Not logged in. Run cloud login first.');
   if (!config.brain_id) throw new Error('No brain linked. Run cloud login again.');
@@ -971,10 +1146,10 @@ async function pull(brainDir, opts = {}) {
 
   if (!opts.overwrite) {
     const merged = await mergeFromStore(brainDir, config, token, { allowDeletions: opts.allowDeletions });
-    const fresh = readConfig(brainDir) || config;
-    fresh.last_pull = new Date().toISOString();
-    fresh.base_checksum = merged.remote_checksum;
-    writeConfig(brainDir, fresh);
+    saveLinked(brainDir, config, (c) => {
+      c.last_pull = new Date().toISOString();
+      c.base_checksum = merged.remote_checksum;
+    });
     // The shared state is what the store holds; what is only here shows up as
     // a local change on the next sync.
     writeBase(brainDir, merged.remote_manifest, merged.remote_checksum);
@@ -1000,7 +1175,7 @@ async function pull(brainDir, opts = {}) {
     unpackBrain(tmpFile, brainDir, { skipTop: ['_archived', 'config.json'] });
 
     // Update config, and remember which archive this brain is now based on.
-    patchConfig(brainDir, (c) => {
+    saveLinked(brainDir, config, (c) => {
       c.last_pull = new Date().toISOString();
       if (checksum) c.base_checksum = checksum;
     });
@@ -1020,13 +1195,26 @@ async function pull(brainDir, opts = {}) {
  * @param {string} brainDir
  * @param {Object} [opts]
  * @param {boolean} [opts.allowDeletions] let a sync remove a large share of the brain
+ * @param {boolean} [opts.onlyIfRemoteChanged] stop after one small request when the store has nothing new ('unchanged')
+ * @param {boolean} [opts.strictLocal] refuse to sync a brain whose index cannot be read
+ * @param {Function} [opts.before] runs once the sync has its turn; throw to call it off
  * @returns {Promise<{status: string, report: Object|null, checksum: string|null, backup: string|null, conflicts_dir: string|null}>}
  */
 async function sync(brainDir, opts = {}) {
+  return withSyncLock(brainDir, opts, () => syncLocked(brainDir, opts));
+}
+
+async function syncLocked(brainDir, opts) {
   let config = readConfig(brainDir);
   if (!config) throw new Error('Not logged in. Run cloud login first.');
   if (!config.brain_id) throw new Error('No brain linked. Run cloud login again.');
   const url = `${config.api_url}/api/brains/${config.brain_id}/sync`;
+
+  if (opts.strictLocal && merge.verifyBrain(brainDir).reason === 'index.json is not readable') {
+    const err = new Error('index.json cannot be read, so nothing was synced.');
+    err.code = 'LOCAL_UNREADABLE';
+    throw err;
+  }
 
   let report = null;
   let backup = null;
@@ -1036,7 +1224,9 @@ async function sync(brainDir, opts = {}) {
 
   for (let attempt = 0; attempt < MAX_SYNC_ATTEMPTS; attempt++) {
     const token = await getValidToken(brainDir);
-    config = readConfig(brainDir);
+    const now = readConfig(brainDir);
+    if (!now || now.brain_id !== config.brain_id) saveLinked(brainDir, config, () => {}); // throws LINK_CHANGED
+    config = now;
 
     // Has the store moved since this brain last shared a state with it?
     let remoteChecksum;
@@ -1048,13 +1238,20 @@ async function sync(brainDir, opts = {}) {
     } catch { /* fall through to a download */ }
 
     const base = readBase(brainDir);
+    if (opts.onlyIfRemoteChanged && attempt === 0 && remoteChecksum && base && remoteChecksum === config.base_checksum) {
+      return { status: 'unchanged', report, checksum: remoteChecksum, backup, conflicts_dir: conflictsDir, reindexed };
+    }
+    let shared = base; // what the store holds at the moment it is replaced
     let expect; // the checksum the upload must replace, or null for "must be empty"
     if (remoteChecksum === null) {
       expect = null;
     } else if (remoteChecksum && base && remoteChecksum === config.base_checksum) {
       const mine = localManifest(brainDir);
       if (mine && merge.sameContent(mine, base)) {
-        return { status: downloaded ? 'downloaded' : 'in_sync', report, checksum: remoteChecksum, backup, conflicts_dir: conflictsDir, reindexed };
+        return {
+          status: downloaded ? 'downloaded' : 'in_sync', report, checksum: remoteChecksum, backup, conflicts_dir: conflictsDir, reindexed,
+          ...(await purgeRestorePoints(brainDir, config, token)),
+        };
       }
       expect = remoteChecksum;
     } else {
@@ -1062,6 +1259,7 @@ async function sync(brainDir, opts = {}) {
       if (merged.empty_remote) {
         expect = null;
       } else {
+        shared = merged.remote_manifest;
         report = merged.report;
         backup = backup || merged.backup;
         conflictsDir = conflictsDir || merged.conflicts_dir;
@@ -1069,10 +1267,10 @@ async function sync(brainDir, opts = {}) {
         reindexed = reindexed && merged.reindexed;
         const mine = localManifest(brainDir);
         if (mine && merge.sameContent(mine, merged.remote_manifest)) {
-          const fresh = readConfig(brainDir);
-          fresh.last_pull = new Date().toISOString();
-          fresh.base_checksum = merged.remote_checksum;
-          writeConfig(brainDir, fresh);
+          saveLinked(brainDir, config, (c) => {
+            c.last_pull = new Date().toISOString();
+            c.base_checksum = merged.remote_checksum;
+          });
           writeBase(brainDir, merged.remote_manifest, merged.remote_checksum);
           return { status: merged.changed ? 'downloaded' : 'in_sync', report, checksum: merged.remote_checksum, backup, conflicts_dir: conflictsDir, reindexed };
         }
@@ -1084,6 +1282,7 @@ async function sync(brainDir, opts = {}) {
     // Every upload passes this, including the one that skips the merge because
     // the store has not moved.
     merge.checkLocalRemovals(manifest, readBase(brainDir), opts.allowDeletions);
+    planPurge(brainDir, config, manifest, shared);
     const tarPath = packBrain(brainDir);
     try {
       const res = await uploadFile(url, tarPath, token, expect ? { 'If-Match': `"${expect}"` } : { 'If-None-Match': '*' });
@@ -1091,18 +1290,19 @@ async function sync(brainDir, opts = {}) {
       if (res.status !== 200) {
         let message = res.body;
         try { message = JSON.parse(res.body).error || res.body; } catch { /* not JSON */ }
-        throw new Error(`Sync upload failed (${res.status}): ${message}`);
+        throw httpError(`Sync upload failed (${res.status}): ${message}`, res.status, res.headers);
       }
       const result = JSON.parse(res.body);
-      const fresh = readConfig(brainDir);
-      fresh.last_push = new Date().toISOString();
-      if (downloaded) fresh.last_pull = fresh.last_push;
-      if (result.checksum) fresh.base_checksum = result.checksum;
-      writeConfig(brainDir, fresh);
+      saveLinked(brainDir, config, (c) => {
+        c.last_push = new Date().toISOString();
+        if (downloaded) c.last_pull = c.last_push;
+        if (result.checksum) c.base_checksum = result.checksum;
+      });
       writeBase(brainDir, manifest, result.checksum, { uploaded: true });
       return {
         status: downloaded ? 'merged' : 'uploaded', report, checksum: result.checksum || null,
         size_bytes: result.size_bytes, file_count: result.file_count, backup, conflicts_dir: conflictsDir, reindexed,
+        ...(await purgeRestorePoints(brainDir, config, token)),
       };
     } finally {
       rmTmp(tarPath);
@@ -1159,6 +1359,10 @@ async function listVersions(brainDir) {
  * @returns {Promise<{restored_version: string, size_bytes: number, backup: string}>}
  */
 async function restoreVersion(brainDir, version) {
+  return withSyncLock(brainDir, {}, () => restoreVersionLocked(brainDir, version));
+}
+
+async function restoreVersionLocked(brainDir, version) {
   const config = readConfig(brainDir);
   if (!config) throw new Error('Not logged in. Run cloud login first.');
   if (!config.brain_id) throw new Error('No brain linked. Run cloud login again.');
@@ -1196,7 +1400,7 @@ async function restoreVersion(brainDir, version) {
     unpackBrain(tmpFile, brainDir, { skipTop: ['_archived', 'config.json'] });
     if (auditTrail !== null) fs.writeFileSync(auditPath, auditTrail, { mode: 0o600 });
 
-    patchConfig(brainDir, (c) => { c.last_pull = new Date().toISOString(); });
+    saveLinked(brainDir, config, (c) => { c.last_pull = new Date().toISOString(); });
 
     return { restored_version: version, size_bytes: size, backup: backupPath };
   } finally {
@@ -1271,6 +1475,7 @@ module.exports = {
   push,
   pull,
   sync,
+  withSyncLock,
   readBase,
   backupBrain,
   listVersions,

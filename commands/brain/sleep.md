@@ -26,6 +26,11 @@ Sleep performs an integrity sweep plus nine phases, mimicking real neuroscience:
 8. **REM Dreaming** — Discover creative cross-domain associations via analogical reasoning
 9. **Expertise Detection** — Identify dense knowledge areas and generate expertise profiles
 
+## Before you start: hold automatic sync
+
+Run `brain cloud auto pause --for 60m`, so a half-finished reorganization is never uploaded to
+other devices. It does nothing when automatic sync is off.
+
 ## Phase 0: Integrity Sweep (Poisoning Forensics)
 
 Before touching strengths or structure, verify nothing hostile crept in. This phase is fully deterministic — run the CLI and internalize the JSON (session-start style):
@@ -266,6 +271,7 @@ In the brain, specific episodic memories (tied to events) gradually transform in
    - `type`: usually `insight` or `learning`
    - Content: the generalized principle/pattern, not the specific event
    - `related`: link to the source episodic memory
+   - `derived_from`: the source's id, so the lesson is flagged if the source is later replaced
    - `strength`: inherit from source, but with semantic default decay (slower)
    - `salience`: inherit from source
    - `confidence`: source confidence - 0.10 (abstraction introduces some uncertainty)
@@ -404,6 +410,7 @@ During deep sleep, the brain merges related experiences into generalized knowled
 
 5. For approved consolidations:
    - Write consolidated memory files using the standard format with `type: consolidated`
+   - Set `derived_from: ["<source_id>", …]` to the merged memories' ids, in the frontmatter and the `index.json` entry. `brain review` uses it to flag the summary when a source is later replaced
    - Archive source memories to `~/.brain/_archived/` and add them to `_archived/index.json`
    - Transfer association edges from source memories to the consolidated memory in `associations.json`
    - Update `index.json` and `_meta.json` files
@@ -432,6 +439,7 @@ Decay retires memories that fade; nothing retires memories that are **still stro
    brain supersede <old_id> --by <new_id> --valid-until 2026-06-04  # known cut-over date
    ```
    Use `--dry-run` first when unsure. Never hand-edit `superseded_by`.
+6. Run `brain review` and go through `stale_derivatives`: summaries and lessons built from a memory that has since been replaced. Read each one; if it still states the old fact, propose a corrected version that `supersedes` it.
 
 Two facts that **coexist** (Postgres for analytics *and* for sessions; a global default overridden per project) are not a supersession — scope them instead (tags/project), or note the exception in the newer memory.
 
@@ -632,4 +640,4 @@ After all phases complete, present a comprehensive sleep report:
 9. **Salience protection** — never auto-prune memories with salience >= 0.7.
 10. **Edge shape** — `associations.json` edges are a nested map, `edges[<src_id>][<dst_id>] = {weight, co_retrievals, last_activated, origin}`, written in both directions. Never write flat `"a::b"` keys (the reader folds them in, but they are a sign of hand-rolled writes).
 11. **Folder and project hygiene** — in Phase 5, merge synonym folders (e.g. `tools/` vs `tooling/`, `workflow/` vs `workflows/`, `patterns/` vs `engineering/patterns/`) and keep one `encoding_context.project` slug per project (no display names, no aliases).
-12. **Record the run** — as the very last step, write `~/.brain/sleep-log.json` as `{"last_sleep": "<ISO now>", "phases_run": [...]}`. `brain session-start` reads it to decide when to report `sleep_due`; without it, sleep looks overdue forever.
+12. **Record the run** — as the very last step, write `~/.brain/sleep-log.json` as `{"last_sleep": "<ISO now>", "phases_run": [...]}`. `brain session-start` reads it to decide when to report `sleep_due`; without it, sleep looks overdue forever. Then run `brain cloud auto resume`, also when the user stops the cycle early.

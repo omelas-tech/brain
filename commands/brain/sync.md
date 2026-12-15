@@ -8,7 +8,7 @@ argument-hint: "[subcommand]"
 You are managing synchronization for the Brain Memory system. This covers Brain Cloud sync (`brain cloud`), manual push/pull of `~/.brain/` memories via any Git remote, and encrypted single-file export/import for portable transfers.
 
 **CRITICAL RULES:**
-- NEVER auto-sync — always require explicit user action (a sync subcommand, or `--sync` on `/brain:memorize`)
+- NEVER sync on your own — it takes an explicit user action (a sync subcommand, or `--sync` on `/brain:memorize`). Automatic sync is the user's own opt-in: turn it on only when they ask
 - NEVER silently overwrite files on import or `cloud pull --overwrite` — show a preview first
 - NEVER display passphrases or secrets in output
 - Push operations execute immediately (no confirmation) — the user said "push"
@@ -231,6 +231,29 @@ An account can hold more than one brain.
    unchanged. Relay the CLI's next steps and let the user choose:
    `brain cloud sync` merges the local memories with that brain,
    `brain cloud pull --overwrite` replaces them (confirm first, as above).
+
+---
+
+## `/brain:sync cloud auto [on|off|status|pause|resume]`
+
+Automatic sync with Brain Cloud or a self-hosted store. Off by default, set per device, and
+tied to the brain that is linked when it is turned on.
+
+1. **`brain cloud auto on`** — only when the user asks for it. Say first what it means: new and
+   changed memories are uploaded to the linked brain without asking each time, and changes from
+   other devices and chat apps arrive by themselves. It syncs once right away and stays off if
+   that first sync fails.
+2. **`brain cloud auto`** shows whether it is on, when it last synced, and what to do if it
+   stopped.
+3. **`brain cloud auto off`** turns it off. Nothing is deleted in either place.
+4. **`brain cloud auto pause --for 60m`** / **`resume`** hold uploads back during a long edit.
+   `/brain:sleep` and `/brain:forget --deep` do this themselves.
+
+Uploads start about a minute after the last change, or when the session ends. There is no
+permanently running program: the `brain` command and the session hooks start a short background
+process. After `/brain:sync` restores an older version with `brain restore`, automatic sync waits
+until the user runs `brain cloud sync`; tell them so, because that sync also removes the memories
+the restored version does not have from the cloud.
 
 ---
 

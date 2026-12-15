@@ -298,7 +298,7 @@ function createStore(opts) {
         status: 'ok',
         server: 'brain-store/' + VERSION,
         contract: CONTRACT,
-        capabilities: ['static-token', 'conditional-sync', ...(oidc ? ['oidc'] : [])],
+        capabilities: ['static-token', 'conditional-sync', 'delete-snapshots', ...(oidc ? ['oidc'] : [])],
       });
     }
 
@@ -388,6 +388,7 @@ function createStore(opts) {
     }
 
     if (section === 'versions' && !versionParam) {
+      if (method === 'DELETE') return send(res, 200, { deleted: await storage.deleteVersions(user.id, brain.id) });
       if (method !== 'GET') throw new HttpError(405, 'method not allowed');
       const versions = storage.listVersions(user.id, brain.id);
       return send(res, 200, { versions, total: versions.length });

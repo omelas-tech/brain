@@ -14,10 +14,12 @@
  *   brain cloud sync                    Merge this brain and the cloud, losing nothing
  *   brain cloud push [--force]          Upload ~/.brain/ to the cloud
  *   brain cloud pull [--overwrite]      Merge the cloud's changes into ~/.brain/
+ *   brain cloud auto on|off|status      Sync by itself in the background (off by default)
  *   brain cloud status                  Show connection and sync status
  */
 
 const cloud = require('../src/cloud-sync');
+const auto = require('../src/auto-sync');
 const { getBrainDir } = require('../src/index-manager');
 
 // Resolved via getBrainDir so Cloud sync targets the same brain as the rest of
@@ -36,6 +38,7 @@ Commands:
   login [--api-url URL]   Authenticate via device code flow
         [--brain NAME|ID] Link this brain (created if no brain has that name);
                           without it, the account's first brain
+        [--auto]          Also turn on automatic sync
   logout                  Clear stored credentials
   brains                  List the account's brains; * marks the linked one
   use NAME|ID [--create]  Sync with another brain. ~/.brain/ is left as it is:
@@ -43,6 +46,10 @@ Commands:
   sync                    Merge this brain and the cloud: nothing is lost on either side
   push [--force]          Upload ~/.brain/ to the cloud (merges first if the cloud changed)
   pull [--overwrite]      Merge the cloud's changes into ~/.brain/ (--overwrite replaces local files)
+  auto on                 Sync by itself from now on: shortly after a change, at the start
+                          and end of a session. Off until you turn it on
+  auto off | status       Turn it off, or show how it is doing
+  auto pause [--for 60m]  Hold it for a while (at most 24h, 60m by default); auto resume ends it
   status                  Show connection and sync status
 
 Self-hosted store (brain-store):
@@ -81,6 +88,9 @@ A sync that would remove a large share of the brain stops; --allow-deletions let
     case 'sync':
       await cmdSync(args);
       break;
+    case 'auto':
+      await cmdAuto(args);
+      break;
     case 'status':
       await cmdStatus();
       break;
@@ -108,6 +118,7 @@ async function cmdLogin(args) {
     console.log(`✓ Logged in as ${result.user_email || 'unknown'}`);
     printLinked(result.brain_id, result.brain_name, result);
     console.log(`  API: ${result.api_url}`);
+    await afterLogin(args);
     return;
   }
 
@@ -130,6 +141,80 @@ async function cmdLogin(args) {
   console.log(`✓ Logged in as ${config.user_email || 'unknown'}`);
   printLinked(config.brain_id, config.brain_name, choice || {});
   console.log(`  API: ${config.api_url}`);
+  await afterLogin(args);
+}
+
+/** Offer automatic sync once, where it is relevant. Never turn it on unasked. */
+async function afterLogin(args) {
+  if (args.includes('--auto')) {
+    console.log();
+    await turnAutoOn(args);
+  } else if (auto.mode(BRAIN_DIR) === 'on') {
+    auto.resume(BRAIN_DIR); // signed in again: no need to wait out the last failure
+    auto.trigger(BRAIN_DIR, 'write');
+    console.log('  Automatic sync is on.');
+  } else {
+    console.log('  To sync without having to remember it: brain cloud auto on');
+  }
+}
+
+async function turnAutoOn(args) {
+  console.log('Syncing once before turning automatic sync on...');
+  const result = await auto.enable(BRAIN_DIR, { allowDeletions: args.includes('--allow-deletions') });
+  printSync(result);
+  const { api_url: url } = cloud.readConfig(BRAIN_DIR);
+  console.log();
+  console.log('✓ Automatic sync is on.');
+  console.log(`  Memories are sent to ${new URL(url).host} shortly after they change, and changes made`);
+  console.log('  elsewhere arrive here when you start working. You will only hear about it if it needs you.');
+  console.log('  Turn it off with: brain cloud auto off');
+}
+
+async function cmdAuto(args) {
+  const sub = args[1] && !args[1].startsWith('--') ? args[1] : 'status';
+  switch (sub) {
+    case 'on':
+      return turnAutoOn(args);
+    case 'off':
+      console.log(auto.disable(BRAIN_DIR) ? '✓ Automatic sync is off. Sync by hand with: brain cloud sync' : 'Automatic sync is already off.');
+      return undefined;
+    case 'pause': {
+      const minutes = parseMinutes(flagValue(args, '--for') || '60m');
+      console.log(auto.pause(BRAIN_DIR, { reason: 'user', until: Date.now() + minutes * 60000 })
+        ? `✓ Automatic sync is paused for ${minutes} minutes. Resume with: brain cloud auto resume`
+        : 'Automatic sync is off, so there is nothing to pause.');
+      return undefined;
+    }
+    case 'resume':
+      switch (auto.resume(BRAIN_DIR)) {
+        case 'off': console.log('Automatic sync is off, so there is nothing to resume.'); break;
+        case 'restore': console.log(auto.attention(BRAIN_DIR).message); break;
+        default:
+          auto.trigger(BRAIN_DIR, 'write');
+          console.log('✓ Automatic sync is running again.');
+      }
+      return undefined;
+    case 'status':
+      return printAuto();
+    default:
+      throw new Error('Usage: brain cloud auto on | off | status | pause [--for 60m] | resume');
+  }
+}
+
+function parseMinutes(text) {
+  const m = /^(\d{1,4})(m|h)$/.exec(text);
+  const minutes = m ? Number(m[1]) * (m[2] === 'h' ? 60 : 1) : 0;
+  if (minutes < 1 || minutes > 24 * 60) throw new Error('--for takes a time such as 30m or 2h, up to 24h.');
+  return minutes;
+}
+
+function printAuto() {
+  console.log(`Automatic sync: ${auto.describe(BRAIN_DIR)}`);
+  const note = auto.attention(BRAIN_DIR);
+  if (note) console.log(`  ${note.message}`);
+  const { error } = auto.readState(BRAIN_DIR);
+  if (error) console.log(`  Last error: ${error.message}`);
+  if (auto.mode(BRAIN_DIR, {}) === 'off') console.log('  Turn it on with: brain cloud auto on');
 }
 
 function flagValue(args, flag) {
@@ -174,6 +259,10 @@ async function cmdUse(args) {
   console.log('    brain cloud pull --overwrite   replace it with this brain\'s memories');
   console.log('    brain cloud sync               merge it with this brain\'s memories');
   console.log('    brain cloud push               upload it, if this brain is still empty');
+  if (auto.mode(BRAIN_DIR, {}) === 'other_brain') {
+    console.log('  Automatic sync was on for the previous brain and is off for this one, so the two');
+    console.log('  are not merged by accident. Turn it on here with: brain cloud auto on');
+  }
 }
 
 /**
@@ -206,20 +295,21 @@ async function cmdPush(args) {
   console.log('Packing ~/.brain/ ...');
   let result;
   try {
-    result = await cloud.push(BRAIN_DIR, { force: args.includes('--force'), allowDeletions: args.includes('--allow-deletions') });
+    result = await auto.manual(BRAIN_DIR, () => cloud.push(BRAIN_DIR, { force: args.includes('--force'), allowDeletions: args.includes('--allow-deletions') }));
   } catch (err) {
     if (err.code !== 'PUSH_CONFLICT') throw err;
     // The store has changes this brain has not seen (a chat app or another
     // device saved something). Merge both sides instead of asking the user to
     // choose which one to lose.
     console.log('The cloud has changes this device has not seen. Merging both sides...');
-    return printSync(await cloud.sync(BRAIN_DIR, { allowDeletions: args.includes('--allow-deletions') }));
+    return printSync(await auto.manual(BRAIN_DIR, () => cloud.sync(BRAIN_DIR, { allowDeletions: args.includes('--allow-deletions') })));
   }
   console.log();
   console.log('✓ Push complete!');
   console.log(`  Size:     ${formatBytes(result.size_bytes)}`);
   console.log(`  Files:    ${result.file_count}`);
   console.log(`  Checksum: ${result.checksum}`);
+  printRestorePoints(result);
 }
 
 async function cmdPull(args) {
@@ -240,7 +330,7 @@ async function cmdPull(args) {
 
 async function cmdSync(args) {
   console.log('Syncing with the cloud...');
-  printSync(await cloud.sync(BRAIN_DIR, { allowDeletions: args.includes('--allow-deletions') }));
+  printSync(await auto.manual(BRAIN_DIR, () => cloud.sync(BRAIN_DIR, { allowDeletions: args.includes('--allow-deletions') })));
 }
 
 function printSync(result) {
@@ -270,7 +360,18 @@ function printReport(result) {
   }
   if (result.conflicts_dir) console.log(`  The other versions are kept in ${result.conflicts_dir}`);
   if (result.backup) console.log(`  Backup taken before changing anything: ${result.backup}`);
+  printRestorePoints(result);
   if (result.reindexed === false) console.log('  The search index could not be rebuilt. Run: brain recall --reindex');
+}
+
+/** After an erased memory left the cloud: what happened to the earlier copies that still held it. */
+function printRestorePoints(result) {
+  const text = {
+    purged: 'Earlier cloud versions and local sync backups held an erased memory, so they were deleted.',
+    unsupported: 'This store cannot delete earlier versions. They still hold an erased memory until newer ones replace them.',
+    pending: 'Earlier cloud versions still hold an erased memory. The next sync tries to delete them again.',
+  }[result.restore_points];
+  if (text) console.log(`  ${text}`);
 }
 
 async function cmdStatus() {
@@ -294,6 +395,9 @@ async function cmdStatus() {
   console.log(`  Last Pull:    ${s.last_pull || 'never'}`);
   console.log(`  Last Synced:  ${s.last_synced || 'never'}`);
   console.log(`  Connected:    ${s.connected_at || 'unknown'}`);
+  console.log(`  Auto Sync:    ${auto.describe(BRAIN_DIR)}`);
+  const note = auto.attention(BRAIN_DIR);
+  if (note) console.log(`\n  ${note.message}`);
 }
 
 function formatBytes(bytes) {

@@ -190,9 +190,10 @@ export default function PrivacyPage() {
               <code className="font-mono text-xs bg-[var(--surface-2)] border border-[var(--border)] px-1.5 py-0.5 rounded">/brain:forget --deep</code>
               , or the permanent-delete option) and sync. The memory then leaves your stored brain
               and, over the following syncs, the archive on your other devices. Brain Cloud keeps
-              the five most recent earlier versions of a synced brain so that a mistaken upload can
-              be undone; an erased memory can remain in those versions until later uploads replace
-              them, and in our encrypted backups for up to 30 days.
+              earlier versions of a synced brain so that a mistaken upload can be undone: the five
+              most recent, and the first of each of the last 14 days. When a sync removes an erased
+              memory, it also deletes those earlier versions. The memory can remain in our encrypted
+              backups for up to 30 days.
             </p>
             <p className="mt-3">
               We keep your synced brain for as long as your account is active. When you delete a brain

@@ -12,7 +12,7 @@
  * already capped by `working_memory_budget_tokens` in ~/.brain/config.json.
  */
 
-import { contextOutput, detectHost, hasBrain, isMain, loadModule, projectFromInput, runHook, sessionOf } from "./lib.mjs";
+import { autoSync, contextOutput, detectHost, hasBrain, isMain, loadModule, projectFromInput, runHook, sessionOf } from "./lib.mjs";
 
 const COMMANDS = {
   "claude-code":
@@ -51,6 +51,7 @@ export function buildContext(payload, { project, host }) {
     const age = sd.days_since_last == null ? "never run" : `${sd.days_since_last}d ago`;
     extras.push(`💤 sleep due (last ${age}, ${sd.memorized_since} new memories) — /brain:sleep`);
   }
+  if (payload.sync_attention && payload.sync_attention.message) extras.push(`☁️ ${String(payload.sync_attention.message).replace(/`/g, "'")}`);
   const statusLine = `◉ Brain active — ${count} memories (${recall} in project context)`;
 
   return [
@@ -89,6 +90,7 @@ export async function handleSessionStart(input, options = {}) {
   const payload = computeSessionStart(undefined, { project, topics: null, task: null, top: 5 });
   // Citation lock: the Stop hook checks this session's receipts against it.
   if (recordSessionStart) recordSessionStart(payload, sessionOf(input));
+  (options.autoSync || autoSync)("start");
   const context = buildContext(payload, { project, host: detectHost(env) });
   return contextOutput("SessionStart", context);
 }

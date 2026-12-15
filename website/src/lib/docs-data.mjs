@@ -81,6 +81,14 @@ export const docPages = [
     order: -1,
   },
   {
+    title: "Brain vs claude-mem",
+    description:
+      "How Brain Memory and claude-mem differ on capture, storage, search, trust, privacy and price, and when to choose each.",
+    href: "/docs/concepts/brain-vs-claude-mem",
+    category: "Concepts",
+    order: 9,
+  },
+  {
     title: "Memory Types",
     description:
       "Learn about the 8 memory types: decision, insight, goal, experience, learning, relationship, preference, and observation.",

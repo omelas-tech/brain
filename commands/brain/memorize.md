@@ -180,6 +180,8 @@ The CLI stamps `superseded_by` on the old memory (index + frontmatter) and links
 
 Superseding also closes the old memory's **validity window**: its `valid_until` is stamped with the successor's start, so `--as-of` queries get a real interval for free (see below).
 
+**Memories built on the old one.** When the output carries `stale_derivatives`, those memories were built from the one just replaced (`derived_from`) and may still state the old fact. Read each one. If it does, show the user and offer to store a corrected version that `supersedes` it; if the lesson still holds, leave it alone.
+
 **A quarantined write cannot supersede.** If the new memory lands pending verification (low-trust origin or instruction-shaped content), the `superseded_by` stamp is **held back** and reported as `supersede_pending`. Otherwise a poisoned external page claiming "the deploy target changed" would demote the real memory 4x at recall before anyone looked at it. Tell the user the replacement is waiting: it takes effect on `brain verify approve <id>`, and `brain verify reject <id>` discards it with the original untouched.
 
 ### Valid time — when a fact was *true* (bitemporal)
