@@ -12,7 +12,7 @@
  * and does a single read-modify-write. Output has no effect on the session.
  */
 
-import { autoSync, hasBrain, isMain, loadModule, projectFromInput, runHook } from "./lib.mjs";
+import { autoSync, brainDir, hasBrain, isMain, loadModule, projectFromInput, runHook } from "./lib.mjs";
 
 // 100, not 20: at a few sessions a day, 20 entries was about three days of
 // history, and `notable_unsaved` rotated out before anyone read it back.
@@ -58,7 +58,9 @@ export function handleSessionEnd(input, options = {}) {
   if (!hasBrain()) return {};
   const im = options.indexManager || loadModule("src/index-manager.js");
   const entry = buildContextEntry(input, options.now);
-  im.writeContexts(appendContextEntry(im.readContexts(), entry));
+  // The host allows this hook 1.5 seconds, so it cannot wait long for a writer.
+  const { withBrainLock } = loadModule("src/brain-lock.js");
+  withBrainLock(brainDir(), () => im.writeContexts(appendContextEntry(im.readContexts(), entry)), { waitMs: 800 });
   (options.autoSync || autoSync)("end");
   return {};
 }

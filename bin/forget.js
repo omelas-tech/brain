@@ -22,6 +22,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { retryBusy } = require('../src/fs-retry');
 
 const {
   getBrainDir,
@@ -37,6 +38,7 @@ const {
 const { removeDocument, readSearchIndex, writeSearchIndex } = require('../src/tfidf');
 const { appendAudit, contentFields } = require('../src/audit');
 const { clearSupersessionsBy } = require('../src/temporal');
+const { withBrainLock } = require('../src/brain-lock');
 
 // CoALA salience protection: high-salience memories are "never auto-pruned"
 // (the documented guarantee). Enforced deterministically here — the only
@@ -53,6 +55,10 @@ const SALIENCE_FLOOR = 0.7;
  * @returns {Object} { archived, id, title, memory_count } or { error, protected? }
  */
 function archiveMemory(brainDir, id, opts = {}) {
+  return withBrainLock(brainDir, () => archiveMemoryUnlocked(brainDir, id, opts));
+}
+
+function archiveMemoryUnlocked(brainDir, id, opts) {
   const { force = false, reason = 'forget' } = opts;
 
   const index = readIndex();
@@ -96,7 +102,7 @@ function archiveMemory(brainDir, id, opts = {}) {
       validateBrainPath(dest, brainDir);
       if (fs.existsSync(src)) {
         fs.mkdirSync(path.dirname(dest), { recursive: true });
-        fs.renameSync(src, dest);
+        retryBusy(() => fs.renameSync(src, dest));
         archivedPath = path.join('_archived', entry.path);
       }
     } catch (_) { /* path violation — leave the file untouched */ }

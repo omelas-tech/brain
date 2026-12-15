@@ -14,6 +14,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { retryBusy } = require('./fs-retry');
 
 const AUDIT_FILE = 'audit.log';
 
@@ -172,7 +173,7 @@ function recordErasure(brainDir, id, extra = {}) {
       for (let i = 0; i < before.length; i++) if (before[i] !== after[i]) redacted++;
       const tmp = `${file}.tmp`;
       fs.writeFileSync(tmp, next, { mode: 0o600 });
-      fs.renameSync(tmp, file);
+      retryBusy(() => fs.renameSync(tmp, file));
     }
   }
   const { title: _t, path: _p, ...safe } = extra;

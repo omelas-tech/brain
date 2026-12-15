@@ -70,12 +70,12 @@ async function until(what, check, ms = 15000) {
   for (;;) {
     const v = await check();
     if (v) return v;
-    if (Date.now() > end) throw new Error(`timed out waiting for: ${what}`);
+    if (Date.now() > end) throw new Error(`timed out waiting for: ${typeof what === 'function' ? what() : what}`);
     await sleep(40);
   }
 }
 const idle = (dir) => until('the background process to finish', () => !fs.existsSync(path.join(dir, '.cloud', 'auto-worker.lock')));
-const settled = (dir) => until('everything to be uploaded', () => !auto.readPending(dir) && !fs.existsSync(path.join(dir, '.cloud', 'auto-worker.lock')));
+const settled = (dir) => until(() => `everything to be uploaded: ${JSON.stringify([auto.readPending(dir), auto.readState(dir)])}`, () => !auto.readPending(dir) && !fs.existsSync(path.join(dir, '.cloud', 'auto-worker.lock')));
 const titles = (dir) => Object.values(readJSON(path.join(dir, 'index.json')).memories).map((m) => m.title).sort();
 
 /** What the store holds, as another device would see it. */
@@ -126,7 +126,7 @@ describe('automatic sync, end to end', () => {
     await settled(laptop);
     auto.patchState(desktop, (s) => { s.last_check -= 16 * 60000; });
     await brain(desktop, 'recall', 'anything');
-    await until('the memory to arrive', () => titles(desktop).includes('render deploys'));
+    await until(() => `the memory to arrive: ${JSON.stringify(auto.readState(desktop))}`, () => titles(desktop).includes('render deploys'));
     await idle(desktop);
     const before = uploads;
     await brain(desktop, 'recall', 'anything'); // looked a moment ago

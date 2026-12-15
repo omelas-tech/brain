@@ -23,6 +23,7 @@ const {
 } = require('./index-manager');
 const { setFrontmatterFields } = require('./pinning');
 const { verifySkill } = require('./skill-verify');
+const { withBrainLock } = require('./brain-lock');
 
 const SKILLS_DIR = '_skills';
 const DEFAULT_STRENGTH = 0.6;
@@ -68,6 +69,10 @@ function isAdvertised(s) {
  * @param {Object} skill - { name, description, triggers[], body, strength? }
  */
 function addSkill(projectRoot, skill) {
+  return withBrainLock(getBrainDir(projectRoot), () => addSkillUnlocked(projectRoot, skill));
+}
+
+function addSkillUnlocked(projectRoot, skill) {
   const name = slug(skill && skill.name);
   if (!name) return { error: 'Skill name required' };
 
@@ -148,6 +153,10 @@ function showSkill(projectRoot, name) {
  * @returns {Object} { name, status, passed, total, checks, strength? }
  */
 function verifySkillByName(projectRoot, name, opts = {}) {
+  return withBrainLock(getBrainDir(projectRoot), () => verifySkillByNameUnlocked(projectRoot, name, opts));
+}
+
+function verifySkillByNameUnlocked(projectRoot, name, opts) {
   const idx = readSkillsIndex(projectRoot);
   const s = idx.skills.find((x) => x.name === slug(name));
   if (!s) return { error: `Skill not found: ${name}` };
@@ -187,6 +196,10 @@ function verifySkillByName(projectRoot, name, opts = {}) {
  * @param {Object} [opts] - { failed: boolean }
  */
 function useSkill(projectRoot, name, opts = {}) {
+  return withBrainLock(getBrainDir(projectRoot), () => useSkillUnlocked(projectRoot, name, opts));
+}
+
+function useSkillUnlocked(projectRoot, name, opts) {
   const idx = readSkillsIndex(projectRoot);
   const s = idx.skills.find((x) => x.name === slug(name));
   if (!s) return { error: `Skill not found: ${name}` };
@@ -246,6 +259,10 @@ function exportSkill(projectRoot, name, target = 'claude', destRoot = process.cw
 }
 
 function removeSkill(projectRoot, name) {
+  return withBrainLock(getBrainDir(projectRoot), () => removeSkillUnlocked(projectRoot, name));
+}
+
+function removeSkillUnlocked(projectRoot, name) {
   const n = slug(name);
   const dir = path.join(getBrainDir(projectRoot), SKILLS_DIR, n);
   let removedDir = false;

@@ -21,6 +21,7 @@ const merge = require('./cloud-merge');
 const { waitLock } = require('./process-lock');
 const { retryBusy } = require('./fs-retry');
 const { planRetention } = require('../store/lib/retention');
+const { lockBrain, withBrainLock } = require('./brain-lock');
 
 const CLOUD_DIR = '.cloud';
 const CONFIG_FILE = 'config.json';
@@ -821,15 +822,20 @@ async function pushLocked(brainDir, opts) {
   // What this upload will leave in the store, recorded so the next sync can
   // tell what changed on each side. Taken before packing: anything written in
   // between is then seen as equal on both sides, never as a deletion.
-  const manifest = localManifest(brainDir);
-  // An ordinary push that would empty most of the store is more likely a
-  // damaged local index than an intention. --force says it is intended.
-  const shared = readBase(brainDir);
-  if (!opts.force) merge.checkLocalRemovals(manifest, shared, opts.allowDeletions);
-  planPurge(brainDir, config, manifest, shared);
+  const release = lockBrain(brainDir); // the record and the archive must describe the same brain
+  let manifest;
+  let tarPath;
+  try {
+    manifest = localManifest(brainDir);
+    // An ordinary push that would empty most of the store is more likely a
+    // damaged local index than an intention. --force says it is intended.
+    const shared = readBase(brainDir);
+    if (!opts.force) merge.checkLocalRemovals(manifest, shared, opts.allowDeletions);
+    planPurge(brainDir, config, manifest, shared);
 
-  // Pack ~/.brain/ into tar.gz
-  const tarPath = packBrain(brainDir);
+    // Pack ~/.brain/ into tar.gz
+    tarPath = packBrain(brainDir);
+  } finally { release(); }
 
   try {
     const tarSize = fs.statSync(tarPath).size;
@@ -944,7 +950,7 @@ function recordTombs(brainDir, uploaded) {
   fs.mkdirSync(cloudDir, { recursive: true });
   const tmp = `${file}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify({ brain_id: config.brain_id || null, ids }), { mode: 0o600 });
-  fs.renameSync(tmp, file);
+  retryBusy(() => fs.renameSync(tmp, file));
 }
 
 function writeBase(brainDir, manifest, checksum, opts = {}) {
@@ -960,7 +966,7 @@ function writeBase(brainDir, manifest, checksum, opts = {}) {
   fs.mkdirSync(cloudDir, { recursive: true });
   const tmp = `${file}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify({ checksum, brain_id: config.brain_id || null, manifest }), { mode: 0o600 });
-  fs.renameSync(tmp, file);
+  retryBusy(() => fs.renameSync(tmp, file));
 }
 
 /** A full local copy of the brain as it is now, kept beside the credentials. */
@@ -1051,7 +1057,7 @@ function rebuildSearchIndex(brainDir) {
     const file = path.join(brainDir, tfidf.SEARCH_INDEX_FILE);
     const tmp = `${file}.tmp.${require('crypto').randomBytes(4).toString('hex')}`;
     fs.writeFileSync(tmp, JSON.stringify(tfidf.rebuildIndex(brainDir, index), null, 2) + '\n');
-    fs.renameSync(tmp, file);
+    retryBusy(() => fs.renameSync(tmp, file));
     return true;
   } catch {
     return false;
@@ -1087,29 +1093,34 @@ async function mergeFromStore(brainDir, config, token, opts = {}) {
     let plan;
     let applied = null;
     let backup = null;
-    for (let attempt = 0; ; attempt++) {
-      plan = merge.planMerge({ localDir: brainDir, remoteDir: staging, base, opts: { allowDeletions: !!opts.allowDeletions, tombs: readTombs(brainDir) } });
-      if (!plan.changesLocal && plan.conflicts.length === 0) break;
-      // A safety net only: a failed merge undoes its own steps (below), because
-      // putting a whole backup back would also undo what another session wrote.
-      if (!backup) backup = backupBrain(brainDir, 'pre-sync');
-      const dangling = new Set(merge.verifyBrain(brainDir).missing);
-      try {
-        applied = merge.applyPlan(plan);
-      } catch (err) {
-        if (err.code === 'LOCAL_MOVED' && attempt < 3) continue; // another session wrote: plan again
-        throw new Error(`${err.message} Nothing was synced and the brain was left as it was. A backup from before is at ${backup}.`);
+    let changed;
+    let reindexed;
+    const release = lockBrain(brainDir);
+    try {
+      for (let attempt = 0; ; attempt++) {
+        plan = merge.planMerge({ localDir: brainDir, remoteDir: staging, base, opts: { allowDeletions: !!opts.allowDeletions, tombs: readTombs(brainDir) } });
+        if (!plan.changesLocal && plan.conflicts.length === 0) break;
+        // A safety net only: a failed merge undoes its own steps (below), because
+        // putting a whole backup back would also undo what another session wrote.
+        if (!backup) backup = backupBrain(brainDir, 'pre-sync');
+        const dangling = new Set(merge.verifyBrain(brainDir).missing);
+        try {
+          applied = merge.applyPlan(plan);
+        } catch (err) {
+          if (err.code === 'LOCAL_MOVED' && attempt < 3) continue; // another session wrote: plan again
+          throw new Error(`${err.message} Nothing was synced and the brain was left as it was. A backup from before is at ${backup}.`);
+        }
+        const check = merge.verifyBrain(brainDir, dangling);
+        if (!check.ok) {
+          applied.undo();
+          applied = null;
+          throw new Error(`The merged brain failed its check (${check.reason}). Nothing was synced and the brain was left as it was. A backup from before is at ${backup}.`);
+        }
+        break;
       }
-      const check = merge.verifyBrain(brainDir, dangling);
-      if (!check.ok) {
-        applied.undo();
-        applied = null;
-        throw new Error(`The merged brain failed its check (${check.reason}). Nothing was synced and the brain was left as it was. A backup from before is at ${backup}.`);
-      }
-      break;
-    }
-    const changed = !!applied;
-    const reindexed = changed ? rebuildSearchIndex(brainDir) : true;
+      changed = !!applied;
+      reindexed = changed ? rebuildSearchIndex(brainDir) : true;
+    } finally { release(); }
     return {
       report: plan.report, remote_checksum: checksum, remote_manifest: remoteManifest,
       backup, conflicts_dir: applied ? applied.conflicts_dir : null, changed, reindexed, empty_remote: false, size_bytes: size,
@@ -1173,7 +1184,7 @@ async function pullLocked(brainDir, opts) {
     // The next sync merges the two archives.
     // Device settings (config.json: quarantine and consent choices) are this
     // device's own and never come from the store, as in a merge.
-    unpackBrain(tmpFile, brainDir, { skipTop: ['_archived', 'config.json'] });
+    withBrainLock(brainDir, () => unpackBrain(tmpFile, brainDir, { skipTop: ['_archived', 'config.json'] }));
 
     // Update config, and remember which archive this brain is now based on.
     saveLinked(brainDir, config, (c) => {
@@ -1279,12 +1290,14 @@ async function syncLocked(brainDir, opts) {
       }
     }
 
-    const manifest = localManifest(brainDir);
-    // Every upload passes this, including the one that skips the merge because
-    // the store has not moved.
-    merge.checkLocalRemovals(manifest, readBase(brainDir), opts.allowDeletions);
-    planPurge(brainDir, config, manifest, shared);
-    const tarPath = packBrain(brainDir);
+    const { manifest, tarPath } = withBrainLock(brainDir, () => {
+      const mine = localManifest(brainDir);
+      // Every upload passes this, including the one that skips the merge because
+      // the store has not moved.
+      merge.checkLocalRemovals(mine, readBase(brainDir), opts.allowDeletions);
+      planPurge(brainDir, config, mine, shared);
+      return { manifest: mine, tarPath: packBrain(brainDir) };
+    });
     try {
       const res = await uploadFile(url, tarPath, token, expect ? { 'If-Match': `"${expect}"` } : { 'If-None-Match': '*' });
       if (res.status === 412) continue; // the store moved while we merged: go round again
@@ -1394,12 +1407,14 @@ async function restoreVersionLocked(brainDir, version) {
     let auditTrail = null;
     try { auditTrail = fs.readFileSync(auditPath); } catch { auditTrail = null; }
 
-    for (const entry of fs.readdirSync(brainDir)) {
-      if (RESTORE_PRESERVE.has(entry)) continue;
-      fs.rmSync(path.join(brainDir, entry), { recursive: true, force: true });
-    }
-    unpackBrain(tmpFile, brainDir, { skipTop: ['_archived', 'config.json'] });
-    if (auditTrail !== null) fs.writeFileSync(auditPath, auditTrail, { mode: 0o600 });
+    withBrainLock(brainDir, () => {
+      for (const entry of fs.readdirSync(brainDir)) {
+        if (RESTORE_PRESERVE.has(entry)) continue;
+        fs.rmSync(path.join(brainDir, entry), { recursive: true, force: true });
+      }
+      unpackBrain(tmpFile, brainDir, { skipTop: ['_archived', 'config.json'] });
+      if (auditTrail !== null) fs.writeFileSync(auditPath, auditTrail, { mode: 0o600 });
+    });
 
     saveLinked(brainDir, config, (c) => { c.last_pull = new Date().toISOString(); });
 

@@ -21,6 +21,7 @@ const {
   writePinned,
   validateBrainPath,
 } = require('./index-manager');
+const { withBrainLock } = require('./brain-lock');
 
 /** chars/4 token estimate; falls back to the title line for older entries. */
 function estimateTokens(entry) {
@@ -90,6 +91,10 @@ function authorizationPinnable(entry) {
 }
 
 function pinMemory(projectRoot, id, opts = {}) {
+  return withBrainLock(getBrainDir(projectRoot), () => pinMemoryUnlocked(projectRoot, id, opts));
+}
+
+function pinMemoryUnlocked(projectRoot, id, opts) {
   const scope = opts.scope || 'global';
   const priority = Number.isFinite(opts.priority) ? opts.priority : 0;
 
@@ -141,6 +146,10 @@ function pinMemory(projectRoot, id, opts = {}) {
  * @returns {Object} Result or { error }
  */
 function unpinMemory(projectRoot, id) {
+  return withBrainLock(getBrainDir(projectRoot), () => unpinMemoryUnlocked(projectRoot, id));
+}
+
+function unpinMemoryUnlocked(projectRoot, id) {
   const index = readIndex(projectRoot);
   if (!index || !index.memories || !index.memories[id]) {
     return { error: `Memory not found: ${id}` };

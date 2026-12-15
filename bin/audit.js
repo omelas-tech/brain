@@ -30,6 +30,7 @@ const fs = require('fs');
 const path = require('path');
 
 const { getBrainDir, readIndex, writeIndex, readAssociations } = require('../src/index-manager');
+const { lockBrain } = require('../src/brain-lock');
 const { appendAudit, recordErasure } = require('../src/audit');
 const { runAudit } = require('../src/anomaly');
 const { rebaseline } = require('../src/integrity');
@@ -70,6 +71,8 @@ function main(argv) {
     console.error(JSON.stringify({ error: 'Brain not initialized.' }));
     process.exit(1);
   }
+
+  if (args.erase !== null || args.rebaseline || args.apply) lockBrain(brainDir); // released on exit
 
   if (args.erase !== null) {
     if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(args.erase)) {

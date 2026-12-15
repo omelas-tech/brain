@@ -28,6 +28,7 @@ const {
   reinforceEdge,
   getBrainDir,
 } = require('../src/index-manager');
+const { lockBrain } = require('../src/brain-lock');
 const { applySupersession, supersessionInstant, parseInstant } = require('../src/temporal');
 const { setFrontmatterFields } = require('../src/pinning');
 const { appendAudit } = require('../src/audit');
@@ -57,6 +58,7 @@ function main() {
   }
 
   const brainDir = getBrainDir();
+  if (!args.dryRun) lockBrain(brainDir); // released on exit
   const index = readIndex();
   if (!index) fail('Brain not initialized.');
   const successor = index.memories[args.by];

@@ -12,6 +12,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { encrypt, decrypt } = require('./crypto');
+const { withBrainLock } = require('./brain-lock');
 
 const SYNC_DIR = '.sync';
 const REPO_DIR = 'repo';
@@ -121,6 +122,10 @@ function configureRemote(brainDir, remoteUrl) {
  * @param {string|null} passphrase - Encryption passphrase or null
  */
 function copyBrainToRepo(brainDir, repoDir, passphrase) {
+  return withBrainLock(brainDir, () => copyBrainToRepoUnlocked(brainDir, repoDir, passphrase));
+}
+
+function copyBrainToRepoUnlocked(brainDir, repoDir, passphrase) {
   // Clean existing tracked files in repo (except .git)
   const entries = fs.readdirSync(repoDir);
   for (const entry of entries) {
@@ -177,6 +182,10 @@ function copyDir(srcDir, destDir, brainDir, passphrase) {
  * @param {string|null} passphrase - Decryption passphrase or null
  */
 function copyRepoToBrain(repoDir, brainDir, passphrase) {
+  return withBrainLock(brainDir, () => copyRepoToBrainUnlocked(repoDir, brainDir, passphrase));
+}
+
+function copyRepoToBrainUnlocked(repoDir, brainDir, passphrase) {
   copyRepoDir(repoDir, brainDir, repoDir, passphrase);
 }
 
@@ -505,9 +514,11 @@ function restoreTo(brainDir, ref, passphrase) {
   let auditTrail = null;
   try { auditTrail = fs.readFileSync(auditPath); } catch { auditTrail = null; }
 
-  clearBrainDir(brainDir);
-  copyRepoToBrain(repoDir, brainDir, pass);
-  if (auditTrail !== null) fs.writeFileSync(auditPath, auditTrail, { mode: 0o600 });
+  withBrainLock(brainDir, () => {
+    clearBrainDir(brainDir);
+    copyRepoToBrain(repoDir, brainDir, pass);
+    if (auditTrail !== null) fs.writeFileSync(auditPath, auditTrail, { mode: 0o600 });
+  });
 
   return { restored_to: target, safety_commit: safetyCommit, restore_commit: restoreCommit };
 }

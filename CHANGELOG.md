@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **A comparison with claude-mem in the docs**, including what it does better.
 
 ### Fixed
+- **Writing to the brain from two processes at once no longer loses memories.** Each command rewrites `index.json` as a whole, so two agents saving at the same moment, or a save during a sync, could drop each other's memories from the index. Every command that changes the brain now takes a short lock, as do a sync, a restore and an import. Reading never waits.
+- **Windows: file replacements are retried while another process has the file open**, instead of failing with `EPERM`.
 - **Two `brain` processes can sync at the same time.** They now take turns. Before, both could renew the cloud session with the same token, which signs the device out.
 - **A logout or a switch to another brain during a sync is respected.** The running sync used to write the old login back.
 - **A temporary server error while renewing the session is no longer reported as an expired session.**

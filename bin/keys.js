@@ -22,6 +22,7 @@
 const fs = require('fs');
 const path = require('path');
 const { readIndex, writeIndex, getBrainDir } = require('../src/index-manager');
+const { lockBrain } = require('../src/brain-lock');
 const { setFrontmatterFields } = require('../src/pinning');
 const { appendAudit } = require('../src/audit');
 const {
@@ -86,6 +87,7 @@ function main(argv) {
     }
     case 'sign-existing': {
       const dryRun = args.includes('--dry-run');
+      if (!dryRun) lockBrain(brainDir); // released on exit
       const index = readIndex();
       if (!index) return fail({ error: 'No brain found' });
       const key = loadOrCreateKey(brainDir);

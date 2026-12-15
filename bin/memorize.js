@@ -35,6 +35,7 @@ const {
   atomicWriteSync,
   validateBrainPath,
 } = require('../src/index-manager');
+const { lockBrain } = require('../src/brain-lock');
 const { addDocument, bm25Search, createSearchIndex, readSearchIndex, writeSearchIndex } = require('../src/tfidf');
 const { appendAudit, contentFields } = require('../src/audit');
 const { lintMemoryContent } = require('../src/content-lint');
@@ -551,7 +552,8 @@ async function main() {
     process.exit(1);
   }
 
-  // Read current state
+  // Read current state. Nobody else may write from here until ours is written.
+  const release = lockBrain(brainDir);
   let index;
   try {
     index = readIndex();
@@ -920,6 +922,7 @@ async function main() {
     }
     writePinned(pinned);
   }
+  release(); // before a sync, which is another process and takes the lock itself
 
   // Build output
   const output = {

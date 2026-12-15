@@ -11,6 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 const { encrypt, decrypt } = require('./crypto');
+const { withBrainLock } = require('./brain-lock');
 
 // Top-level entries that never leave this device in an export: the Git sync
 // state, the Brain Cloud session (tokens, backups) and the signing key.
@@ -166,27 +167,29 @@ function importBrain(inputPath, brainDir, passphrase, options = {}) {
   let imported = 0;
   let skipped = 0;
 
-  for (const { ignored, destPath, content } of planImport(payload.files, brainDir)) {
-    if (ignored) {
-      skipped++;
-      continue;
-    }
-
-    if (mode === 'merge' && fs.existsSync(destPath)) {
-      // In merge mode, only import if the export's file is newer
-      // We compare exportedAt vs local file mtime
-      const localMtime = fs.statSync(destPath).mtime;
-      const exportDate = new Date(payload.exportedAt);
-      if (exportDate <= localMtime) {
+  withBrainLock(brainDir, () => {
+    for (const { ignored, destPath, content } of planImport(payload.files, brainDir)) {
+      if (ignored) {
         skipped++;
         continue;
       }
-    }
 
-    fs.mkdirSync(path.dirname(destPath), { recursive: true });
-    fs.writeFileSync(destPath, content, 'utf8');
-    imported++;
-  }
+      if (mode === 'merge' && fs.existsSync(destPath)) {
+        // In merge mode, only import if the export's file is newer
+        // We compare exportedAt vs local file mtime
+        const localMtime = fs.statSync(destPath).mtime;
+        const exportDate = new Date(payload.exportedAt);
+        if (exportDate <= localMtime) {
+          skipped++;
+          continue;
+        }
+      }
+
+      fs.mkdirSync(path.dirname(destPath), { recursive: true });
+      fs.writeFileSync(destPath, content, 'utf8');
+      imported++;
+    }
+  });
 
   return { fileCount: imported, skipped };
 }

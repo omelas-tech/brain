@@ -39,6 +39,7 @@ const path = require('path');
 const {
   getBrainDir, readIndex, writeIndex, readConfig, readAssociations, writeAssociations, reinforceEdge,
 } = require('../src/index-manager');
+const { lockBrain } = require('../src/brain-lock');
 const { listPending, approveQuarantine, requeueQuarantine } = require('../src/quarantine');
 const { applySupersession, supersessionInstant } = require('../src/temporal');
 const { appendAudit, contentFields } = require('../src/audit');
@@ -101,6 +102,8 @@ function main(argv) {
     console.log(JSON.stringify({ ...pendingItem(ids[0], entry), quarantined: !!entry.quarantined, content }, null, 2));
     return;
   }
+
+  if (['approve', 'reject', 'requeue'].includes(sub)) lockBrain(brainDir); // released on exit
 
   if (sub === 'approve') {
     if (ids.length === 0) fail('Usage: brain verify approve <id> [<id>...] [--force]');

@@ -350,7 +350,9 @@ describe('credentials and device settings stay on the device', () => {
     const r = importBrain(exportPath, target);
     assert.equal(r.fileCount, 1);
     assert.equal(r.skipped, 6);
-    assert.deepEqual(fs.readdirSync(target).sort(), ['config.json', 'index.json']);
+    // The write lock lives in .local/; nothing from the file may.
+    assert.deepEqual(fs.readdirSync(target).filter((f) => f !== '.local').sort(), ['config.json', 'index.json']);
+    assert.deepEqual(fs.readdirSync(path.join(target, '.local')), []);
     assert.equal(fs.readFileSync(path.join(target, 'config.json'), 'utf8'), '{"quarantine_mode":"enforce"}');
   });
 });

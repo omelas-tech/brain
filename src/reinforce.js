@@ -27,6 +27,7 @@ const {
   validateBrainPath,
 } = require('./index-manager');
 const { reinforceStrength, improveDecayRate } = require('./scorer');
+const { withBrainLock } = require('./brain-lock');
 
 // Recall-history rows kept per memory. Enough to fit an interval curve;
 // small enough that a hot memory's frontmatter stays cheap to parse.
@@ -68,6 +69,10 @@ function updateMemoryFile(brainDir, memPath, updates) {
  * @returns {{ reinforced: Object[], edges_reinforced: number }}
  */
 function reinforceMemories(ids, opts = {}) {
+  return withBrainLock(opts.brainDir || getBrainDir(), () => reinforceMemoriesUnlocked(ids, opts));
+}
+
+function reinforceMemoriesUnlocked(ids, opts) {
   const now = opts.now || new Date();
   const nowISO = now.toISOString();
   const brainDir = opts.brainDir || getBrainDir();

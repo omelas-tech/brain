@@ -11,6 +11,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { retryBusy } = require('./fs-retry');
 const { readMemoryFile } = require('./memory-file');
 const { porter2 } = require('./stemmer');
 
@@ -254,7 +255,7 @@ function writeSearchIndex(brainDir, searchIndex) {
   const crypto = require('crypto');
   const tmpPath = indexPath + '.tmp.' + crypto.randomBytes(4).toString('hex');
   fs.writeFileSync(tmpPath, JSON.stringify(searchIndex, null, 2) + '\n');
-  fs.renameSync(tmpPath, indexPath);
+  retryBusy(() => fs.renameSync(tmpPath, indexPath));
 }
 
 /**

@@ -27,6 +27,7 @@ const { listRestorePoints, restoreTo } = require('../src/git-sync');
 const { getBrainDir, readIndex } = require('../src/index-manager');
 const { readSearchIndex, writeSearchIndex, rebuildIndex, isSearchIndexStale } = require('../src/tfidf');
 const { appendAudit } = require('../src/audit');
+const { withBrainLock } = require('../src/brain-lock');
 
 function parseArgs(argv) {
   const args = { list: false, to: null, from: 'git', limit: 20, passphrase: null };
@@ -48,6 +49,10 @@ function parseArgs(argv) {
  * rebuild defensively when it drifted (matches recall.js's staleness rule).
  */
 function reindexIfStale(brainDir) {
+  return withBrainLock(brainDir, () => reindexIfStaleUnlocked(brainDir));
+}
+
+function reindexIfStaleUnlocked(brainDir) {
   try {
     const index = readIndex();
     let searchIndex = null;

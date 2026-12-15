@@ -7,6 +7,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { retryBusy } = require('./fs-retry');
 const os = require('os');
 const crypto = require('crypto');
 
@@ -59,7 +60,7 @@ const DEFAULT_CONFIG = {
 function atomicWriteSync(filePath, data) {
   const tmpPath = filePath + '.tmp.' + crypto.randomBytes(4).toString('hex');
   fs.writeFileSync(tmpPath, data);
-  fs.renameSync(tmpPath, filePath);
+  retryBusy(() => fs.renameSync(tmpPath, filePath));
 }
 
 /**
@@ -146,7 +147,7 @@ function getBrainDir(overrideBase) {
 function readIndex(projectRoot) {
   const indexPath = path.join(getBrainDir(projectRoot), INDEX_FILE);
   if (!fs.existsSync(indexPath)) return null;
-  return JSON.parse(fs.readFileSync(indexPath, 'utf-8'));
+  return JSON.parse(retryBusy(() => fs.readFileSync(indexPath, 'utf-8')));
 }
 
 /**
@@ -227,7 +228,7 @@ function readMeta(categoryPath, projectRoot) {
   const metaPath = path.join(brainDir, categoryPath, '_meta.json');
   validateBrainPath(metaPath, brainDir);
   try {
-    return JSON.parse(fs.readFileSync(metaPath, 'utf-8'));
+    return JSON.parse(retryBusy(() => fs.readFileSync(metaPath, 'utf-8')));
   } catch (err) {
     if (err.code === 'ENOENT') return null;
     throw err;
@@ -276,7 +277,7 @@ function groupByCategory(index) {
 function readAssociations(projectRoot) {
   const filePath = path.join(getBrainDir(projectRoot), ASSOCIATIONS_FILE);
   if (!fs.existsSync(filePath)) return null;
-  return normalizeAssociations(JSON.parse(fs.readFileSync(filePath, 'utf-8')));
+  return normalizeAssociations(JSON.parse(retryBusy(() => fs.readFileSync(filePath, 'utf-8'))));
 }
 
 /**
@@ -428,7 +429,7 @@ function decayAssociations(associations, decayBase = 0.998, pruneThreshold = 0.0
 function readContexts(projectRoot) {
   const filePath = path.join(getBrainDir(projectRoot), CONTEXTS_FILE);
   if (!fs.existsSync(filePath)) return null;
-  return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+  return JSON.parse(retryBusy(() => fs.readFileSync(filePath, 'utf-8')));
 }
 
 /**
@@ -453,7 +454,7 @@ function writeContexts(contexts, projectRoot) {
 function readReviewQueue(projectRoot) {
   const filePath = path.join(getBrainDir(projectRoot), REVIEW_QUEUE_FILE);
   if (!fs.existsSync(filePath)) return null;
-  return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+  return JSON.parse(retryBusy(() => fs.readFileSync(filePath, 'utf-8')));
 }
 
 /**
@@ -478,7 +479,7 @@ function writeReviewQueue(queue, projectRoot) {
 function readArchiveIndex(projectRoot) {
   const filePath = path.join(getBrainDir(projectRoot), ARCHIVE_INDEX_FILE);
   if (!fs.existsSync(filePath)) return null;
-  return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+  return JSON.parse(retryBusy(() => fs.readFileSync(filePath, 'utf-8')));
 }
 
 /**
@@ -563,7 +564,7 @@ function reviewQueueField(queue) {
 function readSearchIndex(projectRoot) {
   const filePath = path.join(getBrainDir(projectRoot), SEARCH_INDEX_FILE);
   try {
-    return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    return JSON.parse(retryBusy(() => fs.readFileSync(filePath, 'utf-8')));
   } catch (err) {
     if (err.code === 'ENOENT') return null;
     throw err;
@@ -594,7 +595,7 @@ function readConfig(projectRoot) {
   const filePath = path.join(getBrainDir(projectRoot), CONFIG_FILE);
   let onDisk = {};
   try {
-    onDisk = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    onDisk = JSON.parse(retryBusy(() => fs.readFileSync(filePath, 'utf-8')));
   } catch (_) {
     // ENOENT (not yet created) or corrupt JSON → fall back to defaults.
     // Budgets are non-critical; a broken config must not break startup.
@@ -626,7 +627,7 @@ function writeConfig(config, projectRoot) {
 function readPinned(projectRoot) {
   const filePath = path.join(getBrainDir(projectRoot), PINNED_FILE);
   try {
-    const data = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    const data = JSON.parse(retryBusy(() => fs.readFileSync(filePath, 'utf-8')));
     if (data && Array.isArray(data.pins)) return data;
   } catch (_) { /* fall through */ }
   return { version: 1, pins: [] };
@@ -655,7 +656,7 @@ function writePinned(pinned, projectRoot) {
 function readSkillsIndex(projectRoot) {
   const filePath = path.join(getBrainDir(projectRoot), SKILLS_INDEX_FILE);
   try {
-    const data = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+    const data = JSON.parse(retryBusy(() => fs.readFileSync(filePath, 'utf-8')));
     if (data && Array.isArray(data.skills)) return data;
   } catch (_) { /* fall through */ }
   return { version: 1, skills: [] };

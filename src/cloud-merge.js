@@ -26,6 +26,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { retryBusy } = require('./fs-retry');
 const crypto = require('crypto');
 const { erasedIdsIn, redactText } = require('./audit');
 
@@ -912,16 +913,16 @@ function journal() {
       }
       const tmp = `${dest}.tmp.${crypto.randomBytes(4).toString('hex')}`;
       fs.writeFileSync(tmp, data, mode ? { mode } : undefined);
-      fs.renameSync(tmp, dest);
+      retryBusy(() => fs.renameSync(tmp, dest));
     },
     rename(from, to) {
-      fs.renameSync(from, to);
+      retryBusy(() => fs.renameSync(from, to));
       done.push({ op: 'rename', from, to });
     },
     remove(target) {
       const prev = fs.readFileSync(target);
       const mode = fs.lstatSync(target).mode & 0o777;
-      fs.rmSync(target, { force: true });
+      retryBusy(() => fs.rmSync(target, { force: true }));
       done.push({ op: 'remove', dest: target, prev, mode });
     },
     tree(dir) { done.push({ op: 'tree', dir }); },
@@ -933,7 +934,7 @@ function journal() {
             fs.writeFileSync(step.dest, step.prev, { mode: step.mode });
           } else if (step.op === 'create') fs.rmSync(step.dest, { force: true });
           else if (step.op === 'link') { fs.rmSync(step.dest, { force: true }); fs.symlinkSync(step.target, step.dest); }
-          else if (step.op === 'rename') fs.renameSync(step.to, step.from);
+          else if (step.op === 'rename') retryBusy(() => fs.renameSync(step.to, step.from));
           else if (step.op === 'tree') fs.rmSync(step.dir, { recursive: true, force: true });
         } catch { /* keep undoing the rest */ }
       }
