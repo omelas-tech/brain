@@ -146,8 +146,12 @@ function getBrainDir(overrideBase) {
  */
 function readIndex(projectRoot) {
   const indexPath = path.join(getBrainDir(projectRoot), INDEX_FILE);
-  if (!fs.existsSync(indexPath)) return null;
-  return JSON.parse(readReplaced(indexPath));
+  let text;
+  try { text = readReplaced(indexPath); } catch (err) {
+    if (err.code === 'ENOENT') return null;
+    throw err;
+  }
+  return JSON.parse(text);
 }
 
 /**

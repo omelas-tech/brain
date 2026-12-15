@@ -103,7 +103,6 @@ describe('writers at the same time', () => {
       run('bin/pin.js', [ids['pin me']]), run('bin/unpin.js', [ids['unpin me']]), run('bin/forget.js', [ids['forget me'], '--force']),
       run('bin/supersede.js', [ids.old, '--by', ids.new]), run('bin/reinforce.js', [ids['use me'], ids['use me too']]),
       run('bin/verify.js', ['approve', ids.pending]), run('bin/verify.js', ['reject', ids.rejected]), run('bin/audit.js', ['--rebaseline']),
-      run('hooks/session-end.mjs', [], '{"session_id":"one"}'), run('hooks/session-end.mjs', [], '{"session_id":"two"}'),
       run('bin/skill.js', ['add'], '{"name":"first","description":"d","body":"b"}'), run('bin/skill.js', ['add'], '{"name":"second","description":"d","body":"b"}'),
       run('bin/memorize.js', [], payload('meanwhile')),
     ];
@@ -120,7 +119,16 @@ describe('writers at the same time', () => {
     assert.ok(titles().includes('meanwhile'));
     assert.deepEqual(readJSON(path.join(dir, 'pinned.json')).pins.map((p) => p.id), [ids['pin me']]);
     assert.deepEqual(readJSON(path.join(dir, 'skills-index.json')).skills.map((s) => s.name).sort(), ['first', 'second']);
-    assert.equal(readJSON(path.join(dir, 'contexts.json')).sessions.length, 2);
+  });
+
+  it('a session that ends while the brain is busy is recorded all the same', async () => {
+    const other = tryLock(lockFile(dir));
+    const r = await run('hooks/session-end.mjs', [], '{"session_id":"one"}');
+    other.release();
+    assert.equal(r.out, '{}');
+    assert.equal(r.err, '');
+    await run('hooks/session-end.mjs', [], '{"session_id":"two"}');
+    assert.deepEqual(readJSON(path.join(dir, 'contexts.json')).sessions.map((s) => s.session_id), ['one', 'two']);
   });
 
   it('a command waiting for its input does not block the others', async () => {

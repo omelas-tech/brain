@@ -59,8 +59,16 @@ export function handleSessionEnd(input, options = {}) {
   const im = options.indexManager || loadModule("src/index-manager.js");
   const entry = buildContextEntry(input, options.now);
   // The host allows this hook 1.5 seconds, so it cannot wait long for a writer.
+  // If the brain stays busy the record is written all the same: this file holds
+  // no memories, and not writing would lose the session for certain.
   const { withBrainLock } = loadModule("src/brain-lock.js");
-  withBrainLock(brainDir(), () => im.writeContexts(appendContextEntry(im.readContexts(), entry)), { waitMs: 800 });
+  const save = () => im.writeContexts(appendContextEntry(im.readContexts(), entry));
+  try {
+    withBrainLock(brainDir(), save, { waitMs: options.lockWaitMs ?? 600 });
+  } catch (err) {
+    if (err.code !== "BRAIN_BUSY") throw err;
+    save();
+  }
   (options.autoSync || autoSync)("end");
   return {};
 }
