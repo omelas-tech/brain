@@ -4,7 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
-const { retryBusy } = require('../src/fs-retry');
+const { retryBusy, readReplaced } = require('../src/fs-retry');
 const { tryLock, waitLock, isHeld, isStale } = require('../src/process-lock');
 
 const MODULE = path.join(__dirname, '..', 'src', 'process-lock.js');
@@ -132,6 +132,19 @@ describe('files Windows refuses for a moment', () => {
 
   it('tries again on Windows until it passes', () => {
     for (const code of ['EPERM', 'EACCES', 'EBUSY']) assert.equal(retryBusy(failing(4, code), { platform: 'win32' }), 5);
+  });
+  it('a file being replaced is looked for again on Windows, a missing one is missing', () => {
+    const here = path.join(__dirname, 'x');
+    assert.equal(readReplaced(here, { platform: 'win32', read: failing(3, 'ENOENT') }), 4);
+    const never = failing(Infinity, 'ENOENT');
+    assert.throws(() => readReplaced(here, { platform: 'win32', read: never }), { code: 'ENOENT' });
+    assert.equal(never.calls(), 8);
+    const once = failing(1, 'ENOENT');
+    assert.throws(() => readReplaced(here, { platform: 'linux', read: once }), { code: 'ENOENT' });
+    assert.equal(once.calls(), 1);
+    const noFolder = failing(1, 'ENOENT');
+    assert.throws(() => readReplaced(path.join(__dirname, 'nope', 'x'), { platform: 'win32', read: noFolder }), { code: 'ENOENT' });
+    assert.equal(noFolder.calls(), 1);
   });
   it('gives up in time when it does not pass', () => {
     const fn = failing(Infinity, 'EPERM');

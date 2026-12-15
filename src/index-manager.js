@@ -7,7 +7,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { retryBusy } = require('./fs-retry');
+const { retryBusy, readReplaced } = require('./fs-retry');
 const os = require('os');
 const crypto = require('crypto');
 
@@ -147,7 +147,7 @@ function getBrainDir(overrideBase) {
 function readIndex(projectRoot) {
   const indexPath = path.join(getBrainDir(projectRoot), INDEX_FILE);
   if (!fs.existsSync(indexPath)) return null;
-  return JSON.parse(retryBusy(() => fs.readFileSync(indexPath, 'utf-8')));
+  return JSON.parse(readReplaced(indexPath));
 }
 
 /**

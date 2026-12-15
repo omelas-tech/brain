@@ -7,6 +7,9 @@
  * problem, so there the first error counts.
  */
 
+const fs = require('fs');
+const path = require('path');
+
 const BUSY = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
 function pause(ms) {
@@ -31,4 +34,22 @@ function retryBusy(fn, opts = {}) {
   }
 }
 
-module.exports = { retryBusy };
+/**
+ * Read a file that others replace by renaming a new one over it. On Windows the
+ * name can be missing for a moment while that happens, so there "missing" is
+ * believed only after a few more looks.
+ */
+function readReplaced(file, opts = {}) {
+  const read = opts.read || (() => fs.readFileSync(file, 'utf8'));
+  const looks = (opts.platform || process.platform) === 'win32' ? 8 : 1;
+  for (let i = 1; ; i++) {
+    try {
+      return retryBusy(read, opts);
+    } catch (err) {
+      if (err.code !== 'ENOENT' || i >= looks || !fs.existsSync(path.dirname(file))) throw err;
+      pause(5);
+    }
+  }
+}
+
+module.exports = { retryBusy, readReplaced };

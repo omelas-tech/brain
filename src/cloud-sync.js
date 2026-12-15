@@ -19,7 +19,7 @@ const https = require('https');
 const http = require('http');
 const merge = require('./cloud-merge');
 const { waitLock } = require('./process-lock');
-const { retryBusy } = require('./fs-retry');
+const { retryBusy, readReplaced } = require('./fs-retry');
 const { planRetention } = require('../store/lib/retention');
 const { lockBrain, withBrainLock } = require('./brain-lock');
 
@@ -231,7 +231,7 @@ function resolvePaths(brainDir) {
 function readConfig(brainDir) {
   const { configPath } = resolvePaths(brainDir);
   try {
-    return JSON.parse(retryBusy(() => fs.readFileSync(configPath, 'utf8')));
+    return JSON.parse(readReplaced(configPath));
   } catch {
     return null;
   }
