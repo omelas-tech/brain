@@ -128,7 +128,7 @@ describe('writers at the same time', () => {
     assert.equal(r.out, '{}');
     assert.equal(r.err, '');
     await run('hooks/session-end.mjs', [], '{"session_id":"two"}');
-    assert.deepEqual(readJSON(path.join(dir, 'contexts.json')).sessions.map((s) => s.session_id), ['one', 'two']);
+    assert.deepEqual(readJSON(path.join(dir, 'contexts.json')).sessions.map((s) => s.session_id.replace(/^\d+-/, '')), ['one', 'two']);
   });
 
   it('a command waiting for its input does not block the others', async () => {
