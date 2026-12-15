@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-15
+
 ### Added
 - **Automatic sync with Brain Cloud or a self-hosted store, opt-in.** Run `brain cloud auto on` once per device. Changes go up about a minute after the last one or when a session ends, and changes from other devices and chat apps come down when a session starts or a memory is recalled. There is no daemon: the `brain` command and the session hooks start a short background process. It uses the same merge and the same protections as `brain cloud sync`, never delays a command, stays quiet when offline, and speaks up only when you have to act. It is tied to one brain, waits after a restore, and can be paused. Details are in the sync docs.
 - **Restore points reach back two weeks.** Stores keep the first version of each of the last 14 days besides the last five, so frequent uploads do not push out the copy you need. Local sync backups keep the first of each of the last seven days.

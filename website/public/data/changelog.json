@@ -1,5 +1,34 @@
 [
   {
+    "version": "0.12.0",
+    "date": "2026-12-15",
+    "sections": [
+      {
+        "category": "Added",
+        "items": [
+          "**Automatic sync with Brain Cloud or a self-hosted store, opt-in.** Run `brain cloud auto on` once per device. Changes go up about a minute after the last one or when a session ends, and changes from other devices and chat apps come down when a session starts or a memory is recalled. There is no daemon: the `brain` command and the session hooks start a short background process. It uses the same merge and the same protections as `brain cloud sync`, never delays a command, stays quiet when offline, and speaks up only when you have to act. It is tied to one brain, waits after a restore, and can be paused. Details are in the sync docs.",
+          "**Restore points reach back two weeks.** Stores keep the first version of each of the last 14 days besides the last five, so frequent uploads do not push out the copy you need. Local sync backups keep the first of each of the last seven days.",
+          "**Erasing a memory also deletes the earlier copies that hold it.** After `/brain:forget --deep`, the next sync deletes the restore points in the cloud (new `DELETE /api/brains/{id}/versions`) and the local sync backups. Before, the memory stayed in them until later uploads replaced them.",
+          "**Replacing a memory now points out the summaries and lessons built on it.** Sleep merges memories and turns events into general lessons. Superseding one of the originals demoted only that original, so a summary could keep stating the old fact at full weight. Memories can now carry `derived_from`, which sleep sets. `brain memorize`, `brain supersede`, `brain verify approve` and `brain review` list the affected memories as `stale_derivatives`, and the hosted connector passes them on. Nothing is rewritten automatically. Older consolidations that list `consolidated_from` are covered too.",
+          "**A comparison with claude-mem in the docs**, including what it does better."
+        ]
+      },
+      {
+        "category": "Fixed",
+        "items": [
+          "**Writing to the brain from two processes at once no longer loses memories.** Each command rewrites `index.json` as a whole, so two agents saving at the same moment, or a save during a sync, could drop each other's memories from the index. Every command that changes the brain now takes a short lock, as do a sync, a restore and an import. Reading never waits.",
+          "**Windows: file replacements are retried while another process has the file open**, instead of failing with `EPERM`.",
+          "**Two `brain` processes can sync at the same time.** They now take turns. Before, both could renew the cloud session with the same token, which signs the device out.",
+          "**A logout or a switch to another brain during a sync is respected.** The running sync used to write the old login back.",
+          "**A temporary server error while renewing the session is no longer reported as an expired session.**",
+          "**`recall_usage_7d.use_rate` no longer counts memories it could not track as unused.** Use is recorded by Brain's Stop hook, so on a host without the hooks every surfaced memory looked ignored. The rate now covers only sessions that name themselves, as the hooks do. The rest are reported as `untracked`, and the rate is `null` when nothing could be tracked.",
+          "**The security page described stored credentials incorrectly.** It said Brain never persists auth tokens, but a Brain Cloud login is kept in an owner-only file on your machine. The page now says so, and states that Brain stores no AI provider keys."
+        ]
+      }
+    ],
+    "note": null
+  },
+  {
     "version": "0.11.0",
     "date": "2026-12-11",
     "sections": [
