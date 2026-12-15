@@ -19,6 +19,7 @@ const https = require('https');
 const http = require('http');
 const merge = require('./cloud-merge');
 const { waitLock } = require('./process-lock');
+const { retryBusy } = require('./fs-retry');
 const { planRetention } = require('../store/lib/retention');
 
 const CLOUD_DIR = '.cloud';
@@ -229,7 +230,7 @@ function resolvePaths(brainDir) {
 function readConfig(brainDir) {
   const { configPath } = resolvePaths(brainDir);
   try {
-    return JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    return JSON.parse(retryBusy(() => fs.readFileSync(configPath, 'utf8')));
   } catch {
     return null;
   }
@@ -246,7 +247,7 @@ function writeConfig(brainDir, config) {
   const tmp = `${configPath}.tmp.${require('crypto').randomBytes(4).toString('hex')}`;
   try {
     fs.writeFileSync(tmp, JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
-    fs.renameSync(tmp, configPath);
+    retryBusy(() => fs.renameSync(tmp, configPath));
   } finally { fs.rmSync(tmp, { force: true }); }
   try { fs.chmodSync(configPath, 0o600); fs.chmodSync(cloudDir, 0o700); } catch (_) { /* not supported here */ }
 }

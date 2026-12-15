@@ -11,6 +11,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
+const { retryBusy } = require('./fs-retry');
 
 const DEFAULT_STALE_MS = 30 * 60 * 1000;
 const UNREADABLE_GRACE_MS = 10 * 1000; // created, contents not written yet
@@ -28,7 +29,7 @@ function isStale(file, staleMs = DEFAULT_STALE_MS, now = Date.now()) {
   try { stat = fs.statSync(file); } catch { return false; } // gone: nothing to take over
   const age = now - stat.mtimeMs;
   let holder = null;
-  try { holder = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* half written, or damaged */ }
+  try { holder = JSON.parse(retryBusy(() => fs.readFileSync(file, 'utf8'))); } catch { /* half written, or damaged */ }
   if (!holder || !Number.isInteger(holder.pid) || holder.pid <= 0) return age > UNREADABLE_GRACE_MS;
   // A process id means something only on the machine that wrote it (a brain can
   // sit on a shared drive). Elsewhere only the age can be judged.
@@ -41,18 +42,18 @@ function takeOver(file, staleMs) {
   const guard = `${file}.takeover`;
   let fd;
   try {
-    fd = fs.openSync(guard, 'wx', 0o600);
+    fd = retryBusy(() => fs.openSync(guard, 'wx', 0o600));
   } catch (err) {
     if (err.code !== 'EEXIST') throw err;
-    try { if (Date.now() - fs.statSync(guard).mtimeMs > GUARD_STALE_MS) fs.rmSync(guard, { force: true }); } catch { /* gone */ }
+    try { if (Date.now() - fs.statSync(guard).mtimeMs > GUARD_STALE_MS) retryBusy(() => fs.rmSync(guard, { force: true })); } catch { /* gone */ }
     return;
   }
   try {
     // Look again under the guard: another process may have replaced it already.
-    if (isStale(file, staleMs)) fs.rmSync(file, { force: true });
+    if (isStale(file, staleMs)) retryBusy(() => fs.rmSync(file, { force: true }));
   } finally {
     fs.closeSync(fd);
-    fs.rmSync(guard, { force: true });
+    retryBusy(() => fs.rmSync(guard, { force: true }));
   }
 }
 
@@ -70,13 +71,15 @@ function tryLock(file, opts = {}) {
     try {
       fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
       const body = JSON.stringify({ pid: process.pid, host: os.hostname(), token, at: new Date().toISOString() });
-      fs.writeFileSync(file, body, { flag: 'wx', mode: 0o600 });
+      retryBusy(() => fs.writeFileSync(file, body, { flag: 'wx', mode: 0o600 }));
       return {
         release() {
           // Only our own lock: it may have been taken over, or removed by a logout.
-          try { if (JSON.parse(fs.readFileSync(file, 'utf8')).token === token) fs.rmSync(file, { force: true }); } catch { /* gone */ }
+          try {
+            if (JSON.parse(retryBusy(() => fs.readFileSync(file, 'utf8'))).token === token) retryBusy(() => fs.rmSync(file, { force: true }));
+          } catch { /* gone */ }
         },
-        touch() { try { const t = new Date(); fs.utimesSync(file, t, t); } catch { /* gone */ } },
+        touch() { try { const t = new Date(); retryBusy(() => fs.utimesSync(file, t, t)); } catch { /* gone */ } },
       };
     } catch (err) {
       if (err.code !== 'EEXIST') throw err;

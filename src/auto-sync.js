@@ -22,6 +22,7 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 const cloud = require('./cloud-sync');
 const { tryLock, isHeld } = require('./process-lock');
+const { retryBusy } = require('./fs-retry');
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -54,7 +55,7 @@ const fileIn = (brainDir, name) => path.join(cloud.resolvePaths(brainDir).cloudD
 
 function readJSON(file) {
   try {
-    const v = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const v = JSON.parse(retryBusy(() => fs.readFileSync(file, 'utf8')));
     return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
   } catch { return null; }
 }
@@ -63,7 +64,7 @@ function writeJSON(file, value) {
   const tmp = `${file}.tmp.${crypto.randomBytes(4).toString('hex')}`;
   try {
     fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
-    fs.renameSync(tmp, file);
+    retryBusy(() => fs.renameSync(tmp, file));
   } finally { fs.rmSync(tmp, { force: true }); }
 }
 
@@ -117,7 +118,7 @@ function markPending(brainDir, opts = {}) {
 /** Clear the note, unless something changed again since it was read. */
 function clearPending(brainDir, pending) {
   const current = readPending(brainDir);
-  if (current && pending && current.id === pending.id) fs.rmSync(fileIn(brainDir, 'auto-pending.json'), { force: true });
+  if (current && pending && current.id === pending.id) retryBusy(() => fs.rmSync(fileIn(brainDir, 'auto-pending.json'), { force: true }));
 }
 
 // ---------------------------------------------------------------------------
@@ -160,14 +161,14 @@ async function enable(brainDir, opts = {}) {
   });
   const at = Date.now();
   writeJSON(fileIn(brainDir, 'auto-state.json'), { last_success: at, last_check: at, last_full: at });
-  fs.rmSync(fileIn(brainDir, 'auto-pending.json'), { force: true });
+  retryBusy(() => fs.rmSync(fileIn(brainDir, 'auto-pending.json'), { force: true }));
   return result;
 }
 
 /** Turn it off. Returns whether it was on. */
 function disable(brainDir) {
   const was = !!readJSON(fileIn(brainDir, 'auto.json'));
-  for (const name of ['auto.json', 'auto-state.json', 'auto-pending.json']) fs.rmSync(fileIn(brainDir, name), { force: true });
+  for (const name of ['auto.json', 'auto-state.json', 'auto-pending.json']) retryBusy(() => fs.rmSync(fileIn(brainDir, name), { force: true }));
   return was;
 }
 

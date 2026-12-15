@@ -142,15 +142,17 @@ describe('one login, several processes', () => {
     const dir = newBrain();
     const config = { api_url: url, access_token: 'x'.repeat(50000), brain_id: 'b' };
     cloud.writeConfig(dir, config);
-    const script = `const c = require(${JSON.stringify(require.resolve('../src/cloud-sync'))}); for (let i = 0; i < 300; i++) c.writeConfig(process.argv[1], ${JSON.stringify(config)});`;
+    const script = `const c = require(${JSON.stringify(require.resolve('../src/cloud-sync'))}); for (let i = 0; i < 300; i++) c.writeConfig(process.argv[1], { api_url: 'x', access_token: 'x'.repeat(50000), brain_id: 'b' });`;
     const p = spawn(process.execPath, ['-e', script, dir]);
     let done = false;
-    p.on('close', () => { done = true; });
+    let code;
+    p.on('close', (c) => { code = c; done = true; });
     let reads = 0;
     while (!done) {
       assert.ok(cloud.readConfig(dir), `read ${reads} saw no login`);
       if (++reads % 50 === 0) await new Promise((r) => setImmediate(r));
     }
+    assert.equal(code, 0, 'a reader never makes a write fail');
     assert.ok(reads > 100);
     assert.deepEqual(fs.readdirSync(path.join(dir, '.cloud')), ['config.json']);
   });

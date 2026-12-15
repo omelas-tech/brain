@@ -4,6 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
+const { retryBusy } = require('../src/fs-retry');
 const { tryLock, waitLock, isHeld, isStale } = require('../src/process-lock');
 
 const MODULE = path.join(__dirname, '..', 'src', 'process-lock.js');
@@ -123,5 +124,25 @@ describe('process lock', () => {
     const lines = fs.readFileSync(log, 'utf8').trim().split('\n');
     assert.equal(lines.length, 8 * 15 * 2);
     for (let i = 0; i < lines.length; i += 2) assert.equal(lines[i + 1], lines[i].replace('in', 'out'), `overlap at line ${i}`);
+  });
+});
+
+describe('files Windows refuses for a moment', () => {
+  const failing = (times, code) => { let n = 0; const fn = () => { if (n++ < times) throw Object.assign(new Error(code), { code }); return n; }; fn.calls = () => n; return fn; };
+
+  it('tries again on Windows until it passes', () => {
+    for (const code of ['EPERM', 'EACCES', 'EBUSY']) assert.equal(retryBusy(failing(4, code), { platform: 'win32' }), 5);
+  });
+  it('gives up in time when it does not pass', () => {
+    const fn = failing(Infinity, 'EPERM');
+    assert.throws(() => retryBusy(fn, { platform: 'win32', totalMs: 40 }), { code: 'EPERM' });
+    assert.ok(fn.calls() > 1);
+  });
+  it('other errors, and other systems, fail at once', () => {
+    for (const [code, platform] of [['ENOENT', 'win32'], ['EEXIST', 'win32'], ['EPERM', 'linux'], ['EBUSY', 'darwin']]) {
+      const fn = failing(1, code);
+      assert.throws(() => retryBusy(fn, { platform }), { code });
+      assert.equal(fn.calls(), 1);
+    }
   });
 });
