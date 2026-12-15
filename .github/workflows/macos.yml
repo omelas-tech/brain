@@ -1,0 +1,51 @@
+name: macOS
+
+# The same tests as ci.yml, on a Mac. One job for all Node versions, so a push
+# asks GitHub for one Mac instead of four. If this run was cancelled with "not
+# acquired by Runner", no Mac was free: re-run it. Anything else is a real failure.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 18
+      - name: npm test (Node 18)
+        if: ${{ !cancelled() }}
+        run: npm test
+      - uses: actions/setup-node@v5
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 20
+      - name: npm test (Node 20)
+        if: ${{ !cancelled() }}
+        run: npm test
+      - uses: actions/setup-node@v5
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 22
+      - name: npm test (Node 22)
+        if: ${{ !cancelled() }}
+        run: npm test
+      - uses: actions/setup-node@v5
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 24
+      - name: npm test (Node 24)
+        if: ${{ !cancelled() }}
+        run: npm test
