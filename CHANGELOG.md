@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-15
+
+### Fixed
+- **`--help` after a command shows help instead of running the command.** `brain cloud sync --help` synced, and `brain uninstall --help` uninstalled. It now works for every command.
+- **The README says what happens to recalled memories.** Brain Memory uploads nothing unless you set up sync, but memories an agent recalls go to the model provider that agent uses.
+
 ## [0.12.0] - 2026-12-15
 
 ### Added

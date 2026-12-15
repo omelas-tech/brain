@@ -119,8 +119,9 @@ Run `brain help` for the full list of command-line commands.
 ## Data and privacy
 
 - Memories are plain Markdown files in `~/.brain/` and can be read and edited directly.
-- With the local installation, nothing leaves your machine unless you configure synchronisation,
-  through Brain Cloud or a Git repository that you choose.
+- With the local installation, Brain Memory does not upload your memories unless you configure
+  synchronisation, through Brain Cloud or a Git repository that you choose. Memories that an agent
+  recalls become part of its conversation, so they are sent to the model provider it uses.
 - Content from outside sources, such as web pages or tool output, is held for your approval before
   agents can use it.
 - Memories are signed when written, so changes made outside Brain Memory can be detected.
@@ -149,6 +150,7 @@ Uninstalling keeps `~/.brain/`. Add `--delete-data` to `brain uninstall` to remo
 - [Configuration](https://brainmemory.ai/docs/reference/configuration)
 - [Moving memory between systems](https://brainmemory.ai/docs/advanced/moving-memory)
 - [Self-hosting](https://brainmemory.ai/docs/advanced/self-hosting)
+- [Benchmarks](https://brainmemory.ai/docs/benchmarks)
 - [Integrations](integrations/) for OpenClaw, NVIDIA NemoClaw and Hermes Agent
 - [Changelog](CHANGELOG.md)
 

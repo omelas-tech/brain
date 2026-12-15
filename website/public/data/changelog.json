@@ -1,5 +1,19 @@
 [
   {
+    "version": "0.12.1",
+    "date": "2026-12-15",
+    "sections": [
+      {
+        "category": "Fixed",
+        "items": [
+          "**`--help` after a command shows help instead of running the command.** `brain cloud sync --help` synced, and `brain uninstall --help` uninstalled. It now works for every command.",
+          "**The README says what happens to recalled memories.** Brain Memory uploads nothing unless you set up sync, but memories an agent recalls go to the model provider that agent uses."
+        ]
+      }
+    ],
+    "note": null
+  },
+  {
     "version": "0.12.0",
     "date": "2026-12-15",
     "sections": [

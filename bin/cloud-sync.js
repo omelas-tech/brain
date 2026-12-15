@@ -30,7 +30,7 @@ async function main() {
   const args = process.argv.slice(2);
   const command = args[0];
 
-  if (!command || command === '--help' || command === '-h') {
+  if (!command || args.includes('--help') || args.includes('-h')) {
     console.log(`
 brain cloud — Brain Cloud sync CLI
 

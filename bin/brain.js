@@ -169,6 +169,18 @@ function main() {
     return;
   }
 
+  // Asking for help never runs the command: `brain uninstall --help` must not
+  // uninstall. `cloud` has a help text of its own.
+  if (process.argv.slice(3).some((a) => a === '--help' || a === '-h')) {
+    if (sub === 'cloud') {
+      process.argv.splice(2, process.argv.length, '--help');
+      require(path.join(__dirname, DELEGATED.cloud));
+    } else {
+      console.log(HELP);
+    }
+    return;
+  }
+
   // Bare `brain`, an installer subcommand, or installer flags alone → run the installer.
   if (sub === undefined || INSTALLER.has(sub) || INSTALLER_FLAGS.has(sub)) {
     require(path.join(__dirname, 'install.js'));
