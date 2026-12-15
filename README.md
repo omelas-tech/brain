@@ -16,6 +16,9 @@ Brain Memory is a persistent memory system for AI agents. It stores memories as 
 `~/.brain/` and provides a command-line tool, `brain`, that agents use to store, recall and
 maintain them. The same memories are available to every supported agent on the machine.
 
+Brain Memory answers 93.4% of LongMemEval-S questions correctly using keyword search, with no
+embeddings ([results and limitations](https://brainmemory.ai/docs/benchmarks)).
+
 Full documentation: [brainmemory.ai/docs](https://brainmemory.ai/docs)
 
 ## Requirements
