@@ -152,6 +152,7 @@ export function initOAuthState(opts?: { dir?: string | null; key?: string | null
   grants.clear();
   brainChoices.clear();
   sessions.clear();
+  ended.clear();
   loaded = true;
   stateDir = opts?.dir !== undefined ? opts.dir : process.env.CONNECTOR_STATE_DIR || null;
   stateKey = null;
@@ -288,6 +289,19 @@ export function getSession(token: string): AccessSession | undefined {
   return sessions.get(hashToken(token));
 }
 
+// Why recently swept tokens ended, so a refused request can be explained in the log.
+// Memory only, the oldest dropped first; after a restart such a token reads as unknown.
+const ENDED_MAX = 5000;
+const ended = new Map<string, { userId: string; reason: "expired" | "revoked" }>(); // key: hashToken
+
+/** How a token that no longer works ended, or undefined if it is not one of ours (or too old to tell). */
+export function endedSession(token: string, now = Date.now()): { userId: string; reason: "expired" | "revoked" } | undefined {
+  const s = getSession(token);
+  if (s?.revoked) return { userId: s.userId, reason: "revoked" };
+  if (s && s.exp < now) return { userId: s.userId, reason: "expired" };
+  return s ? undefined : ended.get(hashToken(token));
+}
+
 /** Remove expired sessions and return them (auth.ts decides what to purge). */
 export function takeExpiredSessions(now = Date.now()): AccessSession[] {
   ensureLoaded();
@@ -296,6 +310,8 @@ export function takeExpiredSessions(now = Date.now()): AccessSession[] {
     if (a.exp < now) {
       expired.push(a);
       sessions.delete(hash);
+      ended.set(hash, { userId: a.userId, reason: a.revoked ? "revoked" : "expired" });
+      if (ended.size > ENDED_MAX) ended.delete(ended.keys().next().value!);
     }
   }
   if (expired.length) persistNow();

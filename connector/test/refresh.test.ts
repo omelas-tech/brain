@@ -99,9 +99,14 @@ async function main() {
     log(`① login → access + refresh token (expires_in ${tok1.expires_in})`);
 
     // ② silent renewal: refresh → NEW access token that works, NEW refresh token
+    const lines: string[] = [];
+    const realLog = console.log;
+    console.log = (...x: unknown[]) => { lines.push(x.join(" ")); realLog(...x); };
     const r1 = await tokenRequest(base, {
       grant_type: "refresh_token", refresh_token: tok1.refresh_token, client_id: reg.client_id,
     });
+    console.log = realLog;
+    assert.equal(lines.filter((l) => /^\[connector\] renewed \S+ client=[a-z0-9.-]+$/.test(l)).length, 1, "one line per renewal, naming the app's host");
     assert.equal(r1.status, 200, `refresh succeeds (got ${r1.status}: ${JSON.stringify(r1.body)})`);
     assert.ok(r1.body.access_token && r1.body.access_token !== tok1.access_token, "fresh access token");
     assert.ok(r1.body.refresh_token && r1.body.refresh_token !== tok1.refresh_token, "refresh token rotated");

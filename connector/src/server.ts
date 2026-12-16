@@ -17,6 +17,7 @@ import { recall, attachContent, status, review, warmEngine, stopEngine } from ".
 import { inheritedListener, drainOnSignal, trackInflight, notWaitedFor } from "./lifecycle.js";
 import {
   authenticate,
+  refusal,
   hasScope,
   protectedResourceMetadata,
   wwwAuthenticate,
@@ -946,6 +947,7 @@ export function createApp() {
   app.post("/mcp", async (req: Request, res: Response) => {
     const session = authenticate(req.headers["authorization"]);
     if (!session) {
+      console.log(`[connector] refused ${refusal(req.headers["authorization"])} app=${clientApp(req.headers["user-agent"])}`);
       res
         .status(401)
         .set("WWW-Authenticate", wwwAuthenticate(issuerOf(req), "missing or invalid token", "invalid_token"))
@@ -954,6 +956,7 @@ export function createApp() {
     }
     // RFC 8707 — only accept tokens minted for THIS resource (audience binding).
     if (session.aud !== mcpResource(issuerOf(req))) {
+      console.log(`[connector] refused wrong-audience ${session.userId} app=${clientApp(req.headers["user-agent"])}`);
       res
         .status(401)
         .set("WWW-Authenticate", wwwAuthenticate(issuerOf(req), "token audience mismatch", "invalid_token"))

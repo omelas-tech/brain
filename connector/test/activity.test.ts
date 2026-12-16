@@ -1,6 +1,7 @@
 // The outcome line for each tool call (src/activity.ts). Proves:
 //   • a call that works, one the tool refuses, one that throws and one that never
 //     reaches its tool each log exactly one line saying so, with the calling app;
+//   • a refused request logs why (no key, expired, revoked, unknown), never the key;
 //   • the caller gets the same result as before;
 //   • nothing from the query, the arguments, the error or the User-Agent is logged.
 
@@ -14,7 +15,8 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { clientApp, failureKind, observed } from "../src/activity.js";
 import { EngineBusyError } from "../src/limits.js";
 import { createApp } from "../src/server.js";
-import { issueToken } from "../src/auth.js";
+import { issueToken, sweepExpiredTokens, TOKEN_TTL_MS } from "../src/auth.js";
+import { revokeSession } from "../src/persist.js";
 import { resolveBrainDir } from "../src/oauth.js";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bc-activity-"));
@@ -49,6 +51,7 @@ async function main() {
   assert.equal(clientApp("Claude-User"), "claude");
   assert.equal(clientApp("claude-code/3.0.0 (cli)"), "claude-code");
   assert.equal(clientApp("anything", "gemini"), "gemini");
+  assert.equal(clientApp("Cursor/1.0.0"), "cursor");
   assert.equal(clientApp("evil\noutcome=ok"), "other");
   assert.equal(clientApp(undefined), "other");
   console.log("  ① the app comes from a fixed list, never from the header text");
@@ -107,6 +110,30 @@ async function main() {
 
     assert.ok(!logged.some((l) => l.includes("zebra")), "no query or content in the log");
     await client.close();
+
+    const knock = async (authorization?: string) => {
+      logged.length = 0;
+      const res = await fetch(`http://localhost:${port}/mcp`, {
+        method: "POST", body: "{}",
+        headers: { "Content-Type": "application/json", "User-Agent": "Cursor/1.0.0", ...(authorization ? { Authorization: authorization } : {}) },
+      });
+      assert.equal(res.status, 401);
+      const lines = logged.filter((l) => l.startsWith("[connector] refused "));
+      assert.equal(lines.length, 1);
+      return lines[0].replace("[connector] refused ", "");
+    };
+    const mint = () => issueToken("brain_act", resolveBrainDir("brain_act"), { aud: `http://localhost:${port}/mcp` });
+    assert.equal(await knock(), "no-key app=cursor");
+    assert.equal(await knock("Basic zebra"), "not-a-bearer-key app=cursor");
+    assert.equal(await knock("Bearer at_zebra"), "unknown-key app=cursor");
+    const revoked = mint();
+    revokeSession(revoked);
+    assert.equal(await knock(`Bearer ${revoked}`), "revoked brain_act app=cursor");
+    const old = mint();
+    sweepExpiredTokens(Date.now() + TOKEN_TTL_MS + 1000);
+    assert.equal(await knock(`Bearer ${old}`), "expired brain_act app=cursor", "still explained after the sweep removed it");
+    assert.equal(await knock(`Bearer ${revoked}`), "revoked brain_act app=cursor");
+    console.log("  ⑥ a refused request logs why, and never the key");
     console.log("\n✅ ACTIVITY: every tool call logs its app, outcome and duration, and no content.");
   } finally {
     srv.close();

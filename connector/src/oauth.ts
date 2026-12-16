@@ -41,6 +41,7 @@ import {
   revokeFamilySessions,
   revokeSession,
   getSession,
+  getClient,
   sweepGrants,
   refreshGraceMs,
   type RefreshGrant,
@@ -566,6 +567,12 @@ async function handleRefreshGrant(b: Record<string, string>, res: Response): Pro
   return renewSession(hash, grant, { rotate: !grant.persistent, presentedToken: b.refresh_token }, res);
 }
 
+/** One line per renewal: shows whether an app stays connected after its first hour. */
+function logRenewed(grant: RefreshGrant): void {
+  const host = signupClientOf(getClient(grant.clientId)?.redirectUris[0] ?? grant.clientId);
+  console.log(`[connector] renewed ${grant.userId} client=${host || "unknown"}`);
+}
+
 /** Steps ②+③ of the refresh grant: renew identity, re-provision, mint tokens. */
 async function renewSession(
   hash: string,
@@ -632,6 +639,7 @@ async function renewSession(
       return invalid("Refresh token reuse detected. Refresh tokens for this login were revoked. Existing access tokens remain valid until they expire (up to one hour).");
     }
     updateGrant(raced.hash, { brainId, identityNote, fbRefreshToken, lastUsedAt: now });
+    logRenewed(grant);
     const access_token = issueToken(grant.userId, brainDir, { scope: grant.scope, aud: grant.aud, brainId, idToken, identityNote, profile: grant.profile, clientId: grant.clientId, familyId: grant.familyId });
     res.json({ access_token, token_type: "Bearer", expires_in: ACCESS_TOKEN_TTL_S, refresh_token: current.successorToken, scope: grant.scope });
     return;
@@ -659,5 +667,6 @@ async function renewSession(
     scope: grant.scope, aud: grant.aud, brainId, idToken, identityNote, profile: grant.profile,
     clientId: grant.clientId, familyId: grant.familyId,
   });
+  logRenewed(grant);
   res.json({ access_token, token_type: "Bearer", expires_in: ACCESS_TOKEN_TTL_S, refresh_token, scope: grant.scope });
 }

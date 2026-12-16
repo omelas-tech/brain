@@ -6,7 +6,7 @@
 
 import crypto from "node:crypto";
 
-import { putSession, getSession, takeExpiredSessions, liveSessions, type AccessSession, type ClientProfile } from "./persist.js";
+import { putSession, getSession, takeExpiredSessions, liveSessions, endedSession, type AccessSession, type ClientProfile } from "./persist.js";
 
 /** A live access token's session. Stored by persist.ts so it survives a restart. */
 export type Session = AccessSession;
@@ -64,6 +64,18 @@ export function authenticate(authHeader: string | undefined): Session | null {
   const s = getSession(token);
   if (!s || s.revoked || s.exp < Date.now()) return null;
   return s;
+}
+
+/**
+ * Why `authenticate` refused a request, for the log. "no-key" is every client's
+ * normal first request; "expired" is normal once an hour, before a renewal;
+ * "unknown" means a key we never issued or no longer remember. Never the key itself.
+ */
+export function refusal(authHeader: string | undefined): string {
+  const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!token) return authHeader ? "not-a-bearer-key" : "no-key";
+  const end = endedSession(token);
+  return end ? `${end.reason} ${end.userId}` : "unknown-key";
 }
 
 /**
