@@ -78,16 +78,28 @@ for each agent is listed below):
 
 ### Grok Build (formerly Cursor)
 
-Cursor was renamed **Grok Build** on 30 November 2026. The config paths did not change. Add the
-server to `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project):
+Cursor was renamed **Grok Build** on 30 November 2026. Brain Memory is in its
+marketplace: open the [listing](https://cursor.com/marketplace/cursor/brain-memory) while signed in
+and add it, or run this in the agent:
+
+```text
+/add-plugin brain-memory
+```
+
+The marketplace plugin adds the hosted connector. It does not include an instructions file, so also
+add the lines from [Tell the agent when to use it](#tell-the-agent-when-to-use-it) to
+`.cursor/rules/brain.mdc` or `AGENTS.md`, or copy our ready-made
+[always-on rule](https://github.com/omelas-tech/brain/blob/main/integrations/cursor/rules/brain-memory.mdc)
+into `.cursor/rules/`.
+
+To set it up by hand instead, add the server to `~/.cursor/mcp.json` (all projects) or
+`.cursor/mcp.json` (one project). The config paths did not change with the new name:
 
 ```json
 { "mcpServers": { "brain": { "url": "https://mcp.brainmemory.ai/mcp" } } }
 ```
 
-Sign-in starts the first time the agent uses the server. Instructions: `.cursor/rules/brain.mdc` or
-`AGENTS.md`. There is also a ready-made [Cursor plugin](https://github.com/omelas-tech/brain/tree/main/integrations/cursor)
-that bundles the connector with an always-on rule.
+Use the plugin or the manual entry, not both, or the agent gets Brain's tools twice.
 
 ### GitHub Copilot (VS Code and Copilot CLI)
 

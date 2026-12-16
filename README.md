@@ -82,6 +82,9 @@ For other applications, add the address as a custom connector and sign in when a
 more, including Replit Agent, Lovable and an importable n8n workflow. Apps on OpenRouter or another OpenAI-compatible API can use
 [`integrations/openrouter`](integrations/openrouter/).
 
+Brain Memory is also in the [Grok Build (Cursor) marketplace](https://cursor.com/marketplace/cursor/brain-memory):
+run `/add-plugin brain-memory` in the agent.
+
 For the Claude apps there is also a plugin that adds a skill to the connector, so Claude knows when
 to recall and when to offer to save. The Claude apps page has the download.
 

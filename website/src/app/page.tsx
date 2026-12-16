@@ -388,7 +388,7 @@ const connectorHosts: { name: string; setup: string; mono?: boolean; href?: stri
   { name: "Antigravity", setup: "mcp_config.json → serverUrl" },
   { name: "Claude apps", setup: "Add Brain Memory to Claude →", href: "https://claude.ai/directory/brain" },
   { name: "ChatGPT", setup: "Settings → Connectors → custom (paid / Dev Mode)" },
-  { name: "Grok Build (Cursor)", setup: ".cursor/mcp.json → url" },
+  { name: "Grok Build (Cursor)", setup: "Add from the marketplace →", href: "https://cursor.com/marketplace/cursor/brain-memory" },
   { name: "Gemini CLI", setup: "settings.json → httpUrl" },
   { name: "More agents", setup: "Zed, Cline, Devin Desktop, VS Code and others →", href: "/docs/getting-started/other-agents" },
 ];

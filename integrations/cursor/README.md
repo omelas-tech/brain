@@ -29,9 +29,14 @@ It's the same brain you use in Claude, Codex and other agents, synced through
 | `brain_verify` | write | Approve or reject memories held for review, by id. |
 | `brain_use` | write | Switch which of the account's brains the connector serves. |
 
+The marketplace listing is a version packaged by Cursor. It contains the MCP server but
+not the rule. To get the rule too, copy
+[`rules/brain-memory.mdc`](rules/brain-memory.mdc) into your project's `.cursor/rules/`.
+
 ## Setup
 
-1. Install **Brain Memory** from the Cursor Marketplace.
+1. Install **Brain Memory** from the [marketplace](https://cursor.com/marketplace/cursor/brain-memory),
+   or run `/add-plugin brain-memory` in the agent.
 2. The first time the agent uses a tool, Cursor opens a browser window to sign
    in, with Google or with email and password. Use the same account your brain
    syncs to. A new account starts with an empty brain on the free plan.
