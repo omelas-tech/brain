@@ -130,7 +130,7 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<FirebaseId
 /**
  * The connector's OAuth consent / sign-in screen.
  *
- * Visuals are ported from the approved `Brain Connect.html` design (dark + amber
+ * Visuals are ported from the approved `Brain Connect.html` design (dark; accent now the brand blue
  * "deep-lab" brand): the firing-node brain glyph (no emoji), a Claude Code → your
  * brain connection visual, the requested scopes, an ambient connectome backdrop,
  * and a Google button. Behaviour is unchanged from the old minimal page: Google
@@ -153,6 +153,15 @@ function scriptJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
 }
 
+/** How long the page waits for an address to be confirmed; just under the server's LOGIN_TTL_MS. */
+const LOGIN_PAGE_MS = 29 * 60_000;
+
+/** Brain Cloud's address for the account emails, or null to let Firebase send them. */
+function accountEmailApi(): string | null {
+  const url = (process.env.BRAIN_CLOUD_API_URL ?? "").replace(/\/+$/, "");
+  return /^https:\/\//.test(url) ? url : null;
+}
+
 export function loginPageHtml(opts: {
   action: string;
   loginId?: string;
@@ -171,36 +180,22 @@ export function loginPageHtml(opts: {
   const origin = escapeHtml(opts.origin || "mcp.brainmemory.ai");
   const title = escapeHtml(opts.title);
 
-  // The "Neon glow" brand mark (palette multi, style glow) in 256-space — the
-  // same icon as the website/app favicon (website/scripts/gen-icon.mjs). Defs and
-  // body are split so the page can reuse them in both the favicon and the inline
-  // "your brain" node glyph. Ids are prefixed "bm" (favicon is a separate doc).
-  const NET_DEFS =
-    `<filter id="bm-lg" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.6"/></filter>` +
-    `<radialGradient id="bm-g0"><stop offset="0%" stop-color="#adb5c2" stop-opacity="1.00"/><stop offset="100%" stop-color="#5A6B84" stop-opacity="0"/></radialGradient>` +
-    `<radialGradient id="bm-g1"><stop offset="0%" stop-color="#b7d4eb" stop-opacity="0.66"/><stop offset="100%" stop-color="#6FA8D6" stop-opacity="0"/></radialGradient>` +
-    `<radialGradient id="bm-g2"><stop offset="0%" stop-color="#f8d09f" stop-opacity="0.67"/><stop offset="100%" stop-color="#F0A03E" stop-opacity="0"/></radialGradient>` +
-    `<radialGradient id="bm-g3"><stop offset="0%" stop-color="#9fc7c7" stop-opacity="0.80"/><stop offset="100%" stop-color="#3F8E8E" stop-opacity="0"/></radialGradient>` +
-    `<radialGradient id="bm-g4"><stop offset="0%" stop-color="#fae1a5" stop-opacity="0.70"/><stop offset="100%" stop-color="#F5C24B" stop-opacity="0"/></radialGradient>`;
-  const NET_BODY =
-    `<g filter="url(#bm-lg)" opacity="0.9">` +
-    `<line x1="128" y1="128" x2="138.9" y2="230.8" stroke="#658aad" stroke-width="3.71" stroke-opacity="0.40" stroke-linecap="round"/>` +
-    `<line x1="128" y1="128" x2="231.4" y2="127.5" stroke="#a89768" stroke-width="3.84" stroke-opacity="0.42" stroke-linecap="round"/>` +
-    `<line x1="128" y1="128" x2="24.8" y2="134.6" stroke="#a58661" stroke-width="3.73" stroke-opacity="0.41" stroke-linecap="round"/>` +
-    `<line x1="138.9" y1="230.8" x2="231.4" y2="127.5" stroke="#b2b591" stroke-width="2.75" stroke-opacity="0.30" stroke-linecap="round"/>` +
-    `<line x1="138.9" y1="230.8" x2="24.8" y2="134.6" stroke="#b0a48a" stroke-width="2.64" stroke-opacity="0.29" stroke-linecap="round"/>` +
-    `<line x1="24.8" y1="134.6" x2="122.7" y2="24.7" stroke="#989766" stroke-width="3.10" stroke-opacity="0.34" stroke-linecap="round"/>` +
-    `<line x1="128" y1="128" x2="122.7" y2="24.7" stroke="#4d7d89" stroke-width="4.18" stroke-opacity="0.45" stroke-linecap="round"/>` +
-    `<line x1="122.7" y1="24.7" x2="231.4" y2="127.5" stroke="#9aa86d" stroke-width="3.22" stroke-opacity="0.35" stroke-linecap="round"/></g>` +
-    `<circle cx="128" cy="128" r="62.40" fill="url(#bm-g0)"/><circle cx="128" cy="128" r="18.72" fill="#dbdee4" fill-opacity="1.00"/>` +
-    `<circle cx="138.9" cy="230.8" r="34.66" fill="url(#bm-g1)"/><circle cx="138.9" cy="230.8" r="10.40" fill="#dfecf6" fill-opacity="0.80"/>` +
-    `<circle cx="24.8" cy="134.6" r="35.06" fill="url(#bm-g2)"/><circle cx="24.8" cy="134.6" r="10.52" fill="#fcead5" fill-opacity="0.80"/>` +
-    `<circle cx="122.7" cy="24.7" r="46.49" fill="url(#bm-g3)"/><circle cx="122.7" cy="24.7" r="13.95" fill="#d5e6e6" fill-opacity="0.88"/>` +
-    `<circle cx="231.4" cy="127.5" r="37.92" fill="url(#bm-g4)"/><circle cx="231.4" cy="127.5" r="11.38" fill="#fdf2d7" fill-opacity="0.82"/>`;
+  // The brand mark, the same drawing as website/public/icon.svg (64-space).
+  const MARK =
+    `<g transform="translate(-0.4 3.65)">` +
+    `<g stroke-width="3" stroke-linecap="round" fill="none">` +
+    `<line x1="30" y1="34" x2="32" y2="12" stroke="#46C6FF"/>` +
+    `<line x1="30" y1="34" x2="51" y2="44" stroke="#F2F6F8" stroke-opacity="0.5"/>` +
+    `<line x1="30" y1="34" x2="13" y2="47" stroke="#F2F6F8" stroke-opacity="0.25"/>` +
+    `</g>` +
+    `<circle cx="32" cy="11" r="4.4" fill="#46C6FF"/>` +
+    `<circle cx="51.5" cy="44.5" r="3.4" fill="#F2F6F8" fill-opacity="0.5"/>` +
+    `<circle cx="12.5" cy="47.5" r="2.6" fill="#F2F6F8" fill-opacity="0.25"/>` +
+    `<circle cx="30" cy="34" r="8" fill="#F2F6F8"/>` +
+    `</g>`;
   const faviconSvg =
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">` +
-    `<defs>${NET_DEFS}</defs>` +
-    `<rect width="256" height="256" rx="56" fill="#07090A"/>${NET_BODY}</svg>`;
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0E1418"/>` +
+    `<g transform="translate(32 32) scale(0.72) translate(-32 -32)">${MARK}</g></svg>`;
   const favicon = `data:image/svg+xml,${encodeURIComponent(faviconSvg)}`;
 
   // Requested scopes — only show "Write & reinforce" when brain.write was asked for.
@@ -239,12 +234,12 @@ export function loginPageHtml(opts: {
   --fg-2: #97A09C;
   --fg-3: #5A625F;
   --fg-4: #3C423F;
-  --accent:        #E8A33D;
-  --accent-bright: #FFCE7A;
+  --accent:        #46C6FF;
+  --accent-bright: #8FDDFF;
   --accent-soft:   color-mix(in srgb, var(--accent) 12%, transparent);
   --accent-line:   color-mix(in srgb, var(--accent) 42%, transparent);
   --accent-glow:   color-mix(in srgb, var(--accent) 40%, transparent);
-  --border-accent: rgba(232, 163, 61, 0.30);
+  --border-accent: rgba(70, 198, 255, 0.30);
   --sans: 'Space Grotesk', system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, monospace;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
@@ -260,7 +255,7 @@ body {
   min-height: 100%; padding: 28px 20px; overflow-x: hidden; overflow-y: auto;
 }
 svg { display: block; }
-::selection { background: rgba(232,163,61,0.26); color: #FFF3E0; }
+::selection { background: rgba(70,198,255,0.26); color: #F2F6F8; }
 
 #field { position: fixed; inset: 0; z-index: 0; }
 .vignette {
@@ -310,7 +305,7 @@ svg { display: block; }
 .lede h1 { margin: 0; font-size: 1.42rem; font-weight: 600; letter-spacing: -0.02em; }
 .lede p { margin: 10px auto 0; max-width: 320px; color: var(--fg-2); font-size: 0.94rem; }
 .lede p b { color: var(--fg); font-weight: 500; }
-.lede .hint { margin-top: 12px; font-family: var(--mono); font-size: 0.72rem; line-height: 1.5; color: var(--fg-3); }
+.lede .hint { margin-top: 12px; font-family: var(--mono); font-size: 0.72rem; line-height: 1.5; color: var(--fg-2); }
 
 .scopes { margin: 28px 0 26px; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
 .scopes .sc-head {
@@ -325,7 +320,7 @@ svg { display: block; }
 
 .gbtn {
   display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%;
-  font-family: var(--sans); font-size: 0.98rem; font-weight: 600; color: #1A1206;
+  font-family: var(--sans); font-size: 0.98rem; font-weight: 600; color: #06131A;
   background: var(--accent); border: 0; border-radius: 12px; padding: 14px 20px;
   cursor: pointer; transition: background .2s, box-shadow .2s, transform .12s;
 }
@@ -356,10 +351,21 @@ svg { display: block; }
 .pw button:hover { border-color: var(--accent); }
 .pw button:disabled { opacity: .6; cursor: progress; }
 
+.pw input:focus-visible, .pw button:focus-visible, .gbtn:focus-visible, .links button:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+.links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; margin-top: 8px; }
+.links button { min-height: 44px; padding: 0; font: inherit; font-size: 0.88rem; color: var(--fg); background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.links button:hover { color: var(--accent-bright); }
+.links button:disabled { opacity: .6; cursor: default; }
+.wait { text-align: center; margin-top: 28px; padding-top: 26px; border-top: 1px solid var(--border); }
+.lede:has(~ #wait:not([hidden])) .ask { display: none; }
+.wait h2 { margin: 0 0 10px; font-size: 1.2rem; font-weight: 600; }
+.wait p { margin: 0 0 12px; color: var(--fg-2); font-size: 0.94rem; overflow-wrap: anywhere; }
+.wait p b { color: var(--fg); font-weight: 500; }
+.wait .links { justify-content: center; gap: 0 24px; }
+[hidden] { display: none !important; }
+
 .status { margin-top: 14px; text-align: center; font-family: var(--mono); font-size: 0.74rem; color: var(--fg-2); min-height: 1em; }
 .status.err { color: #FF9B8C; }
-.out { text-align: left; color: var(--accent-bright); font-family: var(--mono); font-size: 0.72rem; line-height: 1.5; white-space: pre-wrap; word-break: break-all; margin-top: 12px; max-height: 240px; overflow: auto; }
-.out:empty { display: none; }
 
 .foot { margin-top: 18px; text-align: center; }
 .origin {
@@ -380,11 +386,6 @@ svg { display: block; }
 </head>
 <body>
 
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-  ${NET_DEFS}
-  <symbol id="bm-glyph" viewBox="0 0 256 256">${NET_BODY}</symbol>
-</defs></svg>
-
 <canvas id="field" aria-hidden="true"></canvas>
 <div class="vignette"></div>
 
@@ -401,7 +402,7 @@ svg { display: block; }
       </svg>
     </div>
     <div class="node brain">
-      <svg><use href="#bm-glyph"/></svg>
+      <svg viewBox="0 0 64 64" aria-hidden="true">${MARK}</svg>
       <span class="tag">your brain</span>
     </div>
   </div>
@@ -410,10 +411,11 @@ svg { display: block; }
     <div class="eyebrow">Authorize connection</div>
     <h1>${title}</h1>
     <p><b>${clientLabel}</b> wants to ${verb} memories in your Brain Memory store.</p>
-    <p class="hint">New here? Signing in creates a free Brain Memory account with an empty brain. Already have one? Use the account your brain is on.</p>
-    ${canWrite ? `<p class="hint">Once connected, start a new chat and say: &ldquo;Use Brain Memory to remember that I prefer short answers.&rdquo;</p>` : ""}
+    <p class="hint ask">New here? Continue with Google or create an account with your email address. It is free and starts with an empty brain. Already have one? Use the account your brain is on.</p>
+    ${canWrite ? `<p class="hint ask">Once connected, start a new chat and say: &ldquo;Use Brain Memory to remember that I prefer short answers.&rdquo;</p>` : ""}
   </div>
 
+  <div id="ask">
   <div class="scopes">
     <div class="sc-head">This will allow it to</div>
     ${scopeRows}
@@ -428,18 +430,33 @@ svg { display: block; }
     <span class="gwrap">
       <svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.6 2.4 30.1 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.2C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.6c0-1.6-.1-3.1-.4-4.6H24v9.1h12.4c-.5 2.9-2.1 5.3-4.6 7l7.2 5.6c4.2-3.9 6.6-9.6 6.6-16.4z"/><path fill="#FBBC05" d="M10.5 28.4c-.5-1.4-.8-3-.8-4.4s.3-3 .7-4.4l-7.9-6.2C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.6l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.1 0 11.3-2 15-5.5l-7.2-5.6c-2 1.4-4.6 2.2-7.8 2.2-6.3 0-11.6-4.1-13.5-9.7l-7.9 6.2C6.5 42.6 14.6 48 24 48z"/></svg>
     </span>
-    Sign in with Google
+    Continue with Google
   </button>
 
   <div class="or">or</div>
   <form class="pw" id="pw">
-    <input id="em" type="email" name="email" autocomplete="username" placeholder="Email" required>
-    <input id="pa" type="password" name="password" autocomplete="current-password" placeholder="Password" required>
+    <input id="em" type="email" name="email" autocomplete="username" placeholder="Email" aria-label="Email" required>
+    <input id="pa" type="password" name="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
     <button type="submit" id="pwbtn">Sign in with email</button>
   </form>
+  <div class="links">
+    <button type="button" id="swap">Create an account</button>
+    <button type="button" id="forgot">Forgot password?</button>
+  </div>
+  </div>
 
-  <p class="status" id="msg"></p>
-  <pre class="out" id="out"></pre>
+  <section class="wait" id="wait" hidden>
+    <h2 id="waith" tabindex="-1">Check your inbox</h2>
+    <p>We sent a confirmation link to <b id="waitem"></b>. Open it and confirm your address.</p>
+    <p>Keep this page open. It connects ${clientLabel} by itself once your address is confirmed.</p>
+    <p>Can't find it? Look in your junk or spam folder for an email from <b>Brain Memory</b>.</p>
+    <div class="links">
+      <button type="button" id="resend">Send it again</button>
+      <button type="button" id="other">Use another account</button>
+    </div>
+  </section>
+
+  <p class="status" id="msg" role="status"></p>
 
   <div class="foot">
     <span class="origin">
@@ -458,7 +475,7 @@ svg { display: block; }
   const canvas = document.getElementById('field');
   const ctx = canvas.getContext('2d');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const A = { r: 232, g: 163, b: 61 };
+  const A = { r: 70, g: 198, b: 255 };
   let W, H, DPR, cx, cy, R, nodes = [], edges = [], pulses = [], frame = 0, spin = 0.0011, rotY = 0.5, recallT = 30;
   const rand = (a, b) => a + Math.random() * (b - a);
   const g3 = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.4;
@@ -527,57 +544,153 @@ svg { display: block; }
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 const app = initializeApp(${scriptJson(cfg)});
 const auth = getAuth(app);
-const out = document.getElementById('out'), msg = document.getElementById('msg'), btn = document.getElementById('btn');
-const pw = document.getElementById('pw'), pwbtn = document.getElementById('pwbtn');
-const busy = (on) => { btn.disabled = on; pwbtn.disabled = on; };
+const api = ${scriptJson(accountEmailApi())};
+const client = ${scriptJson(opts.clientName || "your app")};
+const $ = (id) => document.getElementById(id);
+const msg = $('msg'), em = $('em'), pa = $('pa');
+const busy = (on) => { for (const id of ['btn', 'pwbtn', 'swap', 'forgot']) $(id).disabled = on; };
+const say = (text) => { msg.classList.remove('err'); msg.textContent = text; };
 const fail = (text) => { msg.classList.add('err'); msg.textContent = text; busy(false); };
+const expired = () => fail('This page has expired. Close it, go back to ' + client + ' and connect Brain Memory again.');
+const opened = Date.now(), LIFE_MS = ${LOGIN_PAGE_MS};
+
+// Brain Cloud sends the account emails from its own domain. If it cannot (or
+// this connector runs without it), Firebase sends its version. Refusals for
+// asking too often are final.
+async function accountEmail(path, init, fallback) {
+  let status = 0;
+  if (api) {
+    try { status = (await fetch(api + path, { method: 'POST', signal: AbortSignal.timeout(15000), ...init })).status; } catch { /* unreachable */ }
+  }
+  if (status === 429) throw { code: 'auth/too-many-requests' };
+  if (status !== 204) await fallback();
+}
+
+let polling = null;
+const stopWaiting = () => { clearInterval(polling); polling = null; };
+
+async function sendConfirmation(user) {
+  $('resend').disabled = true;
+  setTimeout(() => { $('resend').disabled = false; }, 30000);
+  try {
+    say('Sending the email…');
+    const token = await user.getIdToken();
+    await accountEmail('/auth/verify-email', { headers: { authorization: 'Bearer ' + token } }, () => sendEmailVerification(user));
+    say('Email sent. Waiting for you to confirm…');
+  } catch (e) {
+    if (/too-many-requests/.test(String(e && e.code))) say('We sent you an email recently. Please use that one, or try again later.');
+    else { msg.classList.add('err'); msg.textContent = 'The email could not be sent. Try again in a moment.'; }
+  }
+}
+
+// Email-and-password accounts must confirm their address first: Brain Cloud
+// links accounts by email and refuses an unverified one.
+function waitForConfirmation(user) {
+  $('ask').hidden = true; $('wait').hidden = false;
+  $('waitem').textContent = user.email;
+  $('waith').focus();
+  let checking = false;
+  const check = async () => {
+    if (checking || !polling) return;
+    if (Date.now() - opened > LIFE_MS) { stopWaiting(); return expired(); }
+    checking = true;
+    try {
+      await user.reload();
+      if (user.emailVerified && polling) {
+        await user.getIdToken(true); // the old token still says "not confirmed"
+        if (!polling) return; // left for another account meanwhile
+        stopWaiting();
+        await finish({ user });
+      }
+    } catch {
+      // Still waiting: a passing network error, the next check tries again.
+      if (!polling) { showForm(); fail('Could not finish connecting. Sign in again to continue.'); }
+    } finally { checking = false; }
+  };
+  stopWaiting();
+  polling = setInterval(check, 4000);
+  document.onvisibilitychange = () => { if (!document.hidden) check(); };
+  $('resend').onclick = () => sendConfirmation(user);
+  return sendConfirmation(user);
+}
+
+function showForm() {
+  stopWaiting();
+  $('wait').hidden = true; $('ask').hidden = false;
+  busy(false);
+}
+$('other').addEventListener('click', async () => { showForm(); say(''); await signOut(auth).catch(() => {}); em.focus(); });
 
 async function finish(cred) {
-  // Email-and-password accounts must confirm their address first: Brain Cloud
-  // links accounts by email and refuses an unverified one.
-  if (!cred.user.emailVerified) {
-    return fail('Confirm your email address first: open the link in the email from Brain Memory (look in your junk or spam folder too), or sign in once at app.brainmemory.ai to resend it.');
-  }
+  if (!cred.user.emailVerified) return waitForConfirmation(cred.user);
   const id_token = await cred.user.getIdToken();
-  msg.textContent = 'Verifying with the connector…';
+  say('Connecting…');
   // The Firebase REFRESH token lets the connector renew the (1-hour) ID token
   // server-side, so the session doesn't force a new sign-in every hour.
   const res = await fetch(${scriptJson(opts.action)}, {
     method:'POST', headers:{'content-type':'application/json'},
     body: JSON.stringify({ login_id: ${scriptJson(opts.loginId ?? null)}, id_token, refresh_token: cred.user.refreshToken,
-      welcome_email: !document.getElementById('nomail').checked })
+      welcome_email: !$('nomail').checked })
   });
-  const data = await res.json();
-  if (data.redirect) { msg.textContent = 'Connected — redirecting…'; window.location = data.redirect; return; }
-  msg.textContent = 'Verified by the connector:';
-  out.textContent = JSON.stringify(data, null, 2);
-  busy(false);
+  const data = await res.json().catch(() => ({}));
+  if (data.redirect) { say('Connected. Going back to ' + client + '…'); window.location = data.redirect; return; }
+  showForm();
+  if (data.error === 'invalid_request') return expired();
+  fail('The connection did not go through. Close this page, go back to ' + client + ' and connect Brain Memory again.');
 }
 
-btn.addEventListener('click', async () => {
+function explain(e) {
+  const code = String((e && e.code) || '');
+  if (/popup-closed|cancelled/.test(code)) return fail('Sign-in was cancelled.');
+  if (/popup-blocked/.test(code)) return fail('Your browser blocked the Google window. Allow pop-ups for this page and try again.');
+  if (/email-already-in-use/.test(code)) { setMode(false); return fail('This address already has an account. Sign in, or use "Forgot password?".'); }
+  if (/weak-password|password-does-not-meet/.test(code)) return fail('Choose a longer password, at least 8 characters.');
+  if (/invalid-email/.test(code)) return fail('Enter a valid email address.');
+  if (/invalid-credential|wrong-password|user-not-found/.test(code)) return fail('Incorrect email or password. New here? Choose "Create an account".');
+  if (/too-many-requests/.test(code)) return fail('Too many attempts. Wait a few minutes and try again.');
+  if (/network-request-failed/.test(code)) return fail('No connection. Check your internet and try again.');
+  fail('Something went wrong. Try again in a moment.');
+}
+
+$('btn').addEventListener('click', async () => {
   try {
-    busy(true);
-    msg.classList.remove('err'); msg.textContent = 'Opening Google sign-in…';
+    busy(true); say('Opening Google sign-in…');
     await finish(await signInWithPopup(auth, new GoogleAuthProvider()));
-  } catch (e) { fail('Error: ' + e.message); }
+  } catch (e) { explain(e); }
 });
 
-pw.addEventListener('submit', async (ev) => {
+let creating = false;
+function setMode(create) {
+  creating = create;
+  $('pwbtn').textContent = create ? 'Create account' : 'Sign in with email';
+  $('swap').textContent = create ? 'I already have an account' : 'Create an account';
+  $('forgot').hidden = create;
+  pa.autocomplete = create ? 'new-password' : 'current-password';
+  pa.placeholder = create ? 'Password (at least 8 characters)' : 'Password';
+  if (create) pa.minLength = 8; else pa.removeAttribute('minlength');
+}
+$('swap').addEventListener('click', () => { setMode(!creating); say(''); (em.value ? pa : em).focus(); });
+
+$('pw').addEventListener('submit', async (ev) => {
   ev.preventDefault();
   try {
-    busy(true);
-    msg.classList.remove('err'); msg.textContent = 'Signing in…';
-    const em = document.getElementById('em').value.trim(), pa = document.getElementById('pa').value;
-    await finish(await signInWithEmailAndPassword(auth, em, pa));
-  } catch (e) {
-    const code = String((e && e.code) || '');
-    if (/invalid-credential|wrong-password|user-not-found|invalid-email/.test(code)) fail('Incorrect email or password.');
-    else if (/too-many-requests/.test(code)) fail('Too many attempts. Wait a few minutes and try again.');
-    else fail('Error: ' + e.message);
-  }
+    busy(true); say(creating ? 'Creating your account…' : 'Signing in…');
+    await finish(await (creating ? createUserWithEmailAndPassword : signInWithEmailAndPassword)(auth, em.value.trim(), pa.value));
+  } catch (e) { explain(e); }
+});
+
+$('forgot').addEventListener('click', async () => {
+  const email = em.value.trim();
+  if (!email || !em.checkValidity()) { fail('Enter your email address above first, then choose "Forgot password?" again.'); em.focus(); return; }
+  try {
+    busy(true); say('Sending the email…');
+    await accountEmail('/auth/reset-password', { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }) }, () => sendPasswordResetEmail(auth, email));
+    say('If ' + email + ' has an account, we sent a link to choose a new password. Check your junk folder too. Then come back here and sign in.');
+    busy(false);
+  } catch (e) { explain(e); }
 });
 </script>
 </body>

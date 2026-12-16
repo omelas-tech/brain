@@ -86,7 +86,7 @@ const authCodes = new Map<string, AuthCode>();
 const pendingLogins = new Map<string, PendingLogin>(); // login_id → validated OAuth params
 // Only an explicit decision on the connector origin may finish a federated login.
 const pendingConsents = new Map<string, { login: PendingLogin; verified: VerifiedLogin; issuer: string }>();
-const LOGIN_TTL_MS = 600_000;
+const LOGIN_TTL_MS = 1_800_000; // long enough to create an account and find the confirmation email
 const MAX_CLIENTS = 50_000; // bound the open-DCR registry against memory exhaustion
 
 /** Drop expired auth codes, pending logins, and refresh grants. */

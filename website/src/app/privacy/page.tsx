@@ -131,8 +131,8 @@ export default function PrivacyPage() {
               </li>
               <li>
                 <strong className="text-[var(--text-primary)]">Scaleway</strong> (France, EU) — delivers
-                the email that confirms your address and the getting-started email to new accounts.
-                It receives your email address and the message.
+                the emails that confirm your address or reset your password, and the getting-started
+                email to new accounts. It receives your email address and the message.
               </li>
               <li>
                 <strong className="text-[var(--text-primary)]">Stripe</strong> — payment processing
@@ -150,7 +150,8 @@ export default function PrivacyPage() {
           <section>
             <h2 className="font-semibold text-[var(--text-primary)] mb-2">Emails we send</h2>
             <p>
-              Account emails, such as the link that confirms your address, are part of the Service.
+              Account emails, such as the links that confirm your address or reset your
+              password, are part of the Service.
               In addition, if you create a Brain Cloud account after seeing our notice about it on the
               sign-up screen, we send{" "}
               <strong className="text-[var(--text-primary)]">one getting-started email</strong> after

@@ -32,6 +32,11 @@ async function main() {
     assert.ok(!/<\/script><script>alert\(2\)/.test(html), "action cannot close the inline script");
     assert.match(html, /<input type="checkbox" id="nomail">/, "email opt-out offered, not pre-ticked");
     assert.ok(html.indexOf("getting-started guide") < html.indexOf('id="btn"'), "notice comes before the sign-in buttons");
+    assert.match(html, /id="swap">Create an account</, "a new person can create an account here");
+    assert.match(html, /id="forgot">Forgot password\?</);
+    for (const script of html.matchAll(/<script(?: type="module")?>([\s\S]*?)<\/script>/g)) {
+      new Function(script[1].replace(/^import .*$/gm, "")); // parses
+    }
     log("① login page escapes client name, title, origin and script data");
   }
 
