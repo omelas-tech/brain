@@ -158,7 +158,9 @@ export default function PrivacyPage() {
               you connect your first AI tool. Its version depends on that tool. You can decline it on
               the sign-up screen or unsubscribe with the link in the email. We send it on the basis of
               our legitimate interest in helping new users begin, and you can object at any time. The
-              email contains no tracking pixels or tracked links.
+              email contains no tracking pixels or tracked links. In December 2026 we also sent one such
+              email to accounts created before this notice existed. You can unsubscribe from it in the
+              same way.
             </p>
             <p className="mt-3">
               For this we record which tool you connected first, and whether and when the email was
