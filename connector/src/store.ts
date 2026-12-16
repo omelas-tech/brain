@@ -30,7 +30,6 @@ export interface EnsureOpts {
   idToken?: string; // the store bearer (Firebase ID token or static store token) — required for the brain-cloud provider
   refresh?: boolean; // force a fresh pull (e.g. at login) even if cached
   signupClient?: string; // at login only: the OAuth client's host, so the store can record where a new account came from
-  welcomeEmail?: boolean; // at login only: the person saw the email notice and did not decline (used when the account is new)
   ttlMs?: number; // if set, re-pull from brain-cloud when the cached copy is older
                   // than this — but only when the cloud checksum actually changed,
                   // and never over an unsynced local write (see pullState/dirty).
@@ -296,10 +295,9 @@ export function signupClientOf(redirectUri: string): string {
  * The account's brains, straight from brain-cloud. At login this is the call
  * that creates the account on first sight, so it carries `signupClient` then.
  */
-export async function listCloudBrains(idToken: string, signupClient?: string, welcomeEmail?: boolean): Promise<CloudBrain[]> {
+export async function listCloudBrains(idToken: string, signupClient?: string): Promise<CloudBrain[]> {
   const headers: Record<string, string> = { Authorization: `Bearer ${idToken}` };
   if (signupClient) headers["X-Brain-Signup-Client"] = signupClient;
-  if (welcomeEmail) headers["X-Brain-Welcome-Email"] = "yes";
   const res = await fetch(`${cloudApi()}/api/brains`, { headers });
   if (!res.ok) throw new Error(`brains list ${res.status}`);
   const raw = await res.json();
@@ -378,7 +376,7 @@ export async function ensureUserBrain(opts: EnsureOpts): Promise<{ source: strin
         const skipIfChecksum = stale ? st?.checksum ?? null : undefined;
         // Registered before the first await, and marked synced before it is
         // released, so a waiting call sees the finished state.
-        const pull = pullFromBrainCloud(brainDir, opts.idToken, skipIfChecksum, getBrainChoice(opts.userId), opts.signupClient, opts.welcomeEmail)
+        const pull = pullFromBrainCloud(brainDir, opts.idToken, skipIfChecksum, getBrainChoice(opts.userId), opts.signupClient)
           .then((p) => { markSynced(brainDir, p.checksum, Date.now(), p.brainId); return p; })
           .finally(() => { if (pulls.get(brainDir) === pull) pulls.delete(brainDir); });
         pulls.set(brainDir, pull);
@@ -645,11 +643,10 @@ async function pullFromBrainCloud(
   skipIfChecksum?: string | null,
   choice?: string,
   signupClient?: string,
-  welcomeEmail?: boolean,
 ): Promise<{ brainId: string | null; brainCount: number; checksum: string | null; downloaded: boolean; served: CloudBrain | null; brains: CloudBrain[] }> {
   const headers = { Authorization: `Bearer ${idToken}` };
   const t0 = performance.now();
-  const brains = await listCloudBrains(idToken, signupClient, welcomeEmail);
+  const brains = await listCloudBrains(idToken, signupClient);
   const listMs = performance.now() - t0;
   if (brains.length === 0) return { brainId: null, brainCount: 0, checksum: null, downloaded: false, served: null, brains };
   const served = servedBrain(brains, choice);

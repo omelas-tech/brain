@@ -168,7 +168,7 @@ async function finishLogin(login: PendingLogin, verified: VerifiedLogin, issuer:
   // store, via their store credential, before issuing the code.
   const store = await ensureUserBrain({
     userId, brainDir: resolveBrainDir(userId), idToken: id_token, refresh: true,
-    signupClient: signupClientOf(login.redirectUri), welcomeEmail: verified.welcomeEmail,
+    signupClient: signupClientOf(login.redirectUri),
   });
   // Log the opaque user id only — never the email (PII) — for ops correlation.
   // The identity status (ok / no-cloud-brain / multiple-brains) is non-PII and

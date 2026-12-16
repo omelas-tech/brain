@@ -152,15 +152,13 @@ export default function PrivacyPage() {
             <p>
               Account emails, such as the links that confirm your address or reset your
               password, are part of the Service.
-              In addition, if you create a Brain Cloud account after seeing our notice about it on the
-              sign-up screen, we send{" "}
-              <strong className="text-[var(--text-primary)]">one getting-started email</strong> after
-              you connect your first AI tool. Its version depends on that tool. You can decline it on
-              the sign-up screen or unsubscribe with the link in the email. We send it on the basis of
-              our legitimate interest in helping new users begin, and you can object at any time. The
-              email contains no tracking pixels or tracked links. In December 2026 we also sent one such
-              email to accounts created before this notice existed. You can unsubscribe from it in the
-              same way.
+              When you create a Brain Cloud account, we also send{" "}
+              <strong className="text-[var(--text-primary)]">one getting-started email</strong> that
+              explains how to use it. Its version depends on the first AI tool you connect, or explains
+              how to connect one. We send it on the basis of our legitimate interest in helping new
+              users begin. You can object at any time, for example with the unsubscribe link in the
+              email. The email contains no tracking pixels or tracked links. In December 2026 we also
+              sent one such email to accounts that already existed.
             </p>
             <p className="mt-3">
               For this we record which tool you connected first, and whether and when the email was
@@ -199,8 +197,7 @@ export default function PrivacyPage() {
             <p className="mt-3">
               The Brain Cloud dashboard uses only{" "}
               <strong className="text-[var(--text-primary)]">strictly necessary</strong> browser
-              storage to work — your sign-in session (via Firebase), your theme preference and, until your
-              account is confirmed, your answer about the getting-started email. None of
+              storage to work — your sign-in session (via Firebase) and your theme preference. None of
               it is used for tracking, advertising, or cross-site profiling, so no cookie-consent
               banner is required. We run no third-party analytics or tracking cookies anywhere.
             </p>

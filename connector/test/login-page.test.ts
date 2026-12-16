@@ -30,8 +30,6 @@ async function main() {
     assert.ok(!html.includes(`<img src=x`), "no injected element survives");
     assert.ok(html.includes("&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;"), "client name shown as text");
     assert.ok(!/<\/script><script>alert\(2\)/.test(html), "action cannot close the inline script");
-    assert.match(html, /<input type="checkbox" id="nomail">/, "email opt-out offered, not pre-ticked");
-    assert.ok(html.indexOf("getting-started guide") < html.indexOf('id="btn"'), "notice comes before the sign-in buttons");
     assert.match(html, /id="swap">Create an account</, "a new person can create an account here");
     assert.match(html, /id="forgot">Forgot password\?</);
     for (const script of html.matchAll(/<script(?: type="module")?>([\s\S]*?)<\/script>/g)) {

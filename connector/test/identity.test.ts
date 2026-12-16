@@ -99,21 +99,17 @@ async function main() {
   //    creates the account); a later, non-login pull does not.
   {
     const seen: Array<string | undefined> = [];
-    const mail: Array<string | undefined> = [];
     globalThis.fetch = (async (url: any, init: any) => {
       if (String(url).endsWith("/api/brains")) {
         seen.push(init?.headers?.["X-Brain-Signup-Client"]);
-        mail.push(init?.headers?.["X-Brain-Welcome-Email"]);
         return { ok: true, status: 200, json: async () => [] } as any;
       }
       throw new Error(`unexpected fetch ${url}`);
     }) as typeof fetch;
     const dir = path.join(tmp, "u-signup", ".brain");
-    await ensureUserBrain({ userId: "u-signup", brainDir: dir, idToken: "tok", refresh: true, signupClient: signupClientOf("https://claude.ai/api/mcp/auth_callback"), welcomeEmail: true });
+    await ensureUserBrain({ userId: "u-signup", brainDir: dir, idToken: "tok", refresh: true, signupClient: signupClientOf("https://claude.ai/api/mcp/auth_callback") });
     await ensureUserBrain({ userId: "u-signup", brainDir: dir, idToken: "tok", refresh: true });
     assert.deepEqual(seen, ["claude.ai", undefined], "header only on the login call");
-    await ensureUserBrain({ userId: "u-signup", brainDir: dir, idToken: "tok", refresh: true, welcomeEmail: false });
-    assert.deepEqual(mail, ["yes", undefined, undefined], "email header only when the notice was not declined");
     assert.equal(signupClientOf("https://ChatGPT.com/connector_platform_oauth_redirect"), "chatgpt.com");
     assert.equal(signupClientOf("http://127.0.0.1:49638/cb"), "127.0.0.1");
     assert.equal(signupClientOf("not a url"), "");
