@@ -121,7 +121,7 @@ export async function verifyFirebaseIdToken(idToken: string): Promise<FirebaseId
   // with a message that says what to do. Google sign-in always sets it true.
   const provider = claims.firebase && claims.firebase.sign_in_provider;
   if (provider === "password" && claims.email_verified !== true) {
-    throw new Error("email address not confirmed: open the link Brain Cloud sent you, then sign in again");
+    throw new Error("email address not confirmed: open the link in the email from Brain Memory (check your junk folder too), then sign in again");
   }
 
   return { uid: claims.sub, email: claims.email, name: claims.name };
@@ -539,7 +539,7 @@ async function finish(cred) {
   // Email-and-password accounts must confirm their address first: Brain Cloud
   // links accounts by email and refuses an unverified one.
   if (!cred.user.emailVerified) {
-    return fail('Confirm your email address first: open the link Brain Cloud sent you, or sign in once at app.brainmemory.ai to resend it.');
+    return fail('Confirm your email address first: open the link in the email from Brain Memory (look in your junk or spam folder too), or sign in once at app.brainmemory.ai to resend it.');
   }
   const id_token = await cred.user.getIdToken();
   msg.textContent = 'Verifying with the connector…';

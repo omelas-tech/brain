@@ -130,9 +130,9 @@ export default function PrivacyPage() {
                 and password).
               </li>
               <li>
-                <strong className="text-[var(--text-primary)]">Scaleway</strong> (France, EU) — delivers the
-                getting-started email to new accounts. It receives your email address and the
-                message.
+                <strong className="text-[var(--text-primary)]">Scaleway</strong> (France, EU) — delivers
+                the email that confirms your address and the getting-started email to new accounts.
+                It receives your email address and the message.
               </li>
               <li>
                 <strong className="text-[var(--text-primary)]">Stripe</strong> — payment processing
