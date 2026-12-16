@@ -8,6 +8,8 @@
         "com.openai": {
           "auth": {
             "type": "oauth",
+            "authorizationUrl": "https://mcp.brainmemory.ai/authorize",
+            "tokenUrl": "https://mcp.brainmemory.ai/token",
             "client": { "mode": "cimd" },
             "baseScopes": ["brain.read", "brain.write"]
           }

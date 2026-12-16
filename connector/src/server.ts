@@ -35,6 +35,7 @@ import { memorize, pin, unpin, forget, verifyList, verifyApprove, verifyReject }
 import { rateLimit } from "./ratelimit.js";
 import { securityHeaders, checkOrigin } from "./http-guard.js";
 import { memoryResult } from "./result.js";
+import { clientApp, observed, type OnToolDone } from "./activity.js";
 
 /**
  * What a tool says when the brain holds nothing yet. A new user connects, sees an
@@ -289,7 +290,7 @@ export const GEMINI_INSTRUCTIONS =
   "than being stored beside it, and reviewing or approving pending memories is the user's decision.";
 
 /** A fresh server per request, with tools bound to this user's brain dir. */
-export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?: Era } = {}): McpServer {
+export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?: Era; onToolStart?: (tool: string) => void; onToolDone?: OnToolDone } = {}): McpServer {
   // Directory-listed clients speak the 2025 protocols; keep their reviewed tool
   // surface exactly (src/tool-schema.ts). Default to legacy for direct callers.
   const era: Era = opts.era ?? "legacy";
@@ -346,6 +347,13 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
       registered.execution = { ...LEGACY_EXECUTION };
       return registered;
     }) as typeof server.registerTool;
+  }
+
+  if (opts.onToolDone) {
+    const done = opts.onToolDone;
+    const register = server.registerTool.bind(server) as (...args: unknown[]) => RegisteredTool;
+    server.registerTool = ((name: string, config: unknown, handler: (...args: unknown[]) => unknown) =>
+      register(name, config, observed(name, (...args) => { opts.onToolStart?.(name); return handler(...args); }, done))) as typeof server.registerTool;
   }
 
   // Freshness: re-pull the user's brain from brain-cloud when the cached working copy
@@ -964,7 +972,15 @@ export function createApp() {
     // Activity, without content: which tool, for which brain. The login line already
     // names the brain id, so this adds no new identifier to the journal. It is what
     // tells us whether a new user ever reached a first recall or memorize.
-    for (const tool of toolCalls(req.body)) console.log(`[connector] tool ${tool} ${session.userId}`);
+    const called = toolCalls(req.body);
+    for (const tool of called) console.log(`[connector] tool ${tool} ${session.userId}`);
+
+    // And how each call ended (src/activity.ts). A call still in `unstarted` when the
+    // response closes never reached its tool: unknown name, or arguments the schema refused.
+    const app = clientApp(req.headers["user-agent"], session.profile);
+    const unstarted = [...called];
+    const ended = (tool: string, outcome: string, ms: number) =>
+      console.log(`[connector] result ${tool} ${session.userId} app=${app} outcome=${outcome} ms=${ms}`);
 
     // A subscription stays open until the client leaves: a restart must not wait for it.
     if ((Array.isArray(req.body) ? req.body : [req.body]).some((m: any) => m?.method === "subscriptions/listen")) notWaitedFor(res);
@@ -982,10 +998,17 @@ export function createApp() {
     // One handler per request, bound to this user's session. It serves 2026-07-28
     // requests (per-request envelope) and 2025-era requests (stateless fallback)
     // from the same server definition.
-    const handler = createMcpHandler(({ era }) => buildServer(session, { brainEmpty, era }), {
+    const handler = createMcpHandler(({ era }) => buildServer(session, {
+      brainEmpty, era,
+      onToolStart: (tool) => { const i = unstarted.indexOf(tool); if (i >= 0) unstarted.splice(i, 1); },
+      onToolDone: ended,
+    }), {
       onerror: (err) => console.error(`[connector] mcp ${session.userId}: ${err.message}`),
     });
-    res.on("close", () => { void handler.close(); });
+    res.on("close", () => {
+      for (const tool of unstarted.splice(0)) ended(tool, "rejected", 0);
+      void handler.close();
+    });
     await toNodeHandler(handler)(req, res, req.body);
   });
 

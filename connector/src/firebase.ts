@@ -335,6 +335,12 @@ svg { display: block; }
 .gbtn .gwrap { width: 20px; height: 20px; background: #fff; border-radius: 4px; display: grid; place-items: center; }
 .gbtn .gwrap svg { width: 14px; height: 14px; }
 
+.mail { margin: 0 0 18px; font-size: 0.84rem; line-height: 1.5; color: var(--fg-2); }
+.mail p { margin: 0; }
+.mail label { display: flex; align-items: center; gap: 10px; min-height: 44px; color: var(--fg); cursor: pointer; }
+.mail input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.mail input:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 3px; }
+
 .or { display: flex; align-items: center; gap: 12px; margin: 18px 0 14px; font-family: var(--mono); font-size: 0.66rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--fg-4); }
 .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 .pw { display: grid; gap: 10px; }
@@ -411,6 +417,11 @@ svg { display: block; }
   <div class="scopes">
     <div class="sc-head">This will allow it to</div>
     ${scopeRows}
+  </div>
+
+  <div class="mail">
+    <p>New accounts receive one email with a getting-started guide. You can unsubscribe in the email.</p>
+    <label><input type="checkbox" id="nomail"> Do not send me this email</label>
   </div>
 
   <button class="gbtn" id="btn">
@@ -536,7 +547,8 @@ async function finish(cred) {
   // server-side, so the session doesn't force a new sign-in every hour.
   const res = await fetch(${scriptJson(opts.action)}, {
     method:'POST', headers:{'content-type':'application/json'},
-    body: JSON.stringify({ login_id: ${scriptJson(opts.loginId ?? null)}, id_token, refresh_token: cred.user.refreshToken })
+    body: JSON.stringify({ login_id: ${scriptJson(opts.loginId ?? null)}, id_token, refresh_token: cred.user.refreshToken,
+      welcome_email: !document.getElementById('nomail').checked })
   });
   const data = await res.json();
   if (data.redirect) { msg.textContent = 'Connected — redirecting…'; window.location = data.redirect; return; }

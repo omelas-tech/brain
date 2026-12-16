@@ -130,6 +130,11 @@ export default function PrivacyPage() {
                 and password).
               </li>
               <li>
+                <strong className="text-[var(--text-primary)]">Scaleway</strong> (France, EU) — delivers the
+                getting-started email to new accounts. It receives your email address and the
+                message.
+              </li>
+              <li>
                 <strong className="text-[var(--text-primary)]">Stripe</strong> — payment processing
                 for paid subscriptions. We never see or store your full card details.
               </li>
@@ -139,6 +144,36 @@ export default function PrivacyPage() {
               identity; billing details) outside the EU. Where that happens, those transfers rely on
               the providers&apos; standard safeguards, such as the EU Standard Contractual Clauses and
               applicable adequacy decisions. We use no third-party advertising or analytics processors.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="font-semibold text-[var(--text-primary)] mb-2">Emails we send</h2>
+            <p>
+              Account emails, such as the link that confirms your address, are part of the Service.
+              In addition, if you create a Brain Cloud account after seeing our notice about it on the
+              sign-up screen, we send{" "}
+              <strong className="text-[var(--text-primary)]">one getting-started email</strong> after
+              you connect your first AI tool. Its version depends on that tool. You can decline it on
+              the sign-up screen or unsubscribe with the link in the email. We send it on the basis of
+              our legitimate interest in helping new users begin, and you can object at any time. The
+              email contains no tracking pixels or tracked links.
+            </p>
+            <p className="mt-3">
+              For this we record which tool you connected first, and whether and when the email was
+              sent. These records are deleted with your account. If you unsubscribe, or the email
+              cannot be delivered, we keep a keyed hash of your address, not the address itself, so
+              that we do not write to it again, also after the account is deleted.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="font-semibold text-[var(--text-primary)] mb-2">Server logs</h2>
+            <p>
+              Brain Cloud and the connector keep technical logs to run the Service securely and to find
+              faults. They record requests, including IP addresses, and, for the connector, which tool
+              was called, from which app, whether it worked and how long it took, with a pseudonymous
+              account number. We do not log your memories or your queries.
             </p>
           </section>
 
@@ -161,7 +196,8 @@ export default function PrivacyPage() {
             <p className="mt-3">
               The Brain Cloud dashboard uses only{" "}
               <strong className="text-[var(--text-primary)]">strictly necessary</strong> browser
-              storage to work — your sign-in session (via Firebase) and your theme preference. None of
+              storage to work — your sign-in session (via Firebase), your theme preference and, until your
+              account is confirmed, your answer about the getting-started email. None of
               it is used for tracking, advertising, or cross-site profiling, so no cookie-consent
               banner is required. We run no third-party analytics or tracking cookies anywhere.
             </p>

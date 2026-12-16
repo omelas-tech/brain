@@ -1,0 +1,119 @@
+// The outcome line for each tool call (src/activity.ts). Proves:
+//   • a call that works, one the tool refuses, one that throws and one that never
+//     reaches its tool each log exactly one line saying so, with the calling app;
+//   • the caller gets the same result as before;
+//   • nothing from the query, the arguments, the error or the User-Agent is logged.
+
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+
+import { clientApp, failureKind, observed } from "../src/activity.js";
+import { EngineBusyError } from "../src/limits.js";
+import { createApp } from "../src/server.js";
+import { issueToken } from "../src/auth.js";
+import { resolveBrainDir } from "../src/oauth.js";
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bc-activity-"));
+process.env.CONNECTOR_BRAIN_BASE = path.join(tmp, "users");
+process.env.BRAIN_CLOUD_API_URL = "http://cloud.test";
+delete process.env.CONNECTOR_STORE;
+delete process.env.DEV_LOCAL_BRAIN;
+
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (url: any, init?: any) => {
+  const u = String(url);
+  if (!u.startsWith("http://cloud.test")) return realFetch(url, init);
+  if (u.endsWith("/api/brains")) {
+    return { ok: true, status: 200, json: async () => [{ id: "b1", created_at: "2026-01-01T00:00:00.000Z", checksum: null }] } as any;
+  }
+  return { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) } as any;
+}) as typeof fetch;
+
+const logged: string[] = [];
+const realLog = console.log;
+console.log = (...a: unknown[]) => {
+  const line = a.join(" ");
+  if (line.startsWith("[connector]")) logged.push(line); else realLog(...a);
+};
+
+const results = () => logged.filter((l) => l.startsWith("[connector] result "));
+
+async function main() {
+  assert.equal(clientApp("openai-mcp/1.0.0"), "chatgpt");
+  assert.equal(clientApp("openai-mcp/1.0.0 (Codex)"), "codex");
+  assert.equal(clientApp("codex-mcp-client/0.160.0"), "codex");
+  assert.equal(clientApp("Claude-User"), "claude");
+  assert.equal(clientApp("claude-code/3.0.0 (cli)"), "claude-code");
+  assert.equal(clientApp("anything", "gemini"), "gemini");
+  assert.equal(clientApp("evil\noutcome=ok"), "other");
+  assert.equal(clientApp(undefined), "other");
+  console.log("  ① the app comes from a fixed list, never from the header text");
+
+  assert.equal(failureKind(new EngineBusyError()), "busy");
+  assert.equal(failureKind(new Error("recall.js timed out after 30000 ms")), "timeout");
+  assert.equal(failureKind(new Error("sync download 503")), "store");
+  assert.equal(failureKind(new Error("recall.js exited 1: secret query")), "engine");
+  const seen: string[] = [];
+  const boom = new Error("secret query");
+  const failing = observed("t", async () => { throw boom; }, (tool, outcome) => { seen.push(`${tool} ${outcome}`); });
+  await assert.rejects(failing(), (e) => e === boom, "the original error passes through");
+  assert.deepEqual(seen, ["t error:engine"]);
+  console.log("  ② a thrown error is logged as one fixed word and still reaches the caller");
+
+  const srv = createApp().listen(0);
+  await new Promise((r) => srv.once("listening", r));
+  const port = (srv.address() as import("node:net").AddressInfo).port;
+  const connect = async (scope: string) => {
+    const token = issueToken("brain_act", resolveBrainDir("brain_act"), { aud: `http://localhost:${port}/mcp`, scope, idToken: "tok" });
+    const client = new Client({ name: "activity-test", version: "0.0.1" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${port}/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${token}`, "User-Agent": "openai-mcp/1.0.0" } },
+    }));
+    return client;
+  };
+  const settle = async () => { for (let i = 0; i < 100 && !results().length; i++) await new Promise((r) => setTimeout(r, 20)); };
+
+  try {
+    const client = await connect("brain.read");
+
+    logged.length = 0;
+    const ok: any = await client.callTool({ name: "brain_recall", arguments: { query: "zebra-question" } });
+    assert.ok(!ok.isError);
+    await settle();
+    assert.equal(results().length, 1);
+    assert.match(results()[0], /^\[connector\] result brain_recall brain_act app=chatgpt outcome=ok ms=\d+$/);
+    console.log("  ③ a working recall: outcome=ok, with app and duration");
+
+    logged.length = 0;
+    const refused: any = await client.callTool({ name: "brain_memorize", arguments: { title: "zebra-title", content: "zebra-content", type: "learning" } });
+    assert.ok(refused.isError, "no write scope");
+    await settle();
+    assert.equal(results().length, 1);
+    assert.match(results()[0], /brain_memorize brain_act app=chatgpt outcome=refused ms=\d+$/);
+    console.log("  ④ a call the tool refuses: outcome=refused");
+
+    logged.length = 0;
+    const invalid: any = await client.callTool({ name: "brain_recall", arguments: { query: "zebra-question", limit: 500 } })
+      .catch((e) => ({ isError: true, e }));
+    assert.ok(invalid.isError, "limit is above the schema's maximum");
+    await settle();
+    assert.equal(results().length, 1);
+    assert.match(results()[0], /brain_recall brain_act app=chatgpt outcome=rejected ms=0$/);
+    console.log("  ⑤ arguments the schema refuses: outcome=rejected");
+
+    assert.ok(!logged.some((l) => l.includes("zebra")), "no query or content in the log");
+    await client.close();
+    console.log("\n✅ ACTIVITY: every tool call logs its app, outcome and duration, and no content.");
+  } finally {
+    srv.close();
+    globalThis.fetch = realFetch;
+    console.log = realLog;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+main().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });

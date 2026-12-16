@@ -44,6 +44,8 @@ export interface VerifiedLogin {
   storeToken: string;
   /** Long-lived secret kept (encrypted) with the refresh grant, used by renew(). */
   renewal?: string;
+  /** The login page showed the getting-started email notice and it was not declined. */
+  welcomeEmail?: boolean;
 }
 
 /**
@@ -90,7 +92,7 @@ const firebaseProvider: IdentityProvider = {
     const idToken = typeof body.id_token === "string" ? body.id_token : "";
     const identity = await verifyFirebaseIdToken(idToken);
     const refresh = typeof body.refresh_token === "string" && body.refresh_token ? body.refresh_token : undefined;
-    return { subject: identity.uid, storeToken: idToken, renewal: refresh };
+    return { subject: identity.uid, storeToken: idToken, renewal: refresh, welcomeEmail: body.welcome_email === true };
   },
   async renew(renewal) {
     try {

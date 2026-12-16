@@ -8,7 +8,7 @@ format the OpenAI platform portal accepts.
 |------|-----------|
 | `plugin.json` | Listing: name, descriptions, URLs, starter prompts, brand, review test cases |
 | `mcp.json` | The remote MCP server and its OAuth: Client ID Metadata Document client, `brain.read` + `brain.write` |
-| `assets/logo.png` | 512px app tile (from `assets/brand/png/icon-dark-512.png`) |
+| `assets/logo.png` | 512px app tile, rendered from the brand master: `rsvg-convert -w 512 -h 512 website/public/icon.svg -o integrations/chatgpt-plugin/assets/logo.png` (run at the repo root; re-run when the icon changes) |
 
 ## Build the upload
 
