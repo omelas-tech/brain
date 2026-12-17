@@ -130,6 +130,7 @@ class TestStoreUse(StoreTestCase):
     def test_empty_profile_store_mentions_the_shared_one(self):
         provider = self.make_provider()
         hint = self.mod.SHARE_HINT
+        self.assertNotIn("memory setup brain", hint)  # that command asks nothing
         self.assertIn(hint, provider._format_session_start({"memory_count": 0}))
         self.assertNotIn(hint, provider._format_session_start({"memory_count": 2}))
         (self.shared / "index.json").unlink()

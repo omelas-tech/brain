@@ -1,10 +1,19 @@
 # Changelog — hermes-brain-memory
 
+## 0.1.4 (2026-12-17)
+
+- Provider payload v1.2.1: the hint and the docs name the right command for
+  sharing `~/.brain`. It is `hermes memory setup`, then pick `brain`;
+  `hermes memory setup brain` only activates the plugin and asks nothing.
+- Upgrade steps now include restarting Hermes's background process, which
+  otherwise keeps running the old version.
+- Tested in live sessions on Hermes v1.0.6.
+
 ## 0.1.3 (2026-12-17)
 
 - Provider payload v1.2.0: each Hermes profile now has its own memory store in
   `$HERMES_HOME/brain/`. Sharing `~/.brain` with other tools and profiles is a
-  choice in `hermes memory setup brain` (`store: shared`).
+  choice in `hermes memory setup` (`store: shared`).
 - Profiles set up with an earlier version keep using `~/.brain`. If one starts
   empty after the update, choose `shared`.
 - The `brain` command no longer receives Hermes's model and channel credentials.

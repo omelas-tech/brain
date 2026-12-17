@@ -1,5 +1,5 @@
 name: brain
-version: "1.2.0"
+version: "1.2.1"
 requires_hermes: ">=0.18.0"
 description: "Brain Memory — local-first, human-readable Markdown memory with decay, spreading activation, and spaced reinforcement. Each Hermes profile has its own store; sharing ~/.brain with Claude Code, Codex, OpenCode, and OpenClaw is a setup choice."
 hooks:

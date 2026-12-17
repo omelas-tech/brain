@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 ## [Unreleased]
 
 ### Changed
-- **Each Hermes profile has its own memory store by default (`hermes-brain-memory` 0.1.3).** It lives in the profile's own folder. Sharing `~/.brain` with your other AI tools is now a choice in `hermes memory setup brain`. Profiles set up with an earlier version keep using `~/.brain`.
+- **Each Hermes profile has its own memory store by default (`hermes-brain-memory` 0.1.4).** It lives in the profile's own folder. Sharing `~/.brain` with your other AI tools is now a choice in `hermes memory setup`. Profiles set up with an earlier version keep using `~/.brain`.
 - **The OpenClaw skill moved to the Omelas publisher on ClawHub.** Install it with `openclaw skills install @omelas/brain-memory`; the old `@onurkarali/brain-memory` name no longer works. The plugin's install command is unchanged.
 
 ### Security

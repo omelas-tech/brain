@@ -266,7 +266,7 @@ NOTES_RULE = (
 SHARE_HINT = (
     "This Hermes profile has its own memory store, which is still empty. The user also has "
     "memories in ~/.brain that are not used here. If they ask about missing memories, tell "
-    "them they can share that store with `hermes memory setup brain` (store: shared)."
+    "them to run `hermes memory setup`, pick brain, and choose shared."
 )
 # Control, zero-width, bidirectional-override and line/paragraph separator characters.
 _UNSAFE_CHARS = re.compile(

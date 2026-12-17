@@ -29,7 +29,7 @@ memory:
 
 Each Hermes profile has its own store in `$HERMES_HOME/brain/`, created on first use. Other profiles and other AI tools do not see it.
 
-To share one memory with Claude Code, Codex, OpenCode, OpenClaw or your other Hermes profiles, choose `shared` in `hermes memory setup brain`, or put `"store": "shared"` in `$HERMES_HOME/brain.json`. Hermes then uses `~/.brain/`. Memories are not copied between the two stores. To use another folder, set `BRAIN_DIR` and leave `store` out of `brain.json`.
+To share one memory with Claude Code, Codex, OpenCode, OpenClaw or your other Hermes profiles, run `hermes memory setup`, pick `brain` and choose `shared`, or put `"store": "shared"` in `$HERMES_HOME/brain.json`. Hermes then uses `~/.brain/`. Memories are not copied between the two stores. To use another folder, set `BRAIN_DIR` and leave `store` out of `brain.json`.
 
 Upgrading: versions before 1.2.0 always used `~/.brain/`. A profile with a `brain.json` written by `hermes memory setup`, or a `brain-mirror.json`, keeps using it. If an upgraded profile starts empty, choose `shared`.
 

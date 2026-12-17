@@ -22,9 +22,10 @@ hermes-brain-memory install           # copies the provider into $HERMES_HOME/pl
 ```bash
 pip install --upgrade hermes-brain-memory
 hermes-brain-memory install --force   # replaces the installed provider files
+hermes gateway stop                   # ends the background process that still runs the old version
 ```
 
-Upgrading the package alone does not change the provider Hermes loads; the second command does.
+Upgrading the package alone does not change the provider Hermes loads; the second command does. Hermes starts its background process again when needed; if you run the gateway as a service, use `hermes gateway restart` instead.
 
 ## Activate
 
@@ -47,7 +48,7 @@ Only one external memory provider can be active at a time; Hermes' built-in MEMO
 
 Each Hermes profile has its own store in `$HERMES_HOME/brain/`, created on first use. Other profiles and other AI tools do not see it.
 
-To share one memory with Claude Code, Codex, OpenCode, OpenClaw or your other Hermes profiles, choose `shared` in `hermes memory setup brain`, or put `"store": "shared"` in `$HERMES_HOME/brain.json`. Hermes then uses `~/.brain/`. Memories are not copied between the two stores. To use another folder, set `BRAIN_DIR` and leave `store` out of `brain.json`.
+To share one memory with Claude Code, Codex, OpenCode, OpenClaw or your other Hermes profiles, run `hermes memory setup`, pick `brain` and choose `shared`, or put `"store": "shared"` in `$HERMES_HOME/brain.json`. Hermes then uses `~/.brain/`. Memories are not copied between the two stores. To use another folder, set `BRAIN_DIR` and leave `store` out of `brain.json`.
 
 Upgrading: versions before 1.2.0 always used `~/.brain/`. A profile with a `brain.json` written by `hermes memory setup`, or a `brain-mirror.json`, keeps using it. If an upgraded profile starts empty, choose `shared`.
 

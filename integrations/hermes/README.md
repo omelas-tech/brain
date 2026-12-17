@@ -41,7 +41,7 @@ Hermes allows one external memory provider at a time; the built-in MEMORY.md/USE
 
 Each Hermes profile has its own store in `$HERMES_HOME/brain/`, created on first use. Other profiles and other AI tools do not see it.
 
-To share one memory with Claude Code, Codex, OpenCode, OpenClaw or your other Hermes profiles, choose `shared` in `hermes memory setup brain`, or put `"store": "shared"` in `$HERMES_HOME/brain.json`. Hermes then uses `~/.brain/`. Memories are not copied between the two stores. To use another folder, set `BRAIN_DIR` and leave `store` out of `brain.json`.
+To share one memory with Claude Code, Codex, OpenCode, OpenClaw or your other Hermes profiles, run `hermes memory setup`, pick `brain` and choose `shared`, or put `"store": "shared"` in `$HERMES_HOME/brain.json`. Hermes then uses `~/.brain/`. Memories are not copied between the two stores. To use another folder, set `BRAIN_DIR` and leave `store` out of `brain.json`.
 
 Upgrading: versions before 1.2.0 always used `~/.brain/`. A profile with a `brain.json` written by `hermes memory setup`, or a `brain-mirror.json`, keeps using it. If an upgraded profile starts empty, choose `shared`.
 
@@ -113,7 +113,7 @@ Recall and memorize tools are served remotely against your synced brain. Best fo
 |---|---|
 | `brain CLI not found` in logs | `npm install -g brain-memory`; if Hermes runs from a GUI/daemon that misses your shell PATH, set `brain_bin` (or `BRAIN_BIN`) to the absolute path (`which brain`) |
 | Empty session-start block | The store has no `index.json`: check that `brain --version` is 0.13.0 or later, or run `brain init` once for a shared `~/.brain/` |
-| Memories from your other tools are missing | This profile uses its own store. Run `hermes memory setup brain` and choose `shared` |
+| Memories from your other tools are missing | This profile uses its own store. Run `hermes memory setup` and choose `shared` |
 | `brain` works in terminal but not in Hermes | Node version managers (nvm, fnm) only patch interactive shells — point `brain_bin` at the absolute binary path |
 | Provider not listed in `hermes memory setup` | Plugin must live at `~/.hermes/plugins/brain/` (directory name `brain`) with `__init__.py` and `plugin.yaml` present |
 | Another provider already active | Only one external provider can hold the slot — use install option B alongside it, or `hermes memory off` first |
