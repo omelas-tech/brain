@@ -39,6 +39,7 @@ import { securityHeaders, checkOrigin } from "./http-guard.js";
 import { memoryResult } from "./result.js";
 import { clientApp, observed, rejectionReason, type OnToolDone } from "./activity.js";
 import { adjustmentNote, lenientSchema, type Adjustment } from "./lenient.js";
+import { registerTeamTools, teamInstructions, teamSurface, teamToolsEnabled, TOOLS_HEADER, type TeamSurface } from "./team.js";
 
 /**
  * What a tool says when the brain holds nothing yet. A new user connects, sees an
@@ -92,6 +93,8 @@ export const PROTOCOL_VERSIONS = ["2026-07-28", ...SUPPORTED_PROTOCOL_VERSIONS];
  * `server/discover` carries per-user instructions, and skills are per-user.
  */
 const LIST_CACHE = { ttlMs: 10 * 60_000, cacheScope: "public" as const };
+/** With team tools on, the tool list depends on the account: no shared cache, and a switch shows up soon. */
+const TEAM_LIST_CACHE = { ttlMs: 60_000, cacheScope: "private" as const };
 
 /** The tool calls in a request: each name, for the activity log line, and its arguments. */
 function toolCalls(body: unknown): { tool: string; args: unknown }[] {
@@ -293,7 +296,7 @@ export const GEMINI_INSTRUCTIONS =
   "than being stored beside it, and reviewing or approving pending memories is the user's decision.";
 
 /** A fresh server per request, with tools bound to this user's brain dir. */
-export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?: Era; onToolStart?: (tool: string) => void; onToolDone?: OnToolDone; inputSchemas?: Map<string, unknown>; onAdjusted?: (tool: string, what: string[]) => void } = {}): McpServer {
+export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?: Era; team?: TeamSurface; onToolStart?: (tool: string) => void; onToolDone?: OnToolDone; inputSchemas?: Map<string, unknown>; onAdjusted?: (tool: string, what: string[]) => void } = {}): McpServer {
   // Directory-listed clients speak the 2025 protocols; keep their reviewed tool
   // surface exactly (src/tool-schema.ts). Default to legacy for direct callers.
   const era: Era = opts.era ?? "legacy";
@@ -308,13 +311,13 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
     {
       supportedProtocolVersions: PROTOCOL_VERSIONS,
       cacheHints: {
-        "tools/list": LIST_CACHE,
+        "tools/list": teamToolsEnabled() || opts.team ? TEAM_LIST_CACHE : LIST_CACHE,
         "resources/list": LIST_CACHE,
         "resources/templates/list": LIST_CACHE,
       },
       // The opening sentences have to stand on their own: some hosts weigh only the
       // first few hundred characters, so what the server is and when to use it come first.
-      instructions: session.profile === "gemini" ? GEMINI_INSTRUCTIONS :
+      instructions: session.profile === "gemini" ? GEMINI_INSTRUCTIONS : opts.team?.only ? teamInstructions(opts.team) :
         "Brain Memory is the user's long-term memory, shared across their AI tools: decisions, " +
         "preferences, lessons and facts about their work. Use brain_recall when the user asks " +
         "what you remember or know about them, refers to something decided or said earlier, or " +
@@ -338,7 +341,8 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
         "for pin, unpin and forget come from brain_recall results. Approving a memory in " +
         "brain_verify is the user's decision — never approve one the user has not reviewed; " +
         "brain_pending lists what is waiting. " +
-        "Call brain_use only when the user asks to switch brains.",
+        "Call brain_use only when the user asks to switch brains." +
+        (opts.team ? ` ${teamInstructions(opts.team)}` : ""),
     },
   );
 
@@ -381,6 +385,11 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
       return register(name, config, observed(name, (...args) => { opts.onToolStart?.(name); return handler(...args); }, done));
     }) as typeof server.registerTool;
   }
+
+  // Shared brains (src/team.ts). A connection that asked for the team tools only gets
+  // none of the personal ones: for people whose personal memory is the local plugin.
+  if (opts.team) registerTeamTools(server, session, opts.team, input);
+  if (opts.team?.only) return server;
 
   // Freshness: re-pull the user's brain from brain-cloud when the cached working copy
   // is older than CONNECTOR_REPULL_TTL_MS (default 120s; 0 disables). The re-pull is
@@ -1025,10 +1034,13 @@ export function createApp() {
     // A subscription stays open until the client leaves: a restart must not wait for it.
     if ((Array.isArray(req.body) ? req.body : [req.body]).some((m: any) => m?.method === "subscriptions/listen")) notWaitedFor(res);
 
+    // Whether this account sees the team tools. Never throws; off means no work at all.
+    const team = await teamSurface(session, req.body, req.get(TOOLS_HEADER));
+
     // On initialize, find out whether the brain is empty so the instructions can say
     // so. A failed check is not a failed connection: the instructions just stay general.
     let brainEmpty: boolean | undefined;
-    if (isInitialize(req.body)) {
+    if (isInitialize(req.body) && !team?.only) {
       try {
         await ensureUserBrain({ userId: session.userId, brainDir: session.brainDir, idToken: session.idToken, requireBrain: true });
         brainEmpty = status(session.brainDir).memory_count === 0;
@@ -1039,7 +1051,7 @@ export function createApp() {
     // requests (per-request envelope) and 2025-era requests (stateless fallback)
     // from the same server definition.
     const handler = createMcpHandler(({ era }) => buildServer(session, {
-      brainEmpty, era,
+      brainEmpty, era, team,
       onToolStart: (tool) => { const i = unstarted.indexOf(tool); if (i >= 0) unstarted.splice(i, 1); },
       onToolDone: ended,
       inputSchemas,

@@ -98,6 +98,21 @@ Writes reuse the deterministic CLIs (`memorize.js` / `pin.js` / `unpin.js` / `fo
 With `CONNECTOR_ENABLE_SKILLS=1` the connector also serves the brain's verified skills over the MCP
 skills extension (`src/skills.ts`). It is off by default.
 
+### Shared brains (limited pilot, off by default)
+
+With `CONNECTOR_TEAM_TOOLS=1`, accounts that use team memory in Brain Cloud get three more tools
+(`src/team.ts`). Every other account keeps exactly the tools above.
+
+| Tool | Kind | Description |
+|------|------|-------------|
+| `team_recall` | read | Search one shared brain. Returns the entries as quoted text with author and date; entries that disagree come together. |
+| `team_suggest` | write | Put a suggestion in the caller's own inbox. Only a person can share it, in the dashboard. |
+| `team_status` | read | The caller's shared brains, their role, and how many suggestions wait for them. |
+
+Shared entries are kept in memory only, for 15 idle minutes at most, and never enter the personal brain.
+A connection that sends the header `X-Brain-Tools: team` gets only these three tools: for people whose
+personal memory is the local plugin.
+
 ## Identity & accounts
 
 **One brain ↔ one account.** The connector has no idea which laptop you're on — it serves the
