@@ -57,7 +57,7 @@ class TestConfigSchema(BrainTestCase):
         json.dumps(schema)
         keys = {field["key"] for field in schema}
         self.assertEqual(
-            keys, {"project", "top_recall", "auto_reinforce", "brain_bin", "sync_on_memorize"}
+            keys, {"store", "project", "top_recall", "auto_reinforce", "brain_bin", "sync_on_memorize"}
         )
         for field in schema:
             self.assertIn("description", field)

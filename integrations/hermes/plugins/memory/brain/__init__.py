@@ -1,7 +1,7 @@
 """Brain Memory provider plugin for Hermes Agent.
 
-Local-first, human-readable Markdown memory (~/.brain) shared across Hermes,
-Claude Code, Gemini CLI, Codex, OpenCode, and OpenClaw. See README.md.
+Local-first, human-readable Markdown memory: one store per Hermes profile, or the
+user's ~/.brain shared with their other AI tools. See README.md.
 """
 
 try:

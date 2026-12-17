@@ -23,7 +23,7 @@ import subprocess
 from pathlib import Path
 
 try:
-    from .provider import BrainMemoryProvider, brain_dir
+    from .provider import BrainMemoryProvider, brain_dir, child_env, resolve_hermes_home
 except ImportError:  # pragma: no cover — standalone loading
     import importlib.util as _ilu
 
@@ -36,6 +36,8 @@ except ImportError:  # pragma: no cover — standalone loading
     _spec.loader.exec_module(_mod)
     BrainMemoryProvider = _mod.BrainMemoryProvider
     brain_dir = _mod.brain_dir
+    child_env = _mod.child_env
+    resolve_hermes_home = _mod.resolve_hermes_home
 
 
 def _brain_bin() -> str:
@@ -52,14 +54,12 @@ def _cmd_status(args) -> int:
     print(f"index.json    : {'present' if index.exists() else 'missing'}")
     if found and index.exists():
         try:
-            env = dict(os.environ)
-            env["BRAIN_AGENT"] = "hermes"
             proc = subprocess.run(
                 [bin_name, "session-start", "--project", os.environ.get("BRAIN_PROJECT", "hermes")],
                 capture_output=True,
                 text=True,
                 timeout=15,
-                env=env,
+                env=child_env(store),
             )
             if proc.returncode == 0:
                 payload = json.loads(proc.stdout)
@@ -73,7 +73,7 @@ def _cmd_status(args) -> int:
 
 def _cmd_recall(args) -> int:
     provider = BrainMemoryProvider()
-    provider.initialize("cli", hermes_home=os.environ.get("HERMES_HOME", ""))
+    provider.initialize("cli", hermes_home=str(resolve_hermes_home()), agent_context="cli")
     print(
         provider.handle_tool_call(
             "brain_recall",
@@ -98,7 +98,7 @@ def register_cli(subparser) -> None:
     Hermes exposes no CLI hook to user-installed memory providers)."""
     subs = subparser.add_subparsers(dest="brain_command")
     subs.add_parser("status", help="Show Brain Memory store status")
-    recall = subs.add_parser("recall", help="Recall memories from ~/.brain")
+    recall = subs.add_parser("recall", help="Recall memories from this profile's store")
     recall.add_argument("query", nargs="+", help="What to recall")
     subparser.set_defaults(func=_dispatch)
 

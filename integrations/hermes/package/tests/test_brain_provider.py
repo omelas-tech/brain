@@ -166,7 +166,8 @@ def test_config_schema_shape_and_keys(env):
     schema = provider.get_config_schema()
     json.dumps(schema)
     keys = {field["key"] for field in schema}
-    assert keys == {"project", "top_recall", "auto_reinforce", "brain_bin", "sync_on_memorize"}
+    assert keys == {"store",
+        "project", "top_recall", "auto_reinforce", "brain_bin", "sync_on_memorize"}
     for field in schema:
         assert "description" in field
         assert "default" in field
@@ -265,7 +266,7 @@ def test_recall_bodies_and_metadata_returned(recall_env):
     assert "id: mem_x" not in out  # frontmatter not leaked
     assert "Knee pain flare-up" in out
     assert "low confidence" in out  # 0.3 < 0.5 flagged
-    assert "~/.brain/personal/fitness/marathon-plan.md" in out
+    assert "brain/personal/fitness/marathon-plan.md" in out
 
 
 def test_recall_cli_invocation(recall_env):

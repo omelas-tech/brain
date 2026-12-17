@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Changed
+- **Each Hermes profile has its own memory store by default (`hermes-brain-memory` 0.1.3).** It lives in the profile's own folder. Sharing `~/.brain` with your other AI tools is now a choice in `hermes memory setup brain`. Profiles set up with an earlier version keep using `~/.brain`.
+- **The OpenClaw skill moved to the Omelas publisher on ClawHub.** Install it with `openclaw skills install @omelas/brain-memory`; the old `@onurkarali/brain-memory` name no longer works. The plugin's install command is unchanged.
+
+### Security
+- **The Hermes plugin and shell hooks no longer pass Hermes's credentials to the `brain` command.** It gets only what it needs to start, find its store and sync.
+
 ### Fixed
 - **`brain cloud logout` no longer fails on Node.js 23 while a background sync is finishing.** The sign-in was already deleted at that point, but the command stopped with an error and left the rest of the sync folder behind.
 

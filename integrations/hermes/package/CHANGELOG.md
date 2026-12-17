@@ -1,5 +1,18 @@
 # Changelog — hermes-brain-memory
 
+## 0.1.3 (2026-12-17)
+
+- Provider payload v1.2.0: each Hermes profile now has its own memory store in
+  `$HERMES_HOME/brain/`. Sharing `~/.brain` with other tools and profiles is a
+  choice in `hermes memory setup brain` (`store: shared`).
+- Profiles set up with an earlier version keep using `~/.brain`. If one starts
+  empty after the update, choose `shared`.
+- The `brain` command no longer receives Hermes's model and channel credentials.
+- Needs the `brain` CLI 0.13.0 or later.
+
+To update an existing install, upgrade the package and run
+`hermes-brain-memory install --force`.
+
 ## 0.1.2 (2026-12-17)
 
 - Provider payload v1.1.0: saved memories no longer go into the system prompt.

@@ -1,6 +1,6 @@
 # hermes-brain-memory
 
-**[Brain Memory](https://brainmemory.ai) provider for [Hermes Agent](https://hermes-agent.nousresearch.com)** — one local-first memory shared across all your AI agents. The same human-readable Markdown store in `~/.brain/` is read and written by Claude Code, Codex, OpenCode, and OpenClaw, so Hermes remembers what your other agents learned — and vice versa.
+**[Brain Memory](https://brainmemory.ai) provider for [Hermes Agent](https://hermes-agent.nousresearch.com)** — local-first, human-readable Markdown memory. Each Hermes profile has its own store. Choose `shared` at setup to use one `~/.brain/` with Claude Code, Codex, OpenCode, and OpenClaw, so Hermes remembers what your other agents learned, and vice versa.
 
 Memories are plain Markdown files with YAML frontmatter (greppable, diffable, editable). They decay over time, strengthen with use (spaced reinforcement), and connect through an associative network with spreading activation. The model decides *what* to remember via explicit tools; the `brain` CLI scores recall deterministically.
 
@@ -9,8 +9,8 @@ Memories are plain Markdown files with YAML frontmatter (greppable, diffable, ed
 ## Install
 
 ```bash
-# 1. The brain CLI (once, if you don't already use Brain Memory)
-npm install -g brain-memory
+# 1. The brain CLI, 0.13.0 or later (tested with 0.13.0)
+npm install -g brain-memory@0.13.0
 
 # 2. This package + the provider
 pip install hermes-brain-memory       # or: uv tool install / pipx install hermes-brain-memory
@@ -43,6 +43,14 @@ memory:
 
 Only one external memory provider can be active at a time; Hermes' built-in MEMORY.md/USER.md memory keeps running alongside.
 
+## Where memories live
+
+Each Hermes profile has its own store in `$HERMES_HOME/brain/`, created on first use. Other profiles and other AI tools do not see it.
+
+To share one memory with Claude Code, Codex, OpenCode, OpenClaw or your other Hermes profiles, choose `shared` in `hermes memory setup brain`, or put `"store": "shared"` in `$HERMES_HOME/brain.json`. Hermes then uses `~/.brain/`. Memories are not copied between the two stores. To use another folder, set `BRAIN_DIR` and leave `store` out of `brain.json`.
+
+Upgrading: versions before 1.2.0 always used `~/.brain/`. A profile with a `brain.json` written by `hermes memory setup`, or a `brain-mirror.json`, keeps using it. If an upgraded profile starts empty, choose `shared`.
+
 ## What it does
 
 | Lifecycle | Behavior |
@@ -51,9 +59,9 @@ Only one external memory provider can be active at a time; Hermes' built-in MEMO
 | Pre-turn | Prefetches relevant memories for the user's message (background thread, non-blocking) |
 | Tools | `brain_recall` (deterministic recall + full bodies + auto-reinforce), `brain_memorize` (validated store), `brain_reinforce` (spaced reinforcement by ID) |
 | Pre-compression | Reminds the model to store un-memorized notable content before context is discarded |
-| Session end | Appends a session entry to `~/.brain/contexts.json` (last 100 kept) |
-| Built-in memory writes | Mirrors MEMORY.md entries into `~/.brain` as content-hash-deduplicated observations |
-| Backup | `~/.brain` is declared via `backup_paths()` so `hermes backup` captures it |
+| Session end | Appends a session entry to `contexts.json` in the store (last 100 kept) |
+| Built-in memory writes | Mirrors MEMORY.md entries into the store as content-hash-deduplicated observations |
+| Backup | A profile's own store is inside `$HERMES_HOME`; a shared `~/.brain` is declared via `backup_paths()`, so `hermes backup` covers both |
 
 Cron jobs and subagents can recall and use the tools, but nothing is written automatically on their behalf.
 
@@ -65,7 +73,7 @@ No transcript dumping: `sync_turn` does lightweight in-memory topic tracking onl
 
 ```bash
 hermes-brain-memory install [--force]   # copy/update the provider (idempotent; --force overwrites)
-hermes-brain-memory uninstall           # remove it ($HERMES_HOME/plugins/brain only — ~/.brain is untouched)
+hermes-brain-memory uninstall           # remove it ($HERMES_HOME/plugins/brain only; your memories are untouched)
 hermes-brain-memory status              # install state, brain CLI, active memory.provider
 ```
 
@@ -77,6 +85,7 @@ Stored in `$HERMES_HOME/brain.json` (written by `hermes memory setup`); values i
 
 | Key | Default | Env var | Description |
 |---|---|---|---|
+| `store` | `profile` | – | `profile`: this Hermes profile's own store in `$HERMES_HOME/brain/`. `shared`: `~/.brain/`, used together with your other AI tools and Hermes profiles |
 | `project` | `hermes` | `BRAIN_PROJECT` | Project label for context-dependent recall |
 | `top_recall` | `6` | `BRAIN_TOP_RECALL` | Max memories per recall (1–25) |
 | `auto_reinforce` | `true` | `BRAIN_AUTO_REINFORCE` | Reinforce memories surfaced by `brain_recall` |

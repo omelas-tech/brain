@@ -55,7 +55,7 @@ class TestRecallMapping(BrainTestCase):
         self.assertNotIn("id: mem_x", out)  # frontmatter not leaked
         self.assertIn("Knee pain flare-up", out)
         self.assertIn("low confidence", out)  # 0.3 < 0.5 flagged
-        self.assertIn("~/.brain/personal/fitness/marathon-plan.md", out)
+        self.assertIn("brain/personal/fitness/marathon-plan.md", out)
 
     def test_receipt_passed_through_verbatim_never_invented(self):
         provider = self.make_provider()

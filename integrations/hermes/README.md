@@ -1,12 +1,12 @@
 # Brain Memory × Hermes Agent
 
-Give [Hermes Agent](https://github.com/NousResearch/hermes-agent) a real long-term memory backed by [Brain Memory](https://brainmemory.ai) — the only memory provider whose store is **local-first, human-readable Markdown**, shared across Hermes, Claude Code, Codex, OpenCode, and OpenClaw. One `~/.brain/` directory, every agent.
+Give [Hermes Agent](https://github.com/NousResearch/hermes-agent) a real long-term memory backed by [Brain Memory](https://brainmemory.ai) — the only memory provider whose store is **local-first, human-readable Markdown**. Each Hermes profile gets its own store; choose `shared` at setup to use one `~/.brain/` with Claude Code, Codex, OpenCode, and OpenClaw.
 
 Memories live as Markdown files with YAML frontmatter, organized by life domains (`professional/`, `personal/`, `social/`, `family/`). They decay over time, strengthen with use (spaced reinforcement), and connect through an associative network with spreading activation. The model decides *what* to remember; the `brain` CLI handles scoring and storage deterministically — same rankings in every agent.
 
 ## Prerequisites
 
-- **Brain Memory CLI** — `npm install -g brain-memory`, then run its installer once so `~/.brain/` and `~/.brain/index.json` exist.
+- **Brain Memory CLI**, 0.13.0 or later — `npm install -g brain-memory@0.13.0` (the version this release was tested with). The provider creates a profile's own store itself; for a shared `~/.brain/` or the shell hooks, run `brain init` once if you have none yet.
 - **Hermes Agent** installed (`hermes` on your PATH). Python 3.10+.
 
 ## Install option A — memory provider plugin (recommended)
@@ -33,9 +33,17 @@ memory:
   provider: brain
 ```
 
-Hermes allows one external memory provider at a time; the built-in MEMORY.md/USER.md memory keeps running alongside, and this provider mirrors its writes into `~/.brain` as deduplicated observations.
+Hermes allows one external memory provider at a time; the built-in MEMORY.md/USER.md memory keeps running alongside, and this provider mirrors its writes into its store as deduplicated observations.
 
 > Shipping in-tree? The same directory drops into `plugins/memory/brain/` of a hermes-agent checkout unchanged — bundled providers take precedence over user-installed ones on name collisions.
+
+### Where memories live
+
+Each Hermes profile has its own store in `$HERMES_HOME/brain/`, created on first use. Other profiles and other AI tools do not see it.
+
+To share one memory with Claude Code, Codex, OpenCode, OpenClaw or your other Hermes profiles, choose `shared` in `hermes memory setup brain`, or put `"store": "shared"` in `$HERMES_HOME/brain.json`. Hermes then uses `~/.brain/`. Memories are not copied between the two stores. To use another folder, set `BRAIN_DIR` and leave `store` out of `brain.json`.
+
+Upgrading: versions before 1.2.0 always used `~/.brain/`. A profile with a `brain.json` written by `hermes memory setup`, or a `brain-mirror.json`, keeps using it. If an upgraded profile starts empty, choose `shared`.
 
 ### Provider configuration
 
@@ -43,6 +51,7 @@ Saved by `hermes memory setup` to `$HERMES_HOME/brain.json`; environment variabl
 
 | Key | Default | Env var | Description |
 |---|---|---|---|
+| `store` | `profile` | – | `profile`: this Hermes profile's own store in `$HERMES_HOME/brain/`. `shared`: `~/.brain/`, used together with your other AI tools and Hermes profiles |
 | `project` | `hermes` | `BRAIN_PROJECT` | Project label recorded on new memories and used for context-dependent recall |
 | `top_recall` | `6` | `BRAIN_TOP_RECALL` | Max memories returned per recall (1–25) |
 | `auto_reinforce` | `true` | `BRAIN_AUTO_REINFORCE` | Automatically reinforce memories surfaced by `brain_recall` |
@@ -82,6 +91,7 @@ hooks:
 Notes:
 - Context injection is wired to `pre_llm_call` (not `on_session_start`) because that is the only shell-hook event whose `{"context": "..."}` stdout is honored; the script injects only on the first turn of a session.
 - Hermes prompts once for consent per hook command (`hermes hooks doctor` to verify). Hook failures never crash the agent.
+- The hooks use `~/.brain/`, shared with your other tools. Set `BRAIN_DIR` in Hermes's environment to use another folder.
 - Set `BRAIN_PROJECT` in your environment to tag sessions with a project other than `hermes`.
 
 ## Install option C — zero-install remote MCP
@@ -102,7 +112,8 @@ Recall and memorize tools are served remotely against your synced brain. Best fo
 | Symptom | Fix |
 |---|---|
 | `brain CLI not found` in logs | `npm install -g brain-memory`; if Hermes runs from a GUI/daemon that misses your shell PATH, set `brain_bin` (or `BRAIN_BIN`) to the absolute path (`which brain`) |
-| Empty session-start block | `~/.brain/index.json` missing — run `brain init` once |
+| Empty session-start block | The store has no `index.json`: check that `brain --version` is 0.13.0 or later, or run `brain init` once for a shared `~/.brain/` |
+| Memories from your other tools are missing | This profile uses its own store. Run `hermes memory setup brain` and choose `shared` |
 | `brain` works in terminal but not in Hermes | Node version managers (nvm, fnm) only patch interactive shells — point `brain_bin` at the absolute binary path |
 | Provider not listed in `hermes memory setup` | Plugin must live at `~/.hermes/plugins/brain/` (directory name `brain`) with `__init__.py` and `plugin.yaml` present |
 | Another provider already active | Only one external provider can hold the slot — use install option B alongside it, or `hermes memory off` first |

@@ -41,7 +41,7 @@ or add to $HERMES_HOME/config.yaml:
     memory:
       provider: brain
 
-Requires the brain CLI:  npm install -g brain-memory
+Requires the brain CLI 0.13.0 or later:  npm install -g brain-memory
 Verify:                  hermes memory status
 """
 
@@ -212,7 +212,7 @@ def cmd_uninstall(home: Path, force: bool) -> int:
             "Deactivate it with:  hermes memory off   "
             "(or hermes config set memory.provider '')"
         )
-    print("\nYour memories are untouched — the store lives in ~/.brain/, not in HERMES_HOME.")
+    print("\nYour memories are untouched ($HERMES_HOME/brain/, or ~/.brain/ if you shared it).")
     return 0
 
 
@@ -262,8 +262,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="hermes-brain-memory",
         description=(
             "Install the Brain Memory provider for Hermes Agent into "
-            "$HERMES_HOME/plugins/brain (local-first, cross-agent Markdown "
-            "memory in ~/.brain)."
+            "$HERMES_HOME/plugins/brain (local-first Markdown memory)."
         ),
     )
     parser.add_argument("--version", action="version",

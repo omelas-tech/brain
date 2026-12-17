@@ -90,7 +90,7 @@ openclaw hooks enable brain-session-start
 openclaw hooks enable brain-session-end
 
 # skill (from ClawHub, or copy into your workspace skills dir)
-openclaw skills install @onurkarali/brain-memory
+openclaw skills install @omelas/brain-memory
 ```
 
 ### 3. Zero-install remote MCP
