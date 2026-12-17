@@ -1,6 +1,9 @@
 # Dependencies
 node_modules/
 
+# Built into the package by npm pack
+integrations/openclaw/plugin/dist/
+
 # Python bytecode (Hermes integration tests)
 __pycache__/
 *.pyc

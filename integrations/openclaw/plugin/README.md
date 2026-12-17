@@ -1,7 +1,7 @@
 # openclaw-brain-memory
 
-Brain Memory as [OpenClaw](https://github.com/openclaw/openclaw)'s memory
-slot: neuroscience-inspired persistent memory backed by the
+Long-term, persistent memory for [OpenClaw](https://github.com/openclaw/openclaw),
+kept on your own computer. It fills OpenClaw's memory slot and is backed by the
 [`brain-memory`](https://www.npmjs.com/package/brain-memory) CLI and a single
 global `~/.brain/` directory shared across all your AI agents.
 
@@ -27,10 +27,15 @@ global `~/.brain/` directory shared across all your AI agents.
 
 ```bash
 npm install -g brain-memory          # the brain CLI (prerequisite)
+brain install                        # first time only: creates ~/.brain
 openclaw plugins install openclaw-brain-memory
 ```
 
-`~/.openclaw/openclaw.json`:
+`brain install` asks which coding agent to set up. OpenClaw is not in that
+list; pick any agent you use. Skip this step if `~/.brain` already exists.
+
+Installing switches OpenClaw's memory slot to Brain Memory. Restart the
+Gateway afterwards. The resulting `~/.openclaw/openclaw.json`:
 
 ```json
 {

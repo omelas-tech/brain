@@ -12,7 +12,11 @@ and **Node.js ≥ 22.19** — OpenClaw 2026.6+ refuses to start on older Node
 
 ```bash
 npm install -g brain-memory
+brain install                        # first time only: creates ~/.brain
 ```
+
+`brain install` asks which coding agent to set up. OpenClaw is not in that
+list; pick any agent you use. Skip this step if `~/.brain` already exists.
 
 ## Install paths (pick one)
 
@@ -30,11 +34,14 @@ before context compaction, and appends session summaries to
 
 ```bash
 openclaw plugins install openclaw-brain-memory
-# or from source:
-openclaw plugins install github.com/omelas-tech/brain#main:integrations/openclaw/plugin
 ```
 
-Then select the memory slot in `~/.openclaw/openclaw.json`:
+To run it from source, clone this repository and add the full path of
+`integrations/openclaw/plugin` to `plugins.load.paths` in
+`~/.openclaw/openclaw.json`.
+
+Installing the package switches the memory slot for you. From source, or to
+change options, set it in `~/.openclaw/openclaw.json`:
 
 ```json
 {
@@ -79,8 +86,8 @@ cp -r integrations/openclaw/hooks/brain-session-end ~/.openclaw/hooks/
 openclaw hooks enable brain-session-start
 openclaw hooks enable brain-session-end
 
-# skill (from ClawHub once published, or copy into your workspace skills dir)
-openclaw skills install @omelas/brain-memory
+# skill (from ClawHub, or copy into your workspace skills dir)
+openclaw skills install @onurkarali/brain-memory
 ```
 
 ### 3. Zero-install remote MCP

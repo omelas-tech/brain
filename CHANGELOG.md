@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed
+- **The OpenClaw plugin installs again (`openclaw-brain-memory` 0.1.2).** Recent OpenClaw versions refuse plugin packages without compiled JavaScript, so `openclaw plugins install openclaw-brain-memory` failed. The package now ships it, and CI checks that it does. The setup guide also covers creating `~/.brain` first, and no longer lists a GitHub install command that OpenClaw does not accept.
+
 ## [0.12.1] - 2026-12-15
 
 ### Fixed

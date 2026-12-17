@@ -1,10 +1,10 @@
 {
   "name": "openclaw-brain-memory",
-  "version": "0.1.1",
-  "description": "Brain Memory for OpenClaw — neuroscience-inspired persistent memory (deterministic recall, spreading activation, spaced reinforcement, model-driven capture) as the OpenClaw memory slot.",
+  "version": "0.1.2",
+  "description": "Long-term, persistent memory for OpenClaw, kept on your own computer and shared with your other AI agents. Replaces the built-in memory plugin with deterministic recall, spaced reinforcement and model-driven capture.",
   "license": "MIT",
   "type": "module",
-  "main": "./index.ts",
+  "main": "./dist/index.js",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/omelas-tech/brain.git",
@@ -18,11 +18,14 @@
     "openclaw",
     "openclaw-plugin",
     "memory",
+    "long-term-memory",
+    "persistent-memory",
     "brain-memory",
     "ai-memory",
     "nemoclaw"
   ],
   "files": [
+    "dist",
     "index.ts",
     "src",
     "types",
@@ -33,7 +36,13 @@
     "plugin": "./openclaw.plugin.json",
     "extensions": [
       "./index.ts"
-    ]
+    ],
+    "compat": {
+      "pluginApi": ">=2026.6.11"
+    },
+    "build": {
+      "openclawVersion": "2026.6.11"
+    }
   },
   "peerDependencies": {
     "openclaw": ">=2026.6.11"
@@ -44,6 +53,9 @@
     }
   },
   "scripts": {
+    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "prepack": "npm run build",
+    "postpack": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\"",
     "typecheck": "tsc --noEmit -p . && tsc --noEmit -p ../hooks",
     "test": "node --test ../test/*.test.mjs"
   },

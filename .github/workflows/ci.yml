@@ -67,6 +67,9 @@ jobs:
       - run: npm run test:integrations:openclaw
       - run: npm ci --prefix integrations/openclaw/plugin
       - run: npm run typecheck --prefix integrations/openclaw/plugin
+      # OpenClaw refuses packages without compiled JavaScript; packing builds it.
+      - run: npm pack --dry-run 2>&1 | tee /dev/stderr | grep -q "dist/index.js"
+        working-directory: integrations/openclaw/plugin
       - run: npm run test:integrations:copilot
       - run: npm run test:integrations:kilo
       - run: npm run test:integrations:hermes
