@@ -538,14 +538,39 @@ function installForRuntime(runtime, scope) {
   return { promptRegistration, hooks };
 }
 
+/** True when the folder has memories or a sync connection. */
+function holdsBrainData(brainDir) {
+  if (!fs.existsSync(brainDir)) return false;
+  if (['.cloud', '.sync', '.git'].some((name) => fs.existsSync(path.join(brainDir, name)))) return true;
+  // By hand: readdir's `recursive` option is newer than the oldest Node we support.
+  const hasMemory = (dir) => fs.readdirSync(dir, { withFileTypes: true }).some((entry) =>
+    entry.isDirectory() ? hasMemory(path.join(dir, entry.name)) : /\.md(\.icloud)?$/.test(entry.name));
+  return hasMemory(brainDir);
+}
+
 function initializeBrain(overrideBase) {
   // Honors $BRAIN_DIR (via getBrainDir) so a fresh brain is created wherever the
   // user points it — e.g. inside a Google Drive / Dropbox / iCloud synced folder.
   const brainDir = overrideBase ? path.join(overrideBase, '.brain') : getBrainDir();
 
-  if (fs.existsSync(brainDir)) {
-    return { alreadyExists: true };
+  if (fs.existsSync(path.join(brainDir, 'index.json'))) {
+    return { alreadyExists: true, brainDir };
   }
+
+  // A folder without an index is either half-made (a hook wrote contexts.json
+  // first) or a brain whose index is missing, e.g. still downloading from a
+  // synced folder. Finish the first; an empty index would orphan the second.
+  if (holdsBrainData(brainDir)) {
+    return { alreadyExists: true, needsRecovery: true, brainDir };
+  }
+
+  const writeNew = (file, content) => {
+    try {
+      fs.writeFileSync(file, content, { flag: 'wx' });
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+    }
+  };
 
   const now = new Date().toISOString();
 
@@ -555,7 +580,6 @@ function initializeBrain(overrideBase) {
     fs.mkdirSync(path.join(brainDir, cat), { recursive: true });
   }
 
-  // Create index.json
   const index = {
     version: 2,
     created: now,
@@ -578,37 +602,33 @@ function initializeBrain(overrideBase) {
       },
     },
   };
-  fs.writeFileSync(
-    path.join(brainDir, 'index.json'),
-    JSON.stringify(index, null, 2) + '\n'
-  );
 
   // Create associations.json
-  fs.writeFileSync(
+  writeNew(
     path.join(brainDir, 'associations.json'),
     JSON.stringify({ version: 1, edges: {} }, null, 2) + '\n'
   );
 
   // Create contexts.json
-  fs.writeFileSync(
+  writeNew(
     path.join(brainDir, 'contexts.json'),
     JSON.stringify({ version: 1, sessions: [] }, null, 2) + '\n'
   );
 
   // Create review-queue.json
-  fs.writeFileSync(
+  writeNew(
     path.join(brainDir, 'review-queue.json'),
     JSON.stringify({ version: 1, items: [] }, null, 2) + '\n'
   );
 
   // Create _archived/index.json
-  fs.writeFileSync(
+  writeNew(
     path.join(brainDir, '_archived', 'index.json'),
     JSON.stringify({ version: 1, archived_count: 0, memories: {} }, null, 2) + '\n'
   );
 
   // Create search-index.json (TF-IDF)
-  fs.writeFileSync(
+  writeNew(
     path.join(brainDir, 'search-index.json'),
     JSON.stringify({ version: 1, doc_count: 0, documents: {}, df: {} }, null, 2) + '\n'
   );
@@ -631,7 +651,7 @@ function initializeBrain(overrideBase) {
       memory_count: 0,
       subcategories: [],
     };
-    fs.writeFileSync(
+    writeNew(
       path.join(brainDir, cat, '_meta.json'),
       JSON.stringify(meta, null, 2) + '\n'
     );
@@ -649,11 +669,17 @@ function initializeBrain(overrideBase) {
       memory_count: 0,
       subcategories: [],
     };
-    fs.writeFileSync(
+    writeNew(
       path.join(brainDir, special, '_meta.json'),
       JSON.stringify(meta, null, 2) + '\n'
     );
   }
+
+  // Last, because this file marks a complete brain.
+  writeNew(
+    path.join(brainDir, 'index.json'),
+    JSON.stringify(index, null, 2) + '\n'
+  );
 
   return { alreadyExists: false, brainDir };
 }

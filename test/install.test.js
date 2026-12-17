@@ -399,26 +399,59 @@ describe('initializeBrain', () => {
     assert.ok(archived.description.includes('recovery'));
   });
 
-  it('returns alreadyExists: true if .brain already exists', () => {
-    fs.mkdirSync(path.join(tmpDir, '.brain'), { recursive: true });
+  it('leaves a complete brain alone', () => {
+    const { brainDir } = initializeBrain(tmpDir);
+    const index = path.join(brainDir, 'index.json');
+    fs.writeFileSync(index, '{"version":2,"memories":{"m":{}}}');
 
-    const result = initializeBrain(tmpDir);
-
-    assert.equal(result.alreadyExists, true);
+    assert.equal(initializeBrain(tmpDir).alreadyExists, true);
+    assert.equal(fs.readFileSync(index, 'utf8'), '{"version":2,"memories":{"m":{}}}');
   });
 
-  it('does not overwrite existing .brain directory', () => {
-    // Create existing brain with custom content
+  it('completes a half-made brain without overwriting what is there', () => {
+    // What a session-end hook leaves behind when it runs before any install.
     const brainDir = path.join(tmpDir, '.brain');
     fs.mkdirSync(brainDir, { recursive: true });
-    fs.writeFileSync(path.join(brainDir, 'custom.txt'), 'do not delete');
+    fs.writeFileSync(path.join(brainDir, 'contexts.json'), '[{"session_id":"s"}]');
 
-    initializeBrain(tmpDir);
+    assert.equal(initializeBrain(tmpDir).alreadyExists, false);
+    assert.ok(fs.existsSync(path.join(brainDir, 'index.json')));
+    assert.equal(fs.readFileSync(path.join(brainDir, 'contexts.json'), 'utf8'), '[{"session_id":"s"}]');
+  });
 
-    // Custom file should still exist
-    assert.ok(fs.existsSync(path.join(brainDir, 'custom.txt')));
-    // Should NOT have created index.json since brain already existed
-    assert.ok(!fs.existsSync(path.join(brainDir, 'index.json')));
+  it('never puts an empty index over existing memories or a sync connection', () => {
+    for (const entry of ['personal/tea.md', '.cloud/config.json', '.sync/config.json']) {
+      const base = fs.mkdtempSync(path.join(tmpDir, 'case-'));
+      const file = path.join(base, '.brain', entry);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, 'x');
+
+      assert.equal(initializeBrain(base).needsRecovery, true, entry);
+      assert.ok(!fs.existsSync(path.join(base, '.brain', 'index.json')), entry);
+    }
+  });
+
+  it('brain init creates a brain that can store, and is harmless to repeat', () => {
+    const brainDir = path.join(tmpDir, 'fresh');
+    const { spawnSync } = require('child_process');
+    const run = (args, input = '') => spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'brain.js'), ...args],
+      { encoding: 'utf8', input, env: { ...process.env, HOME: tmpDir, USERPROFILE: tmpDir, BRAIN_DIR: brainDir } });
+
+    const first = run(['init']);
+    assert.equal(first.status, 0, first.stderr);
+    assert.match(first.stdout, /Created your brain at/);
+    const saved = run(['memorize'], JSON.stringify({ memories: [{ title: 'Tea', type: 'preference', path: 'personal/tea.md', content: 'Green tea.' }] }));
+    assert.equal(saved.status, 0, saved.stderr);
+    const again = run(['init']);
+    assert.equal(again.status, 0);
+    assert.match(again.stdout, /already exists/);
+    assert.match(run(['recall', 'tea']).stdout, /"Tea"/);
+
+    fs.rmSync(path.join(brainDir, 'index.json'));
+    const broken = run(['init']);
+    assert.equal(broken.status, 1);
+    assert.match(broken.stderr, /nothing was changed/);
+    assert.equal(run(['init', '--claude']).status, 1);
   });
 });
 

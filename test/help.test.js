@@ -8,7 +8,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const BIN = path.join(__dirname, '..', 'bin');
-const COMMANDS = ['install', 'update', 'uninstall', '--claude', 'recall', 'read-memory', 'reinforce', 'supersede', 'memorize', 'cloud',
+const COMMANDS = ['init', 'install', 'update', 'uninstall', '--claude', 'recall', 'read-memory', 'reinforce', 'supersede', 'memorize', 'cloud',
   'cloud sync', 'cloud push --force', 'cloud pull --overwrite', 'cloud logout', 'cloud login', 'cloud auto on', 'session-start', 'pin', 'unpin',
   'forget', 'skill add', 'import', 'audit --apply', 'verify approve', 'restore --to x', 'episodes ingest', 'keys sign-existing', 'port export', 'review',
   'uninstall --delete-data'];

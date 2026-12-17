@@ -27,13 +27,13 @@ global `~/.brain/` directory shared across all your AI agents.
 
 ```bash
 npm install -g brain-memory          # the brain CLI (prerequisite)
-brain install                        # first time only: creates ~/.brain
+brain init                           # first time only: creates ~/.brain
 openclaw plugins install openclaw-brain-memory
 openclaw plugins enable brain-memory # makes it the active memory plugin
 ```
 
-`brain install` asks which coding agent to set up. OpenClaw is not in that
-list; pick any agent you use. Skip this step if `~/.brain` already exists.
+`brain init` needs brain-memory 0.13 or later and changes nothing if `~/.brain`
+already exists.
 
 Without the `enable` step OpenClaw keeps using its built-in memory. Restart the
 Gateway afterwards. The resulting `~/.openclaw/openclaw.json`:

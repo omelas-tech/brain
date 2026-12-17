@@ -222,7 +222,10 @@ async function runInstall(flags) {
     // Initialize .brain if requested
     if (initBrain.trim().toLowerCase() !== 'n') {
       const result = initializeBrain();
-      if (result.alreadyExists) {
+      if (result.needsRecovery) {
+        console.log(`\n    ⚠ ${result.brainDir} has no index.json, so memories can't be read or saved yet.`);
+        console.log('      Nothing was changed there. Run `brain init` for what to do.');
+      } else if (result.alreadyExists) {
         console.log('\n    ~/.brain/ already exists, skipping initialization.');
       } else {
         console.log('\n    ~/.brain/ initialized successfully.');

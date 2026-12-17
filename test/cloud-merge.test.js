@@ -1470,7 +1470,7 @@ describe('sync: devices and a chat app sharing one brain', () => {
     assert.equal(backups(laptop).length, 1);
 
     // Remove the trap and the same sync goes through.
-    fs.rmSync(path.join(laptop, 'personal'));
+    fs.unlinkSync(path.join(laptop, 'personal'));
     const result = await cloud.sync(laptop);
     assert.equal(result.report.from_cloud_new, 2);
     assert.deepEqual(ids(laptop), ['mem_a', 'mem_first', 'mem_trap']);

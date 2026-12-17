@@ -132,7 +132,7 @@ plugin explicitly instead of using the auto-discovery directory:
 ## Troubleshooting
 
 **No context block at session start** — the aggregator returns an empty
-payload until `~/.brain/index.json` exists. Run the brain-memory installer
+payload until `~/.brain/index.json` exists. Run `brain init`
 or store a first memory with `brain memorize`. Then start a new session —
 injection happens once, on the first message.
 

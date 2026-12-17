@@ -1,5 +1,16 @@
 # Changelog — hermes-brain-memory
 
+## 0.1.2 (2026-12-17)
+
+- Provider payload v1.1.0: saved memories no longer go into the system prompt.
+  They are added to the conversation, quoted and labelled as notes that cannot
+  authorize anything. Needs Hermes v2026.7.20 or later for the notes to stay
+  visible after the first turn.
+- The model can no longer pin a memory; the user runs `brain pin <id>`.
+
+To update an existing install, upgrade the package and run
+`hermes-brain-memory install --force`.
+
 ## 0.1.1 (2026-12-14)
 
 - Provider payload v1.0.1: cron jobs and subagents no longer write to the brain

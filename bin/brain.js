@@ -10,6 +10,7 @@
  *
  * Usage:
  *   brain                            Interactive installer (also: brain install)
+ *   brain init                       Create an empty brain, without setting up an agent
  *   brain install|update|uninstall [flags]
  *   brain --claude --global          Installer flags alone also install (non-interactive)
  *   brain recall "<query>" [--project P] [--task T] [--top N] [--context] [--reindex]
@@ -26,6 +27,7 @@ const VERSION = require('../package.json').version;
 // Subcommands whose modules read process.argv.slice(2) directly. We strip the
 // leading subcommand token, then require the module (which executes on load).
 const DELEGATED = {
+  init: 'init.js',
   recall: 'recall.js',
   'read-memory': 'read-memory.js',
   reinforce: 'reinforce.js',
@@ -129,6 +131,8 @@ Sync
                               Roll the whole brain back to a restore point
 
 Setup
+  init                        Create an empty brain only, for OpenClaw, Hermes and other
+                              hosts with their own plugin
   install                     Interactive installer (default when no command)
   install --claude --global [--yes]
                               Non-interactive: name the runtime(s) and scope

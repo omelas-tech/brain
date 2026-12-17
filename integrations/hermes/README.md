@@ -102,7 +102,7 @@ Recall and memorize tools are served remotely against your synced brain. Best fo
 | Symptom | Fix |
 |---|---|
 | `brain CLI not found` in logs | `npm install -g brain-memory`; if Hermes runs from a GUI/daemon that misses your shell PATH, set `brain_bin` (or `BRAIN_BIN`) to the absolute path (`which brain`) |
-| Empty session-start block | `~/.brain/index.json` missing — run the brain-memory installer once, or store a first memory |
+| Empty session-start block | `~/.brain/index.json` missing — run `brain init` once |
 | `brain` works in terminal but not in Hermes | Node version managers (nvm, fnm) only patch interactive shells — point `brain_bin` at the absolute binary path |
 | Provider not listed in `hermes memory setup` | Plugin must live at `~/.hermes/plugins/brain/` (directory name `brain`) with `__init__.py` and `plugin.yaml` present |
 | Another provider already active | Only one external provider can hold the slot — use install option B alongside it, or `hermes memory off` first |

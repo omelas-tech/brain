@@ -140,7 +140,7 @@ internal `brain` call is capped at 10 s. Hooks never write outside
 ## Troubleshooting
 
 **No context block at session start** — the aggregator returns an empty
-payload until `~/.brain/index.json` exists. Run the brain-memory installer or
+payload until `~/.brain/index.json` exists. Run `brain init` or
 store a first memory with `brain memorize`. Also confirm the plugin is
 active: `copilot plugin list`.
 

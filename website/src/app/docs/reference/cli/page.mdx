@@ -5,7 +5,7 @@ import { docMeta } from "@/lib/docs";
 export const metadata = docMeta("/docs/reference/cli", {
   title: "brain CLI Reference: Commands & Options - Brain Memory",
   description:
-    "The brain CLI commands that have no slash command: supersede, review, audit, keys, episodes, port, restore, session-start, reinforce, unpin and cloud.",
+    "The brain CLI commands that have no slash command: init, supersede, review, audit, keys, episodes, port, restore, session-start, reinforce, unpin and cloud.",
   category: "Reference",
   order: 28,
 });
@@ -15,6 +15,16 @@ export const metadata = docMeta("/docs/reference/cli", {
 The `brain` CLI is what the slash commands call. This page covers the commands that have no slash-command page of their own. The others are documented with their slash command: [`recall`](/docs/commands/remember/), [`memorize`](/docs/commands/memorize/), [`pin`](/docs/commands/pin/), [`skill`](/docs/commands/skill/), [`verify`](/docs/commands/verify/) and [`import`](/docs/commands/import/).
 
 Run `brain --help` for the full list. Every command reads the brain at `~/.brain/`, or at `$BRAIN_DIR` when that is set. Unless noted, output is JSON.
+
+## init
+
+Creates an empty brain without setting up a coding agent. Use it when your agent brings its own Brain Memory plugin, such as OpenClaw or Hermes. For Claude Code, Codex and the other supported agents, `brain install` creates the brain as well.
+
+```bash
+brain init
+```
+
+It prints plain text, never overwrites anything, and can be run again safely. If the folder holds memories or a sync connection but has no `index.json`, it changes nothing and exits with an error, because an empty index would hide those memories.
 
 ## supersede
 

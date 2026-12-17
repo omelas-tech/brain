@@ -574,7 +574,7 @@ def test_memorize_no_sync_by_default(env):
 
 
 # ---------------------------------------------------------------------------
-# system_prompt_block(): session-start formatting and token-budget respect
+# prefetch(): session-start formatting and token-budget respect
 # ---------------------------------------------------------------------------
 
 
@@ -624,7 +624,7 @@ def test_session_start_status_line_and_sections(env):
     env.fake_run.responses["session-start"] = json.dumps(_session_start_payload())
     provider = env.make_provider()
 
-    block = provider.system_prompt_block()
+    block = provider.prefetch("plan my week")
 
     assert "◉ Brain active — 42 memories (3 in project context)" in block
     assert "📋 3 memories due for review" in block
@@ -637,7 +637,9 @@ def test_session_start_status_line_and_sections(env):
     assert "meal-prep" in block
     # Context-recall titles
     assert "Recalled memory number 0" in block
-    # Memorize guidance (personal-assistant flavored)
+    # Memorize guidance (personal-assistant flavored) is the static part.
+    block = provider.system_prompt_block()
+    assert "metric units" not in block
     assert "brain_memorize" in block
     assert "brain_recall" in block
     assert "professional/" in block
@@ -647,7 +649,7 @@ def test_session_start_status_line_and_sections(env):
 def test_session_start_cli_invocation_shape(env):
     env.fake_run.responses["session-start"] = json.dumps(_session_start_payload())
     provider = env.make_provider()
-    provider.system_prompt_block()
+    provider.prefetch("plan my week")
 
     calls = env.fake_run.calls_for("session-start")
     assert len(calls) == 1
@@ -661,7 +663,7 @@ def test_session_start_cli_invocation_shape(env):
 def test_session_start_project_config_used(env):
     env.fake_run.responses["session-start"] = json.dumps(_session_start_payload())
     provider = env.make_provider(project="life-admin")
-    provider.system_prompt_block()
+    provider.prefetch("plan my week")
     argv, _ = env.fake_run.calls_for("session-start")[0]
     assert "life-admin" in argv
 
@@ -669,26 +671,25 @@ def test_session_start_project_config_used(env):
 def test_session_start_non_json_output_degrades_to_empty(env):
     env.fake_run.responses["session-start"] = "boom, not json"
     provider = env.make_provider()
-    assert provider.system_prompt_block() == ""
+    assert provider.prefetch("plan my week") == ""
 
 
 def test_session_start_empty_payload_still_renders_status_and_guidance(env):
     env.fake_run.responses["session-start"] = json.dumps({"memory_count": 0})
     provider = env.make_provider()
-    block = provider.system_prompt_block()
+    block = provider.prefetch("plan my week")
     assert "◉ Brain active — 0 memories (0 in project context)" in block
-    assert "brain_memorize" in block
+    assert "brain_memorize" in provider.system_prompt_block()
 
 
 def test_session_start_tiny_budget_drops_optional_sections_keeps_essentials(env):
     payload = _session_start_payload(recall_count=60, budget=150)
     env.fake_run.responses["session-start"] = json.dumps(payload)
     provider = env.make_provider()
-    block = provider.system_prompt_block()
+    block = provider.prefetch("plan my week")
 
     # Essentials survive.
     assert "◉ Brain active — 42 memories (60 in project context)" in block
-    assert "brain_memorize" in block
     # A 150-token budget cannot fit optional sections at all.
     assert "Relevant past memories" not in block
     assert "Recalled memory number 59" not in block
@@ -698,7 +699,7 @@ def test_session_start_large_budget_includes_everything(env):
     payload = _session_start_payload(recall_count=60, budget=8000)
     env.fake_run.responses["session-start"] = json.dumps(payload)
     provider = env.make_provider()
-    block = provider.system_prompt_block()
+    block = provider.prefetch("plan my week")
     assert "Recalled memory number 59" in block
 
 
@@ -707,9 +708,10 @@ def test_session_start_budget_bounds_output_size(env):
     large = _session_start_payload(recall_count=60, budget=8000)
     env.fake_run.responses["session-start"] = json.dumps(small)
     provider = env.make_provider()
-    small_block = provider.system_prompt_block()
+    small_block = provider.prefetch("plan my week")
     env.fake_run.responses["session-start"] = json.dumps(large)
-    large_block = provider.system_prompt_block()
+    provider = env.make_provider()
+    large_block = provider.prefetch("plan my week")
 
     assert len(small_block) < len(large_block)
     # Optional content is capped by the budget: everything beyond the
@@ -905,7 +907,7 @@ def test_cli_nonzero_exit_degrades(env, monkeypatch):
 
     monkeypatch.setattr(brain_module.subprocess, "run", _fail)
     provider = env.make_provider()
-    assert provider.system_prompt_block() == ""
+    assert provider.prefetch("plan my week") == ""
     assert "No memories matched" in provider.handle_tool_call("brain_recall", {"query": "x"})
 
 
@@ -915,7 +917,7 @@ def test_cli_timeout_degrades(env, monkeypatch):
 
     monkeypatch.setattr(brain_module.subprocess, "run", _timeout)
     provider = env.make_provider()
-    assert provider.system_prompt_block() == ""
+    assert provider.prefetch("plan my week") == ""
     assert provider.prefetch("x") == ""
 
 
@@ -923,7 +925,7 @@ def test_cli_binary_vanishes_after_initialize(env, monkeypatch):
     # which() succeeds but exec fails — e.g. binary removed mid-session.
     monkeypatch.setattr(brain_module.subprocess, "run", _raise_file_not_found)
     provider = env.make_provider()
-    assert provider.system_prompt_block() == ""
+    assert provider.prefetch("plan my week") == ""
     out = provider.handle_tool_call("brain_reinforce", {"ids": ["mem_a"]})
     assert "brain error" in out
 

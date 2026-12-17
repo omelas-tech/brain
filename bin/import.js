@@ -86,7 +86,7 @@ function main(argv = process.argv.slice(2)) {
   // digest it has nowhere to write.
   const brainDir = getBrainDir();
   if (!fs.existsSync(path.join(brainDir, 'index.json'))) {
-    console.error(JSON.stringify({ error: 'Brain not initialized. Run `brain install` first.' }));
+    console.error(JSON.stringify({ error: 'Brain not initialized. Run `brain init` first.' }));
     process.exit(1);
   }
 

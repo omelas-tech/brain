@@ -12,11 +12,11 @@ and **Node.js ≥ 22.19** — OpenClaw 2026.6+ refuses to start on older Node
 
 ```bash
 npm install -g brain-memory
-brain install                        # first time only: creates ~/.brain
+brain init                           # first time only: creates ~/.brain
 ```
 
-`brain install` asks which coding agent to set up. OpenClaw is not in that
-list; pick any agent you use. Skip this step if `~/.brain` already exists.
+`brain init` needs brain-memory 0.13 or later and changes nothing if `~/.brain`
+already exists.
 
 ## Install paths (pick one)
 
@@ -167,7 +167,7 @@ injection is hook-based and unaffected.
 `openclaw plugins list` to confirm the active memory plugin.
 
 **Empty session context block** — the aggregator returns an empty payload
-until `~/.brain/index.json` exists. Run the brain-memory installer, or store a
+until `~/.brain/index.json` exists. Run `brain init`, or store a
 first memory with `brain memorize`.
 
 **Recall works but nothing is ever stored** — capture is model-driven by

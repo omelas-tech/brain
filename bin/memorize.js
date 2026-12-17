@@ -548,7 +548,7 @@ async function main() {
 
   // Validate brain exists
   if (!fs.existsSync(path.join(brainDir, 'index.json'))) {
-    console.error(JSON.stringify({ error: `Brain not initialized. Run brain install first.` }));
+    console.error(JSON.stringify({ error: 'Brain not initialized. Run `brain init` first.' }));
     process.exit(1);
   }
 

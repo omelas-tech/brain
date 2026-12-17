@@ -70,7 +70,7 @@ class TestCliErrors(BrainTestCase):
 
         self.mod.subprocess.run = _fail
         provider = self.make_provider()
-        self.assertEqual(provider.system_prompt_block(), "")
+        self.assertEqual(provider.prefetch("plan my week"), "")
         self.assertIn("No memories matched", provider.handle_tool_call("brain_recall", {"query": "x"}))
 
     def test_timeout_degrades(self):
@@ -81,7 +81,7 @@ class TestCliErrors(BrainTestCase):
 
         self.mod.subprocess.run = _timeout
         provider = self.make_provider()
-        self.assertEqual(provider.system_prompt_block(), "")
+        self.assertEqual(provider.prefetch("plan my week"), "")
         self.assertEqual(provider.prefetch("x"), "")
 
     def test_binary_vanishes_after_initialize(self):
@@ -91,7 +91,7 @@ class TestCliErrors(BrainTestCase):
 
         self.mod.subprocess.run = _raise
         provider = self.make_provider()
-        self.assertEqual(provider.system_prompt_block(), "")
+        self.assertEqual(provider.prefetch("plan my week"), "")
         out = provider.handle_tool_call("brain_reinforce", {"ids": ["mem_a"]})
         self.assertIn("brain error", out)
 

@@ -63,6 +63,8 @@ class TestContextInjection(HookTestCase):
         self.assertIn("Metric units", response["context"])
         self.assertIn("trip-planning", response["context"])
         self.assertIn("Past trip to Rome", response["context"])
+        self.assertTrue(response["context"].startswith(self.mod.NOTES_HEADER))
+        self.assertNotIn("always apply", response["context"])
         argv, kwargs = calls[0]
         self.assertEqual(argv[1:], ["session-start", "--project", "hermes"])
         self.assertEqual(kwargs["env"]["BRAIN_AGENT"], "hermes")

@@ -47,7 +47,7 @@ Only one external memory provider can be active at a time; Hermes' built-in MEMO
 
 | Lifecycle | Behavior |
 |---|---|
-| Session start | Injects a budget-bounded context block from `brain session-start`: status line, pinned facts, procedural-skills index, relevant memory titles, memorize guidance |
+| First turn | Adds the session notes to the conversation as quoted reference data, never to the system prompt: status line, pinned facts, procedural-skills index, relevant memory titles. Repeated after a compression or session switch |
 | Pre-turn | Prefetches relevant memories for the user's message (background thread, non-blocking) |
 | Tools | `brain_recall` (deterministic recall + full bodies + auto-reinforce), `brain_memorize` (validated store), `brain_reinforce` (spaced reinforcement by ID) |
 | Pre-compression | Reminds the model to store un-memorized notable content before context is discarded |
