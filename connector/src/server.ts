@@ -17,6 +17,7 @@ import { recall, attachContent, status, review, warmEngine, stopEngine } from ".
 import { inheritedListener, drainOnSignal, trackInflight, notWaitedFor } from "./lifecycle.js";
 import {
   authenticate,
+  bearerToken,
   refusal,
   hasScope,
   protectedResourceMetadata,
@@ -945,12 +946,18 @@ export function createApp() {
 
   // MCP endpoint — OAuth resource server. Bearer required on every request.
   app.post("/mcp", async (req: Request, res: Response) => {
-    const session = authenticate(req.headers["authorization"]);
+    const authorization = req.headers.authorization;
+    const session = authenticate(authorization);
     if (!session) {
-      console.log(`[connector] refused ${refusal(req.headers["authorization"])} app=${clientApp(req.headers["user-agent"])}`);
+      console.log(`[connector] refused ${refusal(authorization)} app=${clientApp(req.headers["user-agent"])}`);
+      // A client discovering the server has no bearer token to refresh (RFC 6750 §3.1).
+      if (!bearerToken(authorization)?.trim()) {
+        res.status(401).set("WWW-Authenticate", wwwAuthenticate(issuerOf(req))).end();
+        return;
+      }
       res
         .status(401)
-        .set("WWW-Authenticate", wwwAuthenticate(issuerOf(req), "missing or invalid token", "invalid_token"))
+        .set("WWW-Authenticate", wwwAuthenticate(issuerOf(req), "invalid token", "invalid_token"))
         .json({ error: "invalid_token" });
       return;
     }

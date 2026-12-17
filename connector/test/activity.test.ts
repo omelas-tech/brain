@@ -118,6 +118,16 @@ async function main() {
         headers: { "Content-Type": "application/json", "User-Agent": "Cursor/1.0.0", ...(authorization ? { Authorization: authorization } : {}) },
       });
       assert.equal(res.status, 401);
+      const challenge = res.headers.get("www-authenticate") ?? "";
+      assert.ok(challenge.startsWith(`Bearer resource_metadata="http://localhost:${port}/.well-known/oauth-protected-resource"`));
+      if (authorization?.startsWith("Bearer ")) {
+        assert.match(challenge, /error="invalid_token"/);
+        assert.deepEqual(await res.json(), { error: "invalid_token" });
+      } else {
+        // RFC 6750 §3.1: discovery is a challenge, not a rejected access token.
+        assert.doesNotMatch(challenge, /error(?:_description)?=/);
+        assert.equal(await res.text(), "");
+      }
       const lines = logged.filter((l) => l.startsWith("[connector] refused "));
       assert.equal(lines.length, 1);
       return lines[0].replace("[connector] refused ", "");

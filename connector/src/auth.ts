@@ -57,9 +57,13 @@ export function sweepExpiredTokens(now = Date.now()): string[] {
   return orphaned;
 }
 
+export function bearerToken(authHeader: string | undefined): string | undefined {
+  return authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : undefined;
+}
+
 /** Resolve a Bearer token to a live session, or null. */
 export function authenticate(authHeader: string | undefined): Session | null {
-  const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
+  const token = bearerToken(authHeader);
   if (!token) return null;
   const s = getSession(token);
   if (!s || s.revoked || s.exp < Date.now()) return null;
@@ -72,7 +76,7 @@ export function authenticate(authHeader: string | undefined): Session | null {
  * "unknown" means a key we never issued or no longer remember. Never the key itself.
  */
 export function refusal(authHeader: string | undefined): string {
-  const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  const token = bearerToken(authHeader)?.trim();
   if (!token) return authHeader ? "not-a-bearer-key" : "no-key";
   const end = endedSession(token);
   return end ? `${end.reason} ${end.userId}` : "unknown-key";
@@ -99,11 +103,12 @@ export function protectedResourceMetadata(issuer: string) {
 
 /**
  * The WWW-Authenticate value for a 401/403 (points clients at the PRM, RFC 9728).
+ * Omit error details for initial discovery (RFC 6750 §3.1).
  * `error` is the RFC 6750 error code (`invalid_token` / `insufficient_scope`);
  * `description` is the human-readable detail. A machine-readable `error` lets
  * clients distinguish "re-auth" from "wrong scope" instead of guessing.
  */
-export function wwwAuthenticate(issuer: string, description?: string, error = "invalid_token"): string {
+export function wwwAuthenticate(issuer: string, description?: string, error?: "invalid_token" | "insufficient_scope"): string {
   const prm = `${issuer}/.well-known/oauth-protected-resource`;
   const parts = [`Bearer resource_metadata="${prm}"`];
   if (error) parts.push(`error="${error}"`);
