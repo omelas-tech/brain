@@ -38,6 +38,14 @@ What you get:
   aggregator and appends the context block (pinned facts, memories relevant
   to the current project, procedural-skills index) to that message. One
   injection per session; subagent sessions are skipped.
+- **Recall on every message** (`chat.message` hook) — the plugin runs
+  `brain recall` on what you typed and appends the memories that match,
+  each with its receipt and a short excerpt, quoted as data. Unrelated
+  messages match nothing and add nothing; short replies and bare slash
+  commands are skipped. `prompt_recall_top` (default 3) and
+  `prompt_recall_budget_tokens` (default 600) in `~/.brain/config.json`
+  bound it, and `0` switches it off. Excerpts need brain-memory 0.14 or
+  later; with an older CLI you get the receipts only.
 - **Session tracking** (`event` hook) — on `session.idle` /
   `session.deleted` the plugin upserts one session-boundary entry per
   session into `~/.brain/contexts.json` (newest 100 kept), feeding
@@ -51,9 +59,13 @@ The plugin is dependency-free, spawns the `brain` CLI via argv arrays only
 
 ### 2. Slash commands
 
-Port of the brain command set as Kilo workflows. Copy into a commands
-directory and invoke as `/brain-remember`, `/brain-memorize`,
-`/brain-status`:
+`brain --kilo` already installs the full command set, typed as
+`/brain/remember`, `/brain/memorize`, `/brain/status` and so on. If you ran
+it, skip this step, or you get the three commands below a second time.
+
+Without the installer, this is a port of the core commands as Kilo
+workflows. Copy into a commands directory and invoke as `/brain-remember`,
+`/brain-memorize`, `/brain-status`:
 
 ```bash
 # global:
@@ -95,6 +107,11 @@ automatically on first connect. The connector accepts only the tokens it
 issues through that sign-in: a static Brain Cloud token in a header is refused.
 
 Your brain lives in Brain Cloud; nothing to install or sync locally.
+
+## OpenCode
+
+Kilo v7 is built on OpenCode and the two share one plugin interface, so the
+same file works in OpenCode. See [integrations/opencode](../opencode/).
 
 ## How it composes with Kilo's own context features
 

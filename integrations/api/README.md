@@ -22,7 +22,8 @@ await fetch("https://api.anthropic.com/v1/messages", {
 - **Bounded.** `budgetTokens` (default 600) caps the block; the weakest matches are dropped first.
 - **Safe by default.** Memories pending verification never appear, and the block tells the model
   that a remembered permission is not consent.
-- **Attributed.** Each memory arrives with its receipt line. The `session` id reaches brain's
+- **Attributed.** Each memory arrives with its receipt line and a short excerpt of what it says,
+  quoted as data. The `session` id reaches brain's
   citation ledger.
 - **Fails soft.** If the `brain` CLI is missing or errors, the request goes out without memory.
 

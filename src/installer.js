@@ -61,6 +61,8 @@ const RUNTIMES = {
   },
   opencode: {
     name: 'OpenCode',
+    // Commands in a subfolder are invoked as /brain/remember here, not /brain:remember.
+    commandSeparator: '/',
     globalDir: path.join(os.homedir(), '.config', 'opencode'),
     localDir: '.opencode',
     commandsSubdir: 'commands',
@@ -90,6 +92,8 @@ const RUNTIMES = {
   },
   kilo: {
     name: 'Kilo',
+    // Commands in a subfolder are invoked as /brain/remember here, not /brain:remember.
+    commandSeparator: '/',
     globalDir: path.join(os.homedir(), '.config', 'kilo'),
     localDir: '.kilo',
     commandsSubdir: 'commands',
@@ -459,6 +463,32 @@ function removeCommands(targetDir, config, scope = 'global') {
   return removed;
 }
 
+/**
+ * Other runtimes that are still installed in this scope and read the same
+ * skills folder. A runtime counts as installed by its own prompt section or
+ * hooks, because the shared skills alone do not say whose they are.
+ */
+function runtimesSharingSkills(runtime, scope) {
+  const dest = path.resolve(skillsDestFor(RUNTIMES[runtime], scope));
+  return Object.entries(RUNTIMES)
+    .filter(([name, other]) => name !== runtime && other.commandStyle === 'skills' &&
+      path.resolve(skillsDestFor(other, scope)) === dest)
+    .filter(([, other]) => {
+      const promptPath = path.join(scope === 'global' ? other.globalDir : '.', promptFileFor(other, scope));
+      const sameFile = path.resolve(promptPath) ===
+        path.resolve(path.join(scope === 'global' ? RUNTIMES[runtime].globalDir : '.', promptFileFor(RUNTIMES[runtime], scope)));
+      let promptFound = false;
+      // A prompt file both runtimes write (the project's AGENTS.md) is about to be cleared with this one.
+      if (!sameFile && fs.existsSync(promptPath)) {
+        const content = fs.readFileSync(promptPath, 'utf-8');
+        promptFound = content.includes(BRAIN_MARKER_START) && content.includes(BRAIN_MARKER_END);
+      }
+      const hooksFile = hooksFileFor(other, scope);
+      return promptFound || (Boolean(hooksFile) && hooksInstalled(hooksFile));
+    })
+    .map(([name]) => name);
+}
+
 function uninstallForRuntime(runtime, scope) {
   if (!Object.keys(RUNTIMES).includes(runtime)) {
     throw new Error(`Unknown runtime: ${runtime}. Valid: ${Object.keys(RUNTIMES).join(', ')}`);
@@ -471,7 +501,10 @@ function uninstallForRuntime(runtime, scope) {
   const promptTarget = scope === 'global' ? config.globalDir : '.';
   const promptPath = path.join(promptTarget, promptFileFor(config, scope));
 
-  const removedCommands = removeCommands(targetDir, config, scope);
+  // Codex and Copilot read the same skills folder. While the other one is
+  // still set up, the skills stay: removing them here would break it.
+  const skillsSharedWith = config.commandStyle === 'skills' ? runtimesSharingSkills(runtime, scope) : [];
+  const removedCommands = skillsSharedWith.length ? [] : removeCommands(targetDir, config, scope);
   const promptResult = removePromptSection(promptPath);
   const hooksFile = hooksFileFor(config, scope);
   const hooksResult = hooksFile ? uninstallHooks(hooksFile) : undefined;
@@ -484,7 +517,18 @@ function uninstallForRuntime(runtime, scope) {
     );
   }
 
-  return { removedCommands, promptResult, promptRegistration, hooksResult };
+  return { removedCommands, promptResult, promptRegistration, hooksResult, skillsSharedWith };
+}
+
+/** Rewrite `/brain:name` in copied command files to the form this host invokes, e.g. `/brain/name`. */
+function renameCommandReferences(dir, separator) {
+  for (const file of fs.readdirSync(dir)) {
+    if (!file.endsWith('.md')) continue;
+    const full = path.join(dir, file);
+    const text = fs.readFileSync(full, 'utf-8');
+    const next = text.replace(/\/brain:(?=[a-z])/g, `/brain${separator}`);
+    if (next !== text) fs.writeFileSync(full, next);
+  }
 }
 
 function installForRuntime(runtime, scope) {
@@ -518,6 +562,7 @@ function installForRuntime(runtime, scope) {
     // the whole dir as one skill and hides every /brain:* command.
     fs.rmSync(commandsDest, { recursive: true, force: true });
     copyDir(commandsSrc, commandsDest);
+    if (config.commandSeparator) renameCommandReferences(commandsDest, config.commandSeparator);
   }
 
   const promptTarget = scope === 'global' ? config.globalDir : '.';

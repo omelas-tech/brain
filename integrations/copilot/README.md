@@ -102,7 +102,7 @@ pluggable, and Brain Memory does not replace it — the two layer cleanly:
 | | Copilot built-in memory | Brain Memory |
 |---|---|---|
 | Scope | Per repository | Global — every project, all life domains (professional, personal, social, family) |
-| Agents | Copilot only | Shared across Copilot, Claude Code, Codex, Gemini, OpenClaw, … |
+| Agents | Copilot only | Shared across Copilot, Claude Code, Codex, OpenCode, OpenClaw, … |
 | Model | Managed by Copilot | Human-readable Markdown + deterministic scoring (strength, decay, salience, spreading activation) |
 | Portability | Tied to Copilot | Git remote / export-import / Brain Cloud sync, optional AES-256-GCM encryption |
 
@@ -122,6 +122,9 @@ conventions — between machines and tools.
   topics, memories created/recalled, the "worth memorizing?" nudge — comes
   from the skills and the optional instructions block, where the model itself
   wraps up the session.
+- There is **no per-message recall** in Copilot CLI. Copilot drops the output of a plugin's
+  `userPromptSubmitted` hook, so a plugin cannot add context to a later message. Memory arrives at
+  session start, and after that through the `brain-remember` skill.
 - Hooks are fail-soft: missing `brain` binary logs one stderr warning and the
   hook exits 0 with `{}`. A brain-memory problem never blocks your session.
 

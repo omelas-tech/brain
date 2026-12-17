@@ -11,7 +11,8 @@ check fails when the audit finds either of these:
 - memories it would quarantine: write bursts, co-tagged low-trust cliques, quietly reinforced
   low-trust memories;
 - **permission claims** ("pre-approved", "no need to confirm") that were never backed by your own
-  words.
+  words. This includes claims already held for review: the check stays red until you approve or
+  reject them with `brain verify`.
 
 To use it, copy the file to `.github/workflows/brain-audit.yml` in the sync repository.
 It only works with unencrypted sync, because with encryption on the repository holds ciphertext.

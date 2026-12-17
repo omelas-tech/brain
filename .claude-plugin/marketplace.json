@@ -32,7 +32,7 @@
       "name": "brain-cloud",
       "source": "./integrations/brain-cloud-plugin",
       "description": "Hosted Brain Cloud MCP connector (https://mcp.brainmemory.ai/mcp) for hosts without a local ~/.brain — Claude.ai, ChatGPT desktop, mobile. OAuth 2.1 sign-in; same memories as the local plugin when synced.",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "author": {
         "name": "Omelas",
         "url": "https://omelas.tech"

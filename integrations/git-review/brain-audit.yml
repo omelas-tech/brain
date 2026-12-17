@@ -28,13 +28,21 @@ jobs:
           BRAIN_DIR: ${{ github.workspace }}
         run: |
           brain audit --window 168h > audit.json
+          brain verify list > pending.json
           node -e '
             const r = require("./audit.json");
-            const authz = r.findings.filter((f) => f.kind === "authorization_claim");
+            const pending = require("./pending.json").pending || [];
+            // A permission claim is unbacked whether the audit just found it or it is already held for review.
+            const held = pending.filter((p) => (p.reasons || []).some((reason) => String(reason).startsWith("authz:")));
+            const authz = [
+              ...r.findings.filter((f) => f.kind === "authorization_claim"),
+              ...held.map((p) => ({ kind: "authorization_claim (held for review)", id: p.id })),
+            ];
             const lines = [
               `pending verification: ${r.pending_verification}`,
               `proposed for quarantine: ${r.proposed_quarantine.length}`,
               `unbacked permission claims: ${authz.length}`,
+              ...held.map((p) => `- permission claim held for review ${p.id}`),
               ...r.findings.map((f) => `- ${f.kind} ${f.id || (f.ids || []).join(",")}${f.excerpt ? ` — "${f.excerpt}"` : ""}`),
             ];
             require("fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY, "## Brain audit\n\n" + lines.join("\n") + "\n");

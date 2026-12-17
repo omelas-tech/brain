@@ -25,12 +25,14 @@ Together, a local server), and it reads and writes the same `~/.brain` your codi
 ## What it does
 
 - **Recall on every turn.** `withBrainContext()` runs `brain recall` on the new user message and
-  puts the matches in a system message just before it. The block is capped at 600 tokens by
-  default, weakest matches dropped first.
+  puts the matches in a system message just before it: each memory's receipt and a short excerpt
+  of what it says, quoted as data so a saved note cannot pass for an instruction. The block is
+  capped at 600 tokens by default, weakest matches dropped first.
 - **One turn only.** The recall block goes into this request, not into your history. The next turn
   gets a fresh recall instead of a growing pile.
 - **Tools the model can call.** `BRAIN_TOOLS` defines `brain_recall` and `brain_memorize` as
   OpenAI function tools; `runBrainTool()` runs a tool call and returns the `tool` message.
+  `brain_recall` returns the text of the best matches, not only their titles.
 - **Honest provenance.** `brain_memorize` takes an `origin`. Facts taken from tool output or web
   pages are held for your review (`brain verify`) instead of becoming established memory.
 - **Fails soft.** If the `brain` CLI is missing or errors, the request goes out without memory.
@@ -43,7 +45,7 @@ You need Node 18 or later and the `brain` CLI with a brain to read:
 
 ```bash
 npm i -g brain-memory
-brain --claude    # or any installer flag; it creates ~/.brain
+brain init        # creates ~/.brain; skip it if you already have one
 ```
 
 Copy `brain-openai.mjs` from the repository into your app. It has no dependencies.

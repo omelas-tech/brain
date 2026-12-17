@@ -1,7 +1,7 @@
 {
   "name": "brain-cloud",
-  "version": "0.1.0",
-  "description": "Hosted Brain Memory over MCP. Sign in once (OAuth 2.1, Google) and get brain_recall, brain_memorize, brain_verify, brain_pin, brain_unpin, brain_forget, brain_status plus the Memory Inspector.",
+  "version": "0.1.1",
+  "description": "Hosted Brain Memory over MCP. Sign in once (OAuth 2.1, Google) and get brain_recall, brain_memorize, brain_status, brain_review, brain_pending, brain_verify, brain_pin, brain_unpin, brain_forget, brain_use plus the Memory Inspector.",
   "author": { "name": "Omelas", "email": "onur@omelas.tech", "url": "https://omelas.tech" },
   "homepage": "https://brainmemory.ai",
   "repository": "https://github.com/omelas-tech/brain",

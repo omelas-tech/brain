@@ -126,7 +126,7 @@ Prompt-time recall is conservative because it fires on every prompt. It applies 
 The hooks run the engine in-process, fail soft (any error is one stderr line, `{}` on stdout, exit 0), and do nothing when no brain exists. The wrapper tags let [`brain import`](/docs/commands/import/) strip injected context from transcripts, so a recalled memory is never harvested back into a new one.
 
 <Callout type="info">
-  Codex caps hook context at roughly 2,500 tokens, below the default 3,000-token session-start budget. Lower `working_memory_budget_tokens` to about 2,000, or raise Codex's `additionalContextLimit` for the handler.
+  Codex caps hook context at roughly 2,500 tokens. Under Codex the session-start hook therefore limits its memory payload to 1,000 tokens, whatever `working_memory_budget_tokens` says; pinned memories come first.
 </Callout>
 
 ## Primacy & recency ordering

@@ -18,12 +18,12 @@ soft: any error is one stderr line, `{}` on stdout, exit 0.
 
 - **`SessionStart`** → `brain session-start` payload (pinned facts, relevant memories,
   skills index) plus the ambient rules, as `hookSpecificOutput.additionalContext`.
-  Codex caps hook context at ~2,500 tokens; brain's default working-memory budget is
-  3,000, so lower `working_memory_budget_tokens` in `~/.brain/config.json` (2,000 is
-  comfortable) or raise Codex's `additionalContextLimit` for the handler.
+  Codex caps hook context at ~2,500 tokens, so under Codex the hook limits the memory
+  payload to 1,000 tokens (the rules take the rest). Pinned memories come first.
 - **`UserPromptSubmit`** → deterministic recall against the prompt; top
   `prompt_recall_top` (3) memories within `prompt_recall_budget_tokens` (600), with
-  receipts and a short excerpt. Unrelated prompts inject nothing (relevance floor);
+  receipts and a short excerpt. Memory text is quoted as data, so it can neither close
+  the block nor pass for an instruction. Unrelated prompts inject nothing (relevance floor);
   short prompts, slash commands and acknowledgements are skipped. This hook
   reinforces nothing.
 - **`Stop`** → checks every `◉ memory:` receipt in the reply against what brain

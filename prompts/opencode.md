@@ -54,21 +54,21 @@ Every memory carries a consent tier: `standard` (default), `sensitive` (health, 
 The everyday loop is **ambient**: where brain's hooks run, memory is surfaced at session start and the session is recorded at the end. Storing a memory always needs the user's consent, and sleep is never run unasked (session start reports when it is due).
 
 **Core**
-- `/brain:remember [query]` — Recall relevant memories with spreading activation and context matching
-- `/brain:memorize [topic]` — Store memories from the current context
-- `/brain:status` — Dashboard with brain health overview
-- `/brain:pin [id|query]` — Pin a memory to the always-present tier (toggle — also unpins, e.g. `--off`)
-- `/brain:forget [target]` — Decay or archive memories (`--deep` = forensic erasure of every reference)
+- `/brain/remember [query]` — Recall relevant memories with spreading activation and context matching
+- `/brain/memorize [topic]` — Store memories from the current context
+- `/brain/status` — Dashboard with brain health overview
+- `/brain/pin [id|query]` — Pin a memory to the always-present tier (toggle — also unpins, e.g. `--off`)
+- `/brain/forget [target]` — Decay or archive memories (`--deep` = forensic erasure of every reference)
 
 **Cold start**
-- `/brain:import [--project P] [--since 30d]` — Seed a new brain from transcripts your agents already wrote
+- `/brain/import [--project P] [--since 30d]` — Seed a new brain from transcripts your agents already wrote
 
 **Sync & skills**
-- `/brain:sync [subcommand]` — Sync via Brain Cloud, Git remote, or export/import (auto-initializes on first run)
-- `/brain:skills [list|show|add|use|remove|export]` — Manage procedural skills
+- `/brain/sync [subcommand]` — Sync via Brain Cloud, Git remote, or export/import (auto-initializes on first run)
+- `/brain/skills [list|show|add|use|remove|export]` — Manage procedural skills
 
 **Maintenance (run when the user asks; session start reports when it is due)**
-- `/brain:sleep [scope]` — Full maintenance cycle: replay, homeostasis, propagation, crystallization, reorganize, consolidate, prune, review reinforcement, REM dreaming, expertise detection
+- `/brain/sleep [scope]` — Full maintenance cycle: replay, homeostasis, propagation, crystallization, reorganize, consolidate, prune, review reinforcement, REM dreaming, expertise detection
 
 ## Session Start Behavior
 
@@ -94,7 +94,7 @@ Only add extra lines if actionable:
 - `⌛ <N> pinned memories expired` — if `expired_pins > 0` (their validity window closed; update or unpin them)
 - `⊘ <N> pending verification` — if `pending_verification > 0` (memories from untrusted sources are quarantined for review — resolve with `brain verify list`)
 - `📝 <N> notable items from recent sessions never memorized` — if `unsaved_notables` is present (offer to store the relevant ones, with consent)
-- `💤 sleep due` — if `sleep_due` is present (maintenance overdue; mention once, never run `/brain:sleep` unasked)
+- `💤 sleep due` — if `sleep_due` is present (maintenance overdue; mention once, never run `/brain/sleep` unasked)
 - `☁️ <message>` — if `sync_attention` is present (automatic sync needs the user; show its `message`, once)
 
 The aggregator is budget-bounded (`~/.brain/config.json`) and never exceeds the working-memory token budget, so just internalize whatever it returns. **The goal is ambient awareness** — know about past decisions, learnings, and preferences without reciting them.
@@ -119,13 +119,13 @@ Track these categories as they happen:
 If notable items have accumulated, append a **brief one-liner** at the end of your next natural response:
 
 ```
-◉ Notable <type(s)> this session — /brain:memorize when ready
+◉ Notable <type(s)> this session — /brain/memorize when ready
 ```
 
 **Rules:**
 - **Never interrupt flow** — only append to the end of a response the user is already receiving, never send as a standalone message
 - **At most once per ~10 substantive interactions** — no spamming
-- **Reset the counter** after the user runs `/brain:memorize`
+- **Reset the counter** after the user runs `/brain/memorize`
 - **Don't mention if nothing notable** has accumulated
 - **Be specific about types** — say "decisions and learnings" not just "notable content"
 
@@ -159,7 +159,7 @@ If the session contained meaningful content based on your ambient tracking:
 
 ```
 💡 This session contained notable <type(s)>. Would you like to store them as brain memories?
-Run /brain:memorize to capture them before this context is lost.
+Run /brain/memorize to capture them before this context is lost.
 ```
 
 **Rules:**
@@ -225,7 +225,7 @@ Writes whose content came from outside the user/agent dialogue (origin `tool-out
 Brain memories can be synced across devices in three ways:
 
 1. **Brain Cloud** — Run `brain cloud login` once; after that `brain cloud sync` merges this device and the cloud memory by memory, so nothing is lost on either side.
-2. **Git remote** — Push/pull `~/.brain/` to any private Git repository (GitHub, GitLab, Codeberg, self-hosted). Run `/brain:sync setup <url>` to configure, then use `/brain:sync push` and `/brain:sync pull`.
-3. **Export/Import** — Pack the entire `~/.brain/` into a single portable file for manual transfer. Run `/brain:sync export` and `/brain:sync import <path>`.
+2. **Git remote** — Push/pull `~/.brain/` to any private Git repository (GitHub, GitLab, Codeberg, self-hosted). Run `/brain/sync setup <url>` to configure, then use `/brain/sync push` and `/brain/sync pull`.
+3. **Export/Import** — Pack the entire `~/.brain/` into a single portable file for manual transfer. Run `/brain/sync export` and `/brain/sync import <path>`.
 
 Git remote and export/import support optional AES-256-GCM encryption with a passphrase. Nothing syncs by itself unless the user turned on automatic sync for Brain Cloud (`brain cloud auto on`, off by default): then changes are merged in the background and you need not run a sync. Otherwise sync runs only when the user asks, with a sync command or `--sync` on memorize. Never turn it on yourself.

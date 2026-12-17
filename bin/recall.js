@@ -18,6 +18,7 @@
  *   brain recall "doctors visited" --also "dermatologist" --also "ENT appointment"
  *                                              # Several phrasings, one merged ranking
  *   brain recall "auth decisions" --all        # Every match above the floor, titles only
+ *   brain recall "deploy target" --excerpts    # Add a short excerpt of each memory's text
  *
  * Output: JSON array of scored results, sorted by score descending.
  */
@@ -55,6 +56,7 @@ const { envSession, recordSurfaced } = require('../src/surfaced');
 const { parseInstant } = require('../src/temporal');
 const { isSensitiveHidden } = require('../src/sensitivity');
 const { hidesPending } = require('../src/quarantine');
+const { excerptOf: defaultExcerpt } = require('../src/excerpt');
 
 // Minimum relevance (or spreading bonus) for a memory to appear in explicit-
 // query results. Filters the zero/near-zero-relevance memories that would
@@ -123,7 +125,7 @@ function main() {
 
   let results;
   try {
-    results = computeRecall(args);
+    results = computeRecall(args, undefined, args.excerpts ? defaultExcerpt : undefined);
   } catch (err) {
     console.error(JSON.stringify({
       error: `Corrupt index.json in ~/.brain/ — ${err.message}. Fix the JSON manually or restore from sync/backup.`,
@@ -370,6 +372,7 @@ function parseArgs(argv) {
     asKnownOf: null,
     also: [],
     all: false,
+    excerpts: false,
   };
 
   const positional = [];
@@ -405,6 +408,9 @@ function parseArgs(argv) {
         break;
       case '--all':
         args.all = true;
+        break;
+      case '--excerpts':
+        args.excerpts = true;
         break;
       default:
         if (!argv[i].startsWith('--')) {

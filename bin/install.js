@@ -271,7 +271,8 @@ async function runUpdate(flags) {
   let detections = detectInstallations();
 
   // Filter by explicit flags if provided
-  const filterRuntimes = resolveRuntimesFromFlags(flags);
+  // For update and uninstall, --all means every installation found, not the three that `install --all` sets up.
+  const filterRuntimes = flags.has('all') ? [] : resolveRuntimesFromFlags(flags);
   const filterScope = resolveScopeFromFlags(flags);
   if (filterRuntimes.length > 0) {
     detections = detections.filter((d) => filterRuntimes.includes(d.runtime));
@@ -319,7 +320,8 @@ async function runUninstall(flags) {
   let detections = detectInstallations();
 
   // Filter by explicit flags if provided
-  const filterRuntimes = resolveRuntimesFromFlags(flags);
+  // For update and uninstall, --all means every installation found, not the three that `install --all` sets up.
+  const filterRuntimes = flags.has('all') ? [] : resolveRuntimesFromFlags(flags);
   const filterScope = resolveScopeFromFlags(flags);
   if (filterRuntimes.length > 0) {
     detections = detections.filter((d) => filterRuntimes.includes(d.runtime));
@@ -365,7 +367,11 @@ async function runUninstall(flags) {
   console.log('\n  Uninstalling...');
   for (const d of detections) {
     console.log(`\n  Removing ${d.runtimeName} (${d.scope})...`);
-    uninstallForRuntime(d.runtime, d.scope);
+    const result = uninstallForRuntime(d.runtime, d.scope) || {};
+    if (result.skillsSharedWith && result.skillsSharedWith.length) {
+      const names = result.skillsSharedWith.map((r) => RUNTIMES[r].name).join(', ');
+      console.log(`    Kept the brain skills: ${names} uses the same folder.`);
+    }
     console.log('    Done!');
   }
 

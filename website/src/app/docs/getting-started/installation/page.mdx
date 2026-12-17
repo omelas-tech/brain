@@ -135,17 +135,20 @@ brain --kilo --global
 # Antigravity (experimental), global
 brain --antigravity --global
 
-# Core CLIs (Claude Code + Codex + OpenCode), global
+# Claude Code + Codex + OpenCode only, global (the others are added with their own flag)
 brain --all --global
 ```
 
 <Callout type="info">
   For the deepest integrations, layer the dedicated plugins on top: the
   [Copilot CLI plugin](https://github.com/omelas-tech/brain/tree/main/integrations/copilot)
-  (`copilot plugin install omelas-tech/brain:integrations/copilot/plugin`) adds
-  session-start context injection via Copilot's native hooks, and the
-  [Kilo runtime plugin](https://github.com/omelas-tech/brain/tree/main/integrations/kilo)
-  does the same through Kilo's plugin system.
+  (`copilot plugin marketplace add omelas-tech/brain`, then
+  `copilot plugin install brain-memory@brain`) adds session-start context injection via
+  Copilot's native hooks. The
+  [Kilo and OpenCode runtime plugin](https://github.com/omelas-tech/brain/tree/main/integrations/kilo)
+  does the same through their shared plugin system, and also recalls the memories that match
+  each message. In OpenCode and Kilo the commands are typed `/brain/remember`,
+  `/brain/memorize` and so on.
 </Callout>
 
 `brain --codex` also registers Brain's four hooks — `SessionStart`, `UserPromptSubmit`,
@@ -153,9 +156,9 @@ brain --all --global
 and reinforces the memories it cites. The merge is non-destructive (your other hooks
 stay), and Codex asks you to trust them once: run `/hooks` inside Codex. The scripts are
 the same ones the plugin ships and run the engine in-process, so they work without the
-`brain` binary on `PATH`. Codex caps hook context at roughly 2,500 tokens, below Brain's
-default 3,000-token working-memory budget — lower `working_memory_budget_tokens` in
-`~/.brain/config.json` to about 2,000, or raise Codex's `additionalContextLimit`. See
+`brain` binary on `PATH`. Codex caps hook context at roughly 2,500 tokens, so under Codex the
+session-start hook limits its memory payload to 1,000 tokens (the rules take the rest); nothing
+to configure. See
 [Hook injection points](/docs/advanced/working-memory/#hook-injection-points) for what
 each hook injects. The Claude Code installer stays prompt-based; Claude Code gets hooks
 through the plugin below.
@@ -313,8 +316,9 @@ brain update --opencode
 brain update --copilot
 brain update --kilo
 brain update --antigravity
-brain update --all
 ```
+
+`brain update` with no flag, or with `--all`, refreshes every installation it finds.
 
 <Callout type="info">
   Updating never touches your memories in `~/.brain/`. It only refreshes the command prompts and prompt sections.
@@ -327,7 +331,7 @@ brain uninstall
 npm uninstall -g brain-memory
 ```
 
-The first command removes slash commands, prompt sections, and Codex hooks from your agent's configuration. The second removes the package and CLI tools. Your `~/.brain/` directory (all your memories) is preserved by default.
+The first command removes slash commands, prompt sections, and Codex hooks from your agent's configuration. Add a flag such as `--codex` to remove Brain from one agent only. Codex and Copilot share a skills folder, so the skills stay until Brain is removed from both. The second removes the package and CLI tools. Your `~/.brain/` directory (all your memories) is preserved by default.
 
 To also delete your memories:
 

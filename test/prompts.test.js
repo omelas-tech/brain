@@ -45,9 +45,9 @@ describe('Prompt source files — session lifecycle sections', () => {
     { file: 'claude.md', prefix: '/brain:' },
     { file: 'antigravity.md', prefix: '/brain-' },
     { file: 'openai.md', prefix: '$brain-' },
-    { file: 'opencode.md', prefix: '/brain:' },
+    { file: 'opencode.md', prefix: '/brain/' },
     { file: 'copilot.md', prefix: '/brain-' },
-    { file: 'kilo.md', prefix: '/brain:' },
+    { file: 'kilo.md', prefix: '/brain/' },
   ];
 
   for (const { file, prefix } of promptFiles) {

@@ -730,6 +730,28 @@ describe('uninstallForRuntime', () => {
     assert.equal(remaining.length, 0);
   });
 
+  it('keeps the skills Copilot shares with Codex until both are removed', () => {
+    const saved = { dir: RUNTIMES.copilot.globalDir, skills: RUNTIMES.copilot.skillsGlobalDir };
+    RUNTIMES.copilot.globalDir = path.join(tmpDir, 'global', '.copilot');
+    RUNTIMES.copilot.skillsGlobalDir = RUNTIMES.openai.skillsGlobalDir;
+    try {
+      installForRuntime('openai', 'global');
+      installForRuntime('copilot', 'global');
+      const skill = path.join(tmpDir, 'global', '.agents', 'skills', 'brain-memorize', 'SKILL.md');
+
+      const first = uninstallForRuntime('openai', 'global');
+      assert.deepEqual(first.skillsSharedWith, ['copilot']);
+      assert.ok(fs.existsSync(skill), 'Copilot still needs the shared skills');
+
+      const second = uninstallForRuntime('copilot', 'global');
+      assert.deepEqual(second.skillsSharedWith, []);
+      assert.ok(!fs.existsSync(skill), 'nobody is left to use them');
+    } finally {
+      RUNTIMES.copilot.globalDir = saved.dir;
+      RUNTIMES.copilot.skillsGlobalDir = saved.skills;
+    }
+  });
+
   it('install then uninstall removes prompt markers (global)', () => {
     installForRuntime('claude', 'global');
     const promptPath = path.join(tmpDir, 'global', '.claude', 'CLAUDE.md');

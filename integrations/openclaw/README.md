@@ -38,6 +38,15 @@ openclaw plugins install openclaw-brain-memory
 openclaw plugins enable brain-memory   # makes it the active memory plugin
 ```
 
+OpenClaw asks you to confirm two things during the install: that the package comes
+from npm, and what the plugin may do (it runs the `brain` command and replaces the
+built-in memory). In a script or any shell that cannot ask, pass the answers:
+
+```bash
+openclaw plugins install openclaw-brain-memory --force --accept-capabilities
+openclaw plugins enable brain-memory --accept-capabilities
+```
+
 To run it from source, clone this repository and add the full path of
 `integrations/openclaw/plugin` to `plugins.load.paths` in
 `~/.openclaw/openclaw.json`.

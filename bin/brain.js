@@ -68,7 +68,7 @@ const HELP = `◉ brain — Brain Memory CLI
 Usage: brain <command> [options]
 
 Memory
-  recall "<query>" [--project P] [--task T] [--top N]
+  recall "<query>" [--project P] [--task T] [--top N] [--excerpts]
                               Deterministic recall (TF-IDF + decay + spreading)
   recall --context            Session-start recall from project context
   recall --reindex            Rebuild the search index

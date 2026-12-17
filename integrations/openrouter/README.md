@@ -23,6 +23,9 @@ for (const call of msg.tool_calls ?? []) messages.push(runBrainTool(call, { sess
 
 - **One turn only.** The recall block is part of this request, not of `history`; the next turn
   gets a fresh recall instead of a growing pile.
+- **With the content.** Each recalled memory comes with its receipt and a short excerpt of what it
+  says; `brain_recall` returns the text of the best matches. Memory text is quoted as data, so a
+  saved note cannot pass for an instruction.
 - **Bounded.** `budgetTokens` (default 600) caps the block; the weakest matches are dropped first.
 - **Honest provenance.** `brain_memorize` takes an `origin`; tool output and web content are held
   for review (`brain verify`) instead of becoming fact.

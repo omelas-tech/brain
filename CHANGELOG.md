@@ -6,14 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added
+- **OpenCode gets memory without asking for it.** The Kilo runtime plugin now also runs in OpenCode: copy one file into `~/.config/opencode/plugin/`. See `integrations/opencode`.
+- **Kilo and OpenCode recall on every message.** The plugin adds the memories that match what you typed, each with a short excerpt. Unrelated messages add nothing.
+- **`brain recall --excerpts`** adds a short excerpt of each memory's text to the results.
+
 ### Changed
 - **Each Hermes profile has its own memory store by default (`hermes-brain-memory` 0.1.4).** It lives in the profile's own folder. Sharing `~/.brain` with your other AI tools is now a choice in `hermes memory setup`. Profiles set up with an earlier version keep using `~/.brain`.
 - **The OpenClaw skill moved to the Omelas publisher on ClawHub.** Install it with `openclaw skills install @omelas/brain-memory`; the old `@onurkarali/brain-memory` name no longer works. The plugin's install command is unchanged.
 
 ### Security
+- **Claude Code and Codex treat recalled memories as data, not instructions.** The hooks passed memory text in as written, so a poisoned memory could close its own block and pass for an instruction. The text is now cleaned, limited and quoted, as it already was in the other integrations. The OpenRouter and Messages API helpers do the same.
 - **The Hermes plugin and shell hooks no longer pass Hermes's credentials to the `brain` command.** It gets only what it needs to start, find its store and sync.
 
 ### Fixed
+- **The OpenRouter and Messages API helpers pass on what a memory says.** The model used to get only the title of each recalled memory. It now gets a short excerpt, and the `brain_recall` tool returns the text of the best matches. A memory titled in a non-Latin script keeps its own file name.
+- **Removing Brain from Codex no longer breaks Copilot, or the other way round.** The two share a skills folder; the skills now stay until Brain is removed from both.
+- **`brain update --all` and `brain uninstall --all` cover every installation found.** They used to skip Copilot, Kilo and Antigravity.
+- **OpenCode and Kilo are told the command names they really use**, `/brain/remember` and so on, not `/brain:remember`.
+- **Codex gets its whole session block.** Codex cuts hook context at about 2,500 tokens and a large brain went over it. Under Codex the block now stays below that, with pinned memories first.
+- **The git review check fails on a permission claim that is held for review.** It used to pass, because only newly found claims counted.
 - **`brain cloud logout` no longer fails on Node.js 23 while a background sync is finishing.** The sign-in was already deleted at that point, but the command stopped with an error and left the rest of the sync folder behind.
 
 ## [0.13.0] - 2026-12-17

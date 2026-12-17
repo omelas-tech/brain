@@ -99,6 +99,40 @@ export function estimateTokens(text) {
   return Math.ceil(String(text).length / 4);
 }
 
+// Control, zero-width, bidirectional-override and line/paragraph separator characters.
+const UNSAFE_CHARS =
+  /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]+/g;
+
+function cleanLine(value, max) {
+  const clean = String(value ?? "").replace(UNSAFE_CHARS, " ").replace(/\s+/g, " ").trim();
+  const chars = Array.from(clean);
+  return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : clean;
+}
+
+/**
+ * One stored value as a single-line JSON string that cannot close a wrapper
+ * tag. Saved memories are data, not instructions, so their text is always
+ * shown to the model this way.
+ */
+export function quoteNote(value, max = 240) {
+  return JSON.stringify(cleanLine(value, max)).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+}
+
+/** A receipt must stay copyable as minted, so only line breaks and a brain wrapper tag are defused. */
+export function receiptText(value) {
+  return cleanLine(value, 240).replace(/<(?=\s*\/?\s*brain[-_a-z]*)/gi, "‹");
+}
+
+/** A memory id: letters, digits, dash and underscore only. */
+export function idText(value) {
+  return String(value ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80);
+}
+
+/** JSON for a block shown to the model: no raw angle brackets, so stored text cannot close the wrapper. */
+export function safeJson(value) {
+  return JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
+}
+
 /** The structured hook output both hosts understand. */
 export function contextOutput(hookEventName, additionalContext) {
   return {
