@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed
+- **`brain cloud logout` no longer fails on Node.js 23 while a background sync is finishing.** The sign-in was already deleted at that point, but the command stopped with an error and left the rest of the sync folder behind.
+
 ## [0.13.0] - 2026-12-17
 
 ### Added
