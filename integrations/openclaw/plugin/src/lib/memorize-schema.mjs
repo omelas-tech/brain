@@ -73,14 +73,17 @@ export const MEMORIZE_TOOL_SCHEMA = {
               task_type: { type: "string" },
             },
           },
-          pinned: { type: "boolean", description: "Always inject at session start (decay-exempt)" },
-          pin_scope: { type: "string", description: 'e.g. "global" or "project:<name>"' },
-          pin_priority: { type: "integer" },
         },
       },
     },
   },
 };
+
+/**
+ * Fields only the user may set, through the brain CLI. A model can be talked
+ * into sending them, so they are removed here whatever the schema says.
+ */
+export const USER_ONLY_FIELDS = ["pinned", "pin_scope", "pin_priority", "stable", "authorized_by"];
 
 /**
  * Validate + normalize a brain_memorize tool call payload.
@@ -137,7 +140,11 @@ export function validateMemorizePayload(input) {
         errors.push(`${label}.${field}: must be an array of strings`);
       }
     }
-    normalized.push(mem);
+    const safe = { ...mem };
+    for (const field of USER_ONLY_FIELDS) delete safe[field];
+    // The plugin cannot prove the user said it; brain then records "agent-inferred".
+    if (safe.origin === "user") delete safe.origin;
+    normalized.push(safe);
   });
 
   if (errors.length > 0) return { ok: false, errors };

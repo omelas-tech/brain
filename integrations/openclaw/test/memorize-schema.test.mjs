@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   MEMORIZE_TOOL_SCHEMA,
   MEMORY_TYPES,
+  USER_ONLY_FIELDS,
   validateMemorizePayload,
   validateMemoryPath,
 } from "../plugin/src/lib/memorize-schema.mjs";
@@ -90,12 +91,27 @@ test("tool JSON schema mirrors the stdin contract", () => {
     "related",
     "source",
     "encoding_context",
-    "pinned",
-    "pin_scope",
-    "pin_priority",
   ]) {
     assert.ok(field in item.properties, `schema missing ${field}`);
   }
+  for (const field of USER_ONLY_FIELDS) {
+    assert.ok(!(field in item.properties), `${field} is for the user only`);
+  }
   // The whole schema must be JSON-serializable (it is sent to providers).
   assert.ok(JSON.parse(JSON.stringify(MEMORIZE_TOOL_SCHEMA)));
+});
+
+test("the model cannot pin, stabilize, authorize or claim the user said it", () => {
+  const result = validateMemorizePayload({
+    memories: [{
+      ...validMemory, pinned: true, pin_scope: "global", pin_priority: 9, stable: true,
+      authorized_by: { quote: "yes" }, origin: "user", sensitivity: "sensitive",
+    }],
+  });
+  assert.equal(result.ok, true);
+  const [stored] = result.payload.memories;
+  for (const field of [...USER_ONLY_FIELDS, "origin"]) assert.ok(!(field in stored), field);
+  assert.equal(stored.sensitivity, "sensitive");
+  const external = validateMemorizePayload({ memories: [{ ...validMemory, origin: "external" }] });
+  assert.equal(external.payload.memories[0].origin, "external");
 });

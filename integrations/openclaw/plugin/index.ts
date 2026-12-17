@@ -5,9 +5,10 @@
  * remember; this plugin handles plumbing deterministically.
  *
  * - Recall injection is deterministic: the budget-bounded `brain
- *   session-start` payload is appended to the system prompt once per session
- *   at before_prompt_build (cache-friendly), alongside a compact instruction
- *   block ported from the brain ambient prompt.
+ *   session-start` payload is loaded once per session and added to the
+ *   conversation context at before_prompt_build, never to the system prompt,
+ *   labelled as untrusted reference data. Only our own static guidance goes
+ *   into the system prompt.
  * - Capture is model-driven: a `brain_memorize` tool plus prompt guidance —
  *   no mechanical transcript dumping.
  * - memory_search / memory_get replace memory-core's tools (same names, same
@@ -44,7 +45,7 @@ import {
 } from "./src/tools.js";
 import { runSessionStart, shouldWarnUnavailable } from "./src/lib/brain-exec.mjs";
 import { appendContextEntryToFile, buildContextEntry } from "./src/lib/contexts.mjs";
-import { formatSessionStartBlock } from "./src/lib/session-format.mjs";
+import { formatSessionStartBlock, historyHasNotes } from "./src/lib/session-format.mjs";
 import {
   buildBrainPromptSection,
   buildFlushPrompt,
@@ -90,7 +91,7 @@ export default definePluginEntry({
 
     // -------------------------------------------- session-start recall inject
     // One deterministic aggregator call per session; the formatted block is
-    // cached and re-appended each turn so provider prompt caching stays warm.
+    // cached and added to each turn that does not already have it.
     const sessionBlocks = new Map<string, Promise<string | null>>();
     const MAX_CACHED_SESSIONS = 200;
 
@@ -120,14 +121,15 @@ export default definePluginEntry({
       return pending;
     };
 
-    api.on("before_prompt_build", async (_event, ctx): Promise<PluginHookBeforePromptBuildResult | void> => {
+    api.on("before_prompt_build", async (event, ctx): Promise<PluginHookBeforePromptBuildResult | void> => {
       try {
         const sessionKey = ctx.sessionKey || ctx.sessionId || "default";
+        if (historyHasNotes(event?.messages)) return;
         const block = await loadSessionBlock(sessionKey);
         if (!block) return;
-        // appendSystemContext (not systemPrompt) so we never clobber other
-        // plugins' contributions, and the block rides prompt caching.
-        return { appendSystemContext: block };
+        // prependContext, not a system field: stored text must never gain
+        // system-level authority.
+        return { prependContext: block };
       } catch (err) {
         api.logger.warn(`[brain-memory] prompt injection failed: ${String(err).slice(0, 200)}`);
         return;

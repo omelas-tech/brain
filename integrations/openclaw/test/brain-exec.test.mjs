@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test, beforeEach } from "node:test";
 import {
+  childEnv,
   detectAgent,
   resetUnavailableWarnings,
   runBrain,
@@ -139,4 +140,21 @@ test("BRAIN_AGENT is set for the child (openclaw / nemoclaw / explicit)", async 
     execFileImpl: fakeExecFile({ stdout: "{}" }, capture2),
   });
   assert.equal(capture2.options.env.BRAIN_AGENT, "nemoclaw");
+});
+
+test("the brain CLI does not receive the host's credentials", async () => {
+  const env = childEnv({
+    PATH: "/bin", Path: "C:\\bin", HOME: "/home/a", BRAIN_DIR: "/b", LC_ALL: "C",
+    SSH_AUTH_SOCK: "/s", https_proxy: "http://p",
+    ANTHROPIC_API_KEY: "k", OPENCLAW_GATEWAY_TOKEN: "t", TELEGRAM_BOT_TOKEN: "t",
+  });
+  assert.deepEqual(Object.keys(env).sort(),
+    ["BRAIN_DIR", "HOME", "LC_ALL", "PATH", "Path", "SSH_AUTH_SOCK", "https_proxy"].sort());
+  const capture = {};
+  await runBrain(["x"], {
+    env: { OPENAI_API_KEY: "k", NEMOCLAW: "1", BRAIN_AGENT: undefined },
+    execFileImpl: fakeExecFile({ stdout: "{}" }, capture),
+  });
+  assert.ok(!("OPENAI_API_KEY" in capture.options.env));
+  assert.equal(capture.options.env.BRAIN_AGENT, "nemoclaw");
 });

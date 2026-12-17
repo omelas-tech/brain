@@ -45,6 +45,11 @@ export function mapRecallResults(raw, options = {}) {
       snippet: buildSnippet(record),
       // Extra brain-specific scoring detail, useful for the model's judgment.
       confidence,
+      // Where it came from, and brain's own warnings about it.
+      ...(typeof record.origin === "string" ? { origin: record.origin } : {}),
+      ...(record.quarantine_pending ? { quarantine_pending: true } : {}),
+      ...(record.authorization_claim ? { authorization_claim: true } : {}),
+      ...(record.expired ? { expired: true, valid_until: record.valid_until } : {}),
       tags: Array.isArray(record.tags) ? record.tags.filter((t) => typeof t === "string") : [],
       // Engine-minted recall receipt, passed through verbatim so the model
       // can end receipts-worthy answers with it. Older CLIs don't emit it —

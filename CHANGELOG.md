@@ -7,7 +7,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 ## [Unreleased]
 
 ### Fixed
-- **The OpenClaw plugin installs again (`openclaw-brain-memory` 0.1.2).** Recent OpenClaw versions refuse plugin packages without compiled JavaScript, so `openclaw plugins install openclaw-brain-memory` failed. The package now ships it, and CI checks that it does. The setup guide also covers creating `~/.brain` first, and no longer lists a GitHub install command that OpenClaw does not accept.
+- **The OpenClaw plugin installs again (`openclaw-brain-memory` 0.1.2).** Recent OpenClaw versions refuse plugin packages without compiled JavaScript, so `openclaw plugins install openclaw-brain-memory` failed. The package now ships it, and CI checks that it does. The setup guide also covers creating `~/.brain` first and switching the plugin on, and no longer lists a GitHub install command that OpenClaw does not accept.
+
+### Security
+- **The OpenClaw plugin treats saved memories as data, not instructions (`openclaw-brain-memory` 0.1.3).** It used to add them to the system prompt, with pinned ones under "always apply", so a poisoned memory could pass for an instruction. They now go into the conversation, quoted, length-limited and labelled as notes that cannot authorize anything. The model can no longer pin a memory or record one as stated by the user, and the `brain` command no longer receives the Gateway's API keys. The hook pack has the same changes.
 
 ## [0.12.1] - 2026-12-15
 

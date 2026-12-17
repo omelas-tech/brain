@@ -36,6 +36,36 @@ export function detectAgent(env = process.env) {
 }
 
 /**
+ * Environment the brain CLI gets: what it needs to run and to sync. The host
+ * process also holds model and channel credentials, which are not passed on.
+ */
+const ENV_NAMES = new Set([
+  "PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LANGUAGE", "TZ", "TERM",
+  "TMPDIR", "TEMP", "TMP", "CODEX_HOME",
+  // Windows
+  "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "USERNAME", "APPDATA", "LOCALAPPDATA",
+  "PROGRAMDATA", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT",
+  // Sync: git over SSH, proxies and company certificates
+  "SSH_AUTH_SOCK", "SSH_AGENT_PID", "GIT_SSH", "GIT_SSH_COMMAND",
+  "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY",
+  "NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "SSL_CERT_DIR",
+]);
+const ENV_PREFIXES = ["BRAIN_", "LC_", "XDG_"];
+
+/**
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {Record<string, string | undefined>}
+ */
+export function childEnv(env = process.env) {
+  return Object.fromEntries(
+    Object.entries(env).filter(([name]) => {
+      const upper = name.toUpperCase();
+      return ENV_NAMES.has(upper) || ENV_PREFIXES.some((prefix) => upper.startsWith(prefix));
+    }),
+  );
+}
+
+/**
  * @typedef {Object} BrainExecResult
  * @property {boolean} ok
  * @property {unknown} [value]      Parsed JSON payload on success.
@@ -87,11 +117,9 @@ export function runBrain(args, options = {}) {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const execFileImpl = options.execFileImpl || nodeExecFile;
   const parseJson = options.json !== false;
-  const env = {
-    ...process.env,
-    ...(options.env || {}),
-  };
-  if (!env.BRAIN_AGENT) env.BRAIN_AGENT = detectAgent(env);
+  const hostEnv = { ...process.env, ...(options.env || {}) };
+  const env = childEnv(hostEnv);
+  if (!env.BRAIN_AGENT) env.BRAIN_AGENT = detectAgent(hostEnv);
 
   return new Promise((resolve) => {
     let child;

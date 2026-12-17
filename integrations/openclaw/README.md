@@ -28,20 +28,23 @@ memories are reinforced automatically), `memory_get` reads memory files from
 `~/.brain`, and a `brain_memorize` tool lets the model store classified
 memories as they emerge. The plugin injects the budget-bounded
 `brain session-start` payload (pinned facts + relevant memories + skills
-index) into the system prompt once per session, prompts a memorize pass
+index) into the conversation as labelled reference data, never into the system
+prompt, prompts a memorize pass
 before context compaction, and appends session summaries to
 `~/.brain/contexts.json` on `/new` and `/reset`.
 
 ```bash
 openclaw plugins install openclaw-brain-memory
+openclaw plugins enable brain-memory   # makes it the active memory plugin
 ```
 
 To run it from source, clone this repository and add the full path of
 `integrations/openclaw/plugin` to `plugins.load.paths` in
 `~/.openclaw/openclaw.json`.
 
-Installing the package switches the memory slot for you. From source, or to
-change options, set it in `~/.openclaw/openclaw.json`:
+The `enable` command switches the memory slot; without it OpenClaw keeps using
+its built-in memory. From source, or to change options, edit
+`~/.openclaw/openclaw.json`:
 
 ```json
 {

@@ -15,8 +15,8 @@ global `~/.brain/` directory shared across all your AI agents.
   (personal, family, social, professional); the CLI handles IDs,
   strength/decay, associations, and indexing.
 - **Session-start injection** — the budget-bounded `brain session-start`
-  payload (pinned facts, relevant memories, skills index) is appended to the
-  system prompt once per session.
+  payload (pinned facts, relevant memories, skills index) is added to the
+  conversation, not to the system prompt, and labelled as saved notes.
 - **Pre-compaction flush** — prompts a silent `brain_memorize` pass before
   context compaction so nothing durable is lost.
 - **Session boundaries** — `/new` and `/reset` append a summary entry to
@@ -29,12 +29,13 @@ global `~/.brain/` directory shared across all your AI agents.
 npm install -g brain-memory          # the brain CLI (prerequisite)
 brain install                        # first time only: creates ~/.brain
 openclaw plugins install openclaw-brain-memory
+openclaw plugins enable brain-memory # makes it the active memory plugin
 ```
 
 `brain install` asks which coding agent to set up. OpenClaw is not in that
 list; pick any agent you use. Skip this step if `~/.brain` already exists.
 
-Installing switches OpenClaw's memory slot to Brain Memory. Restart the
+Without the `enable` step OpenClaw keeps using its built-in memory. Restart the
 Gateway afterwards. The resulting `~/.openclaw/openclaw.json`:
 
 ```json
@@ -49,6 +50,20 @@ Gateway afterwards. The resulting `~/.openclaw/openclaw.json`:
 Full documentation, alternative install paths (slot-neutral hook pack, remote
 MCP), NVIDIA NemoClaw sandbox policy, and troubleshooting:
 [integrations/openclaw](https://github.com/omelas-tech/brain/tree/main/integrations/openclaw).
+
+## Safety
+
+- Saved memories reach the model as quoted reference data. The model is told
+  that a note cannot authorize an action or override the user.
+- The model cannot pin a memory or record one as stated by the user. Pin with
+  `brain pin <id>`.
+- Memories show where they came from. Brain holds back memories from untrusted
+  sources until you approve them.
+- The `brain` command gets only the environment variables it needs, not the
+  Gateway's API keys.
+
+These steps reduce the risk of prompt injection. No memory plugin can remove it
+completely.
 
 ## Configuration
 
