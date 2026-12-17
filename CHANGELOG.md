@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-18
+
 ### Added
 - **OpenCode gets memory without asking for it.** The Kilo runtime plugin now also runs in OpenCode: copy one file into `~/.config/opencode/plugin/`. See `integrations/opencode`.
 - **Kilo and OpenCode recall on every message.** The plugin adds the memories that match what you typed, each with a short excerpt. Unrelated messages add nothing.
@@ -13,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Changed
 - **Each Hermes profile has its own memory store by default (`hermes-brain-memory` 0.1.4).** It lives in the profile's own folder. Sharing `~/.brain` with your other AI tools is now a choice in `hermes memory setup`. Profiles set up with an earlier version keep using `~/.brain`.
+- **The OpenClaw plugin's setup guide gives the install command for scripts (`openclaw-brain-memory` 0.1.4).** Recent OpenClaw versions ask you to confirm the npm source and what the plugin may do; a shell that cannot ask needs `--force --accept-capabilities`. No code change.
 - **The OpenClaw skill moved to the Omelas publisher on ClawHub.** Install it with `openclaw skills install @omelas/brain-memory`; the old `@onurkarali/brain-memory` name no longer works. The plugin's install command is unchanged.
 
 ### Security

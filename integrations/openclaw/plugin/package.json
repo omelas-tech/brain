@@ -1,6 +1,6 @@
 {
   "name": "openclaw-brain-memory",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Long-term, persistent memory for OpenClaw, kept on your own computer and shared with your other AI agents. Replaces the built-in memory plugin with deterministic recall, spaced reinforcement and model-driven capture.",
   "license": "MIT",
   "type": "module",
