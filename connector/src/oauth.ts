@@ -168,7 +168,7 @@ async function finishLogin(login: PendingLogin, verified: VerifiedLogin, issuer:
   // store, via their store credential, before issuing the code.
   const store = await ensureUserBrain({
     userId, brainDir: resolveBrainDir(userId), idToken: id_token, refresh: true,
-    signupClient: signupClientOf(login.redirectUri),
+    signupClient: signupClientOf(login.redirectUri, login.clientName),
   });
   // Log the opaque user id only — never the email (PII) — for ops correlation.
   // The identity status (ok / no-cloud-brain / multiple-brains) is non-PII and
@@ -569,7 +569,8 @@ async function handleRefreshGrant(b: Record<string, string>, res: Response): Pro
 
 /** One line per renewal: shows whether an app stays connected after its first hour. */
 function logRenewed(grant: RefreshGrant): void {
-  const host = signupClientOf(getClient(grant.clientId)?.redirectUris[0] ?? grant.clientId);
+  const client = getClient(grant.clientId);
+  const host = signupClientOf(client?.redirectUris[0] ?? grant.clientId, client?.name);
   console.log(`[connector] renewed ${grant.userId} client=${host || "unknown"}`);
 }
 

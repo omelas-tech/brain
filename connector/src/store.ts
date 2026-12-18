@@ -289,13 +289,23 @@ export function summarizeBrains(brains: CloudBrain[], activeId: string | null): 
 }
 
 /**
- * The host of an OAuth client's redirect URI ("claude.ai", "chatgpt.com"), as
- * the label brain-cloud stores on an account this login creates. Empty when the
- * URI has no usable host.
+ * The label brain-cloud stores on an account this login creates: the host of the
+ * OAuth client's redirect URI ("claude.ai", "chatgpt.com"). Empty when the URI
+ * has no usable host.
+ *
+ * An app on the user's own machine returns to a loopback address, which says
+ * nothing about the app. For those the label is the name the client registered
+ * with, as "<name>.localhost" ("cursor.localhost", "codex.localhost"), or plain
+ * "localhost" when it gave none. The name is self-reported and reduced to
+ * letters, digits and hyphens, so it can never read as a web host.
  */
-export function signupClientOf(redirectUri: string): string {
+export function signupClientOf(redirectUri: string, clientName?: string): string {
   try {
     const host = new URL(redirectUri).hostname.toLowerCase();
+    if (host === "localhost" || host === "[::1]" || /^127(\.\d{1,3}){3}$/.test(host)) {
+      const name = (clientName ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
+      return name ? `${name}.localhost` : "localhost";
+    }
     return /^[a-z0-9.-]{1,64}$/.test(host) ? host : "";
   } catch {
     return "";

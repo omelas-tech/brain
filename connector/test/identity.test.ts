@@ -111,7 +111,16 @@ async function main() {
     await ensureUserBrain({ userId: "u-signup", brainDir: dir, idToken: "tok", refresh: true });
     assert.deepEqual(seen, ["claude.ai", undefined], "header only on the login call");
     assert.equal(signupClientOf("https://ChatGPT.com/connector_platform_oauth_redirect"), "chatgpt.com");
-    assert.equal(signupClientOf("http://127.0.0.1:49638/cb"), "127.0.0.1");
+    // An app on the user's machine: the loopback address says nothing, the registered name does.
+    assert.equal(signupClientOf("http://127.0.0.1:49638/cb"), "localhost");
+    assert.equal(signupClientOf("http://localhost:8787/callback", "Cursor"), "cursor.localhost");
+    assert.equal(signupClientOf("http://127.0.0.1:59642/callback", "Codex"), "codex.localhost");
+    assert.equal(signupClientOf("http://[::1]:3000/cb", "MCP CLI Proxy"), "mcp-cli-proxy.localhost");
+    assert.equal(signupClientOf("http://localhost:1/cb", "claude.ai"), "claude-ai.localhost", "a name can never read as a web host");
+    assert.equal(signupClientOf("http://localhost:1/cb", "  ¡¡  "), "localhost");
+    assert.ok(/^[a-z0-9.-]{1,64}$/.test(signupClientOf("http://localhost:1/cb", "x".repeat(200))), "brain-cloud accepts at most 64 such characters");
+    assert.equal(signupClientOf("https://claude.ai/api/mcp/auth_callback", "Cursor"), "claude.ai", "a web client's name is ignored");
+    assert.equal(signupClientOf("https://127.0.0.1.evil.example/cb", "Cursor"), "127.0.0.1.evil.example");
     assert.equal(signupClientOf("not a url"), "");
     assert.equal(signupClientOf("myapp://callback/x_y"), "callback");
     console.log(`  ④ login tags the signup client (${seen[0]}), later pulls do not`);
