@@ -269,6 +269,10 @@ A per-memory interface, where a client reads and writes single files with
 content-hash preconditions instead of whole archives, is planned as a separate
 proposal. It is not part of this document.
 
+Shared brains, where the members of a team read entries that each of them chose
+to share, are drafted in [SHARED-BRAINS.md](SHARED-BRAINS.md) as an optional
+capability. That draft is open for comment and is not part of this document.
+
 ## 8. Checking an implementation
 
 ```bash
