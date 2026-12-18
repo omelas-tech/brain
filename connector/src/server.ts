@@ -37,7 +37,7 @@ import { memorize, pin, unpin, forget, verifyList, verifyApprove, verifyReject }
 import { rateLimit } from "./ratelimit.js";
 import { securityHeaders, checkOrigin } from "./http-guard.js";
 import { memoryResult } from "./result.js";
-import { clientApp, observed, type OnToolDone } from "./activity.js";
+import { clientApp, observed, rejectionReason, type OnToolDone } from "./activity.js";
 
 /**
  * What a tool says when the brain holds nothing yet. A new user connects, sees an
@@ -92,12 +92,12 @@ export const PROTOCOL_VERSIONS = ["2026-07-28", ...SUPPORTED_PROTOCOL_VERSIONS];
  */
 const LIST_CACHE = { ttlMs: 10 * 60_000, cacheScope: "public" as const };
 
-/** The tool names a request calls, for the activity log line. */
-function toolCalls(body: unknown): string[] {
+/** The tool calls in a request: each name, for the activity log line, and its arguments. */
+function toolCalls(body: unknown): { tool: string; args: unknown }[] {
   const msgs = Array.isArray(body) ? body : [body];
   return msgs
     .filter((m: any) => m?.method === "tools/call" && typeof m?.params?.name === "string")
-    .map((m: any) => String(m.params.name).slice(0, 64));
+    .map((m: any) => ({ tool: String(m.params.name).slice(0, 64), args: m.params.arguments }));
 }
 import { INSPECTOR_URI, INSPECTOR_MIME, INSPECTOR_TOOL_META, inspectorHtml } from "./inspector.js";
 import { attachSkills, brainSkillCatalog } from "./skills.js";
@@ -292,7 +292,7 @@ export const GEMINI_INSTRUCTIONS =
   "than being stored beside it, and reviewing or approving pending memories is the user's decision.";
 
 /** A fresh server per request, with tools bound to this user's brain dir. */
-export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?: Era; onToolStart?: (tool: string) => void; onToolDone?: OnToolDone } = {}): McpServer {
+export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?: Era; onToolStart?: (tool: string) => void; onToolDone?: OnToolDone; inputSchemas?: Map<string, unknown> } = {}): McpServer {
   // Directory-listed clients speak the 2025 protocols; keep their reviewed tool
   // surface exactly (src/tool-schema.ts). Default to legacy for direct callers.
   const era: Era = opts.era ?? "legacy";
@@ -354,8 +354,11 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
   if (opts.onToolDone) {
     const done = opts.onToolDone;
     const register = server.registerTool.bind(server) as (...args: unknown[]) => RegisteredTool;
-    server.registerTool = ((name: string, config: unknown, handler: (...args: unknown[]) => unknown) =>
-      register(name, config, observed(name, (...args) => { opts.onToolStart?.(name); return handler(...args); }, done))) as typeof server.registerTool;
+    server.registerTool = ((name: string, config: unknown, handler: (...args: unknown[]) => unknown) => {
+      // Kept for the log line of a call that never starts (rejectionReason).
+      opts.inputSchemas?.set(name, (config as { inputSchema?: unknown } | undefined)?.inputSchema ?? {});
+      return register(name, config, observed(name, (...args) => { opts.onToolStart?.(name); return handler(...args); }, done));
+    }) as typeof server.registerTool;
   }
 
   // Freshness: re-pull the user's brain from brain-cloud when the cached working copy
@@ -987,12 +990,14 @@ export function createApp() {
     // names the brain id, so this adds no new identifier to the journal. It is what
     // tells us whether a new user ever reached a first recall or memorize.
     const called = toolCalls(req.body);
-    for (const tool of called) console.log(`[connector] tool ${tool} ${session.userId}`);
+    for (const { tool } of called) console.log(`[connector] tool ${tool} ${session.userId}`);
 
     // And how each call ended (src/activity.ts). A call still in `unstarted` when the
-    // response closes never reached its tool: unknown name, or arguments the schema refused.
+    // response closes never reached its tool: unknown name, or arguments the schema
+    // refused. Its line says which, and names the argument (never its value).
     const app = clientApp(req.headers["user-agent"], session.profile);
-    const unstarted = [...called];
+    const unstarted = called.map((c) => c.tool);
+    const inputSchemas = new Map<string, unknown>();
     const ended = (tool: string, outcome: string, ms: number) =>
       console.log(`[connector] result ${tool} ${session.userId} app=${app} outcome=${outcome} ms=${ms}`);
 
@@ -1016,11 +1021,22 @@ export function createApp() {
       brainEmpty, era,
       onToolStart: (tool) => { const i = unstarted.indexOf(tool); if (i >= 0) unstarted.splice(i, 1); },
       onToolDone: ended,
+      inputSchemas,
     }), {
       onerror: (err) => console.error(`[connector] mcp ${session.userId}: ${err.message}`),
     });
     res.on("close", () => {
-      for (const tool of unstarted.splice(0)) ended(tool, "rejected", 0);
+      // Several calls of one tool in a batch: the ones that never started are the
+      // ones whose arguments fail, so those reasons are used first.
+      const reasons = new Map<string, string[]>();
+      for (const { tool, args } of called) {
+        // No tools registered: the request ended before its server was built.
+        const reason = inputSchemas.size === 0 ? "not-started" : rejectionReason(inputSchemas.get(tool), args);
+        const list = reasons.get(tool) ?? [];
+        if (reason === "not-started") list.push(reason); else list.unshift(reason);
+        reasons.set(tool, list);
+      }
+      for (const tool of unstarted.splice(0)) ended(tool, `rejected:${reasons.get(tool)?.shift() ?? "not-started"}`, 0);
       void handler.close();
     });
     await toNodeHandler(handler)(req, res, req.body);

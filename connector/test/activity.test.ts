@@ -107,10 +107,26 @@ async function main() {
     assert.ok(invalid.isError, "limit is above the schema's maximum");
     await settle();
     assert.equal(results().length, 1);
-    assert.match(results()[0], /brain_recall brain_act app=chatgpt outcome=rejected ms=0$/);
-    console.log("  ⑤ arguments the schema refuses: outcome=rejected");
+    assert.match(results()[0], /brain_recall brain_act app=chatgpt outcome=rejected:limit\.too_big ms=0$/);
+    console.log("  ⑤ arguments the schema refuses: outcome=rejected, naming the argument and the problem");
 
-    assert.ok(!logged.some((l) => l.includes("zebra")), "no query or content in the log");
+    logged.length = 0;
+    const two: any = await client.callTool({ name: "brain_recall", arguments: { query: 7, limit: "zebra-limit", zebra_extra: "zebra-value" } })
+      .catch((e) => ({ isError: true, e }));
+    assert.ok(two.isError);
+    await settle();
+    assert.match(results()[0], /outcome=rejected:query\.invalid_type,limit\.invalid_type ms=0$/, "each argument at fault, by our name for it");
+
+    logged.length = 0;
+    const missing: any = await client.callTool({ name: "brain_zebra_tool", arguments: { query: "zebra-question" } })
+      .catch((e) => ({ isError: true, e }));
+    assert.ok(missing.isError);
+    await settle();
+    assert.match(results()[0], /result brain_zebra_tool brain_act app=chatgpt outcome=rejected:unknown-tool ms=0$/);
+    assert.ok(!logged.some((l) => /zebra-(question|limit|value)|zebra_extra/.test(l)), "no argument value and no name the caller made up");
+    console.log("  ⑤b two bad arguments are both named; an unknown tool says so; no value is logged");
+
+    assert.ok(!logged.some((l) => /zebra-(question|title|content|limit|value)|zebra_extra/.test(l)), "no query or content in the log");
     await client.close();
 
     const knock = async (authorization?: string) => {

@@ -3,7 +3,9 @@
 // The journal used to say only that a tool was called. A call that failed looked
 // like one that worked, so the error rates the app directories report could not be
 // explained. These lines carry no content: never a query, a memory or an error
-// message (engine errors can quote their input), only a fixed set of words.
+// message (engine errors can quote their input), only a fixed set of words. A
+// call the schema refused also names the argument at fault: the name is ours,
+// from the tool's schema, and its value is never logged.
 
 import { EngineBusyError, StoreUnavailableError } from "./limits.js";
 
@@ -33,7 +35,33 @@ export function failureKind(e: unknown): string {
   return "engine";
 }
 
-export type ToolOutcome = "ok" | "refused" | `error:${string}`;
+/**
+ * Why a call never reached its tool: an unknown tool name, or arguments the
+ * schema refused. For arguments, up to four `name.problem` pairs, where the name
+ * is a top-level argument of our own schema and the problem is the validator's
+ * code (`too_big`, `invalid_type`, ...). Never a value, never the validator's
+ * message, which can quote the input. "not-started" covers what is left: the
+ * arguments pass, so the call was dropped before its tool for another reason.
+ */
+export function rejectionReason(schema: unknown, args: unknown): string {
+  if (!schema) return "unknown-tool";
+  const validate = (schema as { "~standard"?: { validate?: (v: unknown) => unknown } })["~standard"]?.validate;
+  if (typeof validate !== "function") return "not-started";
+  let result: unknown;
+  try { result = validate(args ?? {}); } catch { return "not-started"; }
+  const issues = (result as { issues?: unknown } | undefined)?.issues;
+  if (!Array.isArray(issues) || issues.length === 0) return "not-started";
+  const word = (v: unknown, fallback: string) => (typeof v === "string" && /^[a-z][a-z0-9_]{0,31}$/.test(v) ? v : fallback);
+  const pairs = new Set<string>();
+  for (const issue of issues as { path?: unknown; code?: unknown }[]) {
+    const first = Array.isArray(issue?.path) ? issue.path[0] : undefined;
+    const key = first && typeof first === "object" ? (first as { key?: unknown }).key : first;
+    pairs.add(`${key === undefined ? "arguments" : word(key, "argument")}.${word(issue?.code, "invalid")}`);
+  }
+  return [...pairs].slice(0, 4).join(",");
+}
+
+export type ToolOutcome = "ok" | "refused" | `rejected:${string}` | `error:${string}`;
 export type OnToolDone = (tool: string, outcome: ToolOutcome, ms: number) => void;
 
 /** Wrap a tool handler so its outcome is reported. The result or error passes through unchanged. */
