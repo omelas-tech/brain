@@ -33,8 +33,8 @@ Environment=CONNECTOR_BRAIN_BASE=/run/brain-connector
 Environment=TMPDIR=/run/brain-connector-tmp
 
 # --- Resource ceilings -------------------------------------------------------
-# The box (8 cores, 24 GB) also runs brain-cloud and Postgres, so the connector
-# must not be able to starve them: 6 of 8 cores, 4 GB. Sized 2026-12-18.
+# The box also runs brain-cloud and Postgres, so the connector must not be able
+# to starve them.
 # Files the service writes to the /run tmpfs (working copies, staged archives)
 # are charged to this unit's memory, so MemoryMax bounds them together with the
 # heap, and MemorySwapMax=0 keeps plaintext memory content out of swap. TasksMax
