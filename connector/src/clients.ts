@@ -245,6 +245,32 @@ const metadataCache = new Map<string, { client: RegisteredClient; exp: number }>
  * metadata-document URL fetched and validated (cached for an hour).
  * Returns undefined for an unknown id; throws ClientError for a bad document.
  */
+const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
+
+/**
+ * Whether a client may be sent back to `uri`.
+ *
+ * It must be one of the client's redirect URIs, exactly. One case is wider: a
+ * native app listens on a port it is given at the moment it starts, so it cannot
+ * name that port in advance. When a registered URI is plain http on this machine
+ * (localhost, 127.0.0.1 or [::1]) and names no port, the same URI with any port
+ * matches (RFC 8252 section 7.3). Scheme, host, path and query must still be
+ * equal, and a client that registered a port keeps exactly that port.
+ */
+export function redirectAllowed(client: Pick<RegisteredClient, "redirectUris">, uri: unknown): boolean {
+  if (typeof uri !== "string" || !uri) return false;
+  if (client.redirectUris.includes(uri)) return true;
+  let u: URL;
+  try { u = new URL(uri); } catch { return false; }
+  if (u.protocol !== "http:" || !LOOPBACK_HOSTS.includes(u.hostname) || u.username || u.password || u.hash) return false;
+  return client.redirectUris.some((r) => {
+    let reg: URL;
+    try { reg = new URL(r); } catch { return false; }
+    return reg.protocol === "http:" && reg.port === "" && reg.hostname === u.hostname
+      && reg.pathname === u.pathname && reg.search === u.search;
+  });
+}
+
 export async function resolveClient(clientId: unknown): Promise<RegisteredClient | undefined> {
   if (typeof clientId !== "string" || !clientId) return undefined;
   if (!isMetadataClientId(clientId)) return getClient(clientId);

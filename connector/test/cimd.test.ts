@@ -31,6 +31,7 @@ const b64url = (b: Buffer | string) => Buffer.from(b).toString("base64url");
 const CLIENT_ID = "https://chatgpt.example/oauth/brain/client.json";
 const JWKS_URI = "https://chatgpt.example/oauth/jwks.json";
 const REDIRECT = "https://chatgpt.example/connector_platform_oauth_redirect";
+const NATIVE_ID = "https://native.example/oauth/client-metadata";
 
 const rsa = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
 const ec = crypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
@@ -58,6 +59,13 @@ const docs: Record<string, unknown> = {
   "https://public.example/client.json": {
     client_id: "https://public.example/client.json", redirect_uris: [REDIRECT],
   },
+  // A native app: it listens on a port it only learns when it starts.
+  [NATIVE_ID]: {
+    client_id: NATIVE_ID, client_name: "A command-line app",
+    redirect_uris: ["http://localhost/callback", "http://127.0.0.1/callback"],
+    grant_types: ["authorization_code", "refresh_token"], response_types: ["code"],
+    application_type: "native", token_endpoint_auth_method: "none",
+  },
 };
 
 function assertion(opts: { aud: string; key?: crypto.KeyObject; kid?: string; alg?: "RS256" | "ES256"; iss?: string; ttl?: number; jti?: string }): string {
@@ -84,11 +92,11 @@ async function token(base: string, params: Record<string, string>) {
   return { status: res.status, body: await res.json() as any };
 }
 
-async function authorize(base: string, clientId: string) {
+async function authorize(base: string, clientId: string, redirectUri = REDIRECT) {
   const verifier = b64url(crypto.randomBytes(32));
   const u = new URL(`${base}/authorize`);
   u.search = new URLSearchParams({
-    response_type: "code", client_id: clientId, redirect_uri: REDIRECT,
+    response_type: "code", client_id: clientId, redirect_uri: redirectUri,
     code_challenge: b64url(crypto.createHash("sha256").update(verifier).digest()),
     code_challenge_method: "S256", resource: `${base}/mcp`, scope: "offline_access", state: "st",
   }).toString();
@@ -210,6 +218,41 @@ async function main() {
     const pub = await authorize(base, "https://public.example/client.json");
     assert.equal(pub.res.status, 302, "a public metadata-document client (claude.ai style) works too");
     log("⑤ mismatched client_id, cross-host jwks_uri, unreachable document → 400, no redirect");
+
+    // ⑤b a native app on this machine: any port, nothing else
+    for (const uri of ["http://localhost:41060/callback", "http://127.0.0.1:53127/callback", "http://localhost/callback"]) {
+      const a = await authorize(base, NATIVE_ID, uri);
+      assert.equal(a.res.status, 302, `${uri} is accepted`);
+      const to = new URL(a.res.headers.get("location")!);
+      assert.equal(to.origin + to.pathname, uri, "sent back to exactly the address it asked for");
+      const wrongPort = await token(base, {
+        grant_type: "authorization_code", code: to.searchParams.get("code")!, redirect_uri: "http://localhost:1/callback",
+        client_id: NATIVE_ID, code_verifier: a.verifier, resource: `${base}/mcp`,
+      });
+      if (uri !== "http://localhost:1/callback") assert.equal(wrongPort.status, 400, "the code is bound to the address used at sign-in");
+    }
+    const native = await authorize(base, NATIVE_ID, "http://localhost:41060/callback");
+    const nativeToken = await token(base, {
+      grant_type: "authorization_code", code: new URL(native.res.headers.get("location")!).searchParams.get("code")!,
+      redirect_uri: "http://localhost:41060/callback", client_id: NATIVE_ID, code_verifier: native.verifier, resource: `${base}/mcp`,
+    });
+    assert.equal(nativeToken.status, 200, JSON.stringify(nativeToken.body));
+    for (const uri of [
+      "http://localhost:41060/other", "http://localhost:41060/callback/x", "http://localhost:41060/callback?next=1",
+      "https://localhost:41060/callback", "http://[::1]:41060/callback", "http://localhost.example.com:41060/callback",
+      "http://user@localhost:41060/callback", "http://192.168.1.5:41060/callback", "http://example.com/callback",
+    ]) {
+      const a = await authorize(base, NATIVE_ID, uri);
+      assert.equal(a.res.status, 400, `${uri} is refused`);
+      assert.equal(a.res.headers.get("location"), null, `no redirect to ${uri}`);
+    }
+    // A client that registered a port keeps exactly that port.
+    const fixed = await (await fetch(`${base}/register`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ redirect_uris: ["http://localhost:3334/cb"] }),
+    })).json() as { client_id: string };
+    assert.equal((await authorize(base, fixed.client_id, "http://localhost:3334/cb")).res.status, 302);
+    assert.equal((await authorize(base, fixed.client_id, "http://localhost:3335/cb")).res.status, 400, "a registered port is exact");
+    log("⑤b native app (http on this machine, no port registered): any port works, any other difference is refused");
 
     // ⑥ DCR
     const reg = async (body: unknown) => {

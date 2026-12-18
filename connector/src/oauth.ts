@@ -29,6 +29,7 @@ import {
   isGoogleConnectedAppsRedirect,
   resolveClient,
   validateClientMetadata,
+  redirectAllowed,
 } from "./clients.js";
 import {
   putClient,
@@ -260,7 +261,7 @@ export function registerOAuthRoutes(app: Express): void {
       res.status(400).json({ error: "invalid_client", error_description: (e as Error).message });
       return;
     }
-    if (!client || !client.redirectUris.includes(q.redirect_uri)) {
+    if (!client || !redirectAllowed(client, q.redirect_uri)) {
       res.status(400).json({ error: "invalid_request", error_description: "unknown client_id or redirect_uri" });
       return;
     }
