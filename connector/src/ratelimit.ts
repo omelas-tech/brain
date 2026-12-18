@@ -8,7 +8,7 @@
 //
 // A limit that fires says so in the journal, once per key per window:
 //   [connector] rate-limited <name> app=<app>
-// A host such as Cursor sends every user from a few addresses, so a per-IP limit
+// A hosted app sends all its users from a few addresses, so a per-IP limit
 // can turn away real people; without this line the only trace was a 429 in the
 // nginx log. The capacity monitor counts these lines. The line names the limit
 // and the calling app, never the address, the account or the request.

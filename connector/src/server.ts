@@ -377,6 +377,7 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
       brainDir: session.brainDir,
       idToken: session.idToken,
       ttlMs: FRESH_TTL_MS > 0 ? FRESH_TTL_MS : undefined,
+      requireBrain: true,
     });
   };
 
@@ -899,9 +900,9 @@ export function createApp() {
   // endpoints are per IP. /mcp is per account for requests carrying a live token
   // (hosts like Perplexity share a few egress IPs across all their users), under a
   // high per-IP backstop; anything else stays per IP.
-  // /register allows 30 a minute: Cursor's hosted service registers a client for
-  // each new connection from three addresses, and at 10 a busy minute there would
-  // have stopped people from connecting. A registration stores one small record.
+  // /register allows 30 a minute: a hosted app registers a client for each new
+  // connection and sends them all from a few addresses. A registration stores one
+  // small record.
   app.use("/register", rateLimit({ name: "register", windowMs: 60_000, max: 30 }));
   app.use(["/authorize", "/authorize/complete", "/oidc/callback", "/oidc/consent"], rateLimit({ name: "sign-in", windowMs: 60_000, max: 30 }));
   app.use("/token", rateLimit({ name: "token", windowMs: 60_000, max: 60 }));
@@ -1003,7 +1004,7 @@ export function createApp() {
     let brainEmpty: boolean | undefined;
     if (isInitialize(req.body)) {
       try {
-        await ensureUserBrain({ userId: session.userId, brainDir: session.brainDir, idToken: session.idToken });
+        await ensureUserBrain({ userId: session.userId, brainDir: session.brainDir, idToken: session.idToken, requireBrain: true });
         brainEmpty = status(session.brainDir).memory_count === 0;
       } catch { /* leave undefined */ }
     }

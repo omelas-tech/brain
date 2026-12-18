@@ -16,7 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { execFileSync } from "node:child_process";
-import { ENGINE_TIMEOUT_MS, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_ENTRIES, MAX_EXTRACTED_BYTES } from "./limits.js";
+import { ENGINE_TIMEOUT_MS, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_ENTRIES, MAX_EXTRACTED_BYTES, STORE_TIMEOUT_MS, StoreUnavailableError } from "./limits.js";
 import { fileURLToPath } from "node:url";
 import * as tar from "tar";
 import { getBrainChoice } from "./persist.js";
@@ -30,6 +30,8 @@ export interface EnsureOpts {
   idToken?: string; // the store bearer (Firebase ID token or static store token) — required for the brain-cloud provider
   refresh?: boolean; // force a fresh pull (e.g. at login) even if cached
   signupClient?: string; // at login only: the OAuth client's host, so the store can record where a new account came from
+  requireBrain?: boolean; // tool calls: if the pull fails and there is no working copy, throw
+                          // StoreUnavailableError rather than serve an empty brain as the user's
   ttlMs?: number; // if set, re-pull from brain-cloud when the cached copy is older
                   // than this — but only when the cloud checksum actually changed,
                   // and never over an unsynced local write (see pullState/dirty).
@@ -44,6 +46,14 @@ export interface EnsureOpts {
 // the previous brain, and pushing this copy into it would overwrite that brain.
 interface PullState { at: number; checksum: string | null; dirty: boolean; brainId?: string | null }
 const pullState = new Map<string, PullState>();
+/**
+ * Working copies that are an empty stand-in, created because the user's brain
+ * could not be loaded (sign-in and token renewal go on without it). A stand-in is
+ * never the user's brain: the next call pulls again, and a tool call is refused
+ * while the pull still fails.
+ */
+const standIns = new Set<string>();
+
 /** The pull now running for a working copy, if any (see ensureUserBrain). */
 const pulls = new Map<string, Promise<unknown>>();
 
@@ -129,6 +139,7 @@ export function recordBrainActivity(brainDir: string, now = Date.now()): void {
 /** Drop all in-memory state we hold for a brainDir (freshness + activity). */
 function clearBrainState(brainDir: string): void {
   pullState.delete(brainDir);
+  standIns.delete(brainDir);
   lastActivity.delete(brainDir);
 }
 
@@ -291,6 +302,31 @@ export function signupClientOf(redirectUri: string): string {
   }
 }
 
+/** Thrown when a store request passes STORE_TIMEOUT_MS. */
+const STORE_TIMED_OUT = "store timed out";
+
+/**
+ * Run one store request under a deadline that also covers reading its body.
+ * `work` gets the signal to pass to fetch; a body read that outlives the
+ * deadline is aborted with it.
+ */
+async function withStoreDeadline<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const signal = AbortSignal.timeout(STORE_TIMEOUT_MS);
+  let onAbort: (() => void) | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    onAbort = () => reject(new Error(STORE_TIMED_OUT));
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([work(signal), deadline]);
+  } catch (e) {
+    if (signal.aborted) throw new Error(STORE_TIMED_OUT);
+    throw e;
+  } finally {
+    if (onAbort) signal.removeEventListener("abort", onAbort);
+  }
+}
+
 /**
  * The account's brains, straight from brain-cloud. At login this is the call
  * that creates the account on first sight, so it carries `signupClient` then.
@@ -298,10 +334,12 @@ export function signupClientOf(redirectUri: string): string {
 export async function listCloudBrains(idToken: string, signupClient?: string): Promise<CloudBrain[]> {
   const headers: Record<string, string> = { Authorization: `Bearer ${idToken}` };
   if (signupClient) headers["X-Brain-Signup-Client"] = signupClient;
-  const res = await fetch(`${cloudApi()}/api/brains`, { headers });
-  if (!res.ok) throw new Error(`brains list ${res.status}`);
-  const raw = await res.json();
-  return (Array.isArray(raw) ? raw : []) as CloudBrain[];
+  return withStoreDeadline(async (signal) => {
+    const res = await fetch(`${cloudApi()}/api/brains`, { headers, signal });
+    if (!res.ok) throw new Error(`brains list ${res.status}`);
+    const raw = await res.json();
+    return (Array.isArray(raw) ? raw : []) as CloudBrain[];
+  });
 }
 
 /** Map a cloud brain count to the user-facing identity-hygiene signal. */
@@ -364,7 +402,7 @@ export async function ensureUserBrain(opts: EnsureOpts): Promise<{ source: strin
       }
       const st = pullState.get(brainDir);
       const have = hasBrain();
-      const forced = opts.refresh || !have || waitedOnFailure; // login, no brain yet, or the pull we waited on failed → must pull
+      const forced = opts.refresh || !have || waitedOnFailure || standIns.has(brainDir); // login, no brain yet (or only a stand-in), or the pull we waited on failed → must pull
       const stale = !forced && opts.ttlMs != null && st != null && Date.now() - st.at > opts.ttlMs;
       // Correctness guard: a TTL re-pull must never overwrite an unsynced local write.
       // If the last sync-back failed (dirty), keep serving the local copy and skip the
@@ -377,7 +415,7 @@ export async function ensureUserBrain(opts: EnsureOpts): Promise<{ source: strin
         // Registered before the first await, and marked synced before it is
         // released, so a waiting call sees the finished state.
         const pull = pullFromBrainCloud(brainDir, opts.idToken, skipIfChecksum, getBrainChoice(opts.userId), opts.signupClient)
-          .then((p) => { markSynced(brainDir, p.checksum, Date.now(), p.brainId); return p; })
+          .then((p) => { markSynced(brainDir, p.checksum, Date.now(), p.brainId); standIns.delete(brainDir); return p; })
           .finally(() => { if (pulls.get(brainDir) === pull) pulls.delete(brainDir); });
         pulls.set(brainDir, pull);
         const pulled = await pull;
@@ -387,7 +425,18 @@ export async function ensureUserBrain(opts: EnsureOpts): Promise<{ source: strin
       }
     }
   } catch (e) {
-    source = `${kind} (failed: ${(e as Error).message})`;
+    const message = (e as Error).message;
+    // A tool call with no working copy to fall back on must not go on to an empty
+    // brain: the user would be told they have no memories. Nothing is created
+    // here, so the next call pulls again. With a real working copy, the call is
+    // served from it.
+    const noBrain = !hasBrain() || standIns.has(brainDir);
+    if (opts.requireBrain && noBrain) {
+      console.error(`[connector] brain not loaded for ${path.basename(path.dirname(brainDir))}: ${message}`);
+      throw new StoreUnavailableError(message === STORE_TIMED_OUT);
+    }
+    if (noBrain) standIns.add(brainDir); // the empty brain created below is a stand-in
+    source = `${kind} (failed: ${message})`;
   }
 
   if (!hasBrain()) {
@@ -669,19 +718,23 @@ async function pullFromBrainCloud(
     return { brainId, brainCount: brains.length, checksum, downloaded: false, served, brains };
   }
 
-  const dl = await fetch(`${cloudApi()}/api/brains/${brainId}/sync`, { headers });
-  // A brain that exists but has never been pushed to has no archive yet. That is
-  // a new user, not an outage: there is simply nothing to download.
-  if (dl.status === 404 && checksum == null) {
-    return { brainId, brainCount: brains.length, checksum: null, downloaded: false, served, brains };
-  }
-  if (!dl.ok) throw new Error(`sync download ${dl.status}`);
+  // The deadline covers the answer and its body: a download that stalls halfway
+  // is given up on like one that never starts. Nothing is unpacked until the
+  // whole archive is here, so giving up leaves the working copy as it was.
+  const archive = await withStoreDeadline(async (signal) => {
+    const dl = await fetch(`${cloudApi()}/api/brains/${brainId}/sync`, { headers, signal });
+    // A brain that exists but has never been pushed to has no archive yet. That is
+    // a new user, not an outage: there is simply nothing to download.
+    if (dl.status === 404 && checksum == null) return null;
+    if (!dl.ok) throw new Error(`sync download ${dl.status}`);
+    return readCapped(dl, MAX_ARCHIVE_BYTES);
+  });
+  if (!archive) return { brainId, brainCount: brains.length, checksum: null, downloaded: false, served, brains };
   // Stage the download in a private random temp dir, then extract through the
   // hardened extractor (see extractBrainTar) into the user's brain dir.
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "brain-pull-"));
   const tmp = path.join(work, "brain.tar.gz");
   try {
-    const archive = await readCapped(dl, MAX_ARCHIVE_BYTES);
     const downloadMs = performance.now() - t0 - listMs;
     fs.writeFileSync(tmp, archive);
     fs.mkdirSync(brainDir, { recursive: true });

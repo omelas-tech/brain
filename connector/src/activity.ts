@@ -5,7 +5,7 @@
 // explained. These lines carry no content: never a query, a memory or an error
 // message (engine errors can quote their input), only a fixed set of words.
 
-import { EngineBusyError } from "./limits.js";
+import { EngineBusyError, StoreUnavailableError } from "./limits.js";
 
 export type ClientApp = "chatgpt" | "codex" | "claude" | "claude-code" | "gemini" | "cursor" | "antigravity" | "other";
 
@@ -25,6 +25,7 @@ export function clientApp(userAgent: string | undefined, profile?: string): Clie
 /** Why a tool threw, as one fixed word. */
 export function failureKind(e: unknown): string {
   if (e instanceof EngineBusyError) return "busy";
+  if (e instanceof StoreUnavailableError) return e.timedOut ? "timeout" : "store";
   const msg = e instanceof Error ? e.message : "";
   if (/timed out|timeout/i.test(msg)) return "timeout";
   if (/too large/i.test(msg)) return "too-large";

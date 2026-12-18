@@ -34,6 +34,28 @@ export const MCP_RATE_PER_IP_ANON = int("CONNECTOR_MCP_RATE_PER_IP_ANON", 300);
 /** Largest JSON-RPC batch /mcp accepts in one POST. */
 export const MCP_MAX_BATCH = int("CONNECTOR_MCP_MAX_BATCH", 8);
 
+/**
+ * How long one request to the store (the brains list, or a brain download with
+ * its body) may take. Without a deadline Node waits about five minutes for a
+ * store that has stopped answering, and every later call for the same brain
+ * waits behind it.
+ */
+export const STORE_TIMEOUT_MS = int("CONNECTOR_STORE_TIMEOUT_MS", 10_000);
+
+/**
+ * The user's brain could not be loaded and there is no working copy to fall back
+ * on. The message is what the calling model reads; it carries no detail of the
+ * failure. `timedOut` is for the activity log.
+ */
+export class StoreUnavailableError extends Error {
+  constructor(readonly timedOut: boolean) {
+    super(
+      "Brain Cloud did not answer, so the user's memories could not be loaded. Nothing is lost. " +
+      "Try again in a moment; if this keeps happening, disconnect and reconnect Brain.",
+    );
+  }
+}
+
 export class EngineBusyError extends Error {
   constructor() { super("too many requests for this brain at once; retry shortly"); }
 }
