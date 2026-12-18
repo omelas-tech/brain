@@ -13,7 +13,7 @@ A clear description of the bug.
 - **brain-memory version**: 
 - **Node.js version**: 
 - **OS**: 
-- **Runtime**: Claude Code / Gemini CLI / OpenAI Codex CLI
+- **Runtime**: Claude Code / OpenAI Codex CLI / OpenCode / Copilot CLI / Kilo / Antigravity
 
 ## Steps to Reproduce
 

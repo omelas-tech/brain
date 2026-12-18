@@ -5,7 +5,7 @@ import { docMeta } from "@/lib/docs";
 export const metadata = docMeta("/docs/advanced/skill-distribution", {
   title: "Portable SKILL.md: One Skill for Every Agent - Brain Memory",
   description:
-    "Ship Brain Memory as one portable SKILL.md folder that runs unmodified in Claude Code, Copilot, Cursor, Codex, Gemini CLI and other compatible agents.",
+    "Ship Brain Memory as one portable SKILL.md folder that runs unmodified in Claude Code, Copilot, Cursor, Codex and other compatible agents.",
   category: "Advanced",
   order: 6,
 });
@@ -39,7 +39,7 @@ Any host that reads the standard sees "this skill needs the `brain` binary; inst
 
 ## Why a single folder reaches many agents
 
-The open `SKILL.md` spec is read identically by a growing set of clients (Claude Code, Copilot, Cursor, Codex, Gemini CLI, and more). Codex and Copilot both read the cross-tool `~/.agents/skills/` location, so one folder installed there serves multiple agents at once. Because the skill only depends on the global `brain` CLI — never on a specific host's APIs — it stays byte-identical everywhere.
+The open `SKILL.md` spec is read identically by a growing set of clients (Claude Code, Copilot, Cursor, Codex, and more). Codex and Copilot both read the cross-tool `~/.agents/skills/` location, so one folder installed there serves multiple agents at once. Because the skill only depends on the global `brain` CLI — never on a specific host's APIs — it stays byte-identical everywhere.
 
 ## Trust surface travels with it
 

@@ -1,11 +1,11 @@
 # Brain Memory Plugin - Development Guide
 
-This repository is the **brain-memory** plugin — a hierarchical, file-system-based memory system for AI coding agents (Claude Code, Gemini CLI).
+This repository is the **brain-memory** plugin — a hierarchical, file-system-based memory system for AI coding agents (Claude Code, Codex, OpenCode, Copilot CLI, Kilo, Antigravity).
 
 ## Architecture
 
 - `commands/brain/*.md` — Slash command prompts (`/brain:remember`, `/brain:memorize`, etc.)
-- `prompts/` — CLAUDE.md / GEMINI.md content injected into user projects
+- `prompts/` — the prompt section added to each agent's own file (CLAUDE.md, AGENTS.md and others)
 - `templates/` — Default brain structure definitions
 - `hooks/` — Session lifecycle hook definitions
 - `bin/install.js` — Interactive installer
@@ -202,7 +202,7 @@ When the user asks you to "remember" something, or when context from past sessio
 4. Run `brain reinforce <mem_id1> <mem_id2> ...` to apply spaced reinforcement and Hebbian co-retrieval strengthening. Where brain's Stop hook runs (Claude Code, Codex), a memory you cite with a receipt is reinforced by the hook, so this step is for hosts without it
 5. If no matches, search the archive (`~/.brain/_archived/`)
 
-The recall engine ensures **identical scoring across all agents** — Claude, Gemini, and Codex all get the same rankings for the same query.
+The recall engine ensures **identical scoring across all agents** — Claude, Codex, and OpenCode all get the same rankings for the same query.
 
 ## Recall Receipts
 

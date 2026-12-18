@@ -18,7 +18,7 @@ const FAQ = [
   },
   {
     q: "Which agents does it work with?",
-    a: "Any agent that supports remote MCP with OAuth can use the hosted connector: Claude Code, Codex, the Claude apps, ChatGPT, GitHub Copilot, Grok Build (formerly Cursor), Gemini CLI, Antigravity, OpenCode, Devin Desktop (formerly Windsurf), Kilo, Zed, Cline and more. Claude Code, Codex CLI, OpenCode, Copilot CLI and Kilo also have a local plugin with session hooks. OpenClaw and Hermes use Brain as their memory engine, and apps on OpenRouter or any OpenAI-compatible API get recall and memory tools from a small module.",
+    a: "Any agent that supports remote MCP with OAuth can use the hosted connector: Claude Code, Codex, the Claude apps, ChatGPT, GitHub Copilot, Grok Build (formerly Cursor), Antigravity, OpenCode, Devin Desktop (formerly Windsurf), Kilo, Zed, Cline and more. Claude Code, Codex CLI, OpenCode, Copilot CLI and Kilo also have a local plugin with session hooks. OpenClaw and Hermes use Brain as their memory engine, and apps on OpenRouter or any OpenAI-compatible API get recall and memory tools from a small module.",
   },
   {
     q: "Where are memories stored?",
@@ -359,7 +359,7 @@ function CopyButton({ text, label }: { text: string; label: string }) {
 
 /* ─── Static content ──────────────────────────────────────────────── */
 const AGENTS = [
-  "Claude Code", "Codex", "Claude apps", "ChatGPT", "GitHub Copilot", "Grok Build (Cursor)", "Gemini CLI",
+  "Claude Code", "Codex", "Claude apps", "ChatGPT", "GitHub Copilot", "Grok Build (Cursor)",
   "Antigravity", "OpenCode", "Devin Desktop", "Kilo", "Zed", "OpenRouter",
 ];
 
@@ -389,7 +389,6 @@ const connectorHosts: { name: string; setup: string; mono?: boolean; href?: stri
   { name: "Claude apps", setup: "Add Brain Memory to Claude →", href: "https://claude.ai/directory/brain" },
   { name: "ChatGPT", setup: "Settings → Connectors → custom (paid / Dev Mode)" },
   { name: "Grok Build (Cursor)", setup: "Add from the marketplace →", href: "https://cursor.com/marketplace/cursor/brain-memory" },
-  { name: "Gemini CLI", setup: "settings.json → httpUrl" },
   { name: "More agents", setup: "Zed, Cline, Devin Desktop, VS Code and others →", href: "/docs/getting-started/other-agents" },
 ];
 

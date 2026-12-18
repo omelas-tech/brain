@@ -3,9 +3,9 @@ import Callout from "@/app/components/docs/Callout";
 import { docMeta } from "@/lib/docs";
 
 export const metadata = docMeta("/docs/getting-started/other-agents", {
-  title: "Shared Memory for Grok Build (Cursor), Copilot & Gemini CLI - Brain Memory",
+  title: "Shared Memory for Grok Build (Cursor), Copilot & Antigravity - Brain Memory",
   description:
-    "Connect Grok Build (formerly Cursor), GitHub Copilot, Gemini CLI, Windsurf, Zed, Cline and other MCP clients to one shared memory via a hosted connector.",
+    "Connect Grok Build (formerly Cursor), GitHub Copilot, Antigravity, Windsurf, Zed, Cline and other MCP clients to one shared memory via a hosted connector.",
   category: "Getting Started",
   order: 5,
 });
@@ -54,8 +54,8 @@ often ignored without an error.
 | Cline | `url` | `"type": "streamableHttp"` (omitting it means legacy SSE) |
 | OpenCode, Kilo | `url` | `"type": "remote"` |
 | OpenClaw | `url` | `"transport": "streamable-http"` |
-| Gemini CLI, Qwen Code | `httpUrl` (`url` means SSE) | not needed |
-| Google Antigravity, legacy Windsurf | `serverUrl` | not needed |
+| Qwen Code | `httpUrl` (`url` means SSE) | not needed |
+| Google Antigravity (app, IDE, CLI), legacy Windsurf | `serverUrl` | not needed |
 | Goose | `uri` | `type: streamable_http` |
 
 ## Tell the agent when to use it
@@ -114,26 +114,17 @@ The older `.vscode/mcp.json` still loads but is deprecated; it uses `servers` in
 `mcpServers`. Instructions: `.github/copilot-instructions.md` or `AGENTS.md`. For Copilot CLI with
 a local brain instead, use `brain --copilot` ([Installation](/docs/getting-started/installation/)).
 
-### Gemini CLI
+### Google Antigravity (app, IDE and CLI)
 
-In `~/.gemini/settings.json` (or `.gemini/settings.json` in a project):
-
-```json
-{ "mcpServers": { "brain": { "httpUrl": "https://mcp.brainmemory.ai/mcp" } } }
-```
-
-Then run `/mcp auth brain` inside Gemini CLI. Use `httpUrl`: `url` means the older SSE transport.
-Sign-in needs a browser on the same machine, so it does not work over SSH. Instructions: `GEMINI.md`.
-
-### Google Antigravity
-
-In `~/.gemini/config/mcp_config.json` (older versions: `~/.gemini/antigravity/mcp_config.json`):
+Antigravity CLI replaced Gemini CLI in June 2026. The app, the IDE and the CLI read the same file,
+`~/.gemini/config/mcp_config.json` (older versions: `~/.gemini/antigravity/mcp_config.json`):
 
 ```json
 { "mcpServers": { "brain": { "serverUrl": "https://mcp.brainmemory.ai/mcp" } } }
 ```
 
-Only `serverUrl` works here. Antigravity also has a local install with skills: `brain --antigravity`.
+Only `serverUrl` works here: the `url` and `httpUrl` keys from Gemini CLI are not read. Sign in
+from the `/mcp` panel. Antigravity also has a local install with skills: `brain --antigravity`.
 
 ### OpenCode
 

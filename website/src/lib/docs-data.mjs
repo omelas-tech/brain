@@ -58,7 +58,7 @@ export const docPages = [
   },
   {
     title: "Connect other agents",
-    description: "Connect Grok Build (Cursor), GitHub Copilot, Gemini CLI, Antigravity, OpenCode, Devin Desktop (Windsurf), Zed, Cline and other MCP clients to the same brain through the hosted connector.",
+    description: "Connect Grok Build (Cursor), GitHub Copilot, Antigravity, OpenCode, Devin Desktop (Windsurf), Zed, Cline and other MCP clients to the same brain through the hosted connector.",
     href: "/docs/getting-started/other-agents",
     category: "Getting Started",
     order: 5,
@@ -296,7 +296,7 @@ export const docPages = [
   {
     title: "Portable Skill Distribution",
     description:
-      "Ship Brain as a portable agentskills.io SKILL.md folder that runs unmodified across Claude Code, Copilot, Cursor, Codex, Gemini CLI, and more.",
+      "Ship Brain as a portable agentskills.io SKILL.md folder that runs unmodified across Claude Code, Copilot, Cursor, Codex, and more.",
     href: "/docs/advanced/skill-distribution",
     category: "Advanced",
     order: 6,

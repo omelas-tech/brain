@@ -16,7 +16,7 @@ stronger; ignored ones fade. **Use the `brain` CLI for every operation** —
 never compute scores or write memory files by hand.
 
 This is one portable skill folder that runs unmodified on any agentskills.io
-client (Claude Code, Copilot, Cursor, Codex, Gemini CLI, and others). Set
+client (Claude Code, Copilot, Cursor, Codex, and others). Set
 `BRAIN_AGENT=<your-agent>` in the environment when invoking the CLI so
 memories record their host agent.
 
