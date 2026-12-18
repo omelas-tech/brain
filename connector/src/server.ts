@@ -896,17 +896,20 @@ export function createApp() {
     `${req.protocol}://${req.get("host")}`;
 
   // Rate limits (in-memory). Must precede the route registrations. The OAuth
-  // endpoints are per IP, tightest on open DCR. /mcp is per account for requests
-  // carrying a live token (hosts like Perplexity share a few egress IPs across all
-  // their users), under a high per-IP backstop; anything else stays per IP.
-  app.use("/register", rateLimit({ windowMs: 60_000, max: 10 }));
-  app.use(["/authorize", "/authorize/complete", "/oidc/callback", "/oidc/consent"], rateLimit({ windowMs: 60_000, max: 30 }));
-  app.use("/token", rateLimit({ windowMs: 60_000, max: 60 }));
-  app.use("/revoke", rateLimit({ windowMs: 60_000, max: 60 }));
+  // endpoints are per IP. /mcp is per account for requests carrying a live token
+  // (hosts like Perplexity share a few egress IPs across all their users), under a
+  // high per-IP backstop; anything else stays per IP.
+  // /register allows 30 a minute: Cursor's hosted service registers a client for
+  // each new connection from three addresses, and at 10 a busy minute there would
+  // have stopped people from connecting. A registration stores one small record.
+  app.use("/register", rateLimit({ name: "register", windowMs: 60_000, max: 30 }));
+  app.use(["/authorize", "/authorize/complete", "/oidc/callback", "/oidc/consent"], rateLimit({ name: "sign-in", windowMs: 60_000, max: 30 }));
+  app.use("/token", rateLimit({ name: "token", windowMs: 60_000, max: 60 }));
+  app.use("/revoke", rateLimit({ name: "revoke", windowMs: 60_000, max: 60 }));
   const rateUser = new WeakMap<Request, string>();
-  const mcpAnonLimit = rateLimit({ windowMs: 60_000, max: MCP_RATE_PER_IP_ANON });
-  const mcpIpLimit = rateLimit({ windowMs: 60_000, max: MCP_RATE_PER_IP_AUTHED });
-  const mcpUserLimit = rateLimit({ windowMs: 60_000, max: MCP_RATE_PER_USER, key: (req) => `user:${rateUser.get(req)}` });
+  const mcpAnonLimit = rateLimit({ name: "mcp-no-token", windowMs: 60_000, max: MCP_RATE_PER_IP_ANON });
+  const mcpIpLimit = rateLimit({ name: "mcp-address", windowMs: 60_000, max: MCP_RATE_PER_IP_AUTHED });
+  const mcpUserLimit = rateLimit({ name: "mcp-account", windowMs: 60_000, max: MCP_RATE_PER_USER, key: (req) => `user:${rateUser.get(req)}` });
   app.use("/mcp", (req, res, next) => {
     const session = authenticate(req.headers["authorization"]);
     if (!session) return mcpAnonLimit(req, res, next);
