@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 ## [Unreleased]
 
 ### Added
-- **A plugin for Google Antigravity** (`integrations/antigravity/plugin`), in Antigravity's own plugin format: the hosted connector with browser sign-in, an always-on rule and a skill. Install it with `agy plugin install`. It is not in Antigravity's Marketplace yet.
+- **A plugin for Google Antigravity** (`integrations/antigravity/plugin`), in Antigravity's own plugin format: the hosted connector with browser sign-in, an always-on rule and a skill. Install it with `agy plugin install`. It was submitted to Antigravity's Marketplace on 18 December 2026 and is not listed yet.
 
 ### Changed
 - **Gemini CLI is no longer named as a supported agent.** Google replaced it with Antigravity CLI in June 2026. The guide's Antigravity section now covers the app, the IDE and the CLI.

@@ -29,9 +29,10 @@ local program: memory lives in Brain Cloud and the agent reaches it through MCP 
 
 ## Marketplace
 
-Not listed yet. Google reviews submissions through its partner intake form
-([Build plugins](https://antigravity.google/docs/build-plugins/)). Before submitting:
-`agy plugin validate --strict` must report zero errors and no warnings.
+Submitted to Google on 18 December 2026 through its partner intake form
+([Build plugins](https://antigravity.google/docs/build-plugins/)); not listed yet. The submitted
+version passed `agy plugin validate --strict` with zero findings on Antigravity CLI 1.6.0.
+Run that check again before sending any update.
 
 The version in `plugin.json` follows the brain-memory release (`npm version` updates it).
 
