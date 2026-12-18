@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **A plugin for Google Antigravity** (`integrations/antigravity/plugin`), in Antigravity's own plugin format: the hosted connector with browser sign-in, an always-on rule and a skill. Install it with `agy plugin install`. It was submitted to Antigravity's Marketplace on 18 December 2026 and is not listed yet.
 
 ### Changed
-- **Copilot plugin 0.1.1.** The version now reflects the changes since 0.1.0: saved memories reach the model as quoted notes, not instructions. The guides compare Brain Memory with Copilot Memory.
+- **Copilot plugin 0.1.2.** The plugin now follows the Agent Plugins 1.0.0 layout that Copilot CLI and its plugin list use: a `$schema` in the manifest and the hooks under `com.github.copilot/`, with a copy where older Copilot CLI versions look. Saved memories reach the model as quoted notes, not instructions (0.1.1). The guides compare Brain Memory with Copilot Memory.
 - **Gemini CLI is no longer named as a supported agent.** Google replaced it with Antigravity CLI in June 2026. The guide's Antigravity section now covers the app, the IDE and the CLI.
 
 ## [0.14.0] - 2026-12-18

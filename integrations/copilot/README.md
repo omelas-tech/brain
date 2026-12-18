@@ -140,7 +140,12 @@ read in December 2026.
 | `BRAIN_BIN` | `brain` | Path to the brain binary when it is not on PATH |
 | `BRAIN_DIR` | `~/.brain` | Brain directory override (matches the brain CLI) |
 
-Hook timeouts are set to 15 s in `plugin/hooks.json` (`timeoutSec`); the
+The plugin follows the Agent Plugins 1.0.0 layout. Copilot reads its hooks from
+`plugin/com.github.copilot/hooks/hooks.json`; `plugin/hooks/hooks.json` is an
+identical copy for older Copilot CLI versions, which look there. Change both
+together (a test checks they match).
+
+Hook timeouts are set to 15 s in that file (`timeoutSec`); the
 internal `brain` call is capped at 10 s. Hooks never write outside
 `~/.brain/`.
 

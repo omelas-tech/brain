@@ -40,8 +40,8 @@ test("optional metadata respects documented constraints", () => {
 
 test("skills path resolves and every skill directory has a SKILL.md", () => {
   const manifest = readManifest();
-  const skillsDir = path.join(PLUGIN_DIR, manifest.skills);
-  assert.ok(fs.existsSync(skillsDir), `skills dir ${manifest.skills} exists`);
+  const skillsDir = path.join(PLUGIN_DIR, "skills");
+  assert.ok(fs.existsSync(skillsDir), "skills dir exists");
   const entries = fs
     .readdirSync(skillsDir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory());
@@ -52,13 +52,36 @@ test("skills path resolves and every skill directory has a SKILL.md", () => {
   }
 });
 
-test("hooks path resolves to a parseable hooks config", () => {
+// Agent Plugins 1.0.0: the manifest is closed. Copilot reads its own hooks from
+// com.github.copilot/hooks/hooks.json; older Copilot CLI versions, which treat
+// the manifest as the legacy format, look in hooks/hooks.json.
+const AGENT_PLUGINS_FIELDS = new Set([
+  "$schema", "name", "version", "description", "author",
+  "homepage", "repository", "license", "keywords", "extensions",
+]);
+const HOOKS_NEW = path.join(PLUGIN_DIR, "com.github.copilot", "hooks", "hooks.json");
+const HOOKS_LEGACY = path.join(PLUGIN_DIR, "hooks", "hooks.json");
+
+test("manifest targets Agent Plugins 1.0.0 and has no fields outside it", () => {
   const manifest = readManifest();
-  const hooksPath = path.join(PLUGIN_DIR, manifest.hooks);
-  assert.ok(fs.existsSync(hooksPath), `hooks config ${manifest.hooks} exists`);
-  const hooks = JSON.parse(fs.readFileSync(hooksPath, "utf8"));
+  assert.equal(manifest.$schema, "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json");
+  for (const key of Object.keys(manifest)) {
+    assert.ok(AGENT_PLUGINS_FIELDS.has(key), `"${key}" is not an Agent Plugins 1.0.0 field`);
+  }
+  for (const key of Object.keys(manifest.author)) {
+    assert.ok(["name", "email", "url"].includes(key), `author.${key} is not allowed`);
+  }
+});
+
+test("hooks config is where Copilot reads it, and parses", () => {
+  const hooks = JSON.parse(fs.readFileSync(HOOKS_NEW, "utf8"));
   assert.equal(hooks.version, 1);
   assert.equal(typeof hooks.hooks, "object");
+  assert.ok(!fs.existsSync(path.join(PLUGIN_DIR, "hooks.json")), "no hooks.json at the plugin root");
+});
+
+test("the copy for older Copilot CLI versions is identical", () => {
+  assert.equal(fs.readFileSync(HOOKS_LEGACY, "utf8"), fs.readFileSync(HOOKS_NEW, "utf8"));
 });
 
 test("manifest does not bundle an MCP server (remote connector stays opt-in)", () => {

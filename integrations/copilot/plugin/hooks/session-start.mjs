@@ -16,7 +16,7 @@
  * timeout, bad JSON) prints `{}` and exits 0. A missing binary is warned about
  * once on stderr; the session must never be blocked by brain-memory.
  *
- * // VERIFY: hooks.json anchors this script via `"cwd": "${PLUGIN_ROOT}/hooks"`.
+ * // VERIFY: com.github.copilot/hooks/hooks.json anchors this script via `"cwd": "${PLUGIN_ROOT}/hooks"`.
  * The CLI plugin reference documents `${PLUGIN_ROOT}` ("reference paths within
  * the plugin directory") and documents `cwd` as "absolute or relative to the
  * configuration file. Supports ${PLUGIN_ROOT}" — but its worked examples are

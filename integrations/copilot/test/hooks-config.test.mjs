@@ -13,7 +13,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const PLUGIN_DIR = fileURLToPath(new URL("../plugin/", import.meta.url));
-const hooksPath = path.join(PLUGIN_DIR, "hooks.json");
+const hooksPath = path.join(PLUGIN_DIR, "com.github.copilot", "hooks", "hooks.json");
 
 /** Documented hook event names (camelCase form). */
 const DOCUMENTED_EVENTS = new Set([
