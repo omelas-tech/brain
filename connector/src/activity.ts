@@ -7,7 +7,7 @@
 
 import { EngineBusyError } from "./limits.js";
 
-export type ClientApp = "chatgpt" | "codex" | "claude" | "claude-code" | "gemini" | "cursor" | "other";
+export type ClientApp = "chatgpt" | "codex" | "claude" | "claude-code" | "gemini" | "cursor" | "antigravity" | "other";
 
 /** The calling app, from its User-Agent (Gemini is told apart at sign-in). Never echoes the header. */
 export function clientApp(userAgent: string | undefined, profile?: string): ClientApp {
@@ -18,6 +18,7 @@ export function clientApp(userAgent: string | undefined, profile?: string): Clie
   if (ua.startsWith("claude-code")) return "claude-code";
   if (ua.startsWith("claude-user")) return "claude";
   if (ua.startsWith("cursor/")) return "cursor"; // Grok Build still calls itself Cursor
+  if (ua.startsWith("antigravity-client/")) return "antigravity"; // app, IDE and CLI
   return "other";
 }
 

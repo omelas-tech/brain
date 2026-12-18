@@ -52,6 +52,8 @@ async function main() {
   assert.equal(clientApp("claude-code/3.0.0 (cli)"), "claude-code");
   assert.equal(clientApp("anything", "gemini"), "gemini");
   assert.equal(clientApp("Cursor/1.0.0"), "cursor");
+  assert.equal(clientApp("antigravity-client/2.42.0"), "antigravity");
+  assert.equal(clientApp("antigravity-client/1.6.0"), "antigravity");
   assert.equal(clientApp("evil\noutcome=ok"), "other");
   assert.equal(clientApp(undefined), "other");
   console.log("  ① the app comes from a fixed list, never from the header text");
