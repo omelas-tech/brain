@@ -338,6 +338,15 @@ try {
     assert.match(r.text, /https:\/\/app\.example\.test\/dashboard\/team/);
     const sent = seen.find((s) => s.method === "POST")!;
     assert.deepEqual({ ...sent.body, similar_to: undefined }, { brain_id: STUDIO, ...good, warnings: [], similar_to: undefined });
+    // The link opens the page at this suggestion, when the API named it with a well-formed id.
+    assert.ok(r.text.endsWith("https://app.example.test/dashboard/team"), r.text);
+    const SID = "0b6f3c1e-58a2-4d0b-9c1f-3a2e7d4b9a10";
+    serve(overview(), { [STUDIO]: studio }, { status: 201, body: { id: SID, status: "pending" } });
+    const linked = await tool(p, "team_suggest", good);
+    assert.ok(linked.text.endsWith(`https://app.example.test/dashboard/team#s-${SID}`), linked.text);
+    serve(overview(), { [STUDIO]: studio }, { status: 201, body: { id: "x#y/../z", status: "pending" } });
+    assert.ok((await tool(p, "team_suggest", good)).text.endsWith("/dashboard/team"), "an odd id stays out of the link");
+    serve(overview(), { [STUDIO]: studio });
     assert.equal(sent.body.similar_to[0], "e1");
     assert.ok(sent.body.similar_to.length <= 3 && !sent.body.similar_to.includes("e4"));
 

@@ -449,12 +449,14 @@ export function registerTeamTools(
         body: { brain_id: b.id, title, text, warnings, similar_to: similar },
       });
       const name = oneLine(b.name);
-      const structured = { brain: { id: b.id, name }, status: res.status, review_at: teamPage() };
+      // The page opens at this suggestion. The id comes from the API; anything else is left out of the link.
+      const at = /^[0-9a-f-]{36}$/.test(res.id ?? "") ? `${teamPage()}#s-${res.id}` : teamPage();
+      const structured = { brain: { id: b.id, name }, status: res.status, review_at: at };
       if (res.status === "already_shared") return memoryResult(`The shared brain "${name}" already has this entry. Nothing was added.`, structured);
       const first = res.status === "already_suggested"
         ? `This is already in the user's inbox for "${name}".`
         : `Suggested for "${name}". It is in the user's inbox and nobody else can see it.`;
-      return memoryResult(`${first} They can share, edit or dismiss it at ${teamPage()}`, structured);
+      return memoryResult(`${first} They can share, edit or dismiss it at ${at}`, structured);
     }),
   );
 
