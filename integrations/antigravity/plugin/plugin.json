@@ -1,0 +1,28 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "brain-memory",
+  "displayName": "Brain Memory",
+  "version": "0.14.0",
+  "description": "Long-term memory for your agent: recall past decisions and preferences, save new ones, and share one memory with your other AI tools.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "What do you remember about this project?",
+    "Remember that we chose SQLite here to keep operations simple",
+    "What did we decide about deployments, and why?"
+  ],
+  "author": {
+    "name": "Omelas",
+    "url": "https://omelas.tech"
+  },
+  "homepage": "https://brainmemory.ai/docs/getting-started/other-agents/",
+  "repository": "https://github.com/omelas-tech/brain",
+  "license": "MIT",
+  "keywords": [
+    "memory",
+    "agent-memory",
+    "recall",
+    "context",
+    "knowledge",
+    "mcp"
+  ]
+}

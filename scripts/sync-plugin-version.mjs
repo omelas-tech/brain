@@ -24,4 +24,5 @@ rewrite(".claude-plugin/marketplace.json", (d) => {
   for (const p of d.plugins) if (p.name === "brain") p.version = version;
 });
 rewrite("integrations/cursor/.cursor-plugin/plugin.json", (d) => { d.version = version; });
+rewrite("integrations/antigravity/plugin/plugin.json", (d) => { d.version = version; });
 rewrite("server.json", (d) => { d.version = version; });
