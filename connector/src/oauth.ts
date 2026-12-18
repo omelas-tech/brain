@@ -313,7 +313,7 @@ export function registerOAuthRoutes(app: Express): void {
       });
       return;
     }
-    pendingLogins.set(loginId, { ...params, state: q.state, exp: Date.now() + LOGIN_TTL_MS, attempts: 0 });
+    pendingLogins.set(loginId, { ...params, clientName: client.name, state: q.state, exp: Date.now() + LOGIN_TTL_MS, attempts: 0 });
     // Every login page asks for a credential or a consent click: never let
     // another site frame it, whichever provider renders it.
     res.setHeader("X-Frame-Options", "DENY");

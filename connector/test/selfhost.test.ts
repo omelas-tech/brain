@@ -11,7 +11,9 @@
 // writer's push is never overwritten: the connector starts again from the store's
 // brain, re-applies its write, and both memories survive, ⑦ a silent refresh
 // works, and rotating the token at the store ends the session, ⑧ the static
-// provider refuses to run without an explicit store address.
+// provider refuses to run without an explicit store address, ⑨ a sign-in tells
+// the store which app it came from: the redirect's host, or for an app on the
+// user's own machine the name that app registered.
 //
 // Run: npm test   (from connector/)
 
@@ -39,12 +41,12 @@ const log = (s: string) => console.log(`  ${s}`);
 
 interface Pending { loginId: string; verifier: string; clientId: string; frame: string | null }
 
-async function beginLogin(base: string, clientId: string): Promise<Pending> {
+async function beginLogin(base: string, clientId: string, redirect = redirectUri): Promise<Pending> {
   const verifier = b64url(crypto.randomBytes(32));
   const challenge = b64url(crypto.createHash("sha256").update(verifier).digest());
   const url = new URL(`${base}/authorize`);
   url.search = new URLSearchParams({
-    response_type: "code", client_id: clientId, redirect_uri: redirectUri,
+    response_type: "code", client_id: clientId, redirect_uri: redirect,
     code_challenge: challenge, code_challenge_method: "S256",
     resource: `${base}/mcp`, scope: "brain.read brain.write", state: "s",
   }).toString();
@@ -118,6 +120,15 @@ async function main() {
   const base = `http://localhost:${(srv.address() as import("node:net").AddressInfo).port}`;
 
   const owner = storeClient(ref.url, ref.token);
+
+  // What each sign-in tells the store about the app it came from (step ⑨).
+  const signupSeen: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = ((input: any, init?: RequestInit) => {
+    const sent = new Headers(init?.headers).get("X-Brain-Signup-Client");
+    if (sent) signupSeen.push(sent);
+    return realFetch(input, init);
+  }) as typeof fetch;
   const laptop = fs.mkdtempSync(path.join(work, "laptop-"));
 
   try {
@@ -199,6 +210,18 @@ async function main() {
       "all three memories are indexed: nobody's work was lost, and the write was not duplicated");
     log("⑥ concurrent writer: push refused (412), write re-applied on the store's brain, nothing lost");
 
+    // ⑨ the app behind a sign-in reaches the store. For an app on the user's own
+    // machine the redirect is only "localhost", so the registered name is used.
+    assert.deepEqual(signupSeen, ["claude.ai"], "a web client is named by its redirect host");
+    const local: any = await (await fetch(`${base}/register`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ redirect_uris: ["http://localhost:8787/callback"], client_name: "Cursor" }),
+    })).json();
+    const localLogin = await beginLogin(base, local.client_id, "http://localhost:8787/callback");
+    assert.equal((await complete(base, localLogin, ref.token)).status, 200);
+    assert.deepEqual(signupSeen, ["claude.ai", "cursor.localhost"], "a local app is named by what it registered");
+    log("⑨ sign-in names its app to the store: claude.ai, cursor.localhost");
+
     // ⑦ silent refresh, then revocation at the store
     const refreshed: any = await (await fetch(`${base}/token`, {
       method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -220,6 +243,7 @@ async function main() {
 
     console.log("\n✅ SELF-HOST: static login, stateless MCP over a remote brain-store, and no lost writes.");
   } finally {
+    globalThis.fetch = realFetch;
     srv.close();
     (srv as any).closeAllConnections?.();
     await ref.close();
