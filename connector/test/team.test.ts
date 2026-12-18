@@ -408,6 +408,23 @@ try {
     assert.ok(files.length > 0);
     for (const f of files) assert.ok(!fs.readFileSync(path.join(f.parentPath, f.name), "utf-8").includes("bank API"), `shared text on disk: ${f.name}`);
 
+    // brain_use chooses among the person's own brains. The store never lists a shared
+    // brain among them, so its name and its id are both unknown here.
+    const teamApi = answer;
+    const MINE = "33333333-3333-4333-8333-333333333333";
+    answer = (r) => (r.path === "/api/brains"
+      ? { status: 200, body: [{ id: MINE, name: "default", size_bytes: 0, file_count: 0, checksum: null, last_synced_at: null }] }
+      : teamApi(r));
+    for (const shared of ["Studio", STUDIO]) {
+      seen = [];
+      const use = await tool(p, "brain_use", { brain: shared });
+      assert.ok(use.error && /No brain named/.test(use.text), `brain_use ${shared}: ${use.text}`);
+      assert.ok(seen.every((r) => !r.path.startsWith("/api/team")), "brain_use never asks the team API");
+    }
+    const after = await tool(p, "brain_recall", { query: "tabs" });
+    assert.ok(!after.error && after.text.includes("Tabs"), "the personal brain is still the one in use");
+    answer = teamApi;
+
     answer = () => ({ status: 500, raw: "down", delayMs: 3000 });
     teamInternals.forgetAccess();
     const t = performance.now();
@@ -416,7 +433,7 @@ try {
     const down = await tool(p, "team_recall", { query: "x" });
     assert.ok(down.error && /cannot be reached/.test(down.text), down.text);
     assert.equal((await tool(p, "brain_status")).error, false, "the session goes on");
-    ok("personal tools: no shared text in results or on disk, no calls to and no waiting for the team API");
+    ok("personal tools: no shared text in results or on disk, no calls to and no waiting for the team API, and brain_use cannot choose a shared brain");
   }
 
   // ---- Lists that differ per account are not for shared caches ---------------------------------------
