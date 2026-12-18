@@ -12,7 +12,7 @@
     {
       "name": "brain-memory",
       "description": "Persistent cross-agent memory for Copilot CLI: deterministic session-start context injection (sessionStart hook), session tracking, and brain-remember / brain-memorize / brain-status skills backed by the brain CLI (~/.brain).",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "source": "integrations/copilot/plugin"
     }
   ]

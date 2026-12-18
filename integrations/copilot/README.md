@@ -94,21 +94,25 @@ Brain Cloud token in a header is refused.
 
 Your brain lives in Brain Cloud; nothing to install or sync locally.
 
-## How it composes with Copilot's built-in memory
+## Brain Memory and Copilot Memory
 
-Copilot CLI ships first-party repository/cross-session memory. It is not
-pluggable, and Brain Memory does not replace it — the two layer cleanly:
+Copilot has its own memory, and Brain Memory does not replace it. They hold
+different things, so they work side by side:
 
-| | Copilot built-in memory | Brain Memory |
+| | Copilot Memory | Brain Memory |
 |---|---|---|
-| Scope | Per repository | Global — every project, all life domains (professional, personal, social, family) |
-| Agents | Copilot only | Shared across Copilot, Claude Code, Codex, OpenCode, OpenClaw, … |
-| Model | Managed by Copilot | Human-readable Markdown + deterministic scoring (strength, decay, salience, spreading activation) |
-| Portability | Tied to Copilot | Git remote / export-import / Brain Cloud sync, optional AES-256-GCM encryption |
+| What it holds | Facts about a repository that Copilot notices while it works, and your preferences | Decisions, preferences, lessons and facts you chose to keep, from every project |
+| Who reads it | Copilot's own surfaces (CLI, VS Code, code review, cloud agent and others) | Copilot and your other tools: Claude Code, Codex, ChatGPT, Grok Build, OpenClaw and more |
+| How it is written | By Copilot, on its own | When you ask, or when you agree to an offer |
+| How long it lasts | Expires after a period without use (90 days by default) | Fades in ranking over time. Maintenance, which you start, archives weak memories; archived ones can be restored |
+| Where it lives | In GitHub | Markdown files in `~/.brain` that you can read and edit; optional sync |
 
-Let the built-in memory keep repo-local working notes; Brain Memory carries
-the durable, cross-agent knowledge — decisions, preferences, people,
-conventions — between machines and tools.
+Let Copilot Memory keep what it learns about each repository. Brain Memory
+carries what should follow you between tools and machines.
+
+The Copilot Memory column is from
+[GitHub's documentation](https://docs.github.com/en/copilot/concepts/agents/copilot-memory),
+read in December 2026.
 
 ## What the hooks do (and honestly don't)
 
