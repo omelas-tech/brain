@@ -83,6 +83,19 @@ const REFUSALS: Record<string, () => string> = {
   reader: () => "The user can read this shared brain but not add to it. Nothing was sent.",
 };
 
+/**
+ * One journal line when the team API does not answer or answers with a server
+ * error, at most once a minute per kind, so an outage is visible without a line
+ * per call. It names the kind only: never a path, an account or any text.
+ */
+const unavailableAt = new Map<string, number>();
+function noteUnavailable(kind: string): void {
+  const now = Date.now();
+  if (now - (unavailableAt.get(kind) ?? 0) < 60_000) return;
+  unavailableAt.set(kind, now);
+  console.log(`[connector] team-api unavailable kind=${kind}`);
+}
+
 async function call<T>(session: Session, path: string, opts: { body?: unknown; timeoutMs?: number } = {}): Promise<T> {
   if (!session.idToken) throw new TeamError(OFF(), "off");
   let res: Response;
@@ -100,6 +113,7 @@ async function call<T>(session: Session, path: string, opts: { body?: unknown; t
     });
     body = await res.json().catch(() => undefined); // an error page from a proxy is not JSON
   } catch {
+    noteUnavailable("no-answer");
     throw new TeamError(DOWN, "down");
   }
   if (res.ok && body && typeof body === "object") return body as T;
@@ -115,6 +129,7 @@ async function call<T>(session: Session, path: string, opts: { body?: unknown; t
       : new TeamError(OFF(), "off");
   }
   if (res.status === 403) throw new TeamError("Refused: this account may not do that in this shared brain.", "refused");
+  noteUnavailable(res.status >= 500 ? "server-error" : "unexpected");
   throw new TeamError(DOWN, "down");
 }
 

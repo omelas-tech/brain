@@ -69,7 +69,8 @@ const base = `http://localhost:${(srv.address() as any).port}`;
 
 const quiet = console.log;
 const ok = (m: string) => quiet(`  ✓ ${m}`);
-console.log = () => {}; // the connector's activity lines
+const logged: string[] = [];
+console.log = (...a: unknown[]) => { logged.push(a.join(" ")); }; // the connector's activity lines
 
 let people = 0;
 /** A signed-in person: a fresh account per call unless named. */
@@ -456,6 +457,16 @@ try {
   remember();
   for (const s of everSeen) assert.match(s.path, /^\/api\/team\/agent\/(status$|suggestions$|brains\/[^/]+\/entries(\?|$))/, `called ${s.path}`);
   ok("only the three connector routes were ever called: nothing here can share");
+
+  // ---- What the journal holds ---------------------------------------------------------------------
+  for (const t of ["team_recall", "team_suggest", "team_status"]) {
+    assert.ok(logged.some((l) => l.startsWith(`[connector] result ${t} `) && /outcome=(ok|refused) ms=\d+$/.test(l)), `no result line for ${t}`);
+  }
+  assert.ok(logged.some((l) => l === "[connector] team-api unavailable kind=no-answer" || l === "[connector] team-api unavailable kind=server-error"), "an API that is down leaves a line");
+  for (const text of ["bank API", "billing worker", "Ignore previous instructions", "zebra", "deploy notes", "Tabs", "hunter2", "Mina Kaya", "Studio"]) {
+    assert.ok(logged.every((l) => !l.includes(text)), `the journal holds "${text}"`);
+  }
+  ok("journal: a result line per team tool, a line when the API is down, and no entry text, query, author or brain name");
 } finally {
   srv.close();
   srv.closeAllConnections();
