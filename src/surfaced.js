@@ -71,7 +71,20 @@ function recordSurfaced(brainDir, { session, source, results, now }) {
     // The full line tells apart two memories with one title (their age, type or
     // markers differ), so a citation reinforces the memory actually cited.
     ...(typeof r.receipt === 'string' ? { receipt: receiptLine(r.receipt) } : {}),
+    // The memory's whole text went to the agent (a pinned memory at session
+    // start), not just its title: showing it again adds nothing.
+    ...(typeof r.content === 'string' && r.content.trim() ? { full: true } : {}),
   })));
+}
+
+/** Ids of the memories this session was given in full. Empty without a session. */
+function shownInFull(brainDir, session) {
+  const ids = new Set();
+  if (!session) return ids;
+  for (const e of readLedger(brainDir)) {
+    if (e.kind === 'surfaced' && e.full === true && e.session === session && e.id) ids.add(e.id);
+  }
+  return ids;
 }
 
 /** Record memories the agent reported using (`brain reinforce`). */
@@ -263,6 +276,7 @@ module.exports = {
   LOCAL_DIR,
   envSession,
   recordSurfaced,
+  shownInFull,
   recordUsed,
   recordViolation,
   recordAck,

@@ -26,6 +26,8 @@ import { brainDir, contextOutput, estimateTokens, eventNameOf, hasBrain, idText,
 export const MIN_PROMPT_CHARS = 12;
 export const MAX_QUERY_CHARS = 2000;
 export const EXCERPT_CHARS = 240;
+/** How many extra matches to ask for, at most, to replace ones the session already has in full. */
+export const MAX_EXTRA_MATCHES = 10;
 
 const SKIP_PROMPTS = [
   /^\s*\/[a-z0-9:_-]+\s*$/i, // a bare slash command
@@ -116,17 +118,22 @@ export async function handlePrompt(input, options = {}) {
   const budget = Number(config.prompt_recall_budget_tokens);
   if (!(top > 0) || !(budget > 0)) return {};
 
+  const session = sessionOf(record);
+  const surfaced = options.surfaced || loadModule("src/surfaced.js");
+
+  // A memory the session start already gave in full (a pinned one) is not
+  // shown again: ask for that many more matches and keep the best `top` of
+  // the rest. One shown there by title only still gets its excerpt here.
+  const known = surfaced.shownInFull ? surfaced.shownInFull(brainDir(), session) : new Set();
   const { computeRecall } = options.recall || loadModule("bin/recall.js");
   const results = computeRecall({
     query: prompt.trim().slice(0, MAX_QUERY_CHARS),
     project: projectFromInput(record),
-    top,
-  }, undefined, excerptOf);
+    top: top + Math.min(known.size, MAX_EXTRA_MATCHES),
+  }, undefined, excerptOf).filter((result) => !known.has(result.id)).slice(0, top);
 
   // Citation lock (src/surfaced.js): record what this prompt surfaced, and
   // tell the agent if its last reply cited memories brain never showed it.
-  const session = sessionOf(record);
-  const surfaced = options.surfaced || loadModule("src/surfaced.js");
   const warning = citationWarning(surfaced, session);
   if (results.length) surfaced.recordSurfaced(brainDir(), { session, source: "prompt-recall", results });
   if (!results.length) return warning ? contextOutput(eventNameOf(record, "UserPromptSubmit"), warning) : {};

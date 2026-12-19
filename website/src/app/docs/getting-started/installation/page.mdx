@@ -92,7 +92,7 @@ brain
 
 The first command installs the package globally — this gives you both the interactive setup wizard and the `brain` CLI (`brain recall`, `brain memorize`, `brain reinforce`, …) that agents rely on for deterministic scoring.
 
-The second command runs the setup wizard, which asks which runtime(s) to configure (Claude Code, OpenAI Codex CLI, OpenCode, GitHub Copilot CLI, Kilo, Antigravity, or Gemini CLI) and whether to install globally or for the current project.
+The second command runs the setup wizard, which asks which runtime(s) to configure (Claude Code, OpenAI Codex CLI, OpenCode, GitHub Copilot CLI, Kilo, Antigravity, Gemini CLI, Qwen Code, Factory Droid, or Devin CLI) and whether to install globally or for the current project.
 
 <Callout type="info">
   Antigravity native support is **experimental** — it writes `GEMINI.md` plus skills under
@@ -139,6 +139,11 @@ brain --antigravity --global
 # Gemini CLI, global (skills, GEMINI.md and hooks in ~/.gemini/settings.json)
 brain --gemini --global
 
+# Qwen Code, Factory Droid or Devin CLI, global (skills, instructions file and hooks)
+brain --qwen --global
+brain --droid --global
+brain --devin --global
+
 # Claude Code + Codex + OpenCode only, global (the others are added with their own flag)
 brain --all --global
 ```
@@ -157,7 +162,10 @@ brain --all --global
 
 `brain --gemini` registers the same four hooks in `~/.gemini/settings.json`, under Gemini CLI's
 names for the events: `SessionStart`, `BeforeAgent`, `AfterAgent` and `SessionEnd`. Your other
-settings and hooks stay.
+settings and hooks stay. `brain --qwen`, `brain --droid` and `brain --devin` register them in
+`~/.qwen/settings.json`, `~/.factory/hooks.json` and `~/.config/devin/config.json`; see
+[Other agents](/docs/getting-started/other-agents/#qwen-code-factory-droid-and-devin-cli) for what
+is tested.
 
 `brain --codex` also registers Brain's four hooks — `SessionStart`, `UserPromptSubmit`,
 `Stop`, `SessionEnd` — in `~/.codex/hooks.json`. `Stop` checks the memory receipts in a reply
@@ -325,6 +333,9 @@ brain update --copilot
 brain update --kilo
 brain update --antigravity
 brain update --gemini
+brain update --qwen
+brain update --droid
+brain update --devin
 ```
 
 `brain update` with no flag, or with `--all`, refreshes every installation it finds.

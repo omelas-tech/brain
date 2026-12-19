@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 ### Added
 - **The Grok Build (Cursor) plugin gets memory at the start of every conversation.** A `sessionStart` hook adds your pinned memories and the memories relevant to the project, from the brain on your machine, and a `sessionEnd` hook records the session. They need the `brain` CLI and do nothing without it. Tested in Grok Build 3.35.11: new conversations in the editor window get the memories; in our test the Agents Window did not run the hook. The marketplace listing is packaged by Cursor and does not carry the hooks yet; `integrations/cursor/README.md` shows how to install the folder with them.
 - **Brain Memory is in the Hermes plugin catalog.** On Hermes 0.18 or later, `hermes plugins install brain` installs the memory provider (1.2.1); copying the folder by hand still works.
+- **Qwen Code, Factory Droid and Devin CLI.** `brain --qwen`, `brain --droid` and `brain --devin` install the Brain skills, a section in the agent's instructions file and the four hooks, so the agent gets your memories at session start and on each prompt. Qwen Code is tested with version 0.30.6. Droid and Devin CLI are written from their documentation and not yet run on a live install.
+
+### Changed
+- **Recall on a prompt no longer repeats a pinned memory.** In Claude Code, Codex and Gemini CLI, a memory whose full text the session start already gave is left out of the per-prompt block, and the next best match takes its place. A memory the session start listed by title only still gets its excerpt.
+- **A hook that a host starts twice runs once.** Devin CLI, Factory Droid and Qwen Code can pick up Brain's hooks from two places. The second copy of the same event in the same session now does nothing, so the session block is not added twice and the session is not recorded twice.
 
 ## [0.15.0] - 2026-12-19
 

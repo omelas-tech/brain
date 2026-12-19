@@ -97,6 +97,7 @@ function resolveRuntimesFromFlags(flags) {
   if (flags.has('opencode')) runtimes.push('opencode');
   if (flags.has('antigravity')) runtimes.push('antigravity');
   if (flags.has('gemini')) runtimes.push('gemini');
+  for (const name of ['qwen', 'droid', 'devin']) if (flags.has(name)) runtimes.push(name);
   if (flags.has('copilot')) runtimes.push('copilot');
   if (flags.has('kilo')) runtimes.push('kilo');
   // --all installs the verified CLIs. Antigravity stays opt-in (--antigravity)
@@ -128,6 +129,9 @@ function warnIfManualRegistration(result, config) {
   if (hooks && hooks.registered && config.hooksDialect === 'gemini') {
     console.log(`    Hooks registered in ${hooks.path} (SessionStart, BeforeAgent, AfterAgent, SessionEnd).`);
     console.log('      Run /hooks inside Gemini CLI to see them.');
+  } else if (hooks && hooks.registered && config.hooksDialect) {
+    console.log(`    Hooks registered in ${hooks.path} (SessionStart, UserPromptSubmit, Stop, SessionEnd).`);
+    console.log(`      Run /hooks inside ${config.name} to see them.`);
   } else if (hooks && hooks.registered) {
     console.log(`    Hooks registered in ${hooks.path} (SessionStart, UserPromptSubmit, Stop, SessionEnd).`);
     console.log('      Run /hooks inside Codex once to review and trust them.');
@@ -158,9 +162,12 @@ async function runInstall(flags) {
       console.log(' 6) Google Antigravity (experimental)');
       console.log(' 7) All current CLIs (Claude Code + Codex + OpenCode)');
       console.log(' 8) Gemini CLI');
+      console.log(' 9) Qwen Code');
+      console.log(' 10) Factory Droid (not yet tested on a live install)');
+      console.log(' 11) Devin CLI (not yet tested on a live install)');
       console.log('');
 
-      const choice = await ask(rl, ' Select (1/2/3/4/5/6/7/8): ');
+      const choice = await ask(rl, ' Select (1-11): ');
       if (choice === null) {
         throw new Error(
           'no runtime selected and no terminal to ask on. Name one, e.g. `brain install --claude --global`.'
@@ -190,6 +197,15 @@ async function runInstall(flags) {
           break;
         case '8':
           runtimes = ['gemini'];
+          break;
+        case '9':
+          runtimes = ['qwen'];
+          break;
+        case '10':
+          runtimes = ['droid'];
+          break;
+        case '11':
+          runtimes = ['devin'];
           break;
         default:
           console.log(' Invalid choice. Defaulting to Claude Code.');

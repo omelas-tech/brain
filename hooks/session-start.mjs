@@ -20,6 +20,10 @@ import { autoSync, contextOutput, detectHost, eventNameOf, hasBrain, isMain, loa
  */
 export const CODEX_PAYLOAD_BUDGET = 1000;
 
+const SKILLS =
+  "Skills: brain-remember, brain-memorize, brain-status, brain-pin, brain-forget, " +
+  "brain-verify, brain-sync, brain-skills, brain-import, brain-sleep (or the `brain` CLI directly).";
+
 const COMMANDS = {
   "claude-code":
     "Commands: /brain:remember, /brain:memorize, /brain:status, /brain:pin, /brain:forget, " +
@@ -30,6 +34,9 @@ const COMMANDS = {
   "gemini-cli":
     "Skills: brain-remember, brain-memorize, brain-status, brain-pin, brain-forget, " +
     "brain-verify, brain-sync, brain-skills, brain-import, brain-sleep (or the `brain` CLI directly).",
+  "qwen-code": SKILLS,
+  "factory-droid": SKILLS,
+  "devin-cli": SKILLS,
   unknown: "Use the `brain` CLI (`brain recall`, `brain memorize`, `brain session-start`).",
 };
 

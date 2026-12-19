@@ -25,7 +25,7 @@ Full documentation: [brainmemory.ai/docs](https://brainmemory.ai/docs)
 
 - Node.js 18 or later.
 - One or more supported agents: Claude Code, OpenAI Codex CLI, OpenCode, GitHub Copilot CLI, Kilo,
-  Gemini CLI or Google Antigravity.
+  Gemini CLI, Qwen Code, Factory Droid, Devin CLI or Google Antigravity.
 
 ## Installation
 

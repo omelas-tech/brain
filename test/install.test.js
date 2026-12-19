@@ -951,6 +951,63 @@ describe('Gemini CLI runtime (local scope)', () => {
     assert.deepEqual(readJSON(file), { ui: { theme: 'dark' } });
   });
 
+  it('Qwen Code and Devin CLI: plain hooks under the hooks key, with timeouts in seconds', () => {
+    const cfg = renderHooksConfig('/opt/brain', 'plain');
+    assert.deepEqual(Object.keys(cfg.hooks), ['SessionStart', 'UserPromptSubmit', 'Stop', 'SessionEnd']);
+    assert.deepEqual(cfg.hooks.SessionStart[0], {
+      hooks: [{ type: 'command', command: 'node "/opt/brain/hooks/session-start.mjs"', timeout: 20 }],
+    });
+
+    for (const [runtime, file, prompt] of [
+      ['qwen', path.join('.qwen', 'settings.json'), 'QWEN.md'],
+      ['devin', path.join('.devin', 'config.json'), 'AGENTS.md'],
+    ]) {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify({ model: 'x', read_config_from: { claude: true } }));
+      const result = installForRuntime(runtime, 'local');
+      assert.equal(result.hooks.registered, true);
+      const written = readJSON(file);
+      assert.equal(written.model, 'x');
+      assert.equal(written.hooks.UserPromptSubmit[0].hooks[0].timeout, 10);
+      assert.ok(fs.existsSync(path.join(path.dirname(file), 'skills', 'brain-remember', 'SKILL.md')));
+      assert.match(fs.readFileSync(prompt, 'utf-8'), /BRAIN-MEMORY-START/);
+      assert.ok(detectInstallations().some((r) => r.runtime === runtime && r.scope === 'local' && r.hooksFound));
+      assert.equal(uninstallForRuntime(runtime, 'local').hooksResult.removed, 4);
+      assert.deepEqual(readJSON(file), { model: 'x', read_config_from: { claude: true } });
+    }
+  });
+
+  it('Factory Droid: events at the top level of hooks.json, beside its own settings and hooks', () => {
+    const file = path.join('.factory', 'hooks.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const foreign = { matcher: 'startup', hooks: [{ type: 'command', command: 'echo mine', timeout: 5 }] };
+    fs.writeFileSync(file, JSON.stringify({ hooksDisabled: false, SessionStart: [foreign] }));
+
+    const result = installForRuntime('droid', 'local');
+    assert.equal(result.hooks.registered, true);
+    let cfg = readJSON(file);
+    assert.equal(cfg.hooks, undefined, 'no wrapper key');
+    assert.equal(cfg.hooksDisabled, false);
+    assert.equal(cfg.SessionStart.length, 2);
+    assert.deepEqual(cfg.SessionStart[0], foreign);
+    assert.deepEqual(Object.keys(cfg.Stop[0].hooks[0]), ['type', 'command', 'timeout']);
+    assert.ok(fs.existsSync(path.join('.factory', 'skills', 'brain-remember', 'SKILL.md')));
+
+    installForRuntime('droid', 'local');
+    assert.equal(readJSON(file).SessionStart.length, 2, 'no duplicate groups on re-install');
+    assert.ok(detectInstallations().some((r) => r.runtime === 'droid' && r.scope === 'local' && r.hooksFound));
+
+    assert.equal(uninstallForRuntime('droid', 'local').hooksResult.removed, 4);
+    assert.deepEqual(readJSON(file), { hooksDisabled: false, SessionStart: [foreign] });
+
+    // A file the installer created holds nothing else, so it goes away again.
+    fs.rmSync(file);
+    installForRuntime('droid', 'local');
+    assert.deepEqual(Object.keys(readJSON(file)), ['SessionStart', 'UserPromptSubmit', 'Stop', 'SessionEnd']);
+    uninstallForRuntime('droid', 'local');
+    assert.ok(!fs.existsSync(file));
+  });
+
   it('is detected by its hooks, not by the prompt and skills it shares with Antigravity', () => {
     installForRuntime('antigravity', 'global');
     let found = detectInstallations().filter((r) => r.scope === 'global').map((r) => r.runtime);

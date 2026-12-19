@@ -2,7 +2,8 @@
  * Shared helpers for the plugin hook scripts in this directory.
  *
  * These hooks run under Claude Code and OpenAI Codex plugin hosts, and under
- * Gemini CLI from its settings.json. All three pipe the event as JSON on stdin
+ * Gemini CLI, Qwen Code, Factory Droid and Devin CLI from the file the
+ * installer writes. All of them pipe the event as JSON on stdin
  * and accept `hookSpecificOutput.additionalContext` on stdout; Claude Code and
  * Codex also export `CLAUDE_PLUGIN_ROOT` (Codex sets it for plugin
  * compatibility alongside its own `PLUGIN_ROOT`). The scripts therefore need no
@@ -17,7 +18,9 @@
  */
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import process from "node:process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -48,6 +51,11 @@ export function hasBrain() {
  * the command vocabulary shown to the model — the hook logic is identical.
  */
 export function detectHost(env = process.env) {
+  // These three set a project-directory variable of their own for hooks only.
+  // Qwen Code and Factory Droid also set Gemini's or Claude's, so they come first.
+  if (env.QWEN_PROJECT_DIR) return "qwen-code";
+  if (env.FACTORY_PROJECT_DIR || env.DROID_PROJECT_DIR) return "factory-droid";
+  if (env.DEVIN_PROJECT_DIR) return "devin-cli";
   if (env.CODEX_HOME || env.CODEX_SANDBOX) return "codex";
   if (env.CLAUDECODE || env.CLAUDE_CODE_ENTRYPOINT) return "claude-code";
   // Gemini CLI gives its hooks GEMINI_SESSION_ID and GEMINI_PROJECT_DIR.
@@ -64,9 +72,11 @@ export function sessionOf(input) {
   return typeof id === "string" && id ? id : null;
 }
 
-export function projectFromInput(input, fallbackCwd = process.cwd()) {
+export function projectFromInput(input, fallbackCwd = process.cwd(), env = process.env) {
   const record = input && typeof input === "object" ? input : {};
-  const cwd = typeof record.cwd === "string" && record.cwd.trim() ? record.cwd : fallbackCwd;
+  // Devin CLI documents no `cwd` in its hook input; it names the project in DEVIN_PROJECT_DIR.
+  const named = typeof env.DEVIN_PROJECT_DIR === "string" && env.DEVIN_PROJECT_DIR.trim() ? env.DEVIN_PROJECT_DIR : null;
+  const cwd = typeof record.cwd === "string" && record.cwd.trim() ? record.cwd : (named || fallbackCwd);
   return path.basename(String(cwd).replace(/[\\/]+$/, "")) || "unknown";
 }
 
@@ -157,6 +167,46 @@ export function contextOutput(hookEventName, additionalContext) {
 }
 
 /**
+ * How long a second run of the same event counts as a repeat. Hosts start
+ * duplicate hooks together, so a few seconds is enough.
+ */
+export const REPEAT_WINDOW_MS = 4000;
+
+/**
+ * True when this same event already ran for this session a moment ago.
+ *
+ * Some hosts collect hooks from several places and run them all: Devin CLI
+ * reads Claude Code's settings beside its own, and Factory Droid and Qwen Code
+ * run a converted Claude plugin's hooks beside the installer's. Two copies of
+ * one hook would inject the session block twice and record the session twice.
+ * The first copy to create the marker file runs; the others do nothing.
+ * Without a session id there is nothing to tell two runs apart, so all run.
+ */
+export function isRepeat(hookEventName, input, { dir, now = Date.now(), windowMs = REPEAT_WINDOW_MS } = {}) {
+  const record = input && typeof input === "object" ? input : {};
+  const session = sessionOf(record);
+  if (!session) return false;
+  const turn = [record.prompt_id, record.source, record.reason, record.prompt, record.last_assistant_message, record.prompt_response]
+    .map((value) => (typeof value === "string" ? value : "")).join("\u0000");
+  const key = createHash("sha256").update([hookEventName, session, turn].join("\u0000")).digest("hex").slice(0, 32);
+  const folder = dir || path.join(os.tmpdir(), "brain-memory-hooks");
+  const marker = path.join(folder, key);
+  try {
+    fs.mkdirSync(folder, { recursive: true });
+    for (const name of fs.readdirSync(folder)) {
+      const file = path.join(folder, name);
+      try {
+        if (now - fs.statSync(file).mtimeMs > windowMs) fs.unlinkSync(file);
+      } catch { /* another run removed it */ }
+    }
+    fs.writeFileSync(marker, "", { flag: "wx" });
+    return false;
+  } catch (err) {
+    return Boolean(err) && err.code === "EEXIST";
+  }
+}
+
+/**
  * Run a hook handler with the fail-soft contract: parse stdin, call the
  * handler, print its output (or `{}`), never throw, always exit 0.
  */
@@ -164,7 +214,7 @@ export async function runHook(hookEventName, handler) {
   let output = {};
   try {
     const input = parseHookInput(await readStdin());
-    output = (await handler(input)) || {};
+    output = isRepeat(hookEventName, input) ? {} : (await handler(input)) || {};
   } catch (err) {
     process.stderr.write(
       `brain-memory ${hookEventName} hook: ${String(err && err.message ? err.message : err).slice(0, 300)}\n`

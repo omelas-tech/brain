@@ -84,6 +84,54 @@ const RUNTIMES = {
     // antigravity runtime writes the same files. The hooks do.
     detectBy: 'hooks',
   },
+  qwen: {
+    name: 'Qwen Code',
+    globalDir: path.join(os.homedir(), '.qwen'),
+    localDir: '.qwen',
+    commandsSubdir: 'skills',
+    skillsGlobalDir: path.join(os.homedir(), '.qwen', 'skills'),
+    skillsLocalDir: path.join('.qwen', 'skills'),
+    promptFile: 'QWEN.md',
+    promptSource: 'antigravity.md',
+    commandStyle: 'skills',
+    skillName: true,
+    // Hooks under the `hooks` key of settings.json, with Claude Code's event
+    // names and timeouts in seconds.
+    hooksFile: 'settings.json',
+    hooksDialect: 'plain',
+  },
+  droid: {
+    name: 'Factory Droid',
+    globalDir: path.join(os.homedir(), '.factory'),
+    localDir: '.factory',
+    commandsSubdir: 'skills',
+    skillsGlobalDir: path.join(os.homedir(), '.factory', 'skills'),
+    skillsLocalDir: path.join('.factory', 'skills'),
+    // ~/.factory/AGENTS.md globally; the repository's root AGENTS.md locally
+    // (the one the openai and opencode runtimes write).
+    promptFile: 'AGENTS.md',
+    promptSource: 'antigravity.md',
+    commandStyle: 'skills',
+    skillName: true,
+    // hooks.json is keyed by event name directly, with no `hooks` wrapper.
+    hooksFile: 'hooks.json',
+    hooksDialect: 'bare',
+  },
+  devin: {
+    name: 'Devin CLI',
+    globalDir: path.join(os.homedir(), '.config', 'devin'),
+    localDir: '.devin',
+    commandsSubdir: 'skills',
+    skillsGlobalDir: path.join(os.homedir(), '.config', 'devin', 'skills'),
+    skillsLocalDir: path.join('.devin', 'skills'),
+    promptFile: 'AGENTS.md',
+    promptSource: 'antigravity.md',
+    commandStyle: 'skills',
+    skillName: true,
+    // Hooks under the `hooks` key of config.json, beside the user's settings.
+    hooksFile: 'config.json',
+    hooksDialect: 'plain',
+  },
   opencode: {
     name: 'OpenCode',
     // Commands in a subfolder are invoked as /brain/remember here, not /brain:remember.
@@ -306,11 +354,23 @@ const GEMINI_EVENTS = {
 /**
  * hooks/hooks.json with ${CLAUDE_PLUGIN_ROOT} resolved to `root`. With the
  * `gemini` dialect the events are renamed, timeouts become milliseconds and
- * each hook gets the `name` Gemini CLI shows in its hooks list.
+ * each hook gets the `name` Gemini CLI shows in its hooks list. The `plain`
+ * and `bare` dialects keep only the fields every host documents (type,
+ * command, timeout in seconds); `bare` differs in the file it is written to
+ * (see `wrapHooksFile`).
  */
 function renderHooksConfig(root = PACKAGE_ROOT, dialect) {
   const raw = fs.readFileSync(path.join(PACKAGE_ROOT, 'hooks', 'hooks.json'), 'utf-8');
   const config = JSON.parse(raw.split('${CLAUDE_PLUGIN_ROOT}').join(root.replace(/\\/g, '/')));
+  if (dialect === 'plain' || dialect === 'bare') {
+    const plain = {};
+    for (const [event, groups] of Object.entries(config.hooks)) {
+      plain[event] = groups.map((group) => ({
+        hooks: group.hooks.map((hook) => ({ type: hook.type, command: hook.command, timeout: hook.timeout })),
+      }));
+    }
+    return { hooks: plain };
+  }
   if (dialect !== 'gemini') return config;
   const hooks = {};
   for (const [event, groups] of Object.entries(config.hooks)) {
@@ -371,6 +431,27 @@ function readJsonFile(file) {
 }
 
 /**
+ * A `bare` hooks file (Factory Droid's hooks.json) holds the events at the
+ * top level, beside settings such as `hooksDisabled`. These two turn it into
+ * the `{ hooks: {...} }` shape the merge and strip functions work on, and back.
+ */
+function wrapHooksFile(data, dialect) {
+  if (dialect !== 'bare' || !data || typeof data !== 'object' || Array.isArray(data)) return data;
+  const wrapped = { hooks: {} };
+  for (const [key, value] of Object.entries(data)) {
+    if (Array.isArray(value)) wrapped.hooks[key] = value;
+    else wrapped[key] = value;
+  }
+  return wrapped;
+}
+
+function unwrapHooksFile(config, dialect) {
+  if (dialect !== 'bare') return config;
+  const { hooks, ...rest } = config;
+  return { ...rest, ...(hooks || {}) };
+}
+
+/**
  * Register brain's hooks in a host hooks.json. A file we cannot parse is
  * never rewritten — the caller prints the one manual step instead.
  */
@@ -378,16 +459,16 @@ function installHooks(hooksFile, root = PACKAGE_ROOT, dialect) {
   const { exists, data, corrupt } = readJsonFile(hooksFile);
   if (corrupt) return { registered: false, manual: true, reason: 'not-json', path: hooksFile };
   fs.mkdirSync(path.dirname(hooksFile), { recursive: true });
-  const merged = mergeHooksConfig(exists ? data : null, renderHooksConfig(root, dialect));
-  fs.writeFileSync(hooksFile, JSON.stringify(merged, null, 2) + '\n');
+  const merged = mergeHooksConfig(exists ? wrapHooksFile(data, dialect) : null, renderHooksConfig(root, dialect));
+  fs.writeFileSync(hooksFile, JSON.stringify(unwrapHooksFile(merged, dialect), null, 2) + '\n');
   return { registered: true, created: !exists, path: hooksFile };
 }
 
-function uninstallHooks(hooksFile) {
+function uninstallHooks(hooksFile, dialect) {
   const { exists, data, corrupt } = readJsonFile(hooksFile);
   if (!exists) return { removed: 0, reason: 'file-not-found' };
   if (corrupt) return { removed: 0, manual: true, reason: 'not-json', path: hooksFile };
-  const { config, removed } = stripHooksConfig(data);
+  const { config, removed } = stripHooksConfig(wrapHooksFile(data, dialect));
   if (removed === 0) return { removed: 0, reason: 'not-registered' };
   const onlyHooks = Object.keys(config).every((k) => k === 'hooks');
   if (onlyHooks && Object.keys(config.hooks).length === 0) {
@@ -396,7 +477,7 @@ function uninstallHooks(hooksFile) {
   }
   // In a settings file that holds more than hooks, leave no empty `hooks` behind.
   if (!onlyHooks && Object.keys(config.hooks).length === 0) delete config.hooks;
-  fs.writeFileSync(hooksFile, JSON.stringify(config, null, 2) + '\n');
+  fs.writeFileSync(hooksFile, JSON.stringify(unwrapHooksFile(config, dialect), null, 2) + '\n');
   return { removed, fileDeleted: false };
 }
 
@@ -405,8 +486,8 @@ function hooksFileFor(config, scope) {
   return path.join(scope === 'global' ? config.globalDir : config.localDir, config.hooksFile);
 }
 
-function hooksInstalled(hooksFile) {
-  const { data } = readJsonFile(hooksFile);
+function hooksInstalled(hooksFile, dialect) {
+  const data = wrapHooksFile(readJsonFile(hooksFile).data, dialect);
   if (!data || !data.hooks || typeof data.hooks !== 'object') return false;
   return Object.values(data.hooks).some(
     (groups) => Array.isArray(groups) && groups.some((g) => g && Array.isArray(g.hooks) && g.hooks.some(isBrainHook))
@@ -444,7 +525,7 @@ function detectInstallations() {
       }
 
       const hooksFile = hooksFileFor(config, scope);
-      const hooksFound = Boolean(hooksFile) && hooksInstalled(hooksFile);
+      const hooksFound = Boolean(hooksFile) && hooksInstalled(hooksFile, config.hooksDialect);
 
       if (config.detectBy === 'hooks' ? hooksFound : (commandsFound || promptFound || hooksFound)) {
         results.push({
@@ -537,7 +618,7 @@ function runtimesSharingSkills(runtime, scope) {
         promptFound = content.includes(BRAIN_MARKER_START) && content.includes(BRAIN_MARKER_END);
       }
       const hooksFile = hooksFileFor(other, scope);
-      return promptFound || (Boolean(hooksFile) && hooksInstalled(hooksFile));
+      return promptFound || (Boolean(hooksFile) && hooksInstalled(hooksFile, other.hooksDialect));
     })
     .map(([name]) => name);
 }
@@ -560,7 +641,7 @@ function uninstallForRuntime(runtime, scope) {
   const removedCommands = skillsSharedWith.length ? [] : removeCommands(targetDir, config, scope);
   const promptResult = removePromptSection(promptPath);
   const hooksFile = hooksFileFor(config, scope);
-  const hooksResult = hooksFile ? uninstallHooks(hooksFile) : undefined;
+  const hooksResult = hooksFile ? uninstallHooks(hooksFile, config.hooksDialect) : undefined;
 
   let promptRegistration;
   if (scope === 'global' && config.instructionsConfig) {

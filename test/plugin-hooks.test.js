@@ -72,6 +72,11 @@ describe('hooks/lib.mjs', () => {
     assert.equal(lib.detectHost({ CODEX_HOME: '/h' }), 'codex');
     assert.equal(lib.detectHost({ GEMINI_SESSION_ID: 's', GEMINI_PROJECT_DIR: '/p', CLAUDE_PROJECT_DIR: '/p' }), 'gemini-cli');
     assert.equal(lib.detectHost({}), 'unknown');
+    // Hosts that also set another host's variables are told apart by their own.
+    assert.equal(lib.detectHost({ QWEN_PROJECT_DIR: '/p', GEMINI_PROJECT_DIR: '/p', CLAUDE_PROJECT_DIR: '/p' }), 'qwen-code');
+    assert.equal(lib.detectHost({ FACTORY_PROJECT_DIR: '/p', CLAUDE_PROJECT_DIR: '/p', CLAUDE_PLUGIN_ROOT: '/r' }), 'factory-droid');
+    assert.equal(lib.detectHost({ DROID_PROJECT_DIR: '/p' }), 'factory-droid');
+    assert.equal(lib.detectHost({ DEVIN_PROJECT_DIR: '/p', CLAUDE_PROJECT_DIR: '/p' }), 'devin-cli');
   });
 
   it('echoes the host\'s own event name, falling back when it is missing or malformed', () => {
@@ -87,7 +92,28 @@ describe('hooks/lib.mjs', () => {
     assert.deepEqual(lib.parseHookInput('not json'), {});
     assert.deepEqual(lib.parseHookInput(''), {});
     assert.equal(lib.projectFromInput({ cwd: '/Users/me/code/my-app/' }), 'my-app');
-    assert.equal(lib.projectFromInput({}, '/tmp/fallback'), 'fallback');
+    assert.equal(lib.projectFromInput({}, '/tmp/fallback', {}), 'fallback');
+    // Devin CLI sends no cwd; the project comes from its variable.
+    assert.equal(lib.projectFromInput({}, '/tmp/fallback', { DEVIN_PROJECT_DIR: '/work/shop/' }), 'shop');
+    assert.equal(lib.projectFromInput({ cwd: '/a/app' }, '/tmp/fallback', { DEVIN_PROJECT_DIR: '/work/shop' }), 'app');
+  });
+
+  it('runs one copy of a hook when a host starts the same event twice', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-repeat-'));
+    const at = 1_000_000;
+    const start = { session_id: 's1', source: 'startup' };
+    assert.equal(lib.isRepeat('SessionStart', start, { dir, now: at }), false);
+    assert.equal(lib.isRepeat('SessionStart', start, { dir, now: at + 50 }), true, 'the second copy does nothing');
+    // Another event, session, turn or prompt is not a repeat.
+    assert.equal(lib.isRepeat('SessionEnd', start, { dir, now: at }), false);
+    assert.equal(lib.isRepeat('SessionStart', { session_id: 's2', source: 'startup' }, { dir, now: at }), false);
+    assert.equal(lib.isRepeat('SessionStart', { session_id: 's1', source: 'clear' }, { dir, now: at }), false);
+    assert.equal(lib.isRepeat('UserPromptSubmit', { session_id: 's1', prompt: 'a' }, { dir, now: at }), false);
+    assert.equal(lib.isRepeat('UserPromptSubmit', { session_id: 's1', prompt: 'b' }, { dir, now: at }), false);
+    // Without a session id nothing tells two runs apart, so both run.
+    assert.equal(lib.isRepeat('SessionStart', {}, { dir, now: at }), false);
+    assert.equal(lib.isRepeat('SessionStart', {}, { dir, now: at }), false);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 
   it('reports whether the BRAIN_DIR brain exists', () => {
@@ -317,6 +343,34 @@ describe('hooks/prompt-recall.mjs', () => {
     assert.equal(promptRecall.userText(undefined), undefined);
     // Only hook context and an acknowledgement: nothing worth a recall.
     assert.deepEqual(await promptRecall.handlePrompt({ prompt: `${sessionBlock}\n\nok` }), {});
+  });
+
+  it('leaves out a memory the session start gave in full, and keeps one it gave by title only', async () => {
+    const surfaced = require(path.join(ROOT, 'src', 'surfaced.js'));
+    const prompt = 'why did we pick pgbouncer for postgres pooling?';
+    await promptRecall.handlePrompt({ prompt, cwd: '/x/app', session_id: 'dup0' });
+    const shown = surfaced.readLedger(brainDir).filter((e) => e.session === 'dup0' && e.kind === 'surfaced');
+    const pooling = shown.find((e) => /Postgres pooling decision/.test(e.title));
+    assert.ok(pooling, 'the fixture memory is recalled for this prompt');
+
+    // Pinned at session start: its whole text is already in the conversation.
+    surfaced.recordSurfaced(brainDir, { session: 'dup1', source: 'session-start', results: [{ id: pooling.id, title: pooling.title, content: '# Postgres pooling' }] });
+    assert.deepEqual([...surfaced.shownInFull(brainDir, 'dup1')], [pooling.id]);
+    const again = await promptRecall.handlePrompt({ prompt, cwd: '/x/app', session_id: 'dup1' });
+    const text = again.hookSpecificOutput ? again.hookSpecificOutput.additionalContext : '';
+    assert.doesNotMatch(text, /Postgres pooling decision/);
+    assert.ok(!surfaced.readLedger(brainDir).some((e) => e.session === 'dup1' && e.source === 'prompt-recall' && e.id === pooling.id));
+
+    // Listed at session start by title only: the excerpt is still new.
+    surfaced.recordSurfaced(brainDir, { session: 'dup2', source: 'session-start', results: [{ id: pooling.id, title: pooling.title }] });
+    assert.equal(surfaced.shownInFull(brainDir, 'dup2').size, 0);
+    const titled = await promptRecall.handlePrompt({ prompt, cwd: '/x/app', session_id: 'dup2' });
+    assert.match(titled.hookSpecificOutput.additionalContext, /pgbouncer in transaction mode/);
+
+    // Another session, or no session id, is unaffected.
+    assert.equal(surfaced.shownInFull(brainDir, null).size, 0);
+    const other = await promptRecall.handlePrompt({ prompt, cwd: '/x/app' });
+    assert.match(other.hookSpecificOutput.additionalContext, /Postgres pooling decision/);
   });
 
   it('injects the matching memory for a relevant prompt and nothing for an unrelated one', async () => {

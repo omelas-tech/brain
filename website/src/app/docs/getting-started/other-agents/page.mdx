@@ -168,6 +168,29 @@ no tool call. The rest of `settings.json` is left as it is. Tested with Gemini C
 Antigravity reads the same `GEMINI.md` and `~/.gemini/skills/`, so `brain --gemini` and
 `brain --antigravity` share them; the hooks are for Gemini CLI only.
 
+### Qwen Code, Factory Droid and Devin CLI
+
+These three run command hooks with the same events as Claude Code, so the installer gives each one
+the Brain skills, a section in its instructions file and the four hooks. Memory stays on your
+machine.
+
+| Agent | Command | Instructions | Hooks |
+|---|---|---|---|
+| Qwen Code | `brain --qwen --global` | `~/.qwen/QWEN.md` | `~/.qwen/settings.json` |
+| Factory Droid | `brain --droid --global` | `~/.factory/AGENTS.md` | `~/.factory/hooks.json` |
+| Devin CLI | `brain --devin --global` | `~/.config/devin/AGENTS.md` | `~/.config/devin/config.json` |
+
+With the hooks, the agent gets your pinned and project memories when a session starts and the
+memories that match each prompt, with no tool call. The rest of each file is left as it is.
+
+- **Qwen Code** is tested with version 0.30.6. A session that runs with `-p` does not report its
+  end, so only interactive sessions are recorded.
+- **Factory Droid** and **Devin CLI** are written from their documentation and have not been run on
+  a live install yet. If something does not work, [open an issue](https://github.com/omelas-tech/brain/issues).
+- Devin CLI also runs hooks it finds in Claude Code's settings files, and Droid and Qwen Code run
+  the hooks of a Claude Code plugin you install in them. If Brain's hooks reach the agent both ways,
+  only one copy of each runs.
+
 ### OpenCode
 
 On OpenCode 2:
