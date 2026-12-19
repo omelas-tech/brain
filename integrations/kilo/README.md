@@ -110,8 +110,9 @@ Your brain lives in Brain Cloud; nothing to install or sync locally.
 
 ## OpenCode
 
-Kilo v7 is built on OpenCode and the two share one plugin interface, so the
-same file works in OpenCode. See [integrations/opencode](../opencode/).
+Kilo v7 is built on OpenCode 1 and shares its plugin interface. The same
+file also carries the separate entrypoint that OpenCode 2 needs, so it works
+in both OpenCode versions. See [integrations/opencode](../opencode/).
 
 ## How it composes with Kilo's own context features
 

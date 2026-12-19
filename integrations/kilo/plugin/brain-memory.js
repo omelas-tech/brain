@@ -1,12 +1,18 @@
 /**
- * Brain Memory plugin for Kilo (v7+) and OpenCode, which share one plugin
- * interface.
+ * Brain Memory plugin for Kilo (v7+), OpenCode 1 and OpenCode 2.
+ *
+ * Kilo and OpenCode 1 share one plugin interface (`server`, which returns
+ * hooks). OpenCode 2 has a different one (`setup(ctx)`, which registers
+ * them) and does not run OpenCode 1 plugins, so this file carries both
+ * entrypoints on one default export and each host calls its own.
  *
  * Drop this single file into a plugin directory and it auto-registers:
- *   - Kilo:      .kilo/plugin/brain-memory.js or ~/.config/kilo/plugin/brain-memory.js
- *   - OpenCode:  .opencode/plugin/brain-memory.js or ~/.config/opencode/plugin/brain-memory.js
+ *   - Kilo:        .kilo/plugin/brain-memory.js or ~/.config/kilo/plugin/brain-memory.js
+ *   - OpenCode 2:  .opencode/plugins/brain-memory.js or ~/.config/opencode/plugins/brain-memory.js
+ *   - OpenCode 1:  .opencode/plugin/brain-memory.js or ~/.config/opencode/plugin/brain-memory.js
  *
- * What it does:
+ * What it does (hook names are Kilo's and OpenCode 1's; the OpenCode 2
+ * equivalents are described at `setup` below):
  *   - `chat.message`  — on the first message of each session, runs the
  *     budget-bounded `brain session-start` aggregator and appends the
  *     rendered context block (pinned facts, relevant memories, skills index)
@@ -17,7 +23,7 @@
  *     `prompt_recall_budget_tokens` in ~/.brain/config.json.
  *   - `event`         — on `session.idle` / `session.deleted`, upserts one
  *     session-boundary entry per session into `~/.brain/contexts.json`
- *     (newest 20 kept), feeding context-dependent recall in future sessions.
+ *     (newest 100 kept), feeding context-dependent recall in future sessions.
  *   - `shell.env`     — sets BRAIN_AGENT (kilo or opencode) for every shell command the
  *     agent runs, so `brain` CLI calls made by commands/skills record their
  *     host agent without needing env prefixes.
@@ -28,9 +34,11 @@
  *   - Child processes via execFile argv arrays only — never a shell string.
  *   - Fail-soft everywhere: a missing `brain` binary logs one warning and
  *     every failure path is swallowed. Brain must never break a session.
- *   - The module's ONLY export is the documented Kilo plugin descriptor
- *     `export default { id, server }` (PluginModule). No named function
- *     exports — loaders that iterate function exports must find nothing else.
+ *   - The module's ONLY export is the default descriptor `{ id, server,
+ *     setup }`. No named function exports — loaders that iterate function
+ *     exports must find nothing else. OpenCode 1 calls every function on the
+ *     descriptor, so `setup` returns empty hooks when its argument is not an
+ *     OpenCode 2 context.
  *   - Test seams are passed through the documented plugin options channel:
  *     `"plugin": [["./brain-memory.js", { ...options }]]` — tests inject
  *     execFileImpl / fsImpl / homedir / env / now / warn the same way.
@@ -415,11 +423,15 @@ function upsertContextsContent(existingContent, entry, max = MAX_CONTEXT_ENTRIES
  * ------------------------------------------------------------------ */
 
 /**
- * @param {object} input   Kilo PluginInput ({project, client, $, directory, worktree, ...}).
- * @param {object} [options] Plugin options from kilo.jsonc; also the test seam
+ * Everything both plugin interfaces share: the brain CLI calls, the note
+ * blocks and the session-boundary record. `server` (Kilo, OpenCode 1) and
+ * `setup` (OpenCode 2) only differ in how they hand the blocks to the host.
+ *
+ * @param {object} options Plugin options; also the test seam
  *   (execFileImpl, fsImpl, homedir, env, now, warn, timeoutMs, project).
+ * @param {string} detectedProject Project label when `options.project` is unset.
  */
-const server = async (input = {}, options = {}) => {
+function createRuntime(options, detectedProject) {
   const execFileImpl = options.execFileImpl || nodeExecFile;
   const fsImpl = options.fsImpl || fs;
   const homedir = options.homedir || os.homedir();
@@ -428,7 +440,7 @@ const server = async (input = {}, options = {}) => {
   const now = options.now || (() => new Date());
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const bin = options.bin || env.BRAIN_BIN || "brain";
-  const project = options.project || projectFromInput(input, process.cwd());
+  const project = options.project || detectedProject;
   const host = options.host || detectHost(env, options.fileUrl || import.meta.url);
   const agentLabel = env.BRAIN_AGENT || host;
 
@@ -503,15 +515,34 @@ const server = async (input = {}, options = {}) => {
     return formatPromptRecallBlock(result.value, { budgetTokens });
   };
 
-  const pushNote = (output, sessionID, text) => {
-    output.parts.push({
-      id: `prt_brain${crypto.randomBytes(8).toString("hex")}`,
-      sessionID,
-      messageID: output.message && output.message.id,
-      type: "text",
-      text,
-      synthetic: true,
-    });
+  const sessionKey = (sessionID) => String(sessionID).replace(/[^\w.-]+/g, "_");
+
+  /**
+   * The boundary record an earlier process wrote for this host session, if any.
+   * The host keeps sessions across restarts; this plugin's memory does not.
+   */
+  const recordedSession = (sessionID) => {
+    try {
+      const parsed = JSON.parse(fsImpl.readFileSync(path.join(brainDir, "contexts.json"), "utf8"));
+      const sessions = Array.isArray(parsed) ? parsed : asArray(parsed && parsed.sessions);
+      const suffix = `-${sessionKey(sessionID)}`;
+      const found = sessions.find(
+        (item) => isRecord(item) && typeof item.session_id === "string" && item.session_id.endsWith(suffix),
+      );
+      return found ? { session_id: found.session_id, started: found.started || null } : null;
+    } catch {
+      return null;
+    }
+  };
+
+  /**
+   * True once per host session: on its first message, unless an earlier
+   * process already ran a turn of it (then its history holds the block).
+   */
+  const startsSession = (sessionID) => {
+    if (injected.has(sessionID)) return false;
+    injected.add(sessionID);
+    return !recordedSession(sessionID);
   };
 
   const saveSessionBoundary = (sessionID) => {
@@ -520,9 +551,10 @@ const server = async (input = {}, options = {}) => {
       const ended = now().toISOString();
       let identity = tracked.get(sessionID);
       if (!identity) {
+        const recorded = recordedSession(sessionID);
         identity = {
-          session_id: `${ended.replace(/[-:.TZ]/g, "").slice(0, 14)}-${String(sessionID).replace(/[^\w.-]+/g, "_")}`,
-          started: ended,
+          session_id: recorded ? recorded.session_id : `${ended.replace(/[-:.TZ]/g, "").slice(0, 14)}-${sessionKey(sessionID)}`,
+          started: (recorded && recorded.started) || ended,
         };
         tracked.set(sessionID, identity);
       }
@@ -554,6 +586,37 @@ const server = async (input = {}, options = {}) => {
   };
 
   return {
+    agentLabel, warn, subagents, startsSession,
+    buildSessionStartBlock, buildPromptRecallBlock, saveSessionBoundary,
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * Kilo and OpenCode 1: `server(input, options)` returns the hooks
+ * ------------------------------------------------------------------ */
+
+/**
+ * @param {object} input   Kilo PluginInput ({project, client, $, directory, worktree, ...}).
+ * @param {object} [options] Plugin options from kilo.jsonc; also the test seam.
+ */
+const server = async (input = {}, options = {}) => {
+  const {
+    agentLabel, warn, subagents, startsSession,
+    buildSessionStartBlock, buildPromptRecallBlock, saveSessionBoundary,
+  } = createRuntime(options, projectFromInput(input, process.cwd()));
+
+  const pushNote = (output, sessionID, text) => {
+    output.parts.push({
+      id: `prt_brain${crypto.randomBytes(8).toString("hex")}`,
+      sessionID,
+      messageID: output.message && output.message.id,
+      type: "text",
+      text,
+      synthetic: true,
+    });
+  };
+
+  return {
     /** Every agent-run shell command records the host agent (kilo or opencode). */
     "shell.env": async (_hookInput, output) => {
       try {
@@ -574,8 +637,7 @@ const server = async (input = {}, options = {}) => {
         if (!sessionID || subagents.has(sessionID) || !output || !Array.isArray(output.parts)) return;
         // Read the user's text before anything is added to the message.
         const prompt = promptTextOf(output.parts);
-        if (!injected.has(sessionID)) {
-          injected.add(sessionID);
+        if (startsSession(sessionID)) {
           const block = await buildSessionStartBlock();
           if (block) pushNote(output, sessionID, block);
         }
@@ -611,4 +673,150 @@ const server = async (input = {}, options = {}) => {
   };
 };
 
-export default { id: "brain-memory", server };
+/* ------------------------------------------------------------------ *
+ * OpenCode 2: `setup(ctx)` registers hooks on the plugin context
+ * ------------------------------------------------------------------ */
+
+/** Message metadata key under which a prompt's notes are stored. */
+const NOTES_METADATA_KEY = "brain_memory";
+/** A turn has ended, however it ended; `session.deleted` closes the session. */
+const BOUNDARY_EVENTS = [
+  "session.execution.succeeded",
+  "session.execution.failed",
+  "session.execution.interrupted",
+  "session.idle",
+  "session.deleted",
+];
+
+/**
+ * OpenCode 2 does not run OpenCode 1 plugins, and its prompt hook has no
+ * hidden message parts: text it adds becomes the user's own stored words.
+ * So the notes travel as message metadata, which OpenCode stores with the
+ * message but never sends to the model, and the `context` hook adds them to
+ * that message in each outgoing model request. The user's text is untouched
+ * and the notes stay attached to the same message for the whole session.
+ *
+ * @param {object} ctx OpenCode 2 plugin context ({location, options, session, shell, event, ...}).
+ */
+const setup = async (ctx = {}) => {
+  // OpenCode 1 calls every function on the default export with its own input, this one
+  // included. That host is served by `server`; hand it an empty hooks object and stay quiet.
+  if (!isRecord(ctx) || !isRecord(ctx.session) || typeof ctx.session.hook !== "function") return {};
+  const options = isRecord(ctx.options) ? ctx.options : {};
+  const location = isRecord(ctx.location) ? ctx.location : {};
+  const {
+    agentLabel, warn, subagents, startsSession,
+    buildSessionStartBlock, buildPromptRecallBlock, saveSessionBoundary,
+  } = createRuntime(
+    options,
+    projectFromInput({ directory: location.directory, project: location.project }, process.cwd()),
+  );
+  /** Sessions already looked up and found to have no parent. */
+  const roots = new Set();
+
+  /** Subagent sessions inherit their parent's context, so they get no notes and no record. */
+  const isSubagent = async (sessionID) => {
+    if (subagents.has(sessionID)) return true;
+    if (roots.has(sessionID)) return false;
+    try {
+      const info = await ctx.session.get({ sessionID });
+      if (isRecord(info) && info.parentID) {
+        subagents.add(sessionID);
+        return true;
+      }
+    } catch {
+      /* unknown session: treat it as a top-level one */
+    }
+    roots.add(sessionID);
+    return false;
+  };
+
+  /** One hook failing to register must not take the others, or the session, with it. */
+  const register = async (name, fn) => {
+    try {
+      await fn();
+    } catch (err) {
+      warn(`brain-memory: ${name} hook not registered: ${String(err).slice(0, 300)}`);
+    }
+  };
+
+  /**
+   * First prompt of a session → the brain session-start block.
+   * Every prompt → the memories that match it, if any.
+   */
+  await register("prompt", () =>
+    ctx.session.hook("prompt", async (event) => {
+      try {
+        const sessionID = isRecord(event) ? event.sessionID : null;
+        if (!sessionID || !isRecord(event.prompt) || (await isSubagent(sessionID))) return;
+        const prompt = typeof event.prompt.text === "string" ? event.prompt.text : "";
+        const notes = [];
+        if (startsSession(sessionID)) {
+          const block = await buildSessionStartBlock();
+          if (block) notes.push(block);
+        }
+        const recalled = await buildPromptRecallBlock(prompt, sessionID);
+        if (recalled) notes.push(recalled);
+        if (notes.length === 0) return;
+        event.metadata = { ...(isRecord(event.metadata) ? event.metadata : {}), [NOTES_METADATA_KEY]: { notes } };
+      } catch (err) {
+        warn(`brain-memory: injection failed: ${String(err).slice(0, 300)}`);
+      }
+    }));
+
+  /** Each model request: put every prompt's stored notes after that prompt's own text. */
+  await register("context", () =>
+    ctx.session.hook("context", (event) => {
+      try {
+        if (!isRecord(event) || !Array.isArray(event.messages)) return;
+        event.messages.forEach((message, index) => {
+          if (!isRecord(message) || message.role !== "user" || !Array.isArray(message.content)) return;
+          const stored = isRecord(message.metadata) ? message.metadata[NOTES_METADATA_KEY] : null;
+          const notes = isRecord(stored) ? asArray(stored.notes).filter((note) => typeof note === "string" && note) : [];
+          if (notes.length === 0) return;
+          event.messages[index] = {
+            ...message,
+            // Providers join text parts with nothing between them.
+            content: [...message.content, ...notes.map((text) => ({ type: "text", text: `\n\n${text}` }))],
+          };
+        });
+      } catch (err) {
+        warn(`brain-memory: injection failed: ${String(err).slice(0, 300)}`);
+      }
+    }));
+
+  /** Every agent-run shell command records the host agent. */
+  await register("shell", () =>
+    ctx.shell.hook("create.before", (event) => {
+      try {
+        if (isRecord(event) && isRecord(event.env) && !event.env.BRAIN_AGENT) event.env.BRAIN_AGENT = agentLabel;
+      } catch {
+        /* fail-soft */
+      }
+    }));
+
+  /** Session lifecycle: one boundary record per top-level session. */
+  const controller = new AbortController();
+  void (async () => {
+    try {
+      for await (const event of ctx.event.subscribe({ types: BOUNDARY_EVENTS, signal: controller.signal })) {
+        try {
+          const sessionID = isRecord(event) && isRecord(event.data) ? event.data.sessionID : null;
+          if (!sessionID || !BOUNDARY_EVENTS.includes(event.type)) continue;
+          // A deleted session can no longer be looked up; only skip it if it is a known subagent.
+          const skip = event.type === "session.deleted" ? subagents.has(sessionID) : await isSubagent(sessionID);
+          if (!skip) saveSessionBoundary(sessionID);
+        } catch (err) {
+          warn(`brain-memory: event handling failed: ${String(err).slice(0, 300)}`);
+        }
+      }
+    } catch (err) {
+      if (!controller.signal.aborted) warn(`brain-memory: event stream closed: ${String(err).slice(0, 300)}`);
+    }
+  })();
+
+  return () => controller.abort();
+};
+
+// OpenCode 2 reads `id` and `setup`; Kilo and OpenCode 1 call `server`.
+export default { id: "brain-memory", server, setup };

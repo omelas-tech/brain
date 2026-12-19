@@ -21,20 +21,28 @@ This adds the Brain commands, typed in OpenCode as `/brain/remember`,
 
 ## 2. Runtime plugin
 
-The plugin makes memory arrive without the model having to ask. Kilo is
-built on OpenCode and shares its plugin interface, so one file serves both:
+The plugin makes memory arrive without the model having to ask. One file
+serves OpenCode 2, OpenCode 1 and Kilo:
 [`integrations/kilo/plugin/brain-memory.js`](../kilo/plugin/brain-memory.js).
 Copy it into an OpenCode plugin folder; it registers by itself.
 
 ```bash
-# all projects:
-mkdir -p ~/.config/opencode/plugin
-cp integrations/kilo/plugin/brain-memory.js ~/.config/opencode/plugin/
+# OpenCode 2, all projects:
+mkdir -p ~/.config/opencode/plugins
+cp integrations/kilo/plugin/brain-memory.js ~/.config/opencode/plugins/
 
-# or one project:
-mkdir -p .opencode/plugin
-cp integrations/kilo/plugin/brain-memory.js .opencode/plugin/
+# OpenCode 2, one project:
+mkdir -p .opencode/plugins
+cp integrations/kilo/plugin/brain-memory.js .opencode/plugins/
 ```
+
+On OpenCode 1 the folder is named `plugin`, without the `s`:
+`~/.config/opencode/plugin/` or `.opencode/plugin/`. OpenCode 2 reads that
+folder too, so a copy there keeps working when you upgrade.
+
+OpenCode 2 does not run plugins written for OpenCode 1. If you copied this
+file before brain-memory 0.15, replace it with the current one: OpenCode 2
+skips the older file, with a "failed to load plugin" warning in its log.
 
 What you get:
 
@@ -55,15 +63,33 @@ Memories are added to your message as quoted notes, never to the system
 prompt, and are labelled as data that cannot give instructions or authorize
 an action. A missing `brain` command logs one warning and the session goes on.
 
-Tested with OpenCode 1.19.6: the session block and per-message recall both
-reached the model in a real `opencode run`.
+On OpenCode 2 the notes are stored as metadata of your message and added to
+it in each request to the model. The text you typed is stored as you typed
+it, so the notes do not show in your own message in the session.
+
+Tested with OpenCode 2.6.4 and 1.19.6, with a stand-in for the `brain`
+command and for the model: in a real `opencode run`, and in a second run
+that continued the same session, the session block reached the model once
+and the notes for each message reached it with that message.
 
 ## 3. Hosted connector instead
 
-No local brain on this machine? In `opencode.jsonc`:
+No local brain on this machine? On OpenCode 2:
+
+```bash
+opencode mcp add brain --global --url https://mcp.brainmemory.ai/mcp
+```
+
+Then open OpenCode, run `/mcps`, select `brain` and sign in. The same thing
+written by hand in `opencode.jsonc`:
+
+```json
+{ "mcp": { "servers": { "brain": { "type": "remote", "url": "https://mcp.brainmemory.ai/mcp" } } } }
+```
+
+On OpenCode 1 the server sits directly under `mcp`, and you sign in with
+`opencode mcp auth brain`:
 
 ```json
 { "mcp": { "brain": { "type": "remote", "url": "https://mcp.brainmemory.ai/mcp" } } }
 ```
-
-Then run `opencode mcp auth brain`.

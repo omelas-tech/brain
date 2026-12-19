@@ -382,7 +382,7 @@ const neuroRows = [
 const connectorHosts: { name: string; setup: string; mono?: boolean; href?: string }[] = [
   { name: "Claude Code", setup: "claude mcp add --transport http brain …/mcp", mono: true },
   { name: "Codex CLI", setup: "codex mcp add brain --url …/mcp", mono: true },
-  { name: "OpenCode", setup: "opencode.json → mcp remote url" },
+  { name: "OpenCode", setup: "opencode mcp add brain --url …/mcp", mono: true },
   { name: "Copilot CLI", setup: "mcp-config.json → type http + url" },
   { name: "Kilo", setup: "kilo.jsonc → mcp remote url" },
   { name: "Antigravity", setup: "mcp_config.json → serverUrl" },

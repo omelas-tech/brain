@@ -1,6 +1,6 @@
 # Native integrations
 
-Deep, first-class integrations that make `~/.brain/` the memory engine of always-on agentic assistants — the same brain the coding-agent installs (Claude Code, Codex CLI, OpenCode, GitHub Copilot CLI, Kilo, Antigravity) read and write.
+Deep, first-class integrations that make `~/.brain/` the memory engine of always-on agentic assistants — the same brain the coding-agent installs (Claude Code, Codex CLI, OpenCode, GitHub Copilot CLI, Kilo, Gemini CLI, Antigravity) read and write.
 
 | Integration | What it is | Docs |
 |-------------|-----------|------|
@@ -13,7 +13,7 @@ Deep, first-class integrations that make `~/.brain/` the memory engine of always
 | **OpenRouter / OpenAI-compatible apps** | `withBrainContext()` recall before every request plus `brain_recall` / `brain_memorize` tools in OpenAI function format, for apps on OpenRouter or any Chat Completions endpoint | [integrations/openrouter](openrouter/) |
 | **Git review** | A GitHub Actions check for your brain's git-sync repo: `brain audit` on every push and pull request, failing on memories it would quarantine and unbacked permission claims | [integrations/git-review](git-review/) |
 | **Kilo** | Runtime plugin (`chat.message` session-start injection and recall on every message, session event tracking, `BRAIN_AGENT` labeling) + slash commands, layered on the installer's native `--kilo` runtime | [integrations/kilo](kilo/) |
-| **OpenCode** | The same runtime plugin as Kilo (the two share one plugin interface): session-start injection and recall on every message, layered on the installer's native `--opencode` runtime | [integrations/opencode](opencode/) |
+| **OpenCode** | The same file as Kilo's runtime plugin, with a second entrypoint for OpenCode 2 (whose plugin interface differs from OpenCode 1's and Kilo's): session-start injection and recall on every message, layered on the installer's native `--opencode` runtime | [integrations/opencode](opencode/) |
 | **ChatGPT** | App package (`plugin.json` + `mcp.json` + logo) for the OpenAI apps directory: the hosted MCP connector, signing in as a Client ID Metadata Document client with `private_key_jwt` | [integrations/chatgpt-plugin](chatgpt-plugin/) |
 | **Agent Skills** | One portable `brain-memory` skill folder for clients that follow the agentskills convention, driving the `brain` CLI. The Codex plugin ships it | [integrations/agentskills](agentskills/) |
 | **Claude apps** | A plugin for claude.ai / Claude desktop: the hosted connector plus a skill that teaches when to recall, when to offer to save, how to memorize with honest provenance, and what never to do with a memory. Built into `brain-memory-plugin.zip` by `website/scripts/build-skill-zip.mjs` | [integrations/claude-skill](claude-skill/) |
