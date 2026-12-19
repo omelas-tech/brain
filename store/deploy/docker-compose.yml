@@ -18,6 +18,17 @@ services:
       STORE_MAX_UPLOAD_MB: ${STORE_MAX_UPLOAD_MB:-50}
       STORE_MAX_USER_MB: ${STORE_MAX_USER_MB:-0}
       STORE_TRUST_PROXY: "1"
+      # Sign-in through an identity provider, and shared brains: both optional,
+      # both off while these are empty. See ../SELF-HOSTING.md sections 3 and 4.
+      STORE_OIDC_ISSUER: ${OIDC_ISSUER:-}
+      STORE_OIDC_AUDIENCE: ${OIDC_CLIENT_ID:-}
+      STORE_OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      STORE_OIDC_ALLOWED_DOMAINS: ${OIDC_ALLOWED_DOMAINS:-}
+      STORE_OIDC_ALLOWED_EMAILS: ${OIDC_ALLOWED_EMAILS:-}
+      STORE_OIDC_EMAIL_TRUSTED: ${STORE_OIDC_EMAIL_TRUSTED:-}
+      STORE_TEAM_AUTH_PARAMS: ${STORE_TEAM_AUTH_PARAMS:-}
+      STORE_SHARED_BRAINS: ${STORE_SHARED_BRAINS:-}
+      STORE_PUBLIC_URL: https://${STORE_DOMAIN:?set STORE_DOMAIN in .env}
     volumes:
       - store-data:/data
     read_only: true
@@ -37,7 +48,17 @@ services:
       store:
         condition: service_healthy
     environment:
-      CONNECTOR_IDP: static
+      CONNECTOR_IDP: ${CONNECTOR_IDP:-static}
+      OIDC_ISSUER: ${OIDC_ISSUER:-}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-}
+      OIDC_ALLOWED_DOMAINS: ${OIDC_ALLOWED_DOMAINS:-}
+      OIDC_ALLOWED_EMAILS: ${OIDC_ALLOWED_EMAILS:-}
+      OIDC_SCOPES: ${OIDC_SCOPES:-}
+      OIDC_AUTH_PARAMS: ${OIDC_AUTH_PARAMS:-}
+      # Team tools appear only for people who switched team memory on.
+      CONNECTOR_TEAM_TOOLS: ${CONNECTOR_TEAM_TOOLS:-}
+      BRAIN_TEAM_PAGE_URL: https://${STORE_DOMAIN:?set STORE_DOMAIN in .env}/team
       # The connector talks to the store over the private network, never the internet.
       BRAIN_CLOUD_API_URL: http://store:8787
       CONNECTOR_STATE_KEY: ${CONNECTOR_STATE_KEY:?set CONNECTOR_STATE_KEY in .env}

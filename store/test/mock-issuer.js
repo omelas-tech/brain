@@ -32,6 +32,7 @@ async function startMockIssuer({ clientId = 'brain-client' } = {}) {
     codes: new Map(),      // code -> { challenge, nonce, redirectUri, person }
     refreshTokens: new Map(), // token -> person
     person: { sub: 'user-123', email: 'alice@example.org', email_verified: true },
+    authTime: undefined,   // auth_time of the next sign-in: undefined = now, null = leave the claim out
     jwksHits: 0,
     returnIdTokenOnRefresh: true,
     tokenEndpointDown: false,
@@ -60,7 +61,11 @@ async function startMockIssuer({ clientId = 'brain-client' } = {}) {
         return json(400, { error: 'invalid_request' });
       }
       const code = 'mc_' + crypto.randomBytes(12).toString('hex');
-      state.codes.set(code, { challenge: q.get('code_challenge'), nonce: q.get('nonce'), redirectUri: q.get('redirect_uri'), person: { ...state.person } });
+      const authTime = state.authTime === undefined ? Math.floor(Date.now() / 1000) : state.authTime;
+      state.codes.set(code, {
+        challenge: q.get('code_challenge'), nonce: q.get('nonce'), redirectUri: q.get('redirect_uri'),
+        person: { ...state.person, ...(authTime == null ? {} : { auth_time: authTime }) },
+      });
       const back = new URL(q.get('redirect_uri'));
       back.searchParams.set('code', code);
       back.searchParams.set('state', q.get('state'));

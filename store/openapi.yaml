@@ -1,11 +1,12 @@
 openapi: 3.1.0
 info:
   title: Brain store contract
-  version: "1.1"
+  version: "1.2"
   summary: The HTTP interface between a Brain client and a remote store.
   description: >
-    Machine-readable companion to CONTRACT.md. Where the two disagree,
-    CONTRACT.md is correct.
+    Machine-readable companion to CONTRACT.md and, for the optional
+    `shared-brains` capability, SHARED-BRAINS.md. Where they disagree with this
+    file, the documents are correct.
   license:
     name: MIT
     identifier: MIT
@@ -247,6 +248,406 @@ paths:
         "404": { $ref: "#/components/responses/Error" }
         "412": { $ref: "#/components/responses/PreconditionFailed" }
 
+  # ---- Shared brains (1.2, optional capability `shared-brains`) ---------------
+  # SHARED-BRAINS.md is the specification: who may call what, and every refusal.
+  # A store without the capability answers all of these with 404.
+
+  /api/team/agent/status:
+    get:
+      tags: [shared-brains-agent]
+      summary: The caller's shared brains, for an AI tool
+      responses:
+        "200":
+          description: With the person's switch off, `brains` is empty.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamOverview" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/agent/brains/{id}/entries:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+      - name: have
+        in: query
+        required: false
+        schema: { type: string }
+        description: The version the client holds. If it is current, `unchanged` is true and `entries` is empty.
+    get:
+      tags: [shared-brains-agent]
+      summary: The current entries of one shared brain
+      responses:
+        "200":
+          description: Current entries, oldest first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamEntryList" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/TeamRefusal" }
+        "404": { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/agent/suggestions:
+    post:
+      tags: [shared-brains-agent]
+      summary: Put a suggestion in the caller's own inbox
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [brain_id, title, text]
+              properties:
+                brain_id: { type: string, format: uuid }
+                title: { type: string, maxLength: 200 }
+                text: { type: string, maxLength: 2000 }
+                warnings: { type: array, items: { type: string, enum: [instructions, permission] } }
+                similar_to: { type: array, maxItems: 3, items: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Nothing new was stored (`already_suggested` or `already_shared`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamSuggestionResult" }
+        "201":
+          description: Stored (`pending`). Only the caller can see it.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamSuggestionResult" }
+        "400": { $ref: "#/components/responses/TeamRefusal" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/TeamRefusal" }
+        "404": { $ref: "#/components/responses/TeamRefusal" }
+        "409": { $ref: "#/components/responses/TeamRefusal" }
+        "422": { $ref: "#/components/responses/TeamRefusal" }
+        "429": { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team:
+    get:
+      tags: [shared-brains-person]
+      summary: Overview for the page. The one person route that works after 12 hours.
+      responses:
+        "200":
+          description: The overview.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamOverview" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/settings:
+    put:
+      tags: [shared-brains-person]
+      summary: Switch shared brains on or off for the caller's AI tools
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+                suggest_mode: { type: string, enum: [ask, auto], description: Required when switching on. }
+      responses:
+        "200": { $ref: "#/components/responses/TeamOk" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/inbox:
+    get:
+      tags: [shared-brains-person]
+      summary: The caller's own undecided suggestions
+      responses:
+        "200":
+          description: Suggestions, each with the `review` value a share must send back.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [suggestions]
+                properties:
+                  suggestions: { type: array, items: { type: object, additionalProperties: true } }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/suggestions/{suggestion}:
+    parameters:
+      - $ref: "#/components/parameters/SuggestionId"
+    put:
+      tags: [shared-brains-person]
+      summary: Edit a suggestion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, text]
+              properties:
+                title: { type: string, maxLength: 200 }
+                text: { type: string, maxLength: 2000 }
+      responses:
+        "200": { $ref: "#/components/responses/TeamOk" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+    delete:
+      tags: [shared-brains-person]
+      summary: Dismiss a suggestion
+      responses:
+        "200": { $ref: "#/components/responses/TeamOk" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/suggestions/{suggestion}/share:
+    parameters:
+      - $ref: "#/components/parameters/SuggestionId"
+    post:
+      tags: [shared-brains-person]
+      summary: Turn a suggestion into an entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [review, kind]
+              properties:
+                review: { type: string, description: The value the inbox gave for exactly what the person saw. }
+                kind: { type: string, enum: [new, replaces, disagrees] }
+                entry_id: { type: string, format: uuid, description: "For `replaces` and `disagrees`." }
+      responses:
+        "200":
+          description: Shared. Sharing the same suggestion again returns the same entry.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entry_id]
+                properties:
+                  entry_id: { type: string, format: uuid }
+        "409": { $ref: "#/components/responses/TeamRefusal" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/brains:
+    post:
+      tags: [shared-brains-person]
+      summary: Create a shared brain
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 60 }
+      responses:
+        "201":
+          description: Created. The caller is its owner.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { type: string, format: uuid }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/brains/{id}:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+    get:
+      tags: [shared-brains-person]
+      summary: One shared brain with its members
+      responses:
+        "200":
+          description: The brain. The owner also gets `invites` and each member's `email`.
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+    delete:
+      tags: [shared-brains-person]
+      summary: Close the brain (owner). Read-only for 30 days, then deleted.
+      responses:
+        "200": { $ref: "#/components/responses/TeamOk" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/brains/{id}/entries:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+    get:
+      tags: [shared-brains-person]
+      summary: Every entry, with its history
+      responses:
+        "200":
+          description: Entries with `state`, `replaces`, `changed_at` and `can_change`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamEntryList" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/brains/{id}/entries/{entry}/retire:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+      - $ref: "#/components/parameters/EntryId"
+    post:
+      tags: [shared-brains-person]
+      summary: Retire an entry (its author, or the owner)
+      responses:
+        "200": { $ref: "#/components/responses/TeamOk" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/brains/{id}/entries/{entry}:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+      - $ref: "#/components/parameters/EntryId"
+    delete:
+      tags: [shared-brains-person]
+      summary: Erase an entry for good (owner)
+      responses:
+        "200": { $ref: "#/components/responses/TeamOk" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/brains/{id}/invites:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+    post:
+      tags: [shared-brains-person]
+      summary: Invite an address (owner). The token is returned once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              properties:
+                email: { type: string, format: email }
+                role: { type: string, enum: [contributor, reader] }
+      responses:
+        "201":
+          description: The invitation. The owner passes the token on.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token]
+                properties:
+                  token: { type: string }
+                additionalProperties: true
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/brains/{id}/invites/{invite}:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+      - name: invite
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      tags: [shared-brains-person]
+      summary: Withdraw an invitation (owner)
+      responses:
+        "200": { $ref: "#/components/responses/TeamOk" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/invites/preview:
+    post:
+      tags: [shared-brains-person]
+      summary: What an invitation is for. Never an entry.
+      requestBody: { $ref: "#/components/requestBodies/InviteToken" }
+      responses:
+        "200":
+          description: "`brain_name`, `owner_name`, `role` and `members`."
+          content:
+            application/json:
+              schema: { type: object, additionalProperties: true }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/invites/accept:
+    post:
+      tags: [shared-brains-person]
+      summary: Join the shared brain an invitation is for
+      requestBody: { $ref: "#/components/requestBodies/InviteToken" }
+      responses:
+        "200":
+          description: Joined.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [brain_id]
+                properties:
+                  brain_id: { type: string, format: uuid }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/brains/{id}/members/{member}:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+      - name: member
+        in: path
+        required: true
+        schema: { type: string }
+        description: A member's `user_id` as `GET /api/team/brains/{id}` gives it.
+    put:
+      tags: [shared-brains-person]
+      summary: Change a member's role (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { type: string, enum: [contributor, reader] }
+      responses:
+        "200": { $ref: "#/components/responses/TeamOk" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+    delete:
+      tags: [shared-brains-person]
+      summary: Remove a member (owner)
+      responses:
+        "200": { $ref: "#/components/responses/TeamOk" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/brains/{id}/leave:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+    post:
+      tags: [shared-brains-person]
+      summary: Leave a shared brain
+      responses:
+        "200": { $ref: "#/components/responses/TeamOk" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/brains/{id}/transfer:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+    put:
+      tags: [shared-brains-person]
+      summary: Offer ownership to a member (owner). An empty `user_id` withdraws the offer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id]
+              properties:
+                user_id: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/TeamOk" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/brains/{id}/transfer/accept:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+    post:
+      tags: [shared-brains-person]
+      summary: Become the owner, when offered, or as a contributor of a brain with no owner
+      responses:
+        "200": { $ref: "#/components/responses/TeamOk" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
 components:
   securitySchemes:
     bearer:
@@ -259,6 +660,27 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    SuggestionId:
+      name: suggestion
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    EntryId:
+      name: entry
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  requestBodies:
+    InviteToken:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [token]
+            properties:
+              token: { type: string, description: In the body, never in a path, because paths are logged. }
 
   schemas:
     Health:
@@ -269,7 +691,7 @@ components:
         contract: { type: string, description: Highest contract version implemented. Absent means "1". }
         capabilities:
           type: array
-          items: { type: string, examples: [static-token, device-code, conditional-sync] }
+          items: { type: string, examples: [static-token, device-code, oidc, conditional-sync, shared-brains] }
       additionalProperties: true
     User:
       type: object
@@ -304,7 +726,82 @@ components:
         error: { type: string, description: Human-readable. Do not parse. }
       additionalProperties: true
 
+    TeamOverview:
+      type: object
+      required: [settings, brains, pending_suggestions, can_create]
+      properties:
+        settings:
+          type: object
+          required: [enabled]
+          properties:
+            enabled: { type: boolean }
+            suggest_mode: { type: string, enum: [ask, auto] }
+        brains:
+          type: array
+          items:
+            type: object
+            required: [id, name, role, state, members]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              role: { type: string, enum: [owner, contributor, reader] }
+              state: { type: string, enum: [active, closed, no_owner] }
+              members: { type: integer }
+              delete_after: { type: string, format: date-time, description: Only when closed or without an owner. }
+            additionalProperties: true
+        pending_suggestions: { type: integer, description: The caller's own. }
+        can_create: { type: boolean, description: Always false on the agent route. }
+      additionalProperties: true
+    TeamEntryList:
+      type: object
+      required: [brain_id, brain_name, entries]
+      properties:
+        brain_id: { type: string, format: uuid }
+        brain_name: { type: string }
+        version: { type: string, description: Agent route. Changes whenever what a client shows would change. }
+        unchanged: { type: boolean }
+        entries:
+          type: array
+          items:
+            type: object
+            required: [id, title, text, author, shared_at]
+            properties:
+              id: { type: string, format: uuid }
+              title: { type: string }
+              text: { type: string }
+              author: { type: string }
+              shared_at: { type: string, format: date-time }
+              conflicts_with: { type: array, items: { type: string, format: uuid } }
+            additionalProperties: true
+      additionalProperties: true
+    TeamSuggestionResult:
+      type: object
+      required: [status]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, already_suggested, already_shared] }
+    TeamRefusal:
+      type: object
+      required: [error, code]
+      properties:
+        error: { type: string, description: Text for a person. Do not parse. }
+        code: { type: string, description: Stable. The codes are listed in SHARED-BRAINS.md §7. }
+
   responses:
+    TeamOk:
+      description: Done, with nothing to return.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [ok]
+            properties:
+              ok: { type: boolean, const: true }
+    TeamRefusal:
+      description: Refused. Act on `code`.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/TeamRefusal" }
     Error:
       description: The request failed.
       content:

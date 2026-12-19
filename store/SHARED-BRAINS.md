@@ -1,14 +1,18 @@
-# Shared brains: a draft extension to the store contract
+# Shared brains: an optional part of the store contract
 
-**Status: draft for comment.** No store implements this yet, and it is not part
-of [CONTRACT.md](CONTRACT.md). Names, routes and limits may still change.
-Comments are welcome on
+**Part of the store contract from version 1.2**, as the optional capability
+`shared-brains` ([CONTRACT.md](CONTRACT.md) §3 and §7). Two stores implement
+it: `brain-store` in this directory, behind a switch that is off by default,
+and the hosted Brain Cloud service. Both are checked with the same suite,
+[`conformance/shared-brains.test.js`](conformance/shared-brains.test.js). The
+questions in §9 are still open, and comments are welcome on
 [issue 7](https://github.com/omelas-tech/brain/issues/7).
 
 A store that implements this document lists `shared-brains` in the
 `capabilities` array of `GET /health`. A store that does not MUST answer every
 route below with `404`, as CONTRACT.md §3 requires for any missing capability.
-Nothing in CONTRACT.md changes.
+No other part of CONTRACT.md changes, and a store MAY offer routes and refusal
+codes beyond the ones here.
 
 The key words MUST, SHOULD and MAY are used as in RFC 2119.
 
@@ -94,8 +98,8 @@ They apply to a suggestion when it is created, edited and shared:
   keeps line breaks and tabs.
 - Text that matches a known credential pattern MUST be refused: `422`, code
   `credential`. The patterns are those of the reference client
-  (`SECRET_PATTERNS` in `src/episodes.js`). The conformance suite will carry
-  shared cases, so that every store refuses the same texts.
+  (`SECRET_PATTERNS` in `src/episodes.js`). The conformance suite checks one
+  such text when a suggestion is created and when it is edited.
 
 A store repeats these checks itself and never relies on the client having done
 them, because a person can edit the text on the page.
@@ -111,7 +115,8 @@ them, because a person can edit the text on the page.
 | Life of an undecided suggestion | 14 days | it disappears |
 | Life of an invitation | 7 days | `404` `invite_invalid` |
 
-A store MAY set lower limits. The codes stay the same.
+A store MAY set lower limits. The codes stay the same. An open invitation
+counts as a member, and a closed brain counts as owned until it is deleted.
 
 ## 4. Agent routes
 
@@ -370,7 +375,10 @@ Comments on these are especially welcome.
 
 1. **Identity providers and `auth_time`.** Do the providers people use
    (Microsoft Entra, Google Workspace, Keycloak, Okta) return `auth_time`, and
-   keep it unchanged when a token is renewed?
+   keep it unchanged when a token is renewed? The reference store asks for the
+   claim and gives no session without it. That has been tested against a mock
+   issuer only; [SELF-HOSTING.md](SELF-HOSTING.md) says what each provider is
+   documented to need.
 2. **Groups.** Membership is by invitation. Should a later version map an OIDC
    group to a shared brain, and what should happen to entries when someone
    drops out of the group?
@@ -378,4 +386,5 @@ Comments on these are especially welcome.
    version? Search in the client stops working well beyond that.
 4. **Suggestion mode.** Is `ask` or `auto` the right default for a team?
 5. **Export.** A closed brain can be exported for 30 days. The format is not
-   defined yet.
+   defined yet: a member can read every entry through §5.3, and the reference
+   store's page saves that answer as a file.

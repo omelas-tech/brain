@@ -1,6 +1,6 @@
 # The Brain store contract
 
-**Version 1.1** · Status: draft
+**Version 1.2** · Status: draft
 
 This document specifies the HTTP interface between a Brain client and a remote
 store. A client is anything that reads or writes a brain over the network: the
@@ -54,6 +54,7 @@ what it supports in the `capabilities` array of `GET /health`:
 | `static-token` | The operator issues long-lived tokens out of band. There is nothing to refresh. |
 | `device-code` | The store implements the device-code login endpoints (`POST /auth/device/request`, `POST /auth/device/poll`, `POST /auth/refresh`). |
 | `oidc` | The store accepts an OpenID Connect ID token from an issuer its operator configured as the bearer token, and creates the user on first sight. |
+| `shared-brains` | (1.2) The store implements [SHARED-BRAINS.md](SHARED-BRAINS.md): brains with members, where an AI tool can suggest an entry and only a person can share it. Needs `oidc`. |
 
 A store that lacks a capability MUST answer its endpoints with `404`.
 
@@ -260,6 +261,10 @@ brain directory.
   `If-None-Match` on download, `If-Match` and `If-None-Match: *` on upload and
   restore, `current_checksum` in the `412` body, and archive validation. A
   version 1 client works unchanged against a 1.1 store.
+- **1.2** — Adds the optional capability `shared-brains`, specified in
+  [SHARED-BRAINS.md](SHARED-BRAINS.md). Nothing else changes: a store without
+  the capability answers its routes with `404`, and every 1.1 client works
+  unchanged against a 1.2 store.
 
 The rules for what a client puts into an archive and takes out of one
 ([Archive contents](#6-what-a-client-does)) bind clients only. They change nothing
@@ -270,8 +275,8 @@ content-hash preconditions instead of whole archives, is planned as a separate
 proposal. It is not part of this document.
 
 Shared brains, where the members of a team read entries that each of them chose
-to share, are drafted in [SHARED-BRAINS.md](SHARED-BRAINS.md) as an optional
-capability. That draft is open for comment and is not part of this document.
+to share, have their own document, [SHARED-BRAINS.md](SHARED-BRAINS.md), and
+their own suite, `conformance/shared-brains.test.js`.
 
 ## 8. Checking an implementation
 

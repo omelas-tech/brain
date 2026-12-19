@@ -46,7 +46,9 @@ const MAX_ENTRIES_RETURNED = 20;
 const SIMILAR_MIN = 0.25; // share of words in common, see similarTo
 
 const apiBase = () => (process.env.BRAIN_CLOUD_API_URL || "https://api.brainmemory.ai").replace(/\/$/, "");
-const teamPage = () => `${(process.env.BRAIN_DASHBOARD_URL || "https://app.brainmemory.ai").replace(/\/$/, "")}/dashboard/team`;
+// A self-hosted store serves its own Team page: BRAIN_TEAM_PAGE_URL names it in full.
+const teamPage = () => (process.env.BRAIN_TEAM_PAGE_URL || "").replace(/\/$/, "") ||
+  `${(process.env.BRAIN_DASHBOARD_URL || "https://app.brainmemory.ai").replace(/\/$/, "")}/dashboard/team`;
 
 export function teamToolsEnabled(): boolean {
   return process.env.CONNECTOR_TEAM_TOOLS === "1";

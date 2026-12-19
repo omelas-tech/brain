@@ -16,9 +16,11 @@ const { UserStore } = require('./lib/auth');
 const { Storage, PreconditionFailed, NotFound, QuotaExceeded, UUID_RE } = require('./lib/storage');
 const { inspectArchive, ArchiveError } = require('./lib/tar');
 const { createVerifier, looksLikeJwt, OidcError } = require('./lib/oidc');
+const { Team } = require('./lib/team');
+const { createTeamHttp } = require('./lib/team-http');
 
 const VERSION = '0.1.0';
-const CONTRACT = '1.1';
+const CONTRACT = '1.2';
 const EMPTY_PUSH_GUARD = 5; // refuse an empty archive over a brain with at least this many files
 const JSON_BODY_LIMIT = 64 * 1024;
 const MULTIPART_OVERHEAD = 64 * 1024;
@@ -154,6 +156,11 @@ function publicBrain(meta) {
  * @param {boolean} [opts.trustProxy=false]    take the client address from X-Forwarded-For
  * @param {Object} [opts.oidc]                 accept OpenID Connect ID tokens as bearer credentials:
  *                                             { issuer, audience, allowedDomains?, allowedEmails? }
+ *                                             For shared brains also { clientSecret?, scopes?, authParams?, emailTrusted? }
+ * @param {boolean} [opts.sharedBrains=false]  offer shared brains (SHARED-BRAINS.md). Needs `oidc` and `publicUrl`.
+ * @param {string} [opts.publicUrl]            where people open this store in a browser, for the Team page's sign-in
+ * @param {Object} [opts.teamLimits]           lower limits than the contract's, see lib/team.js
+ * @param {() => number} [opts.now]            the clock for shared brains; tests move it
  * @param {(entry: Object) => void} [opts.log] one call per request; never receives a token
  */
 function createStore(opts) {
@@ -182,16 +189,22 @@ function createStore(opts) {
   const oidc = opts.oidc ? createVerifier(opts.oidc) : null;
   const oidcSeen = new Map(); // sha256(token) -> { user, until }
 
+  /** The user behind verified claims, created with a first brain on first sight. Null for a removed identity. */
+  function provision(claims) {
+    const provisioned = users.upsertOidc(opts.oidc.issuer, claims);
+    if (!provisioned) return null;
+    if (provisioned.created) storage.createBrain(provisioned.user.id, 'default');
+    return provisioned.user;
+  }
+
   async function authenticateOidc(token) {
     const key = crypto.createHash('sha256').update(token).digest('hex');
     const hit = oidcSeen.get(key);
     const nowMs = Date.now();
     if (hit && hit.until > nowMs) return users.isOidcBlocked(hit.user.id) ? null : hit.user;
     const claims = await oidc.verify(token);
-    const provisioned = users.upsertOidc(opts.oidc.issuer, claims);
-    if (!provisioned) return null;
-    const { user, created } = provisioned;
-    if (created) storage.createBrain(user.id, 'default');
+    const user = provision(claims);
+    if (!user) return null;
     if (oidcSeen.size > 1000) oidcSeen.clear();
     // Never trust the cached verdict past the token's own expiry.
     oidcSeen.set(key, { user, until: Math.min(nowMs + 60000, claims.exp * 1000) });
@@ -229,11 +242,24 @@ function createStore(opts) {
     res.end(archive);
   }
 
-  async function requireUser(req) {
-    const address = clientAddress(req);
+  function unauthorized(req) {
+    const wait = limits.failedAuth.check(clientAddress(req));
+    if (wait) throw new HttpError(429, 'too many failed attempts', { retryAfter: wait });
+    throw new HttpError(401, 'unauthorized');
+  }
+
+  function countRequest(userId) {
+    const wait = limits.requests.check(userId);
+    if (wait) throw new HttpError(429, 'rate limit exceeded', { retryAfter: wait });
+  }
+
+  /** The user behind a bearer token, and whether it was a static token or an ID token. */
+  async function identify(req) {
     const token = bearer(req);
     let user = token ? users.authenticate(token) : null;
+    let kind = 'static';
     if (!user && oidc && looksLikeJwt(token)) {
+      kind = 'oidc';
       try {
         user = await authenticateOidc(token);
       } catch (err) {
@@ -241,15 +267,29 @@ function createStore(opts) {
         user = null; // an invalid ID token is just an invalid credential
       }
     }
-    if (!user) {
-      const wait = limits.failedAuth.check(address);
-      if (wait) throw new HttpError(429, 'too many failed attempts', { retryAfter: wait });
-      throw new HttpError(401, 'unauthorized');
-    }
+    if (!user) unauthorized(req);
     req.storeUserId = user.id; // for the request log only
-    const wait = limits.requests.check(user.id);
-    if (wait) throw new HttpError(429, 'rate limit exceeded', { retryAfter: wait });
-    return user;
+    countRequest(user.id);
+    return { user, kind };
+  }
+
+  const requireUser = async (req) => (await identify(req)).user;
+
+  // Shared brains: off unless the operator asks, and never without a sign-in the
+  // store can date (SHARED-BRAINS.md §2).
+  let teamHttp = null;
+  if (opts.sharedBrains) {
+    if (!oidc) throw new Error('shared brains need OpenID Connect sign-in: set an issuer and a client id');
+    if (!opts.publicUrl) throw new Error('shared brains need the public URL of this store, for the sign-in on its Team page');
+    const now = opts.now || Date.now;
+    const team = new Team(opts.dataDir, {
+      users, storage, now, limits: opts.teamLimits, trustEmail: Boolean(opts.oidc.emailTrusted),
+    });
+    teamHttp = createTeamHttp({
+      team, users, storage, verifier: oidc, oidc: opts.oidc, publicUrl: opts.publicUrl,
+      provision, identify, unauthorized, countRequest, send, readBody, bearer, now,
+    });
+    teamHttp.team = team;
   }
 
   function requireBrain(user, brainId) {
@@ -298,9 +338,15 @@ function createStore(opts) {
         status: 'ok',
         server: 'brain-store/' + VERSION,
         contract: CONTRACT,
-        capabilities: ['static-token', 'conditional-sync', 'delete-snapshots', ...(oidc ? ['oidc'] : [])],
+        capabilities: [
+          'static-token', 'conditional-sync', 'delete-snapshots',
+          ...(oidc ? ['oidc'] : []), ...(teamHttp ? ['shared-brains'] : []),
+        ],
       });
     }
+
+    // Without the capability these paths fall through to the 404 below.
+    if (teamHttp && await teamHttp.handle(req, res, url)) return undefined;
 
     if (pathname === '/auth/me' && method === 'GET') {
       const user = await requireUser(req);
@@ -452,6 +498,8 @@ function createStore(opts) {
     handler,
     users,
     storage,
+    /** Shared brains, or null when they are switched off. */
+    team: teamHttp ? teamHttp.team : null,
     /** Start listening. Resolves with the http.Server once bound. */
     listen(port, host) {
       const server = http.createServer(handler);

@@ -196,4 +196,86 @@ async function startReferenceStore(options = {}) {
   };
 }
 
-module.exports = { makeArchive, sampleArchive, sha256, client, plainFetch, startReferenceStore };
+// -- the reference store with shared brains, behind a mock identity provider -----
+
+/**
+ * Start the reference store with shared brains switched on, and sign three
+ * people in the way a browser would. Returns what the shared-brains suite
+ * otherwise takes from the environment.
+ */
+async function startSharedBrainsStore(options = {}) {
+  const { createStore } = require('../server');
+  const { startMockIssuer } = require('../test/mock-issuer');
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-store-shared-'));
+  const idp = await startMockIssuer();
+
+  // The store needs its own address before it exists, for the sign-in redirect.
+  let store = null;
+  const server = http.createServer((req, res) => store.handler(req, res));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  store = createStore({
+    dataDir,
+    requestsPerMinute: 0,
+    uploadsPerMinute: 0,
+    failedAuthPerMinute: 0,
+    sharedBrains: true,
+    publicUrl: url,
+    ...options,
+    oidc: { issuer: idp.issuer, audience: idp.clientId, fetch: plainFetch, ...(options.oidc || {}) },
+  });
+
+  const cookieOf = (res, name) => {
+    const m = new RegExp(`${name}=([^;,\\s]+)`).exec(res.headers.get('set-cookie') || '');
+    return m ? `${name}=${m[1]}` : '';
+  };
+
+  /** Sign a person in on the Team page. Resolves with their page session, or the failed response. */
+  async function signIn(person, { authTime } = {}) {
+    idp.state.person = person;
+    idp.state.authTime = authTime;
+    const start = await rawRequest('GET', url + '/team/sign-in');
+    const consent = await rawRequest('GET', start.headers.get('location'));
+    const back = await rawRequest('GET', consent.headers.get('location'), { headers: { Cookie: cookieOf(start, 'bs_team_flow') } });
+    if (back.status !== 302) return { status: back.status, body: back.body.toString('utf8') };
+    const session = await rawRequest('POST', url + '/team/session', {
+      headers: { Cookie: cookieOf(back, 'bs_team_handoff'), 'X-Brain-Team': '1' },
+    });
+    return { status: session.status, ...parseBody(session.body) };
+  }
+
+  const people = {};
+  for (const [key, name] of [['a', 'Mina'], ['b', 'Leo'], ['c', 'Sam']]) {
+    const person = { sub: `person-${key}`, email: `${name.toLowerCase()}@example.test`, email_verified: true, name };
+    people[key] = {
+      person,
+      email: person.email,
+      personToken: (await signIn(person)).token,
+      agentToken: idp.idToken(person),
+    };
+  }
+  const cli = store.users.add('command-line', 'cli@example.test');
+
+  return {
+    url, store, idp, dataDir, people, signIn,
+    cliToken: cli.token,
+    /** A page session for Mina whose sign-in is 12 hours old two seconds from now. */
+    staleToken: async () => {
+      const s = await signIn(people.a.person, { authTime: Math.floor(Date.now() / 1000) - 12 * 3600 + 2 });
+      await new Promise((resolve) => setTimeout(resolve, 3200));
+      return s.token;
+    },
+    close: async () => {
+      await new Promise((resolve) => {
+        server.close(resolve);
+        if (server.closeAllConnections) server.closeAllConnections();
+      });
+      await idp.close();
+      fs.rmSync(dataDir, { recursive: true, force: true });
+    },
+  };
+}
+
+module.exports = {
+  makeArchive, sampleArchive, sha256, client, plainFetch, rawRequest, startReferenceStore, startSharedBrainsStore,
+};

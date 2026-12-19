@@ -5,7 +5,8 @@ that implements it.
 
 | | |
 |---|---|
-| [CONTRACT.md](CONTRACT.md) | The store contract, version 1.1. Start here if you want to write a store or a client. |
+| [CONTRACT.md](CONTRACT.md) | The store contract, version 1.2. Start here if you want to write a store or a client. |
+| [SHARED-BRAINS.md](SHARED-BRAINS.md) | The optional part of the contract for teams: an AI tool can suggest an entry, and only a person can share it. [SHARED-BRAINS-DESIGN.md](SHARED-BRAINS-DESIGN.md) says how `brain-store` does it. |
 | [openapi.yaml](openapi.yaml) | The same interface, machine-readable. |
 | [conformance/](conformance/) | A black-box test suite. Point it at any store over HTTP. |
 | [server.js](server.js), [lib/](lib/), [bin/](bin/) | `brain-store`, the reference server. Node.js, no dependencies, files only. |
@@ -25,10 +26,13 @@ laptop and an MCP connector, used to be able to overwrite each other without
 noticing. A client now names the archive it started from (`If-Match`), and a store
 that has moved on refuses the upload.
 
+Version 1.2 adds shared brains as an optional capability. `brain-store` offers
+them behind `STORE_SHARED_BRAINS=1`, with a Team page it serves itself.
+
 ## Running the tests
 
 ```bash
-npm run test:store          # reference server + conformance suite
+npm run test:store          # reference server + both conformance suites
 npm run test:conformance    # conformance suite alone, against the reference server
 
 # against any other store

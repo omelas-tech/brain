@@ -171,10 +171,69 @@ This path is tested against a mock issuer that signs real tokens. It has not yet
 been exercised against each real provider; expect to adjust scopes and parameters
 for yours, and please report what you had to change.
 
+## 4. Shared brains for a team
+
+Off by default. A shared brain has members, and holds short entries that each
+member chose to share. An AI tool can suggest an entry; it lands in that
+person's own inbox, and only the person can share it, on a page the store
+serves. [SHARED-BRAINS.md](SHARED-BRAINS.md) is the specification and
+[SHARED-BRAINS-DESIGN.md](SHARED-BRAINS-DESIGN.md) says how this store does it.
+
+It needs section 3: the store has to know that a person signed in themselves,
+and when. A token you issued by hand cannot share anything, and the store
+refuses to start with shared brains on and no identity provider.
+
+1. At your identity provider, add a second redirect URI to the application from
+   section 3: `https://store.example.com/team/callback`. Use the same
+   application, so that a person is the same user in the connector and on the
+   page.
+2. Set at the store:
+
+   | Variable | |
+   |---|---|
+   | `STORE_SHARED_BRAINS=1` | The switch |
+   | `STORE_PUBLIC_URL=https://store.example.com` | Where people open the store. The Team page is at `/team` |
+   | `STORE_OIDC_CLIENT_SECRET` | Only if your provider requires one for this application |
+   | `STORE_TEAM_AUTH_PARAMS` | Extra query parameters for the page's sign-in request |
+   | `STORE_OIDC_EMAIL_TRUSTED=1` | Only if your provider sends no `email_verified` claim and you know every address it sends belongs to that person |
+
+   and at the connector `CONNECTOR_TEAM_TOOLS=1` and
+   `BRAIN_TEAM_PAGE_URL=https://store.example.com/team`. In the Compose setup,
+   set `STORE_SHARED_BRAINS=1` and `CONNECTOR_TEAM_TOOLS=1` in `.env`; the two
+   addresses follow from `STORE_DOMAIN`.
+3. Each person opens the Team page, signs in, and switches team memory on for
+   their AI tools. Until they do, their tools see nothing of it. An owner
+   creates a shared brain and invites people by address. The store sends no
+   email: the page shows a link once, and the owner passes it on.
+
+**The sign-in time.** The page asks your provider when the person signed in
+(the `auth_time` claim) and gives no session without it. Sharing works for 12
+hours after that; then the page asks the person to sign in again.
+
+- **Microsoft Entra:** `auth_time` is an optional claim. Add it to the ID token
+  under the application's token configuration.
+- **Google:** the claim is sent only when the client has session age claims
+  enabled in its settings.
+- **Keycloak, Okta and others:** not checked. If sign-in ends with a message
+  about `auth_time`, your provider did not send it.
+
+As in section 3, this is tested against a mock issuer that signs real tokens,
+not yet against each real provider. Please report what you had to change.
+
+**Who can do what.** Anyone who can sign in can create a shared brain (up to 5)
+and invite up to 20 members. An invitation works only for an account whose
+verified address is the one the owner entered. Removing a store user
+(`brain-store user remove`) takes them out of every shared brain and deletes
+their undecided suggestions; what they shared stays, shown as from "Former
+member". A shared brain whose owner was removed becomes read-only, any
+contributor can take it over on the page, and after 30 days without an owner
+it is deleted.
+
 ## Backups
 
 Everything is under the store's data directory (the `store-data` volume in
-Compose): `users.json` and `brains/`. Copy that directory. With encryption at
+Compose): `users.json` and `brains/`, and with shared brains also `team/` and
+`removed-users/`. Copy that directory. With encryption at
 rest switched on, a copy is useless without `STORE_ENCRYPTION_KEY`, so keep the
 key somewhere separate from the backups, and do not lose it.
 
@@ -187,7 +246,10 @@ key somewhere separate from the backups, and do not lose it.
   be shown again; rotate it if it is lost.
 - **Encryption at rest protects a stolen disk or backup, not a compromised
   server.** The server holds the key while it runs. This is server-side
-  encryption, not end-to-end encryption.
+  encryption, not end-to-end encryption. With a key set, shared brains'
+  entries and suggestions are encrypted the same way. The names of
+  shared brains, who belongs to them, invited addresses, and the record of
+  who did what are not.
 - **The connector holds plaintext working copies while a user is active.** In
   the Compose setup they live on a memory-backed filesystem and are never written
   to disk.
