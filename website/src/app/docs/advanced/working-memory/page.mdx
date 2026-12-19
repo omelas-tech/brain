@@ -113,7 +113,7 @@ Context recall leaves out what is no longer worth offering unasked:
 
 ## Hook injection points
 
-With the [`brain` plugin](/docs/getting-started/installation/#plugin-install) (Claude Code, Codex) or the hooks `brain --codex` registers in `~/.codex/hooks.json`, the host injects Brain's context itself — the model never has to remember to run anything. Three hooks, shared by both hosts, each answering with `hookSpecificOutput.additionalContext`:
+With the [`brain` plugin](/docs/getting-started/installation/#plugin-install) (Claude Code, Codex) or the hooks `brain --codex` registers in `~/.codex/hooks.json` and `brain --gemini` in `~/.gemini/settings.json`, the host injects Brain's context itself — the model never has to remember to run anything. Three hooks, shared by these hosts (Gemini CLI calls the per-prompt one `BeforeAgent`), each answering with `hookSpecificOutput.additionalContext`:
 
 | Hook | Injects | Budget |
 |---|---|---|

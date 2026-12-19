@@ -21,7 +21,7 @@
  * The block is wrapped in <brain-context> so `brain import` can strip it.
  */
 
-import { brainDir, contextOutput, estimateTokens, hasBrain, idText, isMain, loadModule, projectFromInput, quoteNote, receiptText, runHook, sessionOf } from "./lib.mjs";
+import { brainDir, contextOutput, estimateTokens, eventNameOf, hasBrain, idText, isMain, loadModule, projectFromInput, quoteNote, receiptText, runHook, sessionOf } from "./lib.mjs";
 
 export const MIN_PROMPT_CHARS = 12;
 export const MAX_QUERY_CHARS = 2000;
@@ -31,6 +31,16 @@ const SKIP_PROMPTS = [
   /^\s*\/[a-z0-9:_-]+\s*$/i, // a bare slash command
   /^\s*(y|n|yes|no|ok|okay|k|sure|thanks|thank you|ty|continue|go|go ahead|proceed|yep|yeah|nope)\b[.!]*\s*$/i,
 ];
+
+/**
+ * The user's own words. Gemini CLI hands its prompt hook the prompt with
+ * every earlier hook's context in front of it, each in a `<hook_context>`
+ * block: on the first turn that is this plugin's own session block.
+ */
+export function userText(prompt) {
+  if (typeof prompt !== "string") return prompt;
+  return prompt.replace(/<hook_context>[\s\S]*?<\/hook_context>/g, "").trim();
+}
 
 /** Prompts worth a recall pass: long enough, and not a command or an ack. */
 export function shouldRecall(prompt) {
@@ -98,7 +108,8 @@ export function citationWarning(surfaced, session) {
 export async function handlePrompt(input, options = {}) {
   if (!hasBrain()) return {};
   const record = input && typeof input === "object" ? input : {};
-  if (!shouldRecall(record.prompt)) return {};
+  const prompt = userText(record.prompt);
+  if (!shouldRecall(prompt)) return {};
 
   const config = (options.indexManager || loadModule("src/index-manager.js")).readConfig();
   const top = Number(config.prompt_recall_top);
@@ -107,7 +118,7 @@ export async function handlePrompt(input, options = {}) {
 
   const { computeRecall } = options.recall || loadModule("bin/recall.js");
   const results = computeRecall({
-    query: record.prompt.trim().slice(0, MAX_QUERY_CHARS),
+    query: prompt.trim().slice(0, MAX_QUERY_CHARS),
     project: projectFromInput(record),
     top,
   }, undefined, excerptOf);
@@ -118,11 +129,11 @@ export async function handlePrompt(input, options = {}) {
   const surfaced = options.surfaced || loadModule("src/surfaced.js");
   const warning = citationWarning(surfaced, session);
   if (results.length) surfaced.recordSurfaced(brainDir(), { session, source: "prompt-recall", results });
-  if (!results.length) return warning ? contextOutput("UserPromptSubmit", warning) : {};
+  if (!results.length) return warning ? contextOutput(eventNameOf(record, "UserPromptSubmit"), warning) : {};
 
   const context = buildContext(results, { budget });
   const text = [warning, context].filter(Boolean).join("\n");
-  return text ? contextOutput("UserPromptSubmit", text) : {};
+  return text ? contextOutput(eventNameOf(record, "UserPromptSubmit"), text) : {};
 }
 
 if (isMain(import.meta.url)) runHook("UserPromptSubmit", handlePrompt);

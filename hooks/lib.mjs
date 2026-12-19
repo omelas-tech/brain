@@ -1,11 +1,13 @@
 /**
  * Shared helpers for the plugin hook scripts in this directory.
  *
- * These hooks run under Claude Code and OpenAI Codex plugin hosts. Both pipe
- * the event as JSON on stdin, both accept `hookSpecificOutput.additionalContext`
- * on stdout, and both export `CLAUDE_PLUGIN_ROOT` (Codex sets it for plugin
+ * These hooks run under Claude Code and OpenAI Codex plugin hosts, and under
+ * Gemini CLI from its settings.json. All three pipe the event as JSON on stdin
+ * and accept `hookSpecificOutput.additionalContext` on stdout; Claude Code and
+ * Codex also export `CLAUDE_PLUGIN_ROOT` (Codex sets it for plugin
  * compatibility alongside its own `PLUGIN_ROOT`). The scripts therefore need no
- * host-specific branches beyond the command vocabulary shown to the model.
+ * host-specific branches beyond the command vocabulary shown to the model and
+ * the event name echoed back (see `eventNameOf`).
  *
  * The plugin root is this repository, so the brain engine is loaded in-process
  * from ../src and ../bin — no `brain` binary on PATH is required for hooks.
@@ -41,12 +43,15 @@ export function hasBrain() {
 
 /**
  * Which host is running the hook. Codex exports PLUGIN_ROOT for plugin hooks;
- * Claude Code exports CLAUDECODE for every child process. Used only to pick
+ * Claude Code exports CLAUDECODE for every child process; Gemini CLI exports
+ * GEMINI_SESSION_ID to its hooks. Used only to pick
  * the command vocabulary shown to the model — the hook logic is identical.
  */
 export function detectHost(env = process.env) {
   if (env.CODEX_HOME || env.CODEX_SANDBOX) return "codex";
   if (env.CLAUDECODE || env.CLAUDE_CODE_ENTRYPOINT) return "claude-code";
+  // Gemini CLI gives its hooks GEMINI_SESSION_ID and GEMINI_PROJECT_DIR.
+  if (env.GEMINI_SESSION_ID || env.GEMINI_PROJECT_DIR || env.GEMINI_CLI) return "gemini-cli";
   if (env.PLUGIN_ROOT) return "codex";
   if (env.CLAUDE_PLUGIN_ROOT) return "claude-code";
   return "unknown";
@@ -133,7 +138,17 @@ export function safeJson(value) {
   return JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e");
 }
 
-/** The structured hook output both hosts understand. */
+/**
+ * The event name to put in the output: the host's own name for the event.
+ * Gemini CLI calls its prompt hook `BeforeAgent` and drops context whose
+ * `hookEventName` is another event's.
+ */
+export function eventNameOf(input, fallback) {
+  const name = input && typeof input === "object" ? input.hook_event_name : null;
+  return typeof name === "string" && /^[A-Za-z]{1,40}$/.test(name) ? name : fallback;
+}
+
+/** The structured hook output every host understands. */
 export function contextOutput(hookEventName, additionalContext) {
   return {
     hookSpecificOutput: { hookEventName, additionalContext },

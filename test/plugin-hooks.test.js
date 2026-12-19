@@ -26,7 +26,7 @@ let sessionEnd;
 /** Env for child hook processes: no host markers, throwaway brain. */
 function childEnv(extra = {}) {
   const env = { ...process.env, BRAIN_DIR: brainDir, ...extra };
-  for (const key of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CODEX_HOME', 'CODEX_SANDBOX', 'PLUGIN_ROOT', 'CLAUDE_PLUGIN_ROOT']) {
+  for (const key of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CODEX_HOME', 'CODEX_SANDBOX', 'PLUGIN_ROOT', 'CLAUDE_PLUGIN_ROOT', 'GEMINI_SESSION_ID', 'GEMINI_PROJECT_DIR', 'GEMINI_CLI']) {
     if (!(key in extra)) delete env[key];
   }
   return env;
@@ -70,7 +70,17 @@ describe('hooks/lib.mjs', () => {
     // Codex exports PLUGIN_ROOT and, for compatibility, CLAUDE_PLUGIN_ROOT too.
     assert.equal(lib.detectHost({ PLUGIN_ROOT: '/p', CLAUDE_PLUGIN_ROOT: '/p' }), 'codex');
     assert.equal(lib.detectHost({ CODEX_HOME: '/h' }), 'codex');
+    assert.equal(lib.detectHost({ GEMINI_SESSION_ID: 's', GEMINI_PROJECT_DIR: '/p', CLAUDE_PROJECT_DIR: '/p' }), 'gemini-cli');
     assert.equal(lib.detectHost({}), 'unknown');
+  });
+
+  it('echoes the host\'s own event name, falling back when it is missing or malformed', () => {
+    assert.equal(lib.eventNameOf({ hook_event_name: 'BeforeAgent' }, 'UserPromptSubmit'), 'BeforeAgent');
+    assert.equal(lib.eventNameOf({ hook_event_name: 'UserPromptSubmit' }, 'UserPromptSubmit'), 'UserPromptSubmit');
+    assert.equal(lib.eventNameOf({}, 'SessionStart'), 'SessionStart');
+    assert.equal(lib.eventNameOf(null, 'SessionStart'), 'SessionStart');
+    assert.equal(lib.eventNameOf({ hook_event_name: 'x"}, {"evil": 1' }, 'SessionStart'), 'SessionStart');
+    assert.equal(lib.eventNameOf({ hook_event_name: 42 }, 'SessionStart'), 'SessionStart');
   });
 
   it('parses hook input leniently and derives the project from cwd', () => {
@@ -292,6 +302,23 @@ describe('hooks/prompt-recall.mjs', () => {
     }
   });
 
+  it('Gemini CLI: answers under BeforeAgent and recalls on the user\'s words, not on earlier hook context', async () => {
+    const sessionBlock = '<hook_context>&lt;brain-session-context&gt;\n' + 'zephyrine webhook secrets rotate '.repeat(80) + '</hook_context>';
+    const hit = await promptRecall.handlePrompt({
+      hook_event_name: 'BeforeAgent',
+      prompt: `${sessionBlock}\n\nwhy did we pick pgbouncer for postgres pooling?`,
+      cwd: '/x/app',
+    });
+    assert.equal(hit.hookSpecificOutput.hookEventName, 'BeforeAgent');
+    assert.match(hit.hookSpecificOutput.additionalContext, /Postgres pooling decision/);
+
+    assert.equal(promptRecall.userText('<hook_context>a</hook_context>\n\nfirst <hook_context>b\nc</hook_context> second'), 'first  second');
+    assert.equal(promptRecall.userText('plain prompt'), 'plain prompt');
+    assert.equal(promptRecall.userText(undefined), undefined);
+    // Only hook context and an acknowledgement: nothing worth a recall.
+    assert.deepEqual(await promptRecall.handlePrompt({ prompt: `${sessionBlock}\n\nok` }), {});
+  });
+
   it('injects the matching memory for a relevant prompt and nothing for an unrelated one', async () => {
     const hit = await promptRecall.handlePrompt({ prompt: 'why did we pick pgbouncer for postgres pooling?', cwd: '/x/app' });
     assert.equal(hit.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
@@ -403,6 +430,18 @@ describe('hooks/citation-check.mjs', () => {
     after = im.readIndex().memories;
     assert.equal(after.mem_r1.access_count, 1);
     assert.ok(surfaced.readLedger(brainDir).some((e) => e.kind === 'used' && e.id === 'mem_r1' && e.session === 'rs1'));
+  });
+
+  it('Gemini CLI: reads the reply from AfterAgent\'s prompt_response', async () => {
+    surfaced.recordSurfaced(brainDir, { session: 'gs1', source: 'recall', results: [{ id: 'g', receipt: receipt('Shown memory') }] });
+    const out = await citation.handleStop({
+      session_id: 'gs1',
+      hook_event_name: 'AfterAgent',
+      prompt: 'a question',
+      prompt_response: `Answer.\n\n${receipt('Shown memory')}\n${receipt('Invented memory')}`,
+    });
+    assert.deepEqual(out, {}, 'never a decision: AfterAgent would retry the turn');
+    assert.deepEqual(surfaced.pendingViolations(brainDir, 'gs1'), ['Invented memory']);
   });
 
   it('stays silent for clean replies and replies without receipts', async () => {

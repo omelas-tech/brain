@@ -167,6 +167,8 @@ Claude Code and Codex already inject deterministically
 - [ ] 5c: Gemini CLI / Cursor / other `integrations/`: list which have
       deterministic injection and which still rely on the model calling recall.
       Close the gaps where the host has a hook.
+      Done so far: Gemini CLI (`brain --gemini`, hooks in settings.json) and
+      OpenCode 2 (second entrypoint in the Kilo plugin file).
 - [ ] 5d: evaluate Claude Code Mods only if hooks lack something concrete
       (e.g. gating writes). No build without a concrete gap.
 

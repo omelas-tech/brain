@@ -24,8 +24,8 @@ Full documentation: [brainmemory.ai/docs](https://brainmemory.ai/docs)
 ## Requirements
 
 - Node.js 18 or later.
-- One or more supported agents: Claude Code, OpenAI Codex CLI, OpenCode, GitHub Copilot CLI, Kilo
-  or Google Antigravity.
+- One or more supported agents: Claude Code, OpenAI Codex CLI, OpenCode, GitHub Copilot CLI, Kilo,
+  Gemini CLI or Google Antigravity.
 
 ## Installation
 
@@ -78,7 +78,7 @@ For other applications, add the address as a custom connector and sign in when a
 [Claude apps](https://brainmemory.ai/docs/getting-started/claude-apps),
 [ChatGPT](https://brainmemory.ai/docs/getting-started/chatgpt), and
 [Connect other agents](https://brainmemory.ai/docs/getting-started/other-agents) for Grok Build
-(formerly Cursor), GitHub Copilot, Antigravity, Devin Desktop (formerly Windsurf), Zed, Cline and
+(formerly Cursor), GitHub Copilot, Antigravity, Gemini CLI, Devin Desktop (formerly Windsurf), Zed, Cline and
 more, including Replit Agent, Lovable and an importable n8n workflow. Apps on OpenRouter or another OpenAI-compatible API can use
 [`integrations/openrouter`](integrations/openrouter/).
 

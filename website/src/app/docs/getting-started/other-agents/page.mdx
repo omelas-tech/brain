@@ -132,8 +132,7 @@ December 2026.
 
 ### Google Antigravity (app, IDE and CLI)
 
-Antigravity CLI replaced Gemini CLI in June 2026. The app, the IDE and the CLI read the same file,
-`~/.gemini/config/mcp_config.json` (older versions: `~/.gemini/antigravity/mcp_config.json`):
+The app, the IDE and the CLI read the same file, `~/.gemini/config/mcp_config.json` (older versions: `~/.gemini/antigravity/mcp_config.json`):
 
 ```json
 { "mcpServers": { "brain": { "serverUrl": "https://mcp.brainmemory.ai/mcp" } } }
@@ -142,15 +141,55 @@ Antigravity CLI replaced Gemini CLI in June 2026. The app, the IDE and the CLI r
 Only `serverUrl` works here: the `url` and `httpUrl` keys from Gemini CLI are not read. Sign in
 from the `/mcp` panel. Antigravity also has a local install with skills: `brain --antigravity`.
 
-### OpenCode
+### Gemini CLI
 
-In `opencode.jsonc`:
+Since 18 June 2026 Gemini CLI serves Gemini Enterprise and paid API keys only; Google moved free,
+Pro and Ultra accounts to Antigravity CLI. It is still released, and Brain supports it.
 
-```json
-{ "mcp": { "brain": { "type": "remote", "url": "https://mcp.brainmemory.ai/mcp" } } }
+For the hosted connector:
+
+```bash
+gemini mcp add --scope user --transport http brain https://mcp.brainmemory.ai/mcp
 ```
 
-Then `opencode mcp auth brain`. For a local install, use `brain --opencode`.
+Or by hand, in `~/.gemini/settings.json` (the key is `httpUrl`, not `url`):
+
+```json
+{ "mcpServers": { "brain": { "httpUrl": "https://mcp.brainmemory.ai/mcp" } } }
+```
+
+Then run `/mcp auth brain` inside Gemini CLI and sign in.
+
+For memory kept on your machine, `brain --gemini --global` adds the Brain skills, a section in
+`~/.gemini/GEMINI.md` and four hooks in `~/.gemini/settings.json`. With the hooks, Gemini CLI gets
+your pinned and project memories when a session starts and the memories that match each prompt, with
+no tool call. The rest of `settings.json` is left as it is. Tested with Gemini CLI 0.74.1.
+
+Antigravity reads the same `GEMINI.md` and `~/.gemini/skills/`, so `brain --gemini` and
+`brain --antigravity` share them; the hooks are for Gemini CLI only.
+
+### OpenCode
+
+On OpenCode 2:
+
+```bash
+opencode mcp add brain --global --url https://mcp.brainmemory.ai/mcp
+```
+
+Then open OpenCode, run `/mcps`, select `brain` and sign in. By hand, the entry goes under
+`mcp.servers` in `opencode.jsonc`:
+
+```json
+{ "mcp": { "servers": { "brain": { "type": "remote", "url": "https://mcp.brainmemory.ai/mcp" } } } }
+```
+
+On OpenCode 1 the entry sits directly under `mcp` (`{ "mcp": { "brain": { ... } } }`) and you sign
+in with `opencode mcp auth brain`.
+
+For a local install, use `brain --opencode`. The
+[runtime plugin](https://github.com/omelas-tech/brain/tree/main/integrations/opencode) works in
+both versions. OpenCode 2 does not run plugins written for OpenCode 1: a plugin file copied
+before brain-memory 0.15 is skipped there, so replace it with the current one.
 
 ### Devin Desktop and Devin CLI (formerly Windsurf)
 

@@ -16,7 +16,10 @@ const PACKAGE_ROOT = path.resolve(__dirname, '..');
 // cross-tool ~/.agents/skills/). `skillName: true` injects the `name:`
 // frontmatter that Codex/Antigravity require to match the skill folder.
 //
-// Gemini CLI was retired 2026-06-18 (absorbed into Antigravity) and is removed.
+// Gemini CLI: on 2026-06-18 Google moved free, Pro and Ultra users to
+// Antigravity CLI, but Gemini CLI is still released for Gemini Enterprise and
+// paid API keys. It shares ~/.gemini/GEMINI.md and ~/.gemini/skills/ with
+// Antigravity and adds lifecycle hooks in its own settings.json.
 const RUNTIMES = {
   claude: {
     name: 'Claude Code',
@@ -58,6 +61,28 @@ const RUNTIMES = {
     promptSource: 'antigravity.md',
     commandStyle: 'skills',
     skillName: true,
+  },
+  gemini: {
+    name: 'Gemini CLI',
+    // The same GEMINI.md and ~/.gemini/skills/ the antigravity runtime writes
+    // globally: the marker-delimited prompt section and the brain-* skills are
+    // shared, so whichever was installed last wrote them (identical content).
+    globalDir: path.join(os.homedir(), '.gemini'),
+    localDir: '.gemini',
+    commandsSubdir: 'skills',
+    skillsGlobalDir: path.join(os.homedir(), '.gemini', 'skills'),
+    skillsLocalDir: path.join('.gemini', 'skills'),
+    promptFile: 'GEMINI.md',
+    promptSource: 'antigravity.md',
+    commandStyle: 'skills',
+    skillName: true,
+    // Hooks live under the `hooks` key of settings.json, beside the user's
+    // other settings, with Gemini's own event names and millisecond timeouts.
+    hooksFile: 'settings.json',
+    hooksDialect: 'gemini',
+    // The prompt and skills alone do not show a Gemini CLI install: the
+    // antigravity runtime writes the same files. The hooks do.
+    detectBy: 'hooks',
   },
   opencode: {
     name: 'OpenCode',
@@ -270,10 +295,36 @@ function isBrainHook(hook) {
   return Boolean(hook) && typeof hook.command === 'string' && HOOK_SCRIPT_RE.test(hook.command);
 }
 
-/** hooks/hooks.json with ${CLAUDE_PLUGIN_ROOT} resolved to `root`. */
-function renderHooksConfig(root = PACKAGE_ROOT) {
+// Gemini CLI runs the same four scripts under its own event names.
+const GEMINI_EVENTS = {
+  SessionStart: 'SessionStart',
+  UserPromptSubmit: 'BeforeAgent',
+  Stop: 'AfterAgent',
+  SessionEnd: 'SessionEnd',
+};
+
+/**
+ * hooks/hooks.json with ${CLAUDE_PLUGIN_ROOT} resolved to `root`. With the
+ * `gemini` dialect the events are renamed, timeouts become milliseconds and
+ * each hook gets the `name` Gemini CLI shows in its hooks list.
+ */
+function renderHooksConfig(root = PACKAGE_ROOT, dialect) {
   const raw = fs.readFileSync(path.join(PACKAGE_ROOT, 'hooks', 'hooks.json'), 'utf-8');
-  return JSON.parse(raw.split('${CLAUDE_PLUGIN_ROOT}').join(root.replace(/\\/g, '/')));
+  const config = JSON.parse(raw.split('${CLAUDE_PLUGIN_ROOT}').join(root.replace(/\\/g, '/')));
+  if (dialect !== 'gemini') return config;
+  const hooks = {};
+  for (const [event, groups] of Object.entries(config.hooks)) {
+    if (!GEMINI_EVENTS[event]) continue;
+    hooks[GEMINI_EVENTS[event]] = groups.map((group) => ({
+      hooks: group.hooks.map((hook) => ({
+        type: hook.type,
+        name: `brain-${(HOOK_SCRIPT_RE.exec(hook.command) || [])[1] || 'memory'}`,
+        command: hook.command,
+        timeout: hook.timeout * 1000,
+      })),
+    }));
+  }
+  return { hooks };
 }
 
 /**
@@ -323,11 +374,11 @@ function readJsonFile(file) {
  * Register brain's hooks in a host hooks.json. A file we cannot parse is
  * never rewritten — the caller prints the one manual step instead.
  */
-function installHooks(hooksFile, root = PACKAGE_ROOT) {
+function installHooks(hooksFile, root = PACKAGE_ROOT, dialect) {
   const { exists, data, corrupt } = readJsonFile(hooksFile);
   if (corrupt) return { registered: false, manual: true, reason: 'not-json', path: hooksFile };
   fs.mkdirSync(path.dirname(hooksFile), { recursive: true });
-  const merged = mergeHooksConfig(exists ? data : null, renderHooksConfig(root));
+  const merged = mergeHooksConfig(exists ? data : null, renderHooksConfig(root, dialect));
   fs.writeFileSync(hooksFile, JSON.stringify(merged, null, 2) + '\n');
   return { registered: true, created: !exists, path: hooksFile };
 }
@@ -343,6 +394,8 @@ function uninstallHooks(hooksFile) {
     fs.unlinkSync(hooksFile);
     return { removed, fileDeleted: true };
   }
+  // In a settings file that holds more than hooks, leave no empty `hooks` behind.
+  if (!onlyHooks && Object.keys(config.hooks).length === 0) delete config.hooks;
   fs.writeFileSync(hooksFile, JSON.stringify(config, null, 2) + '\n');
   return { removed, fileDeleted: false };
 }
@@ -393,7 +446,7 @@ function detectInstallations() {
       const hooksFile = hooksFileFor(config, scope);
       const hooksFound = Boolean(hooksFile) && hooksInstalled(hooksFile);
 
-      if (commandsFound || promptFound || hooksFound) {
+      if (config.detectBy === 'hooks' ? hooksFound : (commandsFound || promptFound || hooksFound)) {
         results.push({
           runtime,
           scope,
@@ -578,7 +631,7 @@ function installForRuntime(runtime, scope) {
   }
 
   const hooksFile = hooksFileFor(config, scope);
-  const hooks = hooksFile ? installHooks(hooksFile) : undefined;
+  const hooks = hooksFile ? installHooks(hooksFile, PACKAGE_ROOT, config.hooksDialect) : undefined;
 
   return { promptRegistration, hooks };
 }

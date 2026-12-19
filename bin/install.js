@@ -96,6 +96,7 @@ function resolveRuntimesFromFlags(flags) {
   if (flags.has('openai') || flags.has('codex')) runtimes.push('openai');
   if (flags.has('opencode')) runtimes.push('opencode');
   if (flags.has('antigravity')) runtimes.push('antigravity');
+  if (flags.has('gemini')) runtimes.push('gemini');
   if (flags.has('copilot')) runtimes.push('copilot');
   if (flags.has('kilo')) runtimes.push('kilo');
   // --all installs the verified CLIs. Antigravity stays opt-in (--antigravity)
@@ -124,7 +125,10 @@ function warnIfManualRegistration(result, config) {
     console.log(`      Add "${promptPath}" to its "instructions" array to activate the global prompt.`);
   }
   const hooks = result.hooks;
-  if (hooks && hooks.registered) {
+  if (hooks && hooks.registered && config.hooksDialect === 'gemini') {
+    console.log(`    Hooks registered in ${hooks.path} (SessionStart, BeforeAgent, AfterAgent, SessionEnd).`);
+    console.log('      Run /hooks inside Gemini CLI to see them.');
+  } else if (hooks && hooks.registered) {
     console.log(`    Hooks registered in ${hooks.path} (SessionStart, UserPromptSubmit, Stop, SessionEnd).`);
     console.log('      Run /hooks inside Codex once to review and trust them.');
   } else if (hooks && hooks.manual) {
@@ -153,9 +157,10 @@ async function runInstall(flags) {
       console.log(' 5) Kilo');
       console.log(' 6) Google Antigravity (experimental)');
       console.log(' 7) All current CLIs (Claude Code + Codex + OpenCode)');
+      console.log(' 8) Gemini CLI');
       console.log('');
 
-      const choice = await ask(rl, ' Select (1/2/3/4/5/6/7): ');
+      const choice = await ask(rl, ' Select (1/2/3/4/5/6/7/8): ');
       if (choice === null) {
         throw new Error(
           'no runtime selected and no terminal to ask on. Name one, e.g. `brain install --claude --global`.'
@@ -182,6 +187,9 @@ async function runInstall(flags) {
           break;
         case '7':
           runtimes = ['claude', 'openai', 'opencode'];
+          break;
+        case '8':
+          runtimes = ['gemini'];
           break;
         default:
           console.log(' Invalid choice. Defaulting to Claude Code.');

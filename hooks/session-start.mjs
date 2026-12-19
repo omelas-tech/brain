@@ -12,7 +12,7 @@
  * already capped by `working_memory_budget_tokens` in ~/.brain/config.json.
  */
 
-import { autoSync, contextOutput, detectHost, hasBrain, isMain, loadModule, projectFromInput, quoteNote, runHook, safeJson, sessionOf } from "./lib.mjs";
+import { autoSync, contextOutput, detectHost, eventNameOf, hasBrain, isMain, loadModule, projectFromInput, quoteNote, runHook, safeJson, sessionOf } from "./lib.mjs";
 
 /**
  * Codex cuts hook context at about 2,500 tokens. The rules and the JSON keys
@@ -25,6 +25,9 @@ const COMMANDS = {
     "Commands: /brain:remember, /brain:memorize, /brain:status, /brain:pin, /brain:forget, " +
     "/brain:verify, /brain:sync, /brain:skills, /brain:import, /brain:sleep.",
   codex:
+    "Skills: brain-remember, brain-memorize, brain-status, brain-pin, brain-forget, " +
+    "brain-verify, brain-sync, brain-skills, brain-import, brain-sleep (or the `brain` CLI directly).",
+  "gemini-cli":
     "Skills: brain-remember, brain-memorize, brain-status, brain-pin, brain-forget, " +
     "brain-verify, brain-sync, brain-skills, brain-import, brain-sleep (or the `brain` CLI directly).",
   unknown: "Use the `brain` CLI (`brain recall`, `brain memorize`, `brain session-start`).",
@@ -103,7 +106,7 @@ export async function handleSessionStart(input, options = {}) {
   if (recordSessionStart) recordSessionStart(payload, sessionOf(input));
   (options.autoSync || autoSync)("start");
   const context = buildContext(payload, { project, host });
-  return contextOutput("SessionStart", context);
+  return contextOutput(eventNameOf(input, "SessionStart"), context);
 }
 
 if (isMain(import.meta.url)) runHook("SessionStart", handleSessionStart);

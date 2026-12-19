@@ -6,7 +6,7 @@ import { docMeta } from "@/lib/docs";
 export const metadata = docMeta("/docs/getting-started/installation", {
   title: "Install AI Agent Memory for Claude Code, Codex & More - Brain Memory",
   description:
-    "Install Brain Memory in Claude Code, Codex CLI, OpenCode, Copilot CLI, Kilo or Antigravity: use the hosted MCP connector or the free local plugin.",
+    "Install Brain Memory in Claude Code, Codex CLI, OpenCode, Copilot CLI, Kilo, Gemini CLI or Antigravity: use the hosted MCP connector or the free local plugin.",
   category: "Getting Started",
   order: 1,
 });
@@ -53,13 +53,14 @@ not load them with an API key or a third-party provider: use `--transport http` 
 line, not both, or Claude Code gets Brain's tools twice. To remove a `--web` connector, use
 claude.ai → **Settings → Connectors**; `claude mcp remove` can't remove it.
 
-- **OpenCode** — add a remote MCP server in `opencode.json` (`mcp` → remote `url`:
-  `https://mcp.brainmemory.ai/mcp`).
+- **OpenCode** — `opencode mcp add brain --global --url https://mcp.brainmemory.ai/mcp` on
+  OpenCode 2; on OpenCode 1, add a remote MCP server in `opencode.json` (`mcp` → remote `url`).
 - **GitHub Copilot CLI** — add to `~/.copilot/mcp-config.json` (`"type": "http"`,
   `"url": "https://mcp.brainmemory.ai/mcp"`), then authenticate with `/mcp auth` in-session.
 - **Kilo** — add to `kilo.jsonc` (`mcp` → `"type": "remote"`, `"url":
   "https://mcp.brainmemory.ai/mcp"`). OAuth starts automatically on first connect.
 - **Antigravity** — set `serverUrl` to `https://mcp.brainmemory.ai/mcp` in `mcp_config.json`.
+- **Gemini CLI** — `gemini mcp add --scope user --transport http brain https://mcp.brainmemory.ai/mcp`, then `/mcp auth brain`.
 - **Claude.ai / ChatGPT apps** — add a custom connector (URL + OAuth) in **Settings →
   Connectors**. See [Use Brain in the Claude apps](/docs/getting-started/claude-apps/) for the full walkthrough
   and the optional Claude apps plugin (connector plus a skill), and
@@ -91,7 +92,7 @@ brain
 
 The first command installs the package globally — this gives you both the interactive setup wizard and the `brain` CLI (`brain recall`, `brain memorize`, `brain reinforce`, …) that agents rely on for deterministic scoring.
 
-The second command runs the setup wizard, which asks which runtime(s) to configure (Claude Code, OpenAI Codex CLI, OpenCode, GitHub Copilot CLI, Kilo, or Antigravity) and whether to install globally or for the current project.
+The second command runs the setup wizard, which asks which runtime(s) to configure (Claude Code, OpenAI Codex CLI, OpenCode, GitHub Copilot CLI, Kilo, Antigravity, or Gemini CLI) and whether to install globally or for the current project.
 
 <Callout type="info">
   Antigravity native support is **experimental** — it writes `GEMINI.md` plus skills under
@@ -135,6 +136,9 @@ brain --kilo --global
 # Antigravity (experimental), global
 brain --antigravity --global
 
+# Gemini CLI, global (skills, GEMINI.md and hooks in ~/.gemini/settings.json)
+brain --gemini --global
+
 # Claude Code + Codex + OpenCode only, global (the others are added with their own flag)
 brain --all --global
 ```
@@ -146,10 +150,14 @@ brain --all --global
   `copilot plugin install brain-memory@brain`) adds session-start context injection via
   Copilot's native hooks. The
   [Kilo and OpenCode runtime plugin](https://github.com/omelas-tech/brain/tree/main/integrations/kilo)
-  does the same through their shared plugin system, and also recalls the memories that match
+  does the same in Kilo, OpenCode 1 and OpenCode 2, and also recalls the memories that match
   each message. In OpenCode and Kilo the commands are typed `/brain/remember`,
   `/brain/memorize` and so on.
 </Callout>
+
+`brain --gemini` registers the same four hooks in `~/.gemini/settings.json`, under Gemini CLI's
+names for the events: `SessionStart`, `BeforeAgent`, `AfterAgent` and `SessionEnd`. Your other
+settings and hooks stay.
 
 `brain --codex` also registers Brain's four hooks — `SessionStart`, `UserPromptSubmit`,
 `Stop`, `SessionEnd` — in `~/.codex/hooks.json`. `Stop` checks the memory receipts in a reply
@@ -316,6 +324,7 @@ brain update --opencode
 brain update --copilot
 brain update --kilo
 brain update --antigravity
+brain update --gemini
 ```
 
 `brain update` with no flag, or with `--all`, refreshes every installation it finds.

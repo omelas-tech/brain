@@ -74,8 +74,10 @@ export function lastReplyFromTranscript(transcriptPath) {
 export async function handleStop(input, options = {}) {
   if (!hasBrain()) return {};
   const record = input && typeof input === "object" ? input : {};
-  const text = typeof record.last_assistant_message === "string"
-    ? record.last_assistant_message
+  // Claude Code and Codex pass `last_assistant_message`; Gemini CLI's AfterAgent passes `prompt_response`.
+  const reply = [record.last_assistant_message, record.prompt_response].find((value) => typeof value === "string");
+  const text = reply !== undefined
+    ? reply
     : (typeof record.transcript_path === "string" ? lastReplyFromTranscript(record.transcript_path) : "");
   if (!text.includes("◉ memory:")) return {};
 

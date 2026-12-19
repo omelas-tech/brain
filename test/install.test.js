@@ -875,6 +875,94 @@ describe('hooks registration helpers', () => {
   });
 });
 
+describe('Gemini CLI runtime (local scope)', () => {
+  let saved;
+  const FIELDS = ['localDir', 'globalDir', 'skillsLocalDir', 'skillsGlobalDir'];
+  let cwd;
+  beforeEach(() => {
+    setup();
+    saved = {};
+    for (const runtime of ['gemini', 'antigravity']) {
+      saved[runtime] = {};
+      for (const field of FIELDS) {
+        saved[runtime][field] = RUNTIMES[runtime][field];
+        RUNTIMES[runtime][field] = field.startsWith('local') || field === 'skillsLocalDir'
+          ? path.join(tmpDir, RUNTIMES[runtime][field])
+          : path.join(tmpDir, 'global', path.relative(os.homedir(), RUNTIMES[runtime][field]));
+      }
+    }
+    cwd = process.cwd();
+    process.chdir(tmpDir);
+  });
+  afterEach(() => {
+    process.chdir(cwd);
+    for (const [runtime, fields] of Object.entries(saved)) Object.assign(RUNTIMES[runtime], fields);
+    teardown();
+  });
+
+  it('renders the four hooks under Gemini\'s event names, with names and millisecond timeouts', () => {
+    const cfg = renderHooksConfig('/opt/brain', 'gemini');
+    assert.deepEqual(Object.keys(cfg.hooks), ['SessionStart', 'BeforeAgent', 'AfterAgent', 'SessionEnd']);
+    assert.deepEqual(cfg.hooks.BeforeAgent[0].hooks[0], {
+      type: 'command',
+      name: 'brain-prompt-recall',
+      command: 'node "/opt/brain/hooks/prompt-recall.mjs"',
+      timeout: 10000,
+    });
+    assert.equal(cfg.hooks.SessionStart[0].hooks[0].timeout, 20000);
+    assert.equal(cfg.hooks.AfterAgent[0].hooks[0].name, 'brain-citation-check');
+    // The default dialect is unchanged.
+    assert.deepEqual(Object.keys(renderHooksConfig('/opt/brain').hooks), ['SessionStart', 'UserPromptSubmit', 'Stop', 'SessionEnd']);
+  });
+
+  it('adds hooks to settings.json beside the user\'s settings and takes only its own back out', () => {
+    const file = path.join(tmpDir, '.gemini', 'settings.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const foreign = { hooks: [{ type: 'command', command: 'echo mine' }] };
+    fs.writeFileSync(file, JSON.stringify({ ui: { theme: 'dark' }, mcpServers: { x: { httpUrl: 'https://x' } }, hooks: { BeforeAgent: [foreign] } }));
+
+    const result = installForRuntime('gemini', 'local');
+    assert.equal(result.hooks.registered, true);
+    assert.equal(result.hooks.path, file);
+    let cfg = readJSON(file);
+    assert.deepEqual(cfg.ui, { theme: 'dark' });
+    assert.deepEqual(cfg.mcpServers, { x: { httpUrl: 'https://x' } });
+    assert.equal(cfg.hooks.BeforeAgent.length, 2);
+    assert.equal(cfg.hooks.UserPromptSubmit, undefined);
+    assert.ok(fs.existsSync(path.join(tmpDir, '.gemini', 'skills', 'brain-remember', 'SKILL.md')));
+    assert.match(fs.readFileSync(path.join(tmpDir, 'GEMINI.md'), 'utf-8'), /BRAIN-MEMORY-START/);
+
+    installForRuntime('gemini', 'local');
+    assert.equal(readJSON(file).hooks.BeforeAgent.length, 2, 'no duplicate groups on re-install');
+
+    const un = uninstallForRuntime('gemini', 'local');
+    assert.equal(un.hooksResult.removed, 4);
+    cfg = readJSON(file);
+    assert.deepEqual(cfg.hooks, { BeforeAgent: [foreign] });
+    assert.deepEqual(cfg.ui, { theme: 'dark' });
+  });
+
+  it('leaves no empty hooks key in a settings file it did not create', () => {
+    const file = path.join(tmpDir, '.gemini', 'settings.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ ui: { theme: 'dark' } }));
+    installForRuntime('gemini', 'local');
+    uninstallForRuntime('gemini', 'local');
+    assert.deepEqual(readJSON(file), { ui: { theme: 'dark' } });
+  });
+
+  it('is detected by its hooks, not by the prompt and skills it shares with Antigravity', () => {
+    installForRuntime('antigravity', 'global');
+    let found = detectInstallations().filter((r) => r.scope === 'global').map((r) => r.runtime);
+    assert.ok(found.includes('antigravity'));
+    assert.ok(!found.includes('gemini'), 'an Antigravity install is not a Gemini CLI install');
+
+    installForRuntime('gemini', 'global');
+    found = detectInstallations().filter((r) => r.scope === 'global').map((r) => r.runtime);
+    assert.ok(found.includes('gemini'));
+  });
+});
+
 describe('installForRuntime registers Codex hooks (local scope)', () => {
   let saved;
   beforeEach(() => {

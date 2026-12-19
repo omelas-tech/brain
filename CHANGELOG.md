@@ -9,9 +9,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 ### Added
 - **A plugin for Google Antigravity** (`integrations/antigravity/plugin`), in Antigravity's own plugin format: the hosted connector with browser sign-in, an always-on rule and a skill. Install it with `agy plugin install`. It was submitted to Antigravity's Marketplace on 18 December 2026 and is not listed yet.
 
+- **`brain --gemini` sets up Gemini CLI with hooks.** Besides the skills and the `GEMINI.md` section, it adds four hooks to `~/.gemini/settings.json` (or `.gemini/settings.json` with `--local`), leaving the other settings alone. Gemini CLI then gets pinned and project memories at session start and matching memories on every prompt, and receipts in its replies are checked, as in Claude Code and Codex. Tested with Gemini CLI 0.74.1.
+- **The OpenCode plugin runs in OpenCode 2.** OpenCode 2 has a new plugin interface and skips plugins written for OpenCode 1, with a "failed to load plugin" warning. `integrations/kilo/plugin/brain-memory.js` now carries an entrypoint for each, so the one file works in OpenCode 2, OpenCode 1 and Kilo. Replace an earlier copy with this one. In OpenCode 2 the memories travel with the message they were recalled for, and your own text is left as typed. Tested with OpenCode 2.6.4 and 1.19.6.
+
 ### Changed
+- **OpenCode setup steps follow OpenCode 2**: the `plugins` folder, `opencode mcp add` and the `mcp.servers` key, with the OpenCode 1 forms beside them.
 - **Copilot plugin 0.1.2.** The plugin now follows the Agent Plugins 1.0.0 layout that Copilot CLI and its plugin list use: a `$schema` in the manifest and the hooks under `com.github.copilot/`, with a copy where older Copilot CLI versions look. Saved memories reach the model as quoted notes, not instructions (0.1.1). The guides compare Brain Memory with Copilot Memory.
-- **Gemini CLI is no longer named as a supported agent.** Google replaced it with Antigravity CLI in June 2026. The guide's Antigravity section now covers the app, the IDE and the CLI.
+- **The guide's Antigravity section covers the app, the IDE and the CLI.**
+- **The Kilo and OpenCode plugin keeps one session record across restarts.** Continuing a session in a new process used to add the session block a second time and write a second entry to `contexts.json`. The plugin now recognises a session it has already recorded.
+
+### Fixed
+- **Gemini CLI is supported again.** The installer dropped it in the belief that Google had retired it. Google moved free, Pro and Ultra accounts to Antigravity CLI on 18 June 2026, but Gemini CLI is still released for Gemini Enterprise and paid API keys. The guide has its own Gemini CLI section again.
 
 ## [0.14.0] - 2026-12-18
 
