@@ -272,7 +272,7 @@ export default function Home() {
               <pre><span className="c">$</span>{" npm i -g brain-memory\n"}<span className="c">$</span>{" brain --claude      "}<span className="c"># or --codex, --opencode, --copilot, --kilo</span></pre>
               <p className="note">
                 Antigravity support (--antigravity) is experimental. Brain Cloud sync is optional: free up to
-                20 MB, Pro is $1 a month for 1 GB and 10 brains.
+                20 MB, Pro is €0.99 a month for 1 GB and 10 brains.
               </p>
             </div>
           </div>
