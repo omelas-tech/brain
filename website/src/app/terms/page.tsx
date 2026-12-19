@@ -22,7 +22,7 @@ export default function TermsPage() {
     <div className="min-h-dvh">
       <Header />
 
-      <PageShell title="Terms of Service" meta="last updated · june 2026" current="terms">
+      <PageShell title="Terms of Service" meta="last updated · december 2026" current="terms">
 
         <div className="space-y-8 text-[var(--text-secondary)] leading-relaxed text-[0.9375rem]">
           <section>
@@ -69,8 +69,9 @@ export default function TermsPage() {
               password. You are responsible for safeguarding
               your account and for all activity under it, and you must provide accurate information.
               You must be at least 13 years old (or the minimum age of digital consent in your
-              jurisdiction) and legally able to enter into these Terms. One brain maps to one signed-in
-              account; you are responsible for using the correct account.
+              jurisdiction) and legally able to enter into these Terms. A personal brain belongs to
+              one signed-in account; you are responsible for using the correct account. A shared brain
+              (section 5) is used by the accounts its owner invited.
             </p>
           </section>
 
@@ -124,8 +125,58 @@ export default function TermsPage() {
           </section>
 
           <section>
+            <h2 className="font-semibold text-[var(--text-primary)] mb-2">5. Shared brains</h2>
+            <p>
+              A shared brain is an optional part of Brain Cloud in which several accounts keep
+              entries they chose to share. It is separate from your personal brain.
+            </p>
+            <ul className="list-disc pl-5 space-y-1.5 mt-2">
+              <li>
+                <strong className="text-[var(--text-primary)]">What you share.</strong> An entry
+                reaches a shared brain only when you approve it. It is then shown to every
+                member of that shared brain, with your name, in the dashboard and through the AI
+                tools they connected. You keep ownership of it. The license in section 4 also
+                covers this: we may store the entry and show it to the members of that shared
+                brain, including after you leave it or delete your account, until the entry is
+                erased or the shared brain is deleted. The Privacy Policy describes how to have
+                entries you shared erased.
+              </li>
+              <li>
+                <strong className="text-[var(--text-primary)]">Your responsibility.</strong>
+                Share only what you have the right to share. Do not put customer data, passwords
+                or sensitive personal information in an entry.
+              </li>
+              <li>
+                <strong className="text-[var(--text-primary)]">Other members.</strong> We do not
+                review what members share. Each member is responsible for their own entries and
+                for what they do with entries they read. Text that a member&apos;s AI tool has
+                read can remain in that member&apos;s conversations, which we do not control.
+              </li>
+              <li>
+                <strong className="text-[var(--text-primary)]">The owner.</strong> Whoever
+                creates a shared brain is its owner. The owner decides who is a member and in
+                which role, and can remove members, erase entries, offer ownership to another
+                member, and close the shared brain. A closed shared brain is read-only for 30
+                days and is then deleted. If the owner deletes their account, the shared brain
+                becomes read-only and is deleted after 30 days unless a contributor takes it
+                over.
+              </li>
+              <li>
+                <strong className="text-[var(--text-primary)]">Invitations.</strong> When you
+                invite an email address, we send an invitation to it that shows your name and
+                email address. Invite only people who can expect it, such as your teammates, and
+                do not use invitations to send unwanted messages.
+              </li>
+              <li>
+                <strong className="text-[var(--text-primary)]">Limits.</strong> A shared brain
+                has limits, at present 20 members and 1,000 entries. We may change them.
+              </li>
+            </ul>
+          </section>
+
+          <section>
             <h2 className="font-semibold text-[var(--text-primary)] mb-2">
-              5. Subscriptions &amp; billing
+              6. Subscriptions &amp; billing
             </h2>
             <p>
               The plugin and local use are free and open source. Brain Cloud may offer free and paid
@@ -170,7 +221,7 @@ export default function TermsPage() {
 
           <section>
             <h2 className="font-semibold text-[var(--text-primary)] mb-2">
-              6. Intellectual property
+              7. Intellectual property
             </h2>
             <p>
               The Brain Memory and Omelas names, logos, and brand are ours. The {code("brain-memory")}{" "}
@@ -182,7 +233,7 @@ export default function TermsPage() {
 
           <section>
             <h2 className="font-semibold text-[var(--text-primary)] mb-2">
-              7. Availability &amp; disclaimers
+              8. Availability &amp; disclaimers
             </h2>
             <p>
               The hosted Service is provided <strong>&ldquo;as is&rdquo;</strong> and{" "}
@@ -197,7 +248,7 @@ export default function TermsPage() {
 
           <section>
             <h2 className="font-semibold text-[var(--text-primary)] mb-2">
-              8. Limitation of liability
+              9. Limitation of liability
             </h2>
             <p>
               To the maximum extent permitted by law, Omelas will not be liable for any indirect,
@@ -210,7 +261,7 @@ export default function TermsPage() {
           </section>
 
           <section>
-            <h2 className="font-semibold text-[var(--text-primary)] mb-2">9. Indemnification</h2>
+            <h2 className="font-semibold text-[var(--text-primary)] mb-2">10. Indemnification</h2>
             <p>
               You agree to indemnify and hold Omelas harmless from claims, damages, and expenses
               (including reasonable legal fees) arising out of your content, your use of the Service,
@@ -219,10 +270,11 @@ export default function TermsPage() {
           </section>
 
           <section>
-            <h2 className="font-semibold text-[var(--text-primary)] mb-2">10. Termination</h2>
+            <h2 className="font-semibold text-[var(--text-primary)] mb-2">11. Termination</h2>
             <p>
               You may stop using the Service at any time and delete your account and synced brain from
-              the dashboard. We may suspend or terminate access if you materially breach these Terms or
+              the dashboard. What then happens to entries you shared in a shared brain, and to a shared
+              brain you own, is set out in section 5. We may suspend or terminate access if you materially breach these Terms or
               to comply with the law. On termination, your right to use the hosted Service ends; you can
               export your brain beforehand, and your local files remain yours and untouched. Sections
               that by their nature should survive termination (ownership, disclaimers, liability limits,
@@ -231,7 +283,7 @@ export default function TermsPage() {
           </section>
 
           <section>
-            <h2 className="font-semibold text-[var(--text-primary)] mb-2">11. Changes to these Terms</h2>
+            <h2 className="font-semibold text-[var(--text-primary)] mb-2">12. Changes to these Terms</h2>
             <p>
               We may update these Terms from time to time. When we make material changes, we will
               update the &ldquo;last updated&rdquo; date above and, where appropriate, provide
@@ -242,7 +294,7 @@ export default function TermsPage() {
 
           <section>
             <h2 className="font-semibold text-[var(--text-primary)] mb-2">
-              12. Governing law &amp; contact
+              13. Governing law &amp; contact
             </h2>
             <p>
               These Terms are governed by the laws of{" "}

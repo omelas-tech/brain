@@ -317,6 +317,14 @@ export const docPages = [
     category: "Advanced",
     order: 8,
   },
+  {
+    title: "Shared Brains",
+    description:
+      "A shared brain holds short entries that teammates chose to share. An AI tool suggests an entry, a person approves it, and every member's AI tools can find it.",
+    href: "/docs/advanced/shared-brains",
+    category: "Advanced",
+    order: 9,
+  },
 
   // Reference
   {

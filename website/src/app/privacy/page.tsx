@@ -306,7 +306,7 @@ export default function PrivacyPage() {
               <strong className="text-[var(--text-primary)]">When you delete your account.</strong> Your
               memberships and unapproved suggestions are deleted. Entries you shared stay, shown as
               written by &quot;Former member&quot;. If you owned a shared brain, it becomes read-only and
-              is deleted after 30 days unless another member takes it over.
+              is deleted after 30 days unless a contributor takes it over.
             </p>
             <p className="mt-3">
               <strong className="text-[var(--text-primary)]">Entries you wrote, after you have

@@ -52,6 +52,7 @@ Brain Memory stores every memory as a human-readable Markdown file with YAML fro
 - [Portable Skill Distribution](https://brainmemory.ai/docs/advanced/skill-distribution): Ship Brain as a portable agentskills.io SKILL.md folder that runs unmodified across Claude Code, Copilot, Cursor, Codex, and more.
 - [Self-Hosting a Store](https://brainmemory.ai/docs/advanced/self-hosting): Run brain-store, an open reference server for the Brain store contract, and your own MCP connector in front of it.
 - [Moving Memory In and Out](https://brainmemory.ai/docs/advanced/moving-memory): Export brain memories to Claude Code memory files, a pasteable text list, AWS AgentCore, or the draft shared agent-memory record, and import them back.
+- [Shared Brains](https://brainmemory.ai/docs/advanced/shared-brains): A shared brain holds short entries that teammates chose to share. An AI tool suggests an entry, a person approves it, and every member's AI tools can find it.
 
 ## Reference
 
