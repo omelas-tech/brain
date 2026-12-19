@@ -60,6 +60,20 @@ export function sizeAt(args: unknown, path: unknown): number | undefined {
   return undefined;
 }
 
+/** What kind of thing the value an issue points at is, as one fixed word. Never the value. */
+export function kindAt(args: unknown, path: unknown): string | undefined {
+  const at = locate(args, path);
+  if (!at) return undefined;
+  const v = at.value;
+  if (v === undefined) return "missing";
+  if (v === null) return "null";
+  if (Array.isArray(v)) return "list";
+  if (typeof v === "string") return "text";
+  if (typeof v === "number") return "number";
+  if (typeof v === "boolean") return "boolean";
+  return typeof v === "object" ? "object" : "other";
+}
+
 /** Change `args` in place so that one issue no longer applies. Undefined: this issue is not one we adjust. */
 function adjust(args: unknown, issue: Issue): Adjustment | undefined {
   const name = argumentName(issue.path);

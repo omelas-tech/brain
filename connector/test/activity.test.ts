@@ -146,7 +146,7 @@ async function main() {
       .catch((e) => ({ isError: true, e }));
     assert.ok(mixed.isError, "one problem that is not a size: the whole call is refused, nothing half-adjusted");
     await settle();
-    assert.match(results()[0], /outcome=rejected:query\.invalid_type,limit\.too_big\(500>25\) ms=0$/);
+    assert.match(results()[0], /outcome=rejected:query\.invalid_type\(number\),limit\.too_big\(500>25\) ms=0$/);
     assert.ok(!logged.some((l) => l.includes(" adjusted ")));
     console.log("  ⑤a a read-only call over a limit runs inside it; the result and the journal say what changed, in sizes only");
 
@@ -155,7 +155,16 @@ async function main() {
       .catch((e) => ({ isError: true, e }));
     assert.ok(two.isError);
     await settle();
-    assert.match(results()[0], /outcome=rejected:query\.invalid_type,limit\.invalid_type ms=0$/, "each argument at fault, by our name for it");
+    assert.match(results()[0], /outcome=rejected:query\.invalid_type\(number\),limit\.invalid_type\(text\) ms=0$/, "each argument at fault, by our name for it, with the kind of thing that arrived");
+
+    for (const [args, kind] of [[{ also: ["zebra-a"] }, "missing"], [{ query: null }, "null"], [{ query: ["zebra-a"] }, "list"], [{ query: { zebra: "zebra-value" } }, "object"]] as const) {
+      logged.length = 0;
+      const wrong: any = await client.callTool({ name: "brain_recall", arguments: args as any }).catch((e) => ({ isError: true, e }));
+      assert.ok(wrong.isError);
+      await settle();
+      assert.ok(results()[0].endsWith(`outcome=rejected:query.invalid_type(${kind}) ms=0`), `a ${kind} query is named as one: ${results()[0]}`);
+      assert.ok(!logged.some((l) => l.includes("zebra")), "and nothing of what was sent is logged");
+    }
 
     logged.length = 0;
     const missing: any = await client.callTool({ name: "brain_zebra_tool", arguments: { query: "zebra-question" } })
