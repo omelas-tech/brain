@@ -131,8 +131,9 @@ export default function PrivacyPage() {
               </li>
               <li>
                 <strong className="text-[var(--text-primary)]">Scaleway</strong> (France, EU) — delivers
-                the emails that confirm your address or reset your password, and the getting-started
-                email to new accounts. It receives your email address and the message.
+                the emails that confirm your address or reset your password, the getting-started
+                email to new accounts, and the emails about shared brains. It receives the email
+                address and the message.
               </li>
               <li>
                 <strong className="text-[var(--text-primary)]">Stripe</strong> — payment processing
@@ -165,6 +166,19 @@ export default function PrivacyPage() {
               sent. These records are deleted with your account. If you unsubscribe, or the email
               cannot be delivered, we keep a keyed hash of your address, not the address itself, so
               that we do not write to it again, also after the account is deleted.
+            </p>
+            <p className="mt-3">
+              <strong className="text-[var(--text-primary)]">Shared brains.</strong> The first time you
+              create a shared brain, we send you one email that explains how it works. When the owner of a
+              shared brain invites an email address, we send one invitation to that address. It names the
+              owner, their email address and the shared brain, and carries a link that works for 7 days.
+              The address may belong to someone who has no account: we use it only for that invitation and
+              delete it when the invitation is accepted, declined, cancelled or expired. When an
+              invitation is accepted or declined, we tell the owner by email, with the name and address of
+              the person who answered. We send these emails on the basis of our legitimate interest, and
+              the owner&apos;s, in making an invitation reach the person it is meant for. Each one has a
+              link that stops all such emails to that address. They contain no tracking pixels or tracked
+              links.
             </p>
           </section>
 
@@ -237,6 +251,86 @@ export default function PrivacyPage() {
               encrypted backups within 30 days (our backup-retention window). We may retain limited
               billing and account records longer where the law requires it (for example, tax and
               accounting obligations).
+            </p>
+          </section>
+
+          <section>
+            <h2 className="font-semibold text-[var(--text-primary)] mb-2">Shared brains</h2>
+            <p>
+              A shared brain is a separate place where the members of a team keep short entries they chose
+              to share. It is off unless you switch it on, and nothing from your personal brain is ever
+              placed in it automatically.
+            </p>
+            <p className="mt-3">
+              <strong className="text-[var(--text-primary)]">What we store.</strong> For each shared
+              brain: its name, its members and their roles, invitations (the email address the owner
+              entered, until the invitation is used or expires after 7 days), and the entries. For each
+              entry: its title and text, who shared it and when, and whether it was later replaced or
+              retired. We also keep a record of who did what and when (for example &quot;retired an
+              entry&quot;). That record never contains the text of an entry or what anyone searched for.
+            </p>
+            <p className="mt-3">
+              <strong className="text-[var(--text-primary)]">Suggestions.</strong> An AI tool you
+              connected can suggest an entry. A suggestion is visible only to you. Nobody else, including
+              the owner of the shared brain, can see it or learn that it exists. It becomes an entry only
+              when you approve it yourself on the Team page, and it is deleted after 14 days if you do
+              not.
+            </p>
+            <p className="mt-3">
+              <strong className="text-[var(--text-primary)]">Who can read an entry.</strong> Every member
+              of that shared brain, with your name and the date. Before you approve, the page shows you
+              the exact text and the names of everyone who will be able to read it. Members read entries
+              through the Team page and through the AI tools they connected. Once a member&apos;s AI tool
+              has shown them an entry, a copy may remain in that conversation, which we do not control.
+            </p>
+            <p className="mt-3">
+              <strong className="text-[var(--text-primary)]">Encryption.</strong> Entries and suggestions
+              are encrypted at rest, with a key per shared brain for entries and your own key for
+              suggestions. As with personal brains, this is server-side encryption with keys we manage. It
+              is not end-to-end encryption.
+            </p>
+            <p className="mt-3">
+              <strong className="text-[var(--text-primary)]">Searching.</strong> When a member&apos;s AI
+              tool searches a shared brain, our connector loads that brain&apos;s current entries into
+              memory, ranks them and returns the best matches. It does not write them to disk and drops
+              them after 15 minutes without use. Searches are not stored, and one member&apos;s searches
+              do not change what another member sees.
+            </p>
+            <p className="mt-3">
+              <strong className="text-[var(--text-primary)]">When you leave or are removed.</strong> You
+              lose access at once. Your suggestions that were not yet approved are deleted. Entries you
+              shared stay in the shared brain with your name, because your team relies on them. You can
+              retire your own entries before you leave.
+            </p>
+            <p className="mt-3">
+              <strong className="text-[var(--text-primary)]">When you delete your account.</strong> Your
+              memberships and unapproved suggestions are deleted. Entries you shared stay, shown as
+              written by &quot;Former member&quot;. If you owned a shared brain, it becomes read-only and
+              is deleted after 30 days unless another member takes it over.
+            </p>
+            <p className="mt-3">
+              <strong className="text-[var(--text-primary)]">Entries you wrote, after you have
+              gone.</strong> We keep them because the other members rely on them (our and their legitimate
+              interest). You can object: write to us from the address of your account, before or after you
+              leave, and we will erase the entries you shared.
+            </p>
+            <p className="mt-3">
+              <strong className="text-[var(--text-primary)]">Removing an entry for good.</strong> Retiring
+              an entry takes it out of search but keeps it in the shared brain&apos;s history. The owner
+              of a shared brain can erase an entry permanently. If an entry contains personal data about
+              you and the owner does not act, write to us (see Contact) and we will erase it. An erased
+              entry can remain in our encrypted backups for up to 30 days.
+            </p>
+            <p className="mt-3">
+              <strong className="text-[var(--text-primary)]">Closing a shared brain.</strong> The owner
+              can close it. It is then read-only for 30 days, during which members can export it, and is
+              deleted after that.
+            </p>
+            <p className="mt-3">
+              <strong className="text-[var(--text-primary)]">Other people in an entry.</strong> Do not put
+              customer data, passwords or sensitive personal information in an entry; the Team page asks
+              you to confirm this each time. If you share something about another person, you are
+              responsible for being allowed to.
             </p>
           </section>
 
