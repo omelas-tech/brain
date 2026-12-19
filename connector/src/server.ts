@@ -38,6 +38,7 @@ import { rateLimit } from "./ratelimit.js";
 import { securityHeaders, checkOrigin } from "./http-guard.js";
 import { memoryResult } from "./result.js";
 import { clientApp, observed, rejectionReason, type OnToolDone } from "./activity.js";
+import { adjustmentNote, lenientSchema, type Adjustment } from "./lenient.js";
 
 /**
  * What a tool says when the brain holds nothing yet. A new user connects, sees an
@@ -292,7 +293,7 @@ export const GEMINI_INSTRUCTIONS =
   "than being stored beside it, and reviewing or approving pending memories is the user's decision.";
 
 /** A fresh server per request, with tools bound to this user's brain dir. */
-export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?: Era; onToolStart?: (tool: string) => void; onToolDone?: OnToolDone; inputSchemas?: Map<string, unknown> } = {}): McpServer {
+export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?: Era; onToolStart?: (tool: string) => void; onToolDone?: OnToolDone; inputSchemas?: Map<string, unknown>; onAdjusted?: (tool: string, what: string[]) => void } = {}): McpServer {
   // Directory-listed clients speak the 2025 protocols; keep their reviewed tool
   // surface exactly (src/tool-schema.ts). Default to legacy for direct callers.
   const era: Era = opts.era ?? "legacy";
@@ -348,6 +349,26 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
       const registered = register(...args);
       registered.execution = { ...LEGACY_EXECUTION };
       return registered;
+    }) as typeof server.registerTool;
+  }
+
+  // Read-only tools adjust a call that goes over a limit and say so in the
+  // result; they do not refuse it (src/lenient.ts). Tools that write stay strict.
+  {
+    const adjusted = new WeakMap<object, Adjustment[]>();
+    const register = server.registerTool.bind(server) as (...args: unknown[]) => RegisteredTool;
+    server.registerTool = ((name: string, config: any, handler: (...args: any[]) => unknown) => {
+      if (config?.annotations?.readOnlyHint !== true || !config.inputSchema) return register(name, config, handler);
+      const inputSchema = lenientSchema(config.inputSchema, (validated, adjustments) => {
+        adjusted.set(validated, adjustments);
+        opts.onAdjusted?.(name, adjustments.map((a) => a.log));
+      });
+      return register(name, { ...config, inputSchema }, async (...args: any[]) => {
+        const result: any = await handler(...args);
+        const adjustments = args[0] && typeof args[0] === "object" ? adjusted.get(args[0]) : undefined;
+        if (!adjustments || !Array.isArray(result?.content)) return result;
+        return { ...result, content: [...result.content, { type: "text", text: adjustmentNote(adjustments) }] };
+      });
     }) as typeof server.registerTool;
   }
 
@@ -1022,6 +1043,8 @@ export function createApp() {
       onToolStart: (tool) => { const i = unstarted.indexOf(tool); if (i >= 0) unstarted.splice(i, 1); },
       onToolDone: ended,
       inputSchemas,
+      // Sizes only, never a value (src/lenient.ts): how models go over the limits.
+      onAdjusted: (tool, what) => console.log(`[connector] adjusted ${tool} ${session.userId} app=${app} what=${what.join(",")}`),
     }), {
       onerror: (err) => console.error(`[connector] mcp ${session.userId}: ${err.message}`),
     });

@@ -8,6 +8,7 @@
 // from the tool's schema, and its value is never logged.
 
 import { EngineBusyError, StoreUnavailableError } from "./limits.js";
+import { sizeAt } from "./lenient.js";
 
 export type ClientApp = "chatgpt" | "codex" | "claude" | "claude-code" | "gemini" | "cursor" | "antigravity" | "other";
 
@@ -39,7 +40,8 @@ export function failureKind(e: unknown): string {
  * Why a call never reached its tool: an unknown tool name, or arguments the
  * schema refused. For arguments, up to four `name.problem` pairs, where the name
  * is a top-level argument of our own schema and the problem is the validator's
- * code (`too_big`, `invalid_type`, ...). Never a value, never the validator's
+ * code (`too_big`, `invalid_type`, ...), with the sizes for a size problem
+ * (`title.too_big(900>200)`). Never a value, never the validator's
  * message, which can quote the input. "not-started" covers what is left: the
  * arguments pass, so the call was dropped before its tool for another reason.
  */
@@ -53,10 +55,14 @@ export function rejectionReason(schema: unknown, args: unknown): string {
   if (!Array.isArray(issues) || issues.length === 0) return "not-started";
   const word = (v: unknown, fallback: string) => (typeof v === "string" && /^[a-z][a-z0-9_]{0,31}$/.test(v) ? v : fallback);
   const pairs = new Set<string>();
-  for (const issue of issues as { path?: unknown; code?: unknown }[]) {
+  for (const issue of issues as { path?: unknown; code?: unknown; maximum?: unknown; minimum?: unknown }[]) {
     const first = Array.isArray(issue?.path) ? issue.path[0] : undefined;
     const key = first && typeof first === "object" ? (first as { key?: unknown }).key : first;
-    pairs.add(`${key === undefined ? "arguments" : word(key, "argument")}.${word(issue?.code, "invalid")}`);
+    // For a size problem, how far off it was: `title.too_big(900>200)`. Sizes, not values.
+    const limit = issue?.code === "too_big" ? issue.maximum : issue?.code === "too_small" ? issue.minimum : undefined;
+    const size = typeof limit === "number" && Number.isFinite(limit) ? sizeAt(args, issue.path) : undefined;
+    const how = size === undefined ? "" : `(${size}${issue.code === "too_big" ? ">" : "<"}${limit})`;
+    pairs.add(`${key === undefined ? "arguments" : word(key, "argument")}.${word(issue?.code, "invalid")}${how}`);
   }
   return [...pairs].slice(0, 4).join(",");
 }

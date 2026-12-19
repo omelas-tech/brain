@@ -102,13 +102,53 @@ async function main() {
     console.log("  ④ a call the tool refuses: outcome=refused");
 
     logged.length = 0;
-    const invalid: any = await client.callTool({ name: "brain_recall", arguments: { query: "zebra-question", limit: 500 } })
+    const invalid: any = await client.callTool({ name: "brain_memorize", arguments: { title: "zebra-title", content: "zebra-content", type: "learning", authorized_by: { quote: "zebra-quote ".repeat(50) } } })
       .catch((e) => ({ isError: true, e }));
-    assert.ok(invalid.isError, "limit is above the schema's maximum");
+    assert.ok(invalid.isError, "the quote is longer than the schema allows, and a tool that writes adjusts nothing");
     await settle();
     assert.equal(results().length, 1);
-    assert.match(results()[0], /brain_recall brain_act app=chatgpt outcome=rejected:limit\.too_big ms=0$/);
-    console.log("  ⑤ arguments the schema refuses: outcome=rejected, naming the argument and the problem");
+    assert.match(results()[0], /brain_memorize brain_act app=chatgpt outcome=rejected:authorized_by\.too_big\(600>500\) ms=0$/);
+    assert.ok(!logged.some((l) => l.includes(" adjusted ")), "nothing was adjusted");
+    console.log("  ⑤ arguments the schema refuses: outcome=rejected, naming the argument, the problem and the sizes");
+
+    // A read-only tool does not refuse a call for going over a limit: it runs it
+    // inside the limit and says so, to the model and in the journal (src/lenient.ts).
+    logged.length = 0;
+    const phrasings = Array.from({ length: 12 }, (_, i) => (i === 2 ? "zebra-long ".repeat(70) : `zebra-phrase-${i}`));
+    const over: any = await client.callTool({ name: "brain_recall", arguments: { query: "zebra-question", also: phrasings, limit: 500 } });
+    assert.ok(!over.isError, "over the limits, and still answered");
+    await settle();
+    assert.match(results()[0], /brain_recall brain_act app=chatgpt outcome=ok ms=\d+$/);
+    const adjustedLine = logged.find((l) => l.startsWith("[connector] adjusted "));
+    assert.match(adjustedLine ?? "", /^\[connector\] adjusted brain_recall brain_act app=chatgpt what=\S+$/);
+    assert.deepEqual(new Set(adjustedLine!.split("what=")[1].split(",")), new Set(["also.items:12>8", "also.length:770>500", "limit.value:500>25"]));
+    const note = over.content.at(-1).text as string;
+    assert.match(note, /^Note: this call went over a limit/);
+    for (const part of ["also: used the first 8 of 12 entries", "also: an entry of 770 characters was cut to 500", "limit: 500 is above the most allowed, used 25"]) {
+      assert.ok(note.includes(part), `the model is told: ${part}`);
+    }
+    assert.ok(!/zebra/.test(note) && !logged.some((l) => /zebra-(long|phrase|question)/.test(l)), "sizes only: no value in the note or the journal");
+
+    logged.length = 0;
+    const text: any = await client.callTool({ name: "brain_recall", arguments: { query: "zebra-question", limit: "100" } });
+    assert.ok(!text.isError);
+    await settle();
+    assert.match(logged.find((l) => l.includes(" adjusted ")) ?? "", /what=limit\.text-number,limit\.value:100>25$/, "a number sent as text is read, then brought into range");
+
+    logged.length = 0;
+    const inside: any = await client.callTool({ name: "brain_recall", arguments: { query: "zebra-question", also: ["zebra-a", "zebra-b"], limit: 25 } });
+    await settle();
+    assert.ok(!inside.isError && !logged.some((l) => l.includes(" adjusted ")), "a call inside the limits is not touched");
+    assert.ok(!inside.content.some((c: any) => /^Note: this call/.test(c.text)), "and gets no note");
+
+    logged.length = 0;
+    const mixed: any = await client.callTool({ name: "brain_recall", arguments: { query: 7, limit: 500 } })
+      .catch((e) => ({ isError: true, e }));
+    assert.ok(mixed.isError, "one problem that is not a size: the whole call is refused, nothing half-adjusted");
+    await settle();
+    assert.match(results()[0], /outcome=rejected:query\.invalid_type,limit\.too_big\(500>25\) ms=0$/);
+    assert.ok(!logged.some((l) => l.includes(" adjusted ")));
+    console.log("  ⑤a a read-only call over a limit runs inside it; the result and the journal say what changed, in sizes only");
 
     logged.length = 0;
     const two: any = await client.callTool({ name: "brain_recall", arguments: { query: 7, limit: "zebra-limit", zebra_extra: "zebra-value" } })
