@@ -5,7 +5,7 @@ import PageShell from "../components/PageShell";
 export const metadata = {
   title: "Privacy Policy — Brain Memory",
   description:
-    "Privacy policy for Brain Memory — the local-first plugin, the optional Brain Cloud sync hub, and the Claude connector.",
+    "Privacy policy for Brain Memory — the local-first plugin, the optional Brain Cloud sync hub, and the Brain connector.",
   alternates: { canonical: "/privacy" },
 };
 
@@ -42,7 +42,7 @@ export default function PrivacyPage() {
 
           <section>
             <h2 className="font-semibold text-[var(--text-primary)] mb-2">
-              Brain Cloud &amp; the Claude connector
+              Brain Cloud &amp; the Brain connector
             </h2>
             <p>
               <a
@@ -52,8 +52,9 @@ export default function PrivacyPage() {
                 Brain Cloud
               </a>{" "}
               (the optional hosted sync hub) and the{" "}
-              <strong className="text-[var(--text-primary)]">Claude connector</strong> (a remote
-              MCP server that lets Claude apps recall and write your memories) are entirely
+              <strong className="text-[var(--text-primary)]">Brain connector</strong> (a remote
+              MCP server that lets the AI apps you connect, such as Claude and ChatGPT, recall and write
+              your memories) are entirely
               optional. When you choose to use them:
             </p>
             <ul className="list-disc pl-5 space-y-1.5 mt-3">
@@ -64,7 +65,7 @@ export default function PrivacyPage() {
                 your whole brain folder except the device&apos;s own state (sign-in tokens, local
                 backups and signing keys): your Markdown memory files, their index, the links
                 between memories, short session summaries, the audit log, the settings file, and
-                the archive of forgotten memories. We do <strong>not</strong> collect your Claude conversations,
+                the archive of forgotten memories. We do <strong>not</strong> collect your conversations with an AI app,
                 chat history, prompts, or other files. The{" "}
                 <code className="font-mono text-xs bg-[var(--surface-2)] border border-[var(--border)] px-1.5 py-0.5 rounded">brain_memorize</code>{" "}
                 tool stores only the specific content you ask to remember — never the whole
@@ -89,7 +90,7 @@ export default function PrivacyPage() {
               <li>
                 <strong className="text-[var(--text-primary)]">Revocable access.</strong> Sessions
                 use rotating tokens with reuse detection; you can log out one device or all
-                devices, and revoke the connector&apos;s access from your Claude account, at any
+                devices, and revoke the connector&apos;s access in the AI app you connected, at any
                 time.
               </li>
             </ul>

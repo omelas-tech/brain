@@ -5,7 +5,7 @@ import PageShell from "../components/PageShell";
 export const metadata = {
   title: "Terms of Service — Brain Memory",
   description:
-    "Terms of Service for Brain Memory — the plugin, the optional Brain Cloud sync hub, and the Claude connector, operated by Omelas.",
+    "Terms of Service for Brain Memory — the plugin, the optional Brain Cloud sync hub, and the Brain connector, operated by Omelas.",
   alternates: { canonical: "/terms" },
 };
 
@@ -30,7 +30,7 @@ export default function TermsPage() {
               These Terms of Service (&ldquo;Terms&rdquo;) govern your use of Brain Memory — the{" "}
               {code("brain-memory")} plugin and CLI, the optional hosted{" "}
               <strong className="text-[var(--text-primary)]">Brain Cloud</strong> sync service, and
-              the <strong className="text-[var(--text-primary)]">Claude connector</strong>{" "}
+              the <strong className="text-[var(--text-primary)]">Brain connector</strong>{" "}
               (collectively, the &ldquo;Service&rdquo;), operated by{" "}
               <strong className="text-[var(--text-primary)]">Omelas</strong> (
               <a
@@ -50,11 +50,11 @@ export default function TermsPage() {
             <h2 className="font-semibold text-[var(--text-primary)] mb-2">1. The Service</h2>
             <p>
               Brain Memory is a local-first memory system for AI coding agents. The plugin stores
-              your memories as plain files on your own device. Brain Cloud and the Claude connector
+              your memories as plain files on your own device. Brain Cloud and the Brain connector
               are <strong>optional</strong> hosted components that sync your memories and expose them
               to compatible AI clients. We may add, change, or discontinue features over time. The
-              Service integrates with third-party products (such as Anthropic&apos;s Claude and
-              Google sign-in) whose own terms govern your use of them; we are not responsible for
+              Service integrates with third-party products (such as Anthropic&apos;s Claude,
+              OpenAI&apos;s ChatGPT and Google sign-in) whose own terms govern your use of them; we are not responsible for
               third-party services.
             </p>
           </section>

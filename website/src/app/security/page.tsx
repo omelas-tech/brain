@@ -5,7 +5,7 @@ import PageShell from "../components/PageShell";
 export const metadata = {
   title: "Security — Brain Memory",
   description:
-    "Security policy for Brain Memory — how to report a vulnerability, and how the local-first plugin, Brain Cloud, and the Claude connector protect your data.",
+    "Security policy for Brain Memory — how to report a vulnerability, and how the local-first plugin, Brain Cloud, and the Brain connector protect your data.",
   alternates: { canonical: "/security" },
 };
 
@@ -90,7 +90,7 @@ export default function SecurityPage() {
               <code className="font-mono text-xs bg-[var(--surface-2)] border border-[var(--border)] px-1.5 py-0.5 rounded">~/.brain/</code>{" "}
               on your own disk and never leave it. The hosted{" "}
               <strong className="text-[var(--text-primary)]">Brain Cloud</strong> sync hub and the{" "}
-              <strong className="text-[var(--text-primary)]">Claude connector</strong> are entirely
+              <strong className="text-[var(--text-primary)]">Brain connector</strong> are entirely
               opt-in. If you never enable a sync provider, nothing is ever sent to external servers,
               and the smallest attack surface is the one you get out of the box. Automatic sync is off
               until you turn it on for a device.
@@ -143,7 +143,7 @@ export default function SecurityPage() {
                 <strong className="text-[var(--text-primary)]">Revocable sessions.</strong> CLI
                 sessions use rotating refresh tokens with automatic reuse detection — a replayed token
                 revokes the whole session family. Log out one device or all devices at any time, and
-                revoke the connector from your Claude account.
+                revoke the connector in the AI app you connected.
               </li>
               <li>
                 <strong className="text-[var(--text-primary)]">Verified-identity sign-in.</strong>{" "}
