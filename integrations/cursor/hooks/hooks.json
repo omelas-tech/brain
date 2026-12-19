@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [{ "command": "node ./hooks/session-start.mjs", "timeout": 15 }],
+    "sessionEnd": [{ "command": "node ./hooks/session-end.mjs", "timeout": 15 }]
+  }
+}
