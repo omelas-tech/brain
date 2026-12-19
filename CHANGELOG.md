@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-19
+
 ### Added
 - **A plugin for Google Antigravity** (`integrations/antigravity/plugin`), in Antigravity's own plugin format: the hosted connector with browser sign-in, an always-on rule and a skill. Install it with `agy plugin install`. It was submitted to Antigravity's Marketplace on 18 December 2026 and is not listed yet.
 
