@@ -168,8 +168,10 @@ export default function TermsPage() {
                 do not use invitations to send unwanted messages.
               </li>
               <li>
-                <strong className="text-[var(--text-primary)]">Limits.</strong> A shared brain
-                has limits, at present 20 members and 1,000 entries. We may change them.
+                <strong className="text-[var(--text-primary)]">Limits.</strong> How many
+                members and entries a shared brain can have, and how many shared brains you can own,
+                depends on the owner&apos;s plan. We may change these limits; a change does not remove
+                members or entries that are already there.
               </li>
             </ul>
           </section>
