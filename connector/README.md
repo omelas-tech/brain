@@ -98,7 +98,7 @@ Writes reuse the deterministic CLIs (`memorize.js` / `pin.js` / `unpin.js` / `fo
 With `CONNECTOR_ENABLE_SKILLS=1` the connector also serves the brain's verified skills over the MCP
 skills extension (`src/skills.ts`). It is off by default.
 
-### Shared brains (limited pilot, off by default)
+### Shared brains (off by default)
 
 With `CONNECTOR_TEAM_TOOLS=1`, accounts that use team memory in Brain Cloud get three more tools
 (`src/team.ts`). Every other account keeps exactly the tools above.
