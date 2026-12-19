@@ -13,6 +13,15 @@ Memories live as Markdown files with YAML frontmatter, organized by life domains
 
 The full integration: session-start context injection, pre-turn recall prefetch, `brain_recall` / `brain_memorize` / `brain_reinforce` tools, a save-before-compression reminder, session context tracking, and MEMORY.md mirroring.
 
+Brain Memory is in the Hermes plugin catalog (since 19 December 2026), so on Hermes 0.18 or later:
+
+```bash
+hermes plugins install brain
+```
+
+The catalog installs the reviewed release, provider 1.2.1. To install from a checkout of this
+repository instead:
+
 ```bash
 # user-installed plugin dir ($HERMES_HOME is usually ~/.hermes)
 mkdir -p ~/.hermes/plugins
