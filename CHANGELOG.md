@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-20
+
 ### Added
 - **The Grok Build (Cursor) plugin gets memory at the start of every conversation.** A `sessionStart` hook adds your pinned memories and the memories relevant to the project, from the brain on your machine, and a `sessionEnd` hook records the session. They need the `brain` CLI and do nothing without it. Tested in Grok Build 3.35.11: new conversations in the editor window get the memories; in our test the Agents Window did not run the hook. The marketplace listing is packaged by Cursor and does not carry the hooks yet; `integrations/cursor/README.md` shows how to install the folder with them.
 - **Brain Memory is in the Hermes plugin catalog.** On Hermes 0.18 or later, `hermes plugins install brain` installs the memory provider (1.2.1); copying the folder by hand still works.
