@@ -226,6 +226,19 @@ async function main() {
   assert.ok(consistent(alice).includes("Alice after recycling"));
   log("⑩ 520 jobs through one worker: it is replaced and writes continue");
 
+  // 11. A memory is labelled with the app it was saved from. One worker serves
+  // every app in turn, so the label of one write must not carry over to the next.
+  const agentOf = (stored: any) => /^  agent: "([^"]*)"$/m.exec(fs.readFileSync(path.join(alice, stored.path), "utf-8"))?.[1];
+  const fromCursor = await memorize(alice, { content: "Saved from Cursor.", title: "Saved from Cursor", origin: "user", agent: "cursor" });
+  const unnamed = await memorize(alice, { content: "Saved by an unnamed app.", title: "Saved by an unnamed app", origin: "user", agent: "other" });
+  const fromChatgpt = await memorize(alice, { content: "Saved from ChatGPT.", title: "Saved from ChatGPT", origin: "user", agent: "chatgpt" });
+  const invalid = await memorize(alice, { content: "A label that is not a label.", title: "Not a label", origin: "user", agent: 'x"\n  evil: true' });
+  assert.equal(agentOf(fromCursor), "cursor");
+  assert.equal(agentOf(fromChatgpt), "chatgpt");
+  assert.ok(!["cursor", "chatgpt"].includes(agentOf(unnamed)!), `an unnamed app took the last one's label: ${agentOf(unnamed)}`);
+  assert.equal(agentOf(invalid), agentOf(unnamed), "a malformed label is dropped");
+  log("⑪ memories carry the app they were saved from; the label does not leak between writes");
+
   for (const d of [alice, bob, carol]) fs.rmSync(d, { recursive: true, force: true });
   console.log("✓ engine pool tests passed");
 }

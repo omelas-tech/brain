@@ -101,6 +101,8 @@ export interface MemorizeInput {
   // The user's own words granting a permission the content claims ("yes, you
   // can force-push here"). Without it, an authorization claim lands pending.
   authorized_by?: { quote: string; session_id?: string };
+  // The app the call came from (src/activity.ts), recorded as the memory's agent.
+  agent?: string;
 }
 
 /** Create a memory from explicitly-provided content (never the raw conversation). */
@@ -117,7 +119,7 @@ export async function memorize(brainDir: string, m: MemorizeInput): Promise<any>
     ...(m.cues?.length ? { cues: m.cues } : {}),
     salience: 0.5,
     confidence: 0.8,
-    source: "Claude connector",
+    source: "Brain Memory connector",
     ...(m.origin && ORIGINS.has(m.origin) ? { origin: m.origin } : {}),
     ...(m.sensitivity ? { sensitivity: m.sensitivity } : {}),
     ...(m.valid_from ? { valid_from: m.valid_from } : {}),
@@ -127,7 +129,9 @@ export async function memorize(brainDir: string, m: MemorizeInput): Promise<any>
     encoding_context: { project: m.project || "", topics: m.tags ?? [], task_type: "capturing" },
     content: m.content,
   };
-  const res = await run("memorize.js", [], brainDir, JSON.stringify({ memories: [payload] }));
+  // "other" says nothing about the app, so the engine's own default stands.
+  const agent = m.agent && m.agent !== "other" ? { agent: m.agent } : {};
+  const res = await run("memorize.js", [], brainDir, JSON.stringify({ ...agent, memories: [payload] }));
   return res?.stored?.[0] ?? res;
 }
 

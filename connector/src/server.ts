@@ -37,7 +37,7 @@ import { memorize, pin, unpin, forget, verifyList, verifyApprove, verifyReject }
 import { rateLimit } from "./ratelimit.js";
 import { securityHeaders, checkOrigin } from "./http-guard.js";
 import { memoryResult } from "./result.js";
-import { clientApp, observed, rejectionReason, type OnToolDone } from "./activity.js";
+import { clientApp, observed, rejectionReason, type ClientApp, type OnToolDone } from "./activity.js";
 import { adjustmentNote, lenientSchema, type Adjustment } from "./lenient.js";
 import { registerTeamTools, teamInstructions, teamSurface, teamToolsEnabled, TOOLS_HEADER, type TeamSurface } from "./team.js";
 
@@ -296,7 +296,7 @@ export const GEMINI_INSTRUCTIONS =
   "than being stored beside it, and reviewing or approving pending memories is the user's decision.";
 
 /** A fresh server per request, with tools bound to this user's brain dir. */
-export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?: Era; team?: TeamSurface; onToolStart?: (tool: string) => void; onToolDone?: OnToolDone; inputSchemas?: Map<string, unknown>; onAdjusted?: (tool: string, what: string[]) => void } = {}): McpServer {
+export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpty?: boolean; era?: Era; team?: TeamSurface; onToolStart?: (tool: string) => void; onToolDone?: OnToolDone; inputSchemas?: Map<string, unknown>; onAdjusted?: (tool: string, what: string[]) => void } = {}): McpServer {
   // Directory-listed clients speak the 2025 protocols; keep their reviewed tool
   // surface exactly (src/tool-schema.ts). Default to legacy for direct callers.
   const era: Era = opts.era ?? "legacy";
@@ -735,6 +735,7 @@ export function buildServer(session: Session, opts: { brainEmpty?: boolean; era?
       await ensureFresh();
       const { result: stored, sync } = await writeThenSync(() => memorize(session.brainDir, {
         content, title, type, tags, cues, origin, sensitivity, valid_from, valid_until, supersedes, authorized_by,
+        agent: opts.app,
       }));
       // A low-trust or lint-flagged write lands pending verification — say so,
       // so the user knows it won't be treated as established fact yet.
@@ -1025,7 +1026,7 @@ export function createApp() {
     // And how each call ended (src/activity.ts). A call still in `unstarted` when the
     // response closes never reached its tool: unknown name, or arguments the schema
     // refused. Its line says which, and names the argument (never its value).
-    const app = clientApp(req.headers["user-agent"], session.profile);
+    const app = clientApp(req.headers["user-agent"], session.profile, session.clientId);
     const unstarted = called.map((c) => c.tool);
     const inputSchemas = new Map<string, unknown>();
     const ended = (tool: string, outcome: string, ms: number) =>
@@ -1051,7 +1052,7 @@ export function createApp() {
     // requests (per-request envelope) and 2025-era requests (stateless fallback)
     // from the same server definition.
     const handler = createMcpHandler(({ era }) => buildServer(session, {
-      brainEmpty, era, team,
+      app, brainEmpty, era, team,
       onToolStart: (tool) => { const i = unstarted.indexOf(tool); if (i >= 0) unstarted.splice(i, 1); },
       onToolDone: ended,
       inputSchemas,

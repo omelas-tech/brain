@@ -10,11 +10,17 @@
 import { EngineBusyError, StoreUnavailableError } from "./limits.js";
 import { kindAt, sizeAt } from "./lenient.js";
 
-export type ClientApp = "chatgpt" | "codex" | "claude" | "claude-code" | "gemini" | "cursor" | "antigravity" | "other";
+export type ClientApp = "chatgpt" | "codex" | "claude" | "claude-code" | "gemini" | "cursor" | "antigravity" | "pi" | "other";
 
-/** The calling app, from its User-Agent (Gemini is told apart at sign-in). Never echoes the header. */
-export function clientApp(userAgent: string | undefined, profile?: string): ClientApp {
+/**
+ * The calling app, from its User-Agent. Gemini is told apart at sign-in, and Pi
+ * by the client it signs in as: its requests carry Node's own User-Agent.
+ * Never echoes the header.
+ */
+export function clientApp(userAgent: string | undefined, profile?: string, clientId?: string): ClientApp {
   if (profile === "gemini") return "gemini";
+  // Pi's Client ID Metadata Document, as its MCP docs give it.
+  if (clientId === "https://pi.dev/oauth/client.json") return "pi";
   const ua = (userAgent ?? "").slice(0, 300).toLowerCase();
   if (ua.includes("codex")) return "codex"; // also "openai-mcp/1.0.0 (Codex)"
   if (ua.startsWith("openai-mcp")) return "chatgpt";

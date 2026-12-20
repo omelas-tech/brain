@@ -61,6 +61,25 @@ describe('memorize: happy path', () => {
   beforeEach(setup);
   afterEach(teardown);
 
+  it('labels the memory with the agent: the variable, else the one the caller names, else what it finds', () => {
+    initBrain();
+    const hostVars = ['BRAIN_AGENT', 'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'GEMINI_CLI', 'GEMINI_CLI_VERSION',
+      'CODEX_HOME', 'CODEX_SANDBOX', 'OPENCODE', 'OPENCODE_BIN', 'PI_SESSION_ID', 'PI_SESSION_FILE'];
+    const store = (payload, extraEnv = {}) => {
+      const env = { ...process.env, HOME: tmpDir, USERPROFILE: tmpDir };
+      for (const key of hostVars) delete env[key];
+      const out = JSON.parse(execFileSync('node', [MEMORIZE], { input: JSON.stringify(payload), env: { ...env, ...extraEnv }, encoding: 'utf-8' }));
+      const file = fs.readFileSync(path.join(getBrainDir(tmpDir), out.stored[0].path), 'utf-8');
+      return /^  agent: "([^"]*)"$/m.exec(file)[1];
+    };
+    const mem = (n) => baseMem({ title: `Note ${n}`, path: `professional/notes/n${n}.md`, content: `Note number ${n}.` });
+    assert.equal(store({ memories: [mem(1)] }), 'unknown');
+    assert.equal(store({ agent: 'cursor', memories: [mem(2)] }), 'cursor');
+    assert.equal(store({ agent: 'cursor', memories: [mem(3)] }, { BRAIN_AGENT: 'kilo' }), 'kilo');
+    assert.equal(store({ agent: 'Not A Label"', memories: [mem(4)] }), 'unknown');
+    assert.equal(store({ memories: [mem(5)] }, { PI_SESSION_ID: 's1' }), 'pi');
+  });
+
   it('writes the memory file, index entry, search index and _meta.json', () => {
     initBrain();
     const r = run({ memories: [baseMem({ tags: ['x'] })] });

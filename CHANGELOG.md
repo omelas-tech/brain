@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Changed
+- **Memories saved through the hosted connector name the app they came from.** A memory saved from ChatGPT, Claude, Cursor, Codex, Gemini, Antigravity or Pi now records that app as its agent, where it used to record `unknown`. `brain memorize` accepts an `agent` name in its input for this; `BRAIN_AGENT` still wins when it is set. Memories saved before this keep the label they have.
+
 ## [0.17.0] - 2026-12-20
 
 ### Added

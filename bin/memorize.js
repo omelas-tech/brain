@@ -54,9 +54,12 @@ const {
 // BRAIN_AGENT env var always wins (a per-agent install can set it); otherwise we
 // sniff known markers. Unrecognized hosts record "unknown" (the cloud tolerates
 // it). The non-Claude markers are best-effort.
-function detectAgent() {
+function detectAgent(named) {
   const e = process.env;
   if (e.BRAIN_AGENT) return e.BRAIN_AGENT;
+  // A caller that serves several apps from one process (the hosted connector)
+  // names the app in the input, since it cannot set a variable per call.
+  if (typeof named === 'string' && /^[a-z0-9][a-z0-9-]{0,39}$/.test(named)) return named;
   if (e.CLAUDECODE || e.CLAUDE_CODE_ENTRYPOINT) return 'claude-code';
   if (e.GEMINI_CLI || e.GEMINI_CLI_VERSION) return 'gemini-cli';
   if (e.CODEX_HOME || e.CODEX_SANDBOX) return 'codex';
@@ -65,7 +68,8 @@ function detectAgent() {
   if (e.PI_SESSION_ID || e.PI_SESSION_FILE) return 'pi';
   return 'unknown';
 }
-const HOST_AGENT = detectAgent();
+// Set again at the start of every run (memorizeMain): a pooled worker runs many.
+let HOST_AGENT = detectAgent();
 
 // --- Type defaults ---
 
@@ -549,6 +553,7 @@ async function memorizeMain(inputText) {
     console.error(JSON.stringify({ error: `Invalid JSON input: ${err.message}` }));
     process.exit(1);
   }
+  HOST_AGENT = detectAgent(input && input.agent);
 
   if (!input.memories || !Array.isArray(input.memories) || input.memories.length === 0) {
     console.error(JSON.stringify({ error: 'Input must have a non-empty "memories" array' }));

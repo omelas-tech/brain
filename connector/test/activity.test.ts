@@ -56,6 +56,10 @@ async function main() {
   assert.equal(clientApp("antigravity-client/1.6.0"), "antigravity");
   assert.equal(clientApp("evil\noutcome=ok"), "other");
   assert.equal(clientApp(undefined), "other");
+  // Pi sends Node's own User-Agent; the client it signs in as tells it apart.
+  assert.equal(clientApp("undici", undefined, "https://pi.dev/oauth/client.json"), "pi");
+  assert.equal(clientApp("undici", undefined, "https://pi.dev.evil.example/oauth/client.json"), "other");
+  assert.equal(clientApp("undici"), "other");
   console.log("  ① the app comes from a fixed list, never from the header text");
 
   assert.equal(failureKind(new EngineBusyError()), "busy");
