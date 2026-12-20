@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useState } from "react";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
-import FilmPlayer, { FILM } from "./components/FilmPlayer";
+import FilmPlayer, { FILM, SHARED_BRAINS_FILM } from "./components/FilmPlayer";
 import { changelog } from "../lib/changelog-data";
 
 // Latest released version, baked in at build time from CHANGELOG.md (the
@@ -56,6 +56,18 @@ const filmStructuredData = {
   contentUrl: `https://www.youtube.com/watch?v=${FILM.youtubeId}`,
 };
 
+const sharedBrainsFilmStructuredData = {
+  "@context": "https://schema.org",
+  "@type": "VideoObject",
+  name: SHARED_BRAINS_FILM.title,
+  description: SHARED_BRAINS_FILM.description,
+  thumbnailUrl: `https://brainmemory.ai${SHARED_BRAINS_FILM.poster}`,
+  uploadDate: SHARED_BRAINS_FILM.uploadDate,
+  duration: SHARED_BRAINS_FILM.duration,
+  embedUrl: `https://www.youtube-nocookie.com/embed/${SHARED_BRAINS_FILM.youtubeId}`,
+  contentUrl: `https://www.youtube.com/watch?v=${SHARED_BRAINS_FILM.youtubeId}`,
+};
+
 export default function Home() {
   useEffect(() => {
     const io = new IntersectionObserver(
@@ -87,6 +99,13 @@ export default function Home() {
         // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={{
           __html: JSON.stringify(filmStructuredData).replace(/</g, "\\u003c"),
+        }}
+      />
+      <script
+        type="application/ld+json"
+        // eslint-disable-next-line react/no-danger
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(sharedBrainsFilmStructuredData).replace(/</g, "\\u003c"),
         }}
       />
       <Header />
@@ -183,6 +202,27 @@ export default function Home() {
                   <p>Each dot is a recall. The longer the gap, the bigger the boost, and the slower it fades afterwards.</p>
                 </div>
               </figure>
+            </div>
+          </div>
+        </section>
+
+        {/* ============ SHARED BRAINS ============ */}
+        <section className="wrap hm-sec" id="teams" aria-label="Shared brains for teams">
+          <div className="film-row reveal">
+            <div className="copy">
+              <h2>A shared brain for your team.</h2>
+              <p>
+                A small, separate memory for what your team has agreed on. An AI tool suggests an entry,
+                you approve it, and every teammate&apos;s tools can find it. Your own brain stays private.
+              </p>
+              <p className="small-note">
+                Part of Brain Cloud. Free for up to 3 members.{" "}
+                <a href="/docs/advanced/shared-brains">Set up a shared brain →</a>
+              </p>
+            </div>
+            <div className="player">
+              <FilmPlayer film={SHARED_BRAINS_FILM} />
+              <p className="hero-film-note">Shared brains in a minute · the video loads from YouTube only when you press play.</p>
             </div>
           </div>
         </section>

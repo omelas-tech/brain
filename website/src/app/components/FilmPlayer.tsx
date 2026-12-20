@@ -14,36 +14,51 @@ export const FILM = {
   description:
     "What Brain Memory does: memories as plain Markdown files, recall that fades and strengthens like human memory, and one brain shared by every agent you use.",
   duration: "PT1M4S",
+  length: "1:04",
   uploadDate: "2026-12-03",
 } as const;
+
+/** "Shared brains: team memory for AI tools", on the same channel. */
+export const SHARED_BRAINS_FILM = {
+  youtubeId: "ZL7B-s9PshA",
+  poster: "/film/shared-brains.jpg",
+  title: "Shared brains: team memory for AI tools",
+  description:
+    "How a team sets up a shared brain in Brain Cloud and uses it: an AI tool suggests an entry, a person approves it, and every teammate's AI tools can find it.",
+  duration: "PT54S",
+  length: "0:54",
+  uploadDate: "2026-12-20",
+} as const;
+
+type Film = typeof FILM | typeof SHARED_BRAINS_FILM;
 
 /**
  * Click-to-load: the youtube-nocookie iframe exists only after the visitor
  * presses play, so the page makes no request to YouTube on load (privacy
  * policy, "Cookies & browser storage").
  */
-export default function FilmPlayer({ eager = false }: { eager?: boolean }) {
+export default function FilmPlayer({ film = FILM, eager = false }: { film?: Film; eager?: boolean }) {
   const [playing, setPlaying] = useState(false);
   return (
     <div className="film-frame">
       {playing ? (
         <iframe
-          src={`https://www.youtube-nocookie.com/embed/${FILM.youtubeId}?autoplay=1&rel=0&modestbranding=1&cc_load_policy=0`}
-          title={FILM.title}
+          src={`https://www.youtube-nocookie.com/embed/${film.youtubeId}?autoplay=1&rel=0&modestbranding=1&cc_load_policy=0`}
+          title={film.title}
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           allowFullScreen
         />
       ) : (
-        <button type="button" onClick={() => setPlaying(true)} aria-label={`Play: ${FILM.title} (1:04)`}>
+        <button type="button" onClick={() => setPlaying(true)} aria-label={`Play: ${film.title} (${film.length})`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={FILM.poster} alt={`Video: ${FILM.title}`} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : "auto"} width={1280} height={720} />
+          <img src={film.poster} alt={`Video: ${film.title}`} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : "auto"} width={1280} height={720} />
           <span className="film-play">
             <span className="disc">
               <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M7 4.5v15l13-7.5z" fill="currentColor" />
               </svg>
             </span>
-            Watch · 1:04
+            Watch · {film.length}
           </span>
         </button>
       )}

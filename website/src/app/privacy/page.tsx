@@ -213,7 +213,7 @@ export default function PrivacyPage() {
               that you dismissed the privacy notice.
             </p>
             <p className="mt-3">
-              The film on the home page is hosted on YouTube. The page makes no request to YouTube
+              The films on the home page are hosted on YouTube. The page makes no request to YouTube
               until you press play; the player then loads from YouTube&apos;s privacy-enhanced domain
               (youtube-nocookie.com), and YouTube&apos;s own privacy policy applies to it. No Brain
               Memory data goes to YouTube.
