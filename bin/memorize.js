@@ -515,21 +515,30 @@ function uniquePath(brainDir, index, relPath, id) {
   return taken(relPath) ? suffixedPath(relPath, id) : relPath;
 }
 
-async function main() {
+/**
+ * @param {string} [inputText] the JSON input, for a caller that runs this in its
+ *   own process (the connector's engine worker). Omitted on the command line,
+ *   where the input is read from stdin.
+ */
+async function memorizeMain(inputText) {
   const args = parseArgs(process.argv.slice(2));
 
   // Read JSON from stdin
   let inputData = '';
-  if (process.stdin.isTTY) {
-    console.error(JSON.stringify({ error: 'No input provided. Pipe JSON via stdin.' }));
-    process.exit(1);
-  }
+  if (typeof inputText === 'string') {
+    inputData = inputText;
+  } else {
+    if (process.stdin.isTTY) {
+      console.error(JSON.stringify({ error: 'No input provided. Pipe JSON via stdin.' }));
+      process.exit(1);
+    }
 
-  // Read stdin as a stream. The '/dev/stdin' path fails with ENXIO on Linux CI
-  // and doesn't exist on Windows; readFileSync(0) throws EAGAIN on macOS when
-  // the parent hands over a non-blocking pipe. The stream handles both.
-  process.stdin.setEncoding('utf-8');
-  for await (const chunk of process.stdin) inputData += chunk;
+    // Read stdin as a stream. The '/dev/stdin' path fails with ENXIO on Linux CI
+    // and doesn't exist on Windows; readFileSync(0) throws EAGAIN on macOS when
+    // the parent hands over a non-blocking pipe. The stream handles both.
+    process.stdin.setEncoding('utf-8');
+    for await (const chunk of process.stdin) inputData += chunk;
+  }
 
   let input;
   try {
@@ -944,7 +953,19 @@ async function main() {
   console.log(JSON.stringify(output, null, 2));
 }
 
-main().catch((err) => {
-  console.error(JSON.stringify({ error: err.message }));
-  process.exit(1);
-});
+// An error is reported as JSON on stderr with exit code 1. Anything thrown that
+// is not an Error passes through untouched: a host that runs this in its own
+// process replaces process.exit with a throw of its own, and that must reach it.
+async function main(inputText) {
+  try {
+    await memorizeMain(inputText);
+  } catch (err) {
+    if (!(err instanceof Error)) throw err;
+    console.error(JSON.stringify({ error: err.message }));
+    process.exit(1);
+  }
+}
+
+if (require.main === module) main();
+
+module.exports = { main };

@@ -1,5 +1,6 @@
 // Engine worker — a long-lived child that runs the brain engine's CLI scripts
-// (bin/recall.js, bin/review.js) in-process, one job at a time.
+// (bin/recall.js, bin/review.js and the write commands) in-process, one job at a
+// time.
 //
 // Starting a fresh Node process per tool call cost more than the recall itself.
 // A worker loads the engine once and then serves jobs over IPC. Each job runs the
@@ -13,10 +14,19 @@
 // worker (the parent sends one at a time), so one job's BRAIN_DIR cannot be seen
 // by another. The parent recycles a worker after a bounded number of jobs.
 //
+// The one piece of per-brain state the engine does keep is the write lock
+// (src/brain-lock.js): a command that stops early leaves its lock to be released
+// when its process exits, and this process does not exit. So every job ends by
+// releasing whatever it still holds; see releaseLocks below.
+//
+// A job may carry `input`: the text the command would read from stdin. It is
+// passed to main(), which only bin/memorize.js takes.
+//
 // argv[2..]: absolute paths of the scripts this worker may run.
 
 "use strict";
 
+const path = require("node:path");
 const util = require("node:util");
 
 const allowed = new Set(process.argv.slice(2));
@@ -36,6 +46,17 @@ for (const script of allowed) {
   try { require(script); } catch { /* reported by the first job */ }
 }
 
+// The engine's lock module, from the same checkout as the scripts (<root>/bin →
+// <root>/src). Loaded through require, so it is the very instance they use.
+function releaseLocks() {
+  for (const script of allowed) {
+    try {
+      require(path.join(path.dirname(script), "..", "src", "brain-lock.js")).releaseAll();
+      return;
+    } catch { /* not this checkout's layout; try the next script */ }
+  }
+}
+
 process.on("message", async (job) => {
   const out = [];
   const err = [];
@@ -52,7 +73,7 @@ process.on("message", async (job) => {
     console.warn = console.error = (...a) => { err.push(util.format(...a), "\n"); };
     process.exit = (c) => { throw new JobExit(c ?? process.exitCode ?? 0); };
 
-    await mod.main();
+    if (typeof job.input === "string") await mod.main(job.input); else await mod.main();
     code = process.exitCode ?? 0;
   } catch (e) {
     if (e instanceof JobExit) code = Number(e.code) || 0;
@@ -62,6 +83,7 @@ process.on("message", async (job) => {
     process.exit = realExit;
     process.exitCode = undefined;
     delete process.env.BRAIN_DIR;
+    releaseLocks();
   }
   process.send({ id: job && job.id, code, stdout: out.join(""), stderr: err.join("") });
 });

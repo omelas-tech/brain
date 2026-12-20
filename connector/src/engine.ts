@@ -19,8 +19,12 @@ const execFileAsync = promisify(execFile);
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "..", ".."); // brain/connector/src -> brain/
-const RECALL_BIN = path.join(REPO_ROOT, "bin", "recall.js");
-const REVIEW_BIN = path.join(REPO_ROOT, "bin", "review.js");
+const BIN = path.join(REPO_ROOT, "bin");
+const RECALL_BIN = path.join(BIN, "recall.js");
+const REVIEW_BIN = path.join(BIN, "review.js");
+/** The write commands a worker may also run (see write.ts). */
+export const WRITE_SCRIPTS = ["memorize.js", "pin.js", "unpin.js", "forget.js", "verify.js"] as const;
+const WORKER_SCRIPTS = [RECALL_BIN, REVIEW_BIN, ...WRITE_SCRIPTS.map((f) => path.join(BIN, f))];
 const WORKER = path.join(HERE, "engine-worker.cjs");
 
 const MAX_OUTPUT = 8 * 1024 * 1024;
@@ -28,14 +32,17 @@ const MAX_OUTPUT = 8 * 1024 * 1024;
 // "pool" (default): engine scripts run in long-lived worker processes
 // (engine-worker.cjs), so a tool call no longer pays for starting Node.
 // "spawn": the original one-process-per-call path, kept as a switch-back.
-const ENGINE_MODE = process.env.CONNECTOR_ENGINE_MODE === "spawn" ? "spawn" : "pool";
+export const ENGINE_MODE = process.env.CONNECTOR_ENGINE_MODE === "spawn" ? "spawn" : "pool";
 /** A worker is replaced after this many jobs, bounding any slow leak. */
 const WORKER_MAX_JOBS = 500;
 /** An idle worker exits after this long, returning its memory. */
 const WORKER_IDLE_MS = 5 * 60_000;
 
-class EngineError extends Error {
-  constructor(message: string, readonly code: number | null, readonly stdout = "", readonly stderr = "") {
+export class EngineError extends Error {
+  /** `ran`: the command finished and reported failure itself (its exit code and
+   * output are in `code`, `stdout`, `stderr`). Otherwise the job never completed:
+   * a deadline, a dead worker, output over the limit. */
+  constructor(message: string, readonly code: number | null, readonly stdout = "", readonly stderr = "", readonly ran = false) {
     super(message);
   }
 }
@@ -51,7 +58,7 @@ const running = new Set<ChildProcess>(); // every worker process, idle or busy
 let nextJob = 1;
 
 function startWorker(): Worker {
-  const child = fork(WORKER, [RECALL_BIN, REVIEW_BIN], {
+  const child = fork(WORKER, WORKER_SCRIPTS, {
     execArgv: [], // plain Node: the worker is CommonJS, no tsx loader needed
     env: { ...process.env },
     stdio: ["ignore", "ignore", "inherit", "ipc"],
@@ -130,21 +137,22 @@ export async function stopEngine(waitMs = 1_000): Promise<void> {
 }
 
 /** Run one engine script in a pooled worker. Same contract as execFile: resolves
- * with stdout on exit code 0, rejects otherwise; a job past the deadline kills
- * its worker. */
-function runInWorker(script: string, args: string[], brainDir: string): Promise<{ stdout: string }> {
+ * with stdout (and stderr) on exit code 0, rejects otherwise; a job past the
+ * deadline kills its worker. `input` is what the script would read from stdin.
+ * The caller holds the engine slot. */
+export function runInWorker(script: string, args: string[], brainDir: string, input?: string): Promise<{ stdout: string; stderr: string }> {
   const w = checkout();
   const id = nextJob++;
   w.jobs++;
   return new Promise((resolve, reject) => {
     let done = false;
-    const finish = (err: Error | null, stdout = "") => {
+    const finish = (err: Error | null, stdout = "", stderr = "") => {
       if (done) return;
       done = true;
       clearTimeout(timer);
       w.child.off("message", onMessage);
       w.child.off("exit", onExit);
-      if (err) reject(err); else resolve({ stdout });
+      if (err) reject(err); else resolve({ stdout, stderr });
     };
     const onMessage = (m: any) => {
       if (!m || m.id !== id) return;
@@ -152,9 +160,9 @@ function runInWorker(script: string, args: string[], brainDir: string): Promise<
       checkin(w);
       if (stdout.length > MAX_OUTPUT) return finish(new EngineError("engine output too large", m.code));
       if (m.code !== 0) {
-        return finish(new EngineError(`Command failed: ${path.basename(script)}\n${stderr}`, m.code, stdout, stderr));
+        return finish(new EngineError(`Command failed: ${path.basename(script)}\n${stderr}`, m.code, stdout, stderr, true));
       }
-      finish(null, stdout);
+      finish(null, stdout, stderr);
     };
     const onExit = (code: number | null) => finish(new EngineError(`engine worker exited (${code})`, code));
     const timer = setTimeout(() => {
@@ -163,7 +171,7 @@ function runInWorker(script: string, args: string[], brainDir: string): Promise<
     }, ENGINE_TIMEOUT_MS);
     w.child.on("message", onMessage);
     w.child.once("exit", onExit);
-    w.child.send({ id, script, args, brainDir }, (e) => { if (e) { w.child.kill("SIGKILL"); finish(e); } });
+    w.child.send({ id, script, args, brainDir, ...(input === undefined ? {} : { input }) }, (e) => { if (e) { w.child.kill("SIGKILL"); finish(e); } });
   });
 }
 

@@ -10,7 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
-const { lockBrain, withBrainLock, lockFile } = require('../src/brain-lock');
+const { lockBrain, withBrainLock, releaseAll, lockFile } = require('../src/brain-lock');
 const { tryLock } = require('../src/process-lock');
 const cloud = require('../src/cloud-sync');
 const { startReferenceStore } = require('../store/conformance/helpers');
@@ -224,5 +224,41 @@ describe('writers at the same time', () => {
       await ref.close();
       fs.rmSync(far, { recursive: true, force: true });
     }
+  });
+});
+
+describe('a process that outlives its commands', () => {
+  it('releaseAll gives back a lock a command left behind, so the next one is not nested', () => {
+    lockBrain(dir); // a command that stopped early: never released
+    assert.ok(fs.existsSync(lockFile(fs.realpathSync(dir))));
+    assert.equal(releaseAll(), 1);
+    assert.ok(!fs.existsSync(lockFile(fs.realpathSync(dir))), 'the lock file is gone');
+    assert.equal(releaseAll(), 0);
+    // Taken afresh, and released by its own release: not counted as nested.
+    const release = lockBrain(dir);
+    assert.ok(fs.existsSync(lockFile(fs.realpathSync(dir))));
+    release();
+    assert.ok(!fs.existsSync(lockFile(fs.realpathSync(dir))));
+  });
+
+  it('memorize exports main(input), which runs without stdin', async () => {
+    const { main } = require('../bin/memorize.js');
+    const saved = { dir: process.env.BRAIN_DIR, argv: process.argv, log: console.log, home: process.env.HOME };
+    const out = [];
+    process.env.BRAIN_DIR = dir;
+    process.env.HOME = dir;
+    process.argv = [process.execPath, 'memorize.js'];
+    console.log = (s) => out.push(s);
+    try {
+      await main(payload('in process'));
+    } finally {
+      console.log = saved.log;
+      process.argv = saved.argv;
+      if (saved.dir === undefined) delete process.env.BRAIN_DIR; else process.env.BRAIN_DIR = saved.dir;
+      if (saved.home === undefined) delete process.env.HOME; else process.env.HOME = saved.home;
+      releaseAll();
+    }
+    assert.equal(JSON.parse(out.join('')).stored.length, 1);
+    assert.deepEqual(titles(), ['in process']);
   });
 });

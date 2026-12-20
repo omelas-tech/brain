@@ -78,10 +78,27 @@ function lockBrain(brainDir, opts = {}) {
   };
 }
 
+/**
+ * Release every lock this process still holds. A command that stops early
+ * (process.exit on an error path) leaves its lock to the exit hook above. A
+ * process that outlives its commands, such as the connector's engine worker,
+ * has no exit to rely on: without this the lock file would stay behind, and the
+ * next command for that brain in the same process would count as nested and
+ * write without holding it. Returns how many were released.
+ */
+function releaseAll() {
+  const n = held.size;
+  for (const e of held.values()) {
+    try { e.lock.release(); } catch { /* the file is already gone */ }
+  }
+  held.clear();
+  return n;
+}
+
 /** Run `fn` (synchronous) while holding the lock. */
 function withBrainLock(brainDir, fn, opts) {
   const release = lockBrain(brainDir, opts);
   try { return fn(); } finally { release(); }
 }
 
-module.exports = { lockBrain, withBrainLock, lockFile };
+module.exports = { lockBrain, withBrainLock, releaseAll, lockFile };

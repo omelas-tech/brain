@@ -2,19 +2,51 @@
 // BRAIN_DIR pointed at the user's working copy. Same engine the CLI uses, so a
 // memory written from the connector is byte-identical to one written locally.
 // (The caller syncs the working copy back to brain-cloud — see store.syncBack.)
+//
+// The commands run in the engine's pooled worker processes (engine.ts), as recall
+// does: starting Node for every write cost several times the write itself.
+// CONNECTOR_ENGINE_MODE=spawn switches both back to one process per call.
 
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ENGINE_MODE, EngineError, runInWorker, WRITE_SCRIPTS } from "./engine.js";
 import { ENGINE_TIMEOUT_MS, withEngineSlot } from "./limits.js";
 
 const BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "bin");
 
-function run(file: string, args: string[], brainDir: string, input?: string): Promise<any> {
-  return withEngineSlot(brainDir, () => spawnEngine(file, args, brainDir, input));
+type WriteScript = (typeof WRITE_SCRIPTS)[number];
+
+function run(file: WriteScript, args: string[], brainDir: string, input?: string): Promise<any> {
+  return withEngineSlot(brainDir, () =>
+    ENGINE_MODE === "pool" ? pooledEngine(file, args, brainDir, input) : spawnEngine(file, args, brainDir, input));
 }
 
 const MAX_OUTPUT = 8 * 1024 * 1024;
+
+/** What a command's exit code and output mean; one rule for both ways of running it. */
+function settle(file: string, code: number | null, out: string, err: string): any {
+  const text = out || err;
+  let parsed: any = null;
+  try { parsed = JSON.parse(text); } catch { /* non-JSON */ }
+  if (code !== 0 || parsed?.error) {
+    throw new Error(parsed?.error || `${file} exited ${code}: ${text.slice(0, 200)}`);
+  }
+  return parsed ?? { ok: true, output: text };
+}
+
+async function pooledEngine(file: string, args: string[], brainDir: string, input?: string): Promise<any> {
+  let done: { stdout: string; stderr: string };
+  try {
+    done = await runInWorker(path.join(BIN, file), args, brainDir, input);
+  } catch (e) {
+    // The command ran and failed: read its output as the spawned path does. A
+    // deadline, a worker that died or oversized output passes through as it is.
+    if (e instanceof EngineError && e.ran) return settle(file, e.code, e.stdout, e.stderr);
+    throw e;
+  }
+  return settle(file, 0, done.stdout, done.stderr);
+}
 
 function spawnEngine(file: string, args: string[], brainDir: string, input?: string): Promise<any> {
   return new Promise((resolve, reject) => {
@@ -30,13 +62,7 @@ function spawnEngine(file: string, args: string[], brainDir: string, input?: str
     child.on("close", (code) => {
       clearTimeout(timer);
       if (killed) return reject(new Error(killed));
-      const text = out || err;
-      let parsed: any = null;
-      try { parsed = JSON.parse(text); } catch { /* non-JSON */ }
-      if (code !== 0 || parsed?.error) {
-        return reject(new Error(parsed?.error || `${file} exited ${code}: ${text.slice(0, 200)}`));
-      }
-      resolve(parsed ?? { ok: true, output: text });
+      try { resolve(settle(file, code, out, err)); } catch (e) { reject(e); }
     });
     if (input !== undefined) { child.stdin.write(input); }
     child.stdin.end();
