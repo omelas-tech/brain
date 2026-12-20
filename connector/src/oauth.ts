@@ -47,6 +47,7 @@ import {
   refreshGraceMs,
   type RefreshGrant,
 } from "./persist.js";
+import { clientLabel } from "./activity.js";
 
 const b64url = (b: Buffer | string) => Buffer.from(b).toString("base64url");
 const sha256 = (s: string) => crypto.createHash("sha256").update(s).digest();
@@ -174,7 +175,7 @@ async function finishLogin(login: PendingLogin, verified: VerifiedLogin, issuer:
   // Log the opaque user id only — never the email (PII) — for ops correlation.
   // The identity status (ok / no-cloud-brain / multiple-brains) is non-PII and
   // useful for spotting wrong-account sign-ins in the field.
-  console.log(`[connector] login ${userId} — brain via ${store.source} (${store.memoryCount} memories, identity: ${store.identity?.status ?? "n/a"})`);
+  console.log(`[connector] login ${userId} — brain via ${store.source} (${store.memoryCount} memories, identity: ${store.identity?.status ?? "n/a"}) client=${clientLabel(login.clientName, login.clientId)}`);
 
   const code = mintAuthCode({
     clientId: login.clientId, redirectUri: login.redirectUri, codeChallenge: login.codeChallenge,

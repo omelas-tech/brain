@@ -31,6 +31,21 @@ export function clientApp(userAgent: string | undefined, profile?: string, clien
   return "other";
 }
 
+/**
+ * The name a client gave when it registered, cut down to letters, digits and
+ * hyphens so it cannot break the line or read as anything else. A client known
+ * by a web address and no name is its host. The name is the client's own claim.
+ */
+export function clientLabel(name: string | undefined, clientId?: string): string {
+  const slug = (name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
+  if (slug) return slug;
+  try {
+    const host = clientId?.startsWith("https://") ? new URL(clientId).hostname.toLowerCase() : "";
+    if (/^[a-z0-9.-]{1,64}$/.test(host)) return host;
+  } catch { /* not an address */ }
+  return "unnamed";
+}
+
 /** Why a tool threw, as one fixed word. */
 export function failureKind(e: unknown): string {
   if (e instanceof EngineBusyError) return "busy";

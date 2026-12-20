@@ -469,7 +469,7 @@ try {
 
   // ---- What the journal holds ---------------------------------------------------------------------
   for (const t of ["team_recall", "team_suggest", "team_status"]) {
-    assert.ok(logged.some((l) => l.startsWith(`[connector] result ${t} `) && /outcome=(ok|refused) ms=\d+$/.test(l)), `no result line for ${t}`);
+    assert.ok(logged.some((l) => l.startsWith(`[connector] result ${t} `) && /outcome=(ok|refused) ms=\d+( client=[a-z0-9.-]+)?$/.test(l)), `no result line for ${t}`);
   }
   assert.ok(logged.some((l) => l === "[connector] team-api unavailable kind=no-answer" || l === "[connector] team-api unavailable kind=server-error"), "an API that is down leaves a line");
   for (const text of ["bank API", "billing worker", "Ignore previous instructions", "zebra", "deploy notes", "Tabs", "hunter2", "Mina Kaya", "Studio"]) {

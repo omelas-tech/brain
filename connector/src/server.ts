@@ -26,7 +26,7 @@ import {
   type Session,
 } from "./auth.js";
 import { registerOAuthRoutes, mcpResource, sweepExpired } from "./oauth.js";
-import { initOAuthState, setBrainChoice } from "./persist.js";
+import { getClient, initOAuthState, setBrainChoice } from "./persist.js";
 import { activeProvider, providerProblem } from "./identity.js";
 import {
   ensureUserBrain, syncBack, purgeBrain, startBrainReaper,
@@ -37,7 +37,7 @@ import { memorize, pin, unpin, forget, verifyList, verifyApprove, verifyReject }
 import { rateLimit } from "./ratelimit.js";
 import { securityHeaders, checkOrigin } from "./http-guard.js";
 import { memoryResult } from "./result.js";
-import { clientApp, observed, rejectionReason, type ClientApp, type OnToolDone } from "./activity.js";
+import { clientApp, clientLabel, observed, rejectionReason, type ClientApp, type OnToolDone } from "./activity.js";
 import { adjustmentNote, lenientSchema, type Adjustment } from "./lenient.js";
 import { registerTeamTools, teamInstructions, teamSurface, teamToolsEnabled, TOOLS_HEADER, type TeamSurface } from "./team.js";
 
@@ -1027,10 +1027,12 @@ export function createApp() {
     // response closes never reached its tool: unknown name, or arguments the schema
     // refused. Its line says which, and names the argument (never its value).
     const app = clientApp(req.headers["user-agent"], session.profile, session.clientId);
+    // An app we cannot name: add the name it registered with, so it can be learned.
+    const unknownClient = app === "other" ? ` client=${clientLabel(session.clientId ? getClient(session.clientId)?.name : undefined, session.clientId)}` : "";
     const unstarted = called.map((c) => c.tool);
     const inputSchemas = new Map<string, unknown>();
     const ended = (tool: string, outcome: string, ms: number) =>
-      console.log(`[connector] result ${tool} ${session.userId} app=${app} outcome=${outcome} ms=${ms}`);
+      console.log(`[connector] result ${tool} ${session.userId} app=${app} outcome=${outcome} ms=${ms}${unknownClient}`);
 
     // A subscription stays open until the client leaves: a restart must not wait for it.
     if ((Array.isArray(req.body) ? req.body : [req.body]).some((m: any) => m?.method === "subscriptions/listen")) notWaitedFor(res);

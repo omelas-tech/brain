@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
-import { clientApp, failureKind, observed } from "../src/activity.js";
+import { clientApp, clientLabel, failureKind, observed } from "../src/activity.js";
 import { EngineBusyError } from "../src/limits.js";
 import { createApp } from "../src/server.js";
 import { issueToken, sweepExpiredTokens, TOKEN_TTL_MS } from "../src/auth.js";
@@ -60,6 +60,12 @@ async function main() {
   assert.equal(clientApp("undici", undefined, "https://pi.dev/oauth/client.json"), "pi");
   assert.equal(clientApp("undici", undefined, "https://pi.dev.evil.example/oauth/client.json"), "other");
   assert.equal(clientApp("undici"), "other");
+  // The registered name, as a label that cannot break the line.
+  assert.equal(clientLabel("My Agent  v2!"), "my-agent-v2");
+  assert.equal(clientLabel("x\noutcome=ok app=cursor"), "x-outcome-ok-app-cursor");
+  assert.equal(clientLabel(undefined, "https://tools.example/oauth/client.json"), "tools.example");
+  assert.equal(clientLabel(undefined, "mcp_abc123"), "unnamed");
+  assert.equal(clientLabel(""), "unnamed");
   console.log("  ① the app comes from a fixed list, never from the header text");
 
   assert.equal(failureKind(new EngineBusyError()), "busy");
