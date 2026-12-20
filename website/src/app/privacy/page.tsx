@@ -356,6 +356,44 @@ export default function PrivacyPage() {
 
           <section>
             <h2 className="font-semibold text-[var(--text-primary)] mb-2">
+              Requests from public authorities
+            </h2>
+            <p>
+              If a court, the police or another public authority asks us for a user&apos;s data, we
+              follow these rules:
+            </p>
+            <ul className="list-disc pl-5 space-y-1.5 mt-3">
+              <li>
+                <strong className="text-[var(--text-primary)]">We check that the request is lawful.</strong>{" "}
+                We act only on a written request that names its legal basis and comes from an
+                authority with the power to make it under Dutch or EU law.
+              </li>
+              <li>
+                <strong className="text-[var(--text-primary)]">We refuse or contest a request that is not.</strong>{" "}
+                A request without a valid legal basis, or one that asks for more than its basis
+                allows, is refused or challenged.
+              </li>
+              <li>
+                <strong className="text-[var(--text-primary)]">We hand over the minimum.</strong> We
+                disclose only the data the request requires, for the named account only.
+              </li>
+              <li>
+                <strong className="text-[var(--text-primary)]">We keep a record.</strong> For each
+                request we record who asked, what was asked, the legal basis, what we answered and
+                why.
+              </li>
+              <li>
+                <strong className="text-[var(--text-primary)]">We tell you.</strong> We tell the
+                person concerned about a request for their data, unless the law forbids it.
+              </li>
+            </ul>
+            <p className="mt-3">
+              We have not received a request of this kind so far.
+            </p>
+          </section>
+
+          <section>
+            <h2 className="font-semibold text-[var(--text-primary)] mb-2">
               Who&apos;s responsible &amp; your rights (GDPR)
             </h2>
             <p>
