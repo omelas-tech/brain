@@ -109,7 +109,10 @@ export default function TermsPage() {
               no ownership of the content you create or sync. You grant us a limited license to store,
               process, transmit, and display your content solely to operate and provide the Service to
               you (for example, to run server-side recall and sync your brain across your devices). We
-              do not sell your content and do not use it to train models. How we handle your data —
+              do not sell your content and do not use it to train models. When you connect an AI app
+              to the Brain connector, you instruct us to send that app the memories it asks for; its
+              provider then handles them under its own terms and privacy policy, which may allow the
+              provider to use them to improve its product. How we handle your data —
               including encryption at rest, RAM-only working copies on the connector, and our
               retention, export, and deletion practices — is described in our{" "}
               <a

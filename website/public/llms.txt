@@ -60,6 +60,7 @@ Brain Memory stores every memory as a human-readable Markdown file with YAML fro
 - [Memory File Format](https://brainmemory.ai/docs/reference/memory-format): YAML frontmatter schema and Markdown body format for memory files.
 - [Configuration](https://brainmemory.ai/docs/reference/configuration): Configuration options for decay rates, scoring weights, and sync settings.
 - [CLI Reference](https://brainmemory.ai/docs/reference/cli): The brain CLI commands that have no slash command: supersede, review, audit, keys, episodes, port, restore, session-start, reinforce, unpin and cloud.
+- [Connector Reference](https://brainmemory.ai/docs/reference/connector): The hosted MCP connector: endpoint, OAuth sign-in, scopes, every tool with its read or write class, errors and rate limits.
 - [Changelog](https://brainmemory.ai/docs/reference/changelog): Release history and version notes for the Brain Memory plugin.
 
 ## Benchmarks

@@ -360,12 +360,20 @@ export const docPages = [
     order: 3,
   },
   {
+    title: "Connector Reference",
+    description:
+      "The hosted MCP connector: endpoint, OAuth sign-in, scopes, every tool with its read or write class, errors and rate limits.",
+    href: "/docs/reference/connector",
+    category: "Reference",
+    order: 4,
+  },
+  {
     title: "Changelog",
     description:
       "Release history and version notes for the Brain Memory plugin.",
     href: "/docs/reference/changelog",
     category: "Reference",
-    order: 4,
+    order: 5,
   },
 
   // Benchmarks

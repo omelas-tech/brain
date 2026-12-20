@@ -93,6 +93,15 @@ export default function PrivacyPage() {
                 devices, and revoke the connector&apos;s access in the AI app you connected, at any
                 time.
               </li>
+              <li>
+                <strong className="text-[var(--text-primary)]">The AI apps you connect.</strong> When
+                an AI app you connected asks for a memory, the connector sends that memory to the
+                app, at your request. From there the provider of that app handles it under its own
+                terms and privacy policy, which may allow the provider to use it to improve its
+                product. This applies to apps such as Anthropic&apos;s Claude, OpenAI&apos;s ChatGPT
+                and Meta&apos;s Muse. We send a memory only to an app you connected yourself, and
+                nothing more once you disconnect it.
+              </li>
             </ul>
             <p className="mt-3">
               Because recall runs server-side, this is server-side encryption at rest, not

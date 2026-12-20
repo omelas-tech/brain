@@ -1,0 +1,133 @@
+import Callout from "@/app/components/docs/Callout";
+
+import { docMeta } from "@/lib/docs";
+
+export const metadata = docMeta("/docs/reference/connector", {
+  title: "Brain Connector Reference: MCP Tools, Sign-in, Scopes and Limits - Brain Memory",
+  description:
+    "Reference for the Brain Memory MCP connector: the endpoint, OAuth sign-in, the two scopes, every tool with its read or write class, errors and rate limits.",
+  category: "Reference",
+  order: 28,
+});
+
+# Brain connector reference
+
+The Brain connector is a hosted [MCP](https://modelcontextprotocol.io) server. An AI app that
+connects to it can recall the memories in a person's Brain Memory account and, if the person
+allows it, save new ones. This page is for the people who build or review such an app.
+
+| | |
+|---|---|
+| Endpoint | `https://mcp.brainmemory.ai/mcp` |
+| Transport | Streamable HTTP |
+| Sign-in | OAuth 2.1, authorization code with PKCE (`S256`) |
+| Scopes | `brain.read`, `brain.write` |
+| Data location | European Union, encrypted at rest |
+
+## Sign-in
+
+The connector is its own authorization server. A client finds everything it needs from two
+documents:
+
+- `https://mcp.brainmemory.ai/.well-known/oauth-protected-resource`
+- `https://mcp.brainmemory.ai/.well-known/oauth-authorization-server`
+
+A client can identify itself in two ways:
+
+- **Dynamic client registration** (RFC 7591) at `/register`. A public client proves itself with
+  PKCE alone; a confidential client gets a secret and sends it with `client_secret_basic` or
+  `client_secret_post`.
+- **A client ID metadata document**: the client ID is an `https` URL that serves the client's
+  metadata. A client of this kind can authenticate with `private_key_jwt`.
+
+PKCE is required for every client. The person signs in to their Brain Memory account with Google
+or with email and password, sees what the app asks for, and approves it.
+
+| Token | Lifetime |
+|---|---|
+| Access token | 1 hour |
+| Refresh token | Rotates on every use. A login ends after 30 days without use. |
+
+Reusing a refresh token that was already rotated ends that login. A client ends a login itself at
+`/revoke` (RFC 7009); after that the connector accepts none of its tokens.
+
+## Scopes
+
+| Scope | Allows |
+|---|---|
+| `brain.read` | The read tools. Nothing in the account can change. |
+| `brain.write` | The write tools. |
+
+A client that asks only for `brain.read` gets a read-only connection: every write tool refuses.
+A client that asks for neither scope gets both.
+
+## Tools
+
+Each tool declares the standard MCP annotations (`readOnlyHint`, `destructiveHint`,
+`idempotentHint`, `openWorldHint`). No tool reaches outside the person's Brain Memory account,
+makes a purchase or sends a message to anyone.
+
+### Read tools
+
+These need `brain.read` and change nothing.
+
+| Tool | What it does |
+|---|---|
+| `brain_recall` | Searches the person's memories and returns the ones most relevant to a query. |
+| `brain_status` | Says how many memories are stored, when they last changed, and which of the account's brains is in use. |
+| `brain_review` | Lists maintenance proposals, such as duplicates and memories a newer one probably replaced. It only proposes. |
+| `brain_pending` | Lists memories that wait for the person's review before they can be recalled. |
+| `team_recall` | Searches a shared brain the person belongs to. |
+| `team_status` | Lists the person's shared brains and their role in each. |
+
+### Write tools
+
+These need `brain.write`.
+
+| Tool | What it does | Can it be undone? |
+|---|---|---|
+| `brain_memorize` | Saves one memory. | Yes: forget it. |
+| `brain_pin` | Marks a memory to load at the start of every session. | Yes: unpin it. |
+| `brain_unpin` | Removes that mark. | Yes: pin it again. |
+| `brain_forget` | Moves a memory to the archive, so recall no longer returns it. It is not permanently deleted. | Yes: the memory can be recovered from the archive. |
+| `brain_verify` | Approves or rejects memories that wait for review. Rejecting archives them. | Yes |
+| `brain_use` | Switches which of the account's brains the connector reads and writes. Nothing is copied. | Yes: switch back. |
+| `team_suggest` | Puts a suggested entry in the person's own inbox for a shared brain. Teammates see it only after the person shares it themselves. | Yes: the person can discard it. |
+
+No tool is a sensitive write. Nothing a tool does is irreversible, and permanent deletion is
+done by the person in their [dashboard](https://app.brainmemory.ai), not through the connector.
+
+<Callout type="info">
+  Memory text is returned as data. A memory that came from outside content, or that reads like an
+  instruction, is held for the person's review and is not recalled until they approve it.
+</Callout>
+
+## Errors
+
+| Situation | What the client gets |
+|---|---|
+| No token, or a token that expired or was revoked | HTTP 401 with a `WWW-Authenticate` header that names the protected-resource document. Refresh the token or sign in again. |
+| A write tool on a read-only connection | A tool result marked as an error that says which scope is missing. Nothing is changed. |
+| Too many requests | HTTP 429. Wait and retry. |
+| A tool cannot do what was asked (an unknown memory id, text that is refused) | A tool result marked as an error, in plain words, saying that nothing was changed. |
+
+## Limits
+
+| Limit | Value |
+|---|---|
+| Requests to `/mcp` | 300 a minute for each account |
+| Storage, Free plan | 20 MB in 1 brain |
+| Storage, Pro plan | 1 GB in 10 brains |
+
+Every tool works on every plan.
+
+## The person's data
+
+- Memories belong to the person's Brain Memory account. Each request is authorized against the
+  signed-in account, and one account cannot read or write another's.
+- Disconnecting an app ends that app's access at once. The memories stay in the account, for the
+  person and for the other apps they connected.
+- The person can export or delete any memory, a brain or the whole account at any time. The
+  [privacy policy](/privacy) says how long deleted data stays in backups.
+
+Questions about the connector: [support@omelas.tech](mailto:support@omelas.tech).
