@@ -72,6 +72,7 @@ jobs:
         working-directory: integrations/openclaw/plugin
       - run: npm run test:integrations:copilot
       - run: npm run test:integrations:kilo
+      - run: npm run test:integrations:pi
       - run: npm run test:integrations:hermes
 
   # ─── Deploy Website to Cloudflare Workers ─────────────────

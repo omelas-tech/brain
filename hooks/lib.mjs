@@ -1,9 +1,9 @@
 /**
  * Shared helpers for the plugin hook scripts in this directory.
  *
- * These hooks run under Claude Code and OpenAI Codex plugin hosts, and under
+ * These hooks run under Claude Code and OpenAI Codex plugin hosts, under
  * Gemini CLI, Qwen Code, Factory Droid and Devin CLI from the file the
- * installer writes. All of them pipe the event as JSON on stdin
+ * installer writes, and under Pi from its extension. All of them pipe the event as JSON on stdin
  * and accept `hookSpecificOutput.additionalContext` on stdout; Claude Code and
  * Codex also export `CLAUDE_PLUGIN_ROOT` (Codex sets it for plugin
  * compatibility alongside its own `PLUGIN_ROOT`). The scripts therefore need no
@@ -51,6 +51,8 @@ export function hasBrain() {
  * the command vocabulary shown to the model — the hook logic is identical.
  */
 export function detectHost(env = process.env) {
+  // Pi has no hook file: its extension (integrations/pi) runs these scripts and names itself.
+  if (env.BRAIN_HOOK_HOST === "pi") return "pi";
   // These three set a project-directory variable of their own for hooks only.
   // Qwen Code and Factory Droid also set Gemini's or Claude's, so they come first.
   if (env.QWEN_PROJECT_DIR) return "qwen-code";

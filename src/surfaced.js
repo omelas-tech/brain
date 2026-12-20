@@ -37,7 +37,7 @@ function ledgerPath(brainDir) {
 
 /** The session id a CLI process can see, or null. Hooks pass theirs in. */
 function envSession(env = process.env) {
-  return env.BRAIN_SESSION_ID || env.CLAUDE_SESSION_ID || env.CODEX_SESSION_ID || null;
+  return env.BRAIN_SESSION_ID || env.CLAUDE_SESSION_ID || env.CODEX_SESSION_ID || env.PI_SESSION_ID || null;
 }
 
 function append(brainDir, entries) {

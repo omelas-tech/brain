@@ -132,6 +132,22 @@ const RUNTIMES = {
     hooksFile: 'config.json',
     hooksDialect: 'plain',
   },
+  pi: {
+    name: 'Pi',
+    // Pi's agent folder; PI_CODING_AGENT_DIR moves it.
+    globalDir: process.env.PI_CODING_AGENT_DIR || path.join(os.homedir(), '.pi', 'agent'),
+    localDir: '.pi',
+    commandsSubdir: 'skills',
+    // ~/.pi/agent/AGENTS.md globally; the repository's root AGENTS.md locally.
+    promptFile: 'AGENTS.md',
+    promptSource: 'antigravity.md',
+    commandStyle: 'skills',
+    skillName: true,
+    // Pi has no hook file. An extension (integrations/pi/extension) runs the
+    // same four hook scripts; the installer copies it into extensions/.
+    extensionDir: path.join('extensions', 'brain-memory'),
+    extensionSource: path.join('integrations', 'pi', 'extension'),
+  },
   opencode: {
     name: 'OpenCode',
     // Commands in a subfolder are invoked as /brain/remember here, not /brain:remember.
@@ -486,6 +502,41 @@ function hooksFileFor(config, scope) {
   return path.join(scope === 'global' ? config.globalDir : config.localDir, config.hooksFile);
 }
 
+/** Where a runtime's extension folder goes, or null when it has none. */
+function extensionDirFor(config, scope) {
+  if (!config.extensionDir) return null;
+  return path.join(scope === 'global' ? config.globalDir : config.localDir, config.extensionDir);
+}
+
+/** File beside a copied extension that names the installed brain-memory package. */
+const EXTENSION_ROOT_FILE = 'brain-root.json';
+
+function extensionInstalled(dir) {
+  return fs.existsSync(path.join(dir, EXTENSION_ROOT_FILE));
+}
+
+/** Copy a runtime's extension folder and tell it where this package lives. */
+function installExtension(config, scope, packageRoot) {
+  const dest = extensionDirFor(config, scope);
+  // A folder of this name that the installer did not write is someone else's.
+  if (fs.existsSync(dest) && !extensionInstalled(dest) && fs.readdirSync(dest).length > 0) {
+    return { path: dest, skipped: true };
+  }
+  // Wipe first, so a file dropped from a later version does not linger.
+  fs.rmSync(dest, { recursive: true, force: true });
+  copyDir(path.join(packageRoot, config.extensionSource), dest);
+  fs.writeFileSync(path.join(dest, EXTENSION_ROOT_FILE), JSON.stringify({ root: packageRoot }, null, 2) + '\n');
+  return { path: dest };
+}
+
+/** Remove a copied extension. A folder the installer did not write is left alone. */
+function uninstallExtension(config, scope) {
+  const dest = extensionDirFor(config, scope);
+  if (!extensionInstalled(dest)) return { removed: false };
+  fs.rmSync(dest, { recursive: true, force: true });
+  return { removed: true };
+}
+
 function hooksInstalled(hooksFile, dialect) {
   const data = wrapHooksFile(readJsonFile(hooksFile).data, dialect);
   if (!data || !data.hooks || typeof data.hooks !== 'object') return false;
@@ -525,7 +576,10 @@ function detectInstallations() {
       }
 
       const hooksFile = hooksFileFor(config, scope);
-      const hooksFound = Boolean(hooksFile) && hooksInstalled(hooksFile, config.hooksDialect);
+      const extensionDir = extensionDirFor(config, scope);
+      // An extension does the hooks' work, so it is reported as them.
+      const hooksFound = (Boolean(hooksFile) && hooksInstalled(hooksFile, config.hooksDialect)) ||
+        (Boolean(extensionDir) && extensionInstalled(extensionDir));
 
       if (config.detectBy === 'hooks' ? hooksFound : (commandsFound || promptFound || hooksFound)) {
         results.push({
@@ -642,6 +696,7 @@ function uninstallForRuntime(runtime, scope) {
   const promptResult = removePromptSection(promptPath);
   const hooksFile = hooksFileFor(config, scope);
   const hooksResult = hooksFile ? uninstallHooks(hooksFile, config.hooksDialect) : undefined;
+  const extensionResult = config.extensionDir ? uninstallExtension(config, scope) : undefined;
 
   let promptRegistration;
   if (scope === 'global' && config.instructionsConfig) {
@@ -651,7 +706,7 @@ function uninstallForRuntime(runtime, scope) {
     );
   }
 
-  return { removedCommands, promptResult, promptRegistration, hooksResult, skillsSharedWith };
+  return { removedCommands, promptResult, promptRegistration, hooksResult, extensionResult, skillsSharedWith };
 }
 
 /** Rewrite `/brain:name` in copied command files to the form this host invokes, e.g. `/brain/name`. */
@@ -713,8 +768,9 @@ function installForRuntime(runtime, scope) {
 
   const hooksFile = hooksFileFor(config, scope);
   const hooks = hooksFile ? installHooks(hooksFile, PACKAGE_ROOT, config.hooksDialect) : undefined;
+  const extension = config.extensionDir ? installExtension(config, scope, PACKAGE_ROOT) : undefined;
 
-  return { promptRegistration, hooks };
+  return { promptRegistration, hooks, extension };
 }
 
 /** True when the folder has memories or a sync connection. */

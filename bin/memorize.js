@@ -61,6 +61,8 @@ function detectAgent() {
   if (e.GEMINI_CLI || e.GEMINI_CLI_VERSION) return 'gemini-cli';
   if (e.CODEX_HOME || e.CODEX_SANDBOX) return 'codex';
   if (e.OPENCODE || e.OPENCODE_BIN) return 'opencode';
+  // Pi gives the commands its agent runs the session they belong to.
+  if (e.PI_SESSION_ID || e.PI_SESSION_FILE) return 'pi';
   return 'unknown';
 }
 const HOST_AGENT = detectAgent();

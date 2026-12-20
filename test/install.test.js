@@ -977,6 +977,39 @@ describe('Gemini CLI runtime (local scope)', () => {
     }
   });
 
+  it('Pi: skills, the instructions section and an extension that knows where this package is', () => {
+    const ext = path.join('.pi', 'extensions', 'brain-memory');
+    const result = installForRuntime('pi', 'local');
+    assert.equal(result.hooks, undefined, 'Pi has no hook file');
+    assert.equal(result.extension.path, ext);
+    assert.deepEqual(fs.readdirSync(ext).sort(), ['brain-root.json', 'index.js', 'package.json']);
+    assert.deepEqual(readJSON(path.join(ext, 'brain-root.json')), { root: path.resolve(__dirname, '..') });
+    assert.deepEqual(readJSON(path.join(ext, 'package.json')).pi, { extensions: ['./index.js'] });
+    assert.match(fs.readFileSync(path.join('.pi', 'skills', 'brain-remember', 'SKILL.md'), 'utf-8'), /^---\nname: brain-remember\n/);
+    assert.match(fs.readFileSync('AGENTS.md', 'utf-8'), /BRAIN-MEMORY-START/);
+    assert.ok(detectInstallations().some((r) => r.runtime === 'pi' && r.scope === 'local' && r.hooksFound && r.commandsFound));
+
+    // An update replaces the folder: a file from an older version does not stay.
+    fs.writeFileSync(path.join(ext, 'old.js'), '');
+    installForRuntime('pi', 'local');
+    assert.ok(!fs.existsSync(path.join(ext, 'old.js')));
+
+    // Another extension of the user's is not touched, in install or uninstall.
+    const mine = path.join('.pi', 'extensions', 'mine.ts');
+    fs.writeFileSync(mine, 'export default function () {}');
+    assert.deepEqual(uninstallForRuntime('pi', 'local').extensionResult, { removed: true });
+    assert.ok(!fs.existsSync(ext));
+    assert.ok(fs.existsSync(mine));
+    assert.ok(!detectInstallations().some((r) => r.runtime === 'pi' && r.scope === 'local'));
+
+    // A folder of that name the installer did not write stays.
+    fs.mkdirSync(ext, { recursive: true });
+    fs.writeFileSync(path.join(ext, 'index.ts'), '');
+    assert.deepEqual(uninstallForRuntime('pi', 'local').extensionResult, { removed: false });
+    assert.equal(installForRuntime('pi', 'local').extension.skipped, true);
+    assert.deepEqual(fs.readdirSync(ext), ['index.ts']);
+  });
+
   it('Factory Droid: events at the top level of hooks.json, beside its own settings and hooks', () => {
     const file = path.join('.factory', 'hooks.json');
     fs.mkdirSync(path.dirname(file), { recursive: true });

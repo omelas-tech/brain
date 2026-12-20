@@ -191,6 +191,37 @@ memories that match each prompt, with no tool call. The rest of each file is lef
   the hooks of a Claude Code plugin you install in them. If Brain's hooks reach the agent both ways,
   only one copy of each runs.
 
+### Pi
+
+[Pi](https://github.com/earendil-works/pi) has no hook file; it is extended with extensions. The
+installer gives it the Brain skills, a section in its instructions file and an extension that runs
+the same four hooks. Memory stays on your machine.
+
+```bash
+brain --pi --global
+```
+
+Brain Memory is also a [Pi package](https://pi.dev/packages): `pi install npm:brain-memory` loads
+the extension and one `brain-memory` skill from Pi itself, with no other install on macOS and
+Linux. Use one of the two.
+
+`brain --pi` writes:
+
+| What | Where |
+|---|---|
+| Skills (`/skill:brain-remember`, `/skill:brain-memorize`, …) | `~/.pi/agent/skills/` |
+| Instructions | `~/.pi/agent/AGENTS.md` |
+| Extension | `~/.pi/agent/extensions/brain-memory/` |
+
+Start Pi again, or run `/reload`, to load the extension. The agent then gets your pinned and
+project memories at the first prompt of a session and the memories that match each prompt, with no
+tool call. The session is recorded when it ends, and a resumed session is not given the session
+block a second time.
+
+Tested with Pi 1.10.0 on macOS against a stand-in for the model. A session in which a real model
+calls the skills, and Windows, are not tested yet. If something does not work,
+[open an issue](https://github.com/omelas-tech/brain/issues).
+
 ### OpenCode
 
 On OpenCode 2:

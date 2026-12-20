@@ -97,7 +97,7 @@ function resolveRuntimesFromFlags(flags) {
   if (flags.has('opencode')) runtimes.push('opencode');
   if (flags.has('antigravity')) runtimes.push('antigravity');
   if (flags.has('gemini')) runtimes.push('gemini');
-  for (const name of ['qwen', 'droid', 'devin']) if (flags.has(name)) runtimes.push(name);
+  for (const name of ['qwen', 'droid', 'devin', 'pi']) if (flags.has(name)) runtimes.push(name);
   if (flags.has('copilot')) runtimes.push('copilot');
   if (flags.has('kilo')) runtimes.push('kilo');
   // --all installs the verified CLIs. Antigravity stays opt-in (--antigravity)
@@ -124,6 +124,13 @@ function warnIfManualRegistration(result, config) {
     const promptPath = `${config.globalDir}/${config.promptFile}`;
     console.log(`    ⚠ Could not edit ${configPath} safely (${reg.reason}).`);
     console.log(`      Add "${promptPath}" to its "instructions" array to activate the global prompt.`);
+  }
+  if (result.extension && result.extension.skipped) {
+    console.log(`    ⚠ ${result.extension.path} already exists and is not Brain's, so the extension was not installed.`);
+    console.log('      Move that folder away and run the install again.');
+  } else if (result.extension) {
+    console.log(`    Extension installed in ${result.extension.path} (session start, recall on each prompt, session end).`);
+    console.log(`      Run /reload inside ${config.name}, or start it again, to load it.`);
   }
   const hooks = result.hooks;
   if (hooks && hooks.registered && config.hooksDialect === 'gemini') {
@@ -165,9 +172,10 @@ async function runInstall(flags) {
       console.log(' 9) Qwen Code');
       console.log(' 10) Factory Droid (not yet tested on a live install)');
       console.log(' 11) Devin CLI (not yet tested on a live install)');
+      console.log(' 12) Pi');
       console.log('');
 
-      const choice = await ask(rl, ' Select (1-11): ');
+      const choice = await ask(rl, ' Select (1-12): ');
       if (choice === null) {
         throw new Error(
           'no runtime selected and no terminal to ask on. Name one, e.g. `brain install --claude --global`.'
@@ -206,6 +214,9 @@ async function runInstall(flags) {
           break;
         case '11':
           runtimes = ['devin'];
+          break;
+        case '12':
+          runtimes = ['pi'];
           break;
         default:
           console.log(' Invalid choice. Defaulting to Claude Code.');

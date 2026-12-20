@@ -37,6 +37,9 @@ const COMMANDS = {
   "qwen-code": SKILLS,
   "factory-droid": SKILLS,
   "devin-cli": SKILLS,
+  pi:
+    "Skills: /skill:brain-remember, /skill:brain-memorize, /skill:brain-status, /skill:brain-pin, /skill:brain-forget, " +
+    "/skill:brain-verify, /skill:brain-sync, /skill:brain-skills, /skill:brain-import, /skill:brain-sleep (or the `brain` CLI directly).",
   unknown: "Use the `brain` CLI (`brain recall`, `brain memorize`, `brain session-start`).",
 };
 

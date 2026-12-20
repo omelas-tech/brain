@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added
+- **Pi.** Brain Memory is a Pi package: `pi install npm:brain-memory` loads an extension and the `brain-memory` skill. `brain --pi` installs the same extension in `~/.pi/agent/extensions/brain-memory/` with one skill per command and a section in `~/.pi/agent/AGENTS.md`. Pi has no hook file, so the extension runs Brain's four hooks: your pinned and project memories at the first prompt of a session, the memories that match each prompt, a check of the receipts in a reply, and a record of the session when it ends. Tested with Pi 1.10.0 on macOS against a stand-in for the model; a session with a real model calling the skills, and Windows, are not tested yet.
+
 ## [0.16.0] - 2026-12-20
 
 ### Added

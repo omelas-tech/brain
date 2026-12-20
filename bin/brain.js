@@ -59,7 +59,7 @@ const INSTALLER = new Set(['install', 'update', 'uninstall']);
 // install.js's own arg parser still accepts. An explicit list rather than "any
 // --flag", so a typo like `--verison` still gets the unknown-command help.
 const INSTALLER_FLAGS = new Set([
-  '--claude', '--codex', '--openai', '--opencode', '--antigravity', '--gemini', '--qwen', '--droid', '--devin', '--copilot', '--kilo', '--all',
+  '--claude', '--codex', '--openai', '--opencode', '--antigravity', '--gemini', '--qwen', '--droid', '--devin', '--pi', '--copilot', '--kilo', '--all',
   '--global', '--local', '--update', '--uninstall', '--yes', '--y',
 ]);
 
@@ -137,7 +137,7 @@ Setup
   install --claude --global [--yes]
                               Non-interactive: name the runtime(s) and scope
                               (--codex --opencode --copilot --kilo --antigravity --gemini --qwen --droid
-                              --devin --all;
+                              --devin --pi --all;
                               \`install\` may be omitted)
   update                      Update an existing installation
   uninstall [--delete-data]   Remove the installation

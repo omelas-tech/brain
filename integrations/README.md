@@ -1,6 +1,6 @@
 # Native integrations
 
-Deep, first-class integrations that make `~/.brain/` the memory engine of always-on agentic assistants — the same brain the coding-agent installs (Claude Code, Codex CLI, OpenCode, GitHub Copilot CLI, Kilo, Gemini CLI, Antigravity) read and write.
+Deep, first-class integrations that make `~/.brain/` the memory engine of always-on agentic assistants — the same brain the coding-agent installs (Claude Code, Codex CLI, OpenCode, GitHub Copilot CLI, Kilo, Gemini CLI, Pi, Antigravity) read and write.
 
 | Integration | What it is | Docs |
 |-------------|-----------|------|
@@ -14,6 +14,7 @@ Deep, first-class integrations that make `~/.brain/` the memory engine of always
 | **Git review** | A GitHub Actions check for your brain's git-sync repo: `brain audit` on every push and pull request, failing on memories it would quarantine and unbacked permission claims | [integrations/git-review](git-review/) |
 | **Kilo** | Runtime plugin (`chat.message` session-start injection and recall on every message, session event tracking, `BRAIN_AGENT` labeling) + slash commands, layered on the installer's native `--kilo` runtime | [integrations/kilo](kilo/) |
 | **OpenCode** | The same file as Kilo's runtime plugin, with a second entrypoint for OpenCode 2 (whose plugin interface differs from OpenCode 1's and Kilo's): session-start injection and recall on every message, layered on the installer's native `--opencode` runtime | [integrations/opencode](opencode/) |
+| **Pi** | Extension that runs Brain's four hooks from Pi's events (`before_agent_start`, `agent_end`, `session_shutdown`): session-start injection, recall on every prompt, the receipt check and the session record. A Pi package (`pi install npm:brain-memory`), or installed by `brain --pi` with the skills and the instructions section. Tested with Pi 1.10.0 | [integrations/pi](pi/) |
 | **ChatGPT** | App package (`plugin.json` + `mcp.json` + logo) for the OpenAI apps directory: the hosted MCP connector, signing in as a Client ID Metadata Document client with `private_key_jwt` | [integrations/chatgpt-plugin](chatgpt-plugin/) |
 | **Agent Skills** | One portable `brain-memory` skill folder for clients that follow the agentskills convention, driving the `brain` CLI. The Codex plugin ships it | [integrations/agentskills](agentskills/) |
 | **Claude apps** | A plugin for claude.ai / Claude desktop: the hosted connector plus a skill that teaches when to recall, when to offer to save, how to memorize with honest provenance, and what never to do with a memory. Built into `brain-memory-plugin.zip` by `website/scripts/build-skill-zip.mjs` | [integrations/claude-skill](claude-skill/) |
@@ -39,5 +40,6 @@ npm run test:integrations:copilot    # node --test (Node 22+)
 npm run test:integrations:kilo       # node --test (Node 22+)
 npm run test:integrations:api        # node --test
 npm run test:integrations:openrouter # node --test
+npm run test:integrations:pi         # node --test
 npm run test:integrations:hermes     # python3 stdlib unittest
 ```

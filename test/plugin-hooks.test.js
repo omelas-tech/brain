@@ -77,6 +77,8 @@ describe('hooks/lib.mjs', () => {
     assert.equal(lib.detectHost({ FACTORY_PROJECT_DIR: '/p', CLAUDE_PROJECT_DIR: '/p', CLAUDE_PLUGIN_ROOT: '/r' }), 'factory-droid');
     assert.equal(lib.detectHost({ DROID_PROJECT_DIR: '/p' }), 'factory-droid');
     assert.equal(lib.detectHost({ DEVIN_PROJECT_DIR: '/p', CLAUDE_PROJECT_DIR: '/p' }), 'devin-cli');
+    // Pi's extension names itself, whatever the shell Pi was started from exports.
+    assert.equal(lib.detectHost({ BRAIN_HOOK_HOST: 'pi', CLAUDECODE: '1', CODEX_HOME: '/h' }), 'pi');
   });
 
   it('echoes the host\'s own event name, falling back when it is missing or malformed', () => {
@@ -143,6 +145,9 @@ describe('hooks/session-start.mjs', () => {
     const codex = sessionStart.buildContext(payload, { project: 'app', host: 'codex' });
     assert.match(codex, /Skills: brain-remember/);
     assert.doesNotMatch(codex, /Commands: \/brain:remember/);
+
+    const pi = sessionStart.buildContext(payload, { project: 'app', host: 'pi' });
+    assert.match(pi, /Skills: \/skill:brain-remember, \/skill:brain-memorize/);
   });
 
   it('labels the payload as data and keeps planted tags out of it', () => {

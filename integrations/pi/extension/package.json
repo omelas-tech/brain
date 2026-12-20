@@ -1,0 +1,9 @@
+{
+  "name": "brain-memory-pi-extension",
+  "private": true,
+  "type": "module",
+  "description": "Brain Memory extension for the Pi coding agent. Dependency-free; index.js is the artifact.",
+  "pi": {
+    "extensions": ["./index.js"]
+  }
+}
