@@ -20,7 +20,7 @@ export const FILM = {
 
 /** "Shared brains: team memory for AI tools", on the same channel. */
 export const SHARED_BRAINS_FILM = {
-  youtubeId: "f3LcT1z1EgY",
+  youtubeId: "wHdW6QISd8Q",
   poster: "/film/shared-brains.jpg",
   title: "Shared brains: team memory for AI tools",
   description:
