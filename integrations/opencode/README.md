@@ -64,7 +64,8 @@ file before brain-memory 0.15, replace it with the current one: OpenCode 2
 skips the older file, with a "failed to load plugin" warning in its log.
 
 Use the package or a copied file, not both. If both are present only one
-runs, so nothing is added twice, and the other logs a warning.
+runs, so nothing is added twice. OpenCode 1 logs a warning about the other;
+OpenCode 2 skips it without one.
 
 What you get:
 

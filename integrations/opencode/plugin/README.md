@@ -58,7 +58,8 @@ goes on. It has no dependencies and makes no network requests.
 Earlier instructions had you copy `brain-memory.js` into
 `~/.config/opencode/plugins/` (or `plugin/`). Delete that copy once the
 package is installed. If both are present only one of them runs, so nothing
-is added twice, but the other logs a warning.
+is added twice. OpenCode 1 logs a warning about the other; OpenCode 2 skips
+it without one.
 
 ## More
 

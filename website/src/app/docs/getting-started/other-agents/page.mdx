@@ -240,10 +240,20 @@ Then open OpenCode, run `/mcps`, select `brain` and sign in. By hand, the entry 
 On OpenCode 1 the entry sits directly under `mcp` (`{ "mcp": { "brain": { ... } } }`) and you sign
 in with `opencode mcp auth brain`.
 
-For a local install, use `brain --opencode`. The
-[runtime plugin](https://github.com/omelas-tech/brain/tree/main/integrations/opencode) works in
-both versions. OpenCode 2 does not run plugins written for OpenCode 1: a plugin file copied
-before brain-memory 0.15 is skipped there, so replace it with the current one.
+For a local install, use `brain --opencode`, then add the runtime plugin, which brings your
+memories into each session without the model having to ask. It is on npm as
+[`opencode-brain-memory`](https://www.npmjs.com/package/opencode-brain-memory):
+
+```bash
+opencode plugin add opencode-brain-memory
+```
+
+On OpenCode 1 (1.18.29 or later), name it in `opencode.json` instead:
+`{ "plugin": ["opencode-brain-memory"] }`. You can also copy the plugin file into a plugin
+folder; the [OpenCode guide](https://github.com/omelas-tech/brain/tree/main/integrations/opencode)
+has the steps. OpenCode 2 does not run plugins written for OpenCode 1: a plugin file copied
+before brain-memory 0.15 is skipped there, so replace it with the current one or use the
+package.
 
 ### Devin Desktop and Devin CLI (formerly Windsurf)
 
