@@ -33,11 +33,11 @@ import {
   listCloudBrains, matchBrain, summarizeBrains, describeIdentity, pulledBrainId, hasUnsyncedWrite, type BrainSummary,
   markUnsynced, pushWaitMs,
 } from "./store.js";
-import { memorize, pin, unpin, forget, verifyList, verifyApprove, verifyReject } from "./write.js";
+import { memorize, pin, unpin, forget, verifyList, verifyApprove, verifyReject, type VerifyError } from "./write.js";
 import { rateLimit } from "./ratelimit.js";
 import { securityHeaders, checkOrigin } from "./http-guard.js";
 import { memoryResult } from "./result.js";
-import { clientApp, clientLabel, observed, refusedBecause, rejectionReason, type ClientApp, type OnToolDone } from "./activity.js";
+import { clientApp, clientLabel, engineRefusal, observed, refusedBecause, rejectionReason, type ClientApp, type EngineRefusal, type OnToolDone } from "./activity.js";
 import { adjustmentNote, lenientSchema, type Adjustment } from "./lenient.js";
 import { registerTeamTools, teamInstructions, teamSurface, teamToolsEnabled, TOOLS_HEADER, type TeamSurface } from "./team.js";
 
@@ -113,6 +113,80 @@ import { MCP_MAX_BATCH, MCP_RATE_PER_IP_ANON, MCP_RATE_PER_IP_AUTHED, MCP_RATE_P
  * message instead of a transport failure. Kept private-scoped like every other
  * memory response.
  */
+// What the app is told when the engine turns a memory id down. The engine's own
+// messages are written for the command line (`brain verify approve <id>`); a chat
+// app has tools, and approving a memory is the user's decision, so the answer for a
+// memory waiting for review must not read as an instruction to approve it.
+const ID_REFUSALS: Record<EngineRefusal, (id: string) => string> = {
+  "not-found": (id) =>
+    `Nothing was changed: no memory has the id ${id}. Memory ids come from brain_recall results; ` +
+    `brain_pending lists the memories waiting for review.`,
+  "pending-verification": (id) =>
+    `Not pinned: ${id} is waiting for the user's review, and a memory cannot be pinned before the user ` +
+    `has approved it. Tell the user it is waiting; brain_pending shows it, and brain_verify approves it ` +
+    `only after the user has looked at it and said to keep it.`,
+  "unbacked-permission": (id) =>
+    `Not pinned: ${id} records a permission for the agent, and such a memory can be pinned only when ` +
+    `the user stated the permission themselves.`,
+  "protected": (id) =>
+    `Not archived: ${id} is marked as highly important, and such a memory is not archived from here. ` +
+    `Tell the user: only they can archive it, with the brain command-line tool.`,
+};
+
+/** brain_verify could apply its action to none of the ids it was given. Nothing was written. */
+class NothingApplied extends Error {
+  constructor(readonly action: "approve" | "reject", readonly errors: VerifyError[]) { super("nothing applied"); }
+}
+
+/** Why the engine turned one id of a brain_verify call down: a fixed word for the journal, and words for the app. */
+function verifyWhy(e: VerifyError): { kind: string; text: string } {
+  if (/not found/i.test(e.error)) return { kind: "not-found", text: "no memory has this id" };
+  if (/not pending/i.test(e.error)) return { kind: "not-pending", text: "it is not waiting for review" };
+  if (e.protected) return { kind: "protected", text: "it is marked as highly important, and only the user can archive it, with the brain command-line tool" };
+  return { kind: "other", text: "it could not be changed" };
+}
+const verifyErrorList = (errors: VerifyError[]) => errors.map((e) => `${e.id} (${verifyWhy(e).text})`).join("; ");
+
+/** A call the engine turned down for the memory it names: nothing was written. */
+const turnedDown = (e: unknown) => e instanceof NothingApplied || engineRefusal(e) !== undefined;
+
+/**
+ * Run a tool that names memories by id. A value that is empty or starts with a
+ * dash is no id, and the engine's commands would read it as one of their flags
+ * (`--force` among the ids of an approval), so it is turned down here. A refusal
+ * by the engine is answered as a result, in the words above, and so is a
+ * brain_verify that applied to none of its ids; any other failure is thrown as before.
+ */
+async function withIds<R extends object>(ids: string[], run: () => Promise<R>): Promise<R | (ReturnType<typeof memoryResult> & { isError: true })> {
+  if (ids.some((id) => !id.trim() || id.trim().startsWith("-"))) {
+    return refusedBecause({
+      ...memoryResult(
+        "Nothing was changed: that is not a memory id. Memory ids look like mem_20260101_abc123 and " +
+        "come from brain_recall results; brain_pending lists the memories waiting for review.",
+      ),
+      isError: true as const,
+    }, "bad-id");
+  }
+  try {
+    return await run();
+  } catch (e) {
+    if (e instanceof NothingApplied) {
+      const kinds = new Set(e.errors.map((x) => verifyWhy(x).kind));
+      const kind = kinds.size === 1 && !kinds.has("other") ? [...kinds][0] : "nothing-applied";
+      return refusedBecause({
+        ...memoryResult(
+          `Nothing was ${e.action === "approve" ? "approved" : "rejected"}: ${verifyErrorList(e.errors)}. ` +
+          `brain_pending lists the memories waiting for review.`,
+        ),
+        isError: true as const,
+      }, kind);
+    }
+    const why = engineRefusal(e);
+    if (!why) throw e;
+    return refusedBecause({ ...memoryResult(ID_REFUSALS[why](ids[0])), isError: true as const }, why);
+  }
+}
+
 function scopeError(tool: string): ReturnType<typeof memoryResult> & { isError: true } {
   return {
     ...memoryResult(
@@ -382,6 +456,11 @@ function takeDailyWrite(userId: string): boolean {
   }
   w.count++;
   return true;
+}
+/** Give back a write that was counted and then turned down by the engine: nothing was written. */
+function returnDailyWrite(userId: string): void {
+  const w = writesToday.get(userId);
+  if (w && w.day === new Date().toISOString().slice(0, 10) && w.count > 0) w.count--;
 }
 
 /**
@@ -864,6 +943,10 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     try {
       result = await op();
       queued = queueWrite(session, op); // queued before its first await
+    } catch (e) {
+      // A pin of a memory that does not exist wrote nothing: it does not use up the day's writes.
+      if (turnedDown(e)) returnDailyWrite(session.userId);
+      throw e;
     } finally {
       queuedForUpload();
     }
@@ -948,7 +1031,8 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       // A low-trust or lint-flagged write lands pending verification — say so,
       // so the user knows it won't be treated as established fact yet.
       const pending = stored?.quarantine_pending
-        ? ` — pending verification (${(stored.quarantine_reasons || []).join(", ")}); review with brain_pending, resolve with brain_verify`
+        ? ` — pending verification (${(stored.quarantine_reasons || []).join(", ")}): it waits for the user's review and cannot be pinned ` +
+          `until the user has approved it; review with brain_pending, resolve with brain_verify`
         : "";
       const syncMsg = syncNote(sync);
       // A replacement that actually landed vs one held behind verification: the
@@ -986,9 +1070,11 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     },
     async ({ id }) => {
       if (!hasScope(session, "brain.write")) return scopeError("brain_pin");
-      await ensureFresh();
-      const { result: res, sync } = await writeThenSync(() => pin(session.brainDir, id));
-      return memoryResult(`Pinned ${id}${syncNote(sync)}`, { ...res, synced: sync.pushed });
+      return withIds([id], async () => {
+        await ensureFresh();
+        const { result: res, sync } = await writeThenSync(() => pin(session.brainDir, id));
+        return memoryResult(`Pinned ${id}${syncNote(sync)}`, { ...res, synced: sync.pushed });
+      });
     },
   );
 
@@ -1003,9 +1089,11 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     },
     async ({ id }) => {
       if (!hasScope(session, "brain.write")) return scopeError("brain_unpin");
-      await ensureFresh();
-      const { result: res, sync } = await writeThenSync(() => unpin(session.brainDir, id));
-      return memoryResult(`Unpinned ${id}${syncNote(sync)}`, { ...res, synced: sync.pushed });
+      return withIds([id], async () => {
+        await ensureFresh();
+        const { result: res, sync } = await writeThenSync(() => unpin(session.brainDir, id));
+        return memoryResult(`Unpinned ${id}${syncNote(sync)}`, { ...res, synced: sync.pushed });
+      });
     },
   );
 
@@ -1021,10 +1109,12 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     },
     async ({ id }) => {
       if (!hasScope(session, "brain.write")) return scopeError("brain_forget");
-      await ensureFresh();
-      const { result: res, sync } = await writeThenSync(() => forget(session.brainDir, id));
-      const verb = res?.already_archived ? "Already archived" : "Archived";
-      return memoryResult(`${verb} ${id}${syncNote(sync)}`, { ...res, synced: sync.pushed });
+      return withIds([id], async () => {
+        await ensureFresh();
+        const { result: res, sync } = await writeThenSync(() => forget(session.brainDir, id));
+        const verb = res?.already_archived ? "Already archived" : "Archived";
+        return memoryResult(`${verb} ${id}${syncNote(sync)}`, { ...res, synced: sync.pushed });
+      });
     },
   );
 
@@ -1069,14 +1159,23 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     },
     async ({ action, ids }) => {
       if (!hasScope(session, "brain.write")) return scopeError("brain_verify");
-      await ensureFresh();
-      const { result: res, sync } = await writeThenSync(() => action === "approve"
-        ? verifyApprove(session.brainDir, ids)
-        : verifyReject(session.brainDir, ids));
-      return memoryResult(
-        `${action === "approve" ? "Approved" : "Rejected"} ${ids.join(", ")}${syncNote(sync)}`,
-        { ...res, synced: sync.pushed },
-      );
+      return withIds(ids, async () => {
+        await ensureFresh();
+        const { result: res, sync } = await writeThenSync(async () => {
+          const out = action === "approve" ? await verifyApprove(session.brainDir, ids) : await verifyReject(session.brainDir, ids);
+          const applied = (action === "approve" ? out.approved : out.rejected) as string[] | undefined;
+          if (!applied?.length) throw new NothingApplied(action, out.errors ?? []);
+          return { out, applied };
+        });
+        // The engine applies the action id by id: say which ids it did not apply to, and why.
+        const left = res.out.errors?.length
+          ? `. Not ${action === "approve" ? "approved" : "rejected"}: ${verifyErrorList(res.out.errors)}.`
+          : "";
+        return memoryResult(
+          `${action === "approve" ? "Approved" : "Rejected"} ${res.applied.join(", ")}${syncNote(sync)}${left}`,
+          { ...res.out, synced: sync.pushed },
+        );
+      });
     },
   );
 

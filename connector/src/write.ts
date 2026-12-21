@@ -17,38 +17,42 @@ const BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..
 
 type WriteScript = (typeof WRITE_SCRIPTS)[number];
 
-function run(file: WriteScript, args: string[], brainDir: string, input?: string): Promise<any> {
+/** A failed command's JSON output that is still an answer (see verifyApprove), not a fault. */
+type Accept = (parsed: any) => boolean;
+
+function run(file: WriteScript, args: string[], brainDir: string, input?: string, accept?: Accept): Promise<any> {
   return withEngineSlot(brainDir, () =>
-    ENGINE_MODE === "pool" ? pooledEngine(file, args, brainDir, input) : spawnEngine(file, args, brainDir, input));
+    ENGINE_MODE === "pool" ? pooledEngine(file, args, brainDir, input, accept) : spawnEngine(file, args, brainDir, input, accept));
 }
 
 const MAX_OUTPUT = 8 * 1024 * 1024;
 
 /** What a command's exit code and output mean; one rule for both ways of running it. */
-function settle(file: string, code: number | null, out: string, err: string): any {
+function settle(file: string, code: number | null, out: string, err: string, accept?: Accept): any {
   const text = out || err;
   let parsed: any = null;
   try { parsed = JSON.parse(text); } catch { /* non-JSON */ }
+  if (code !== 0 && parsed && !parsed.error && accept?.(parsed)) return parsed;
   if (code !== 0 || parsed?.error) {
     throw new Error(parsed?.error || `${file} exited ${code}: ${text.slice(0, 200)}`);
   }
   return parsed ?? { ok: true, output: text };
 }
 
-async function pooledEngine(file: string, args: string[], brainDir: string, input?: string): Promise<any> {
+async function pooledEngine(file: string, args: string[], brainDir: string, input?: string, accept?: Accept): Promise<any> {
   let done: { stdout: string; stderr: string };
   try {
     done = await runInWorker(path.join(BIN, file), args, brainDir, input);
   } catch (e) {
     // The command ran and failed: read its output as the spawned path does. A
     // deadline, a worker that died or oversized output passes through as it is.
-    if (e instanceof EngineError && e.ran) return settle(file, e.code, e.stdout, e.stderr);
+    if (e instanceof EngineError && e.ran) return settle(file, e.code, e.stdout, e.stderr, accept);
     throw e;
   }
-  return settle(file, 0, done.stdout, done.stderr);
+  return settle(file, 0, done.stdout, done.stderr, accept);
 }
 
-function spawnEngine(file: string, args: string[], brainDir: string, input?: string): Promise<any> {
+function spawnEngine(file: string, args: string[], brainDir: string, input?: string, accept?: Accept): Promise<any> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [path.join(BIN, file), ...args], {
       env: { ...process.env, BRAIN_DIR: brainDir },
@@ -62,7 +66,7 @@ function spawnEngine(file: string, args: string[], brainDir: string, input?: str
     child.on("close", (code) => {
       clearTimeout(timer);
       if (killed) return reject(new Error(killed));
-      try { resolve(settle(file, code, out, err)); } catch (e) { reject(e); }
+      try { resolve(settle(file, code, out, err, accept)); } catch (e) { reject(e); }
     });
     if (input !== undefined) { child.stdin.write(input); }
     child.stdin.end();
@@ -156,12 +160,20 @@ export async function verifyList(brainDir: string): Promise<any> {
   return run("verify.js", ["list"], brainDir);
 }
 
-/** Approve pending memories: clears the flag, marks vetted. Origin/trust stay. */
-export async function verifyApprove(brainDir: string, ids: string[]): Promise<any> {
-  return run("verify.js", ["approve", ...ids], brainDir);
+/** One id a verify command turned down, with the engine's reason for it. */
+export interface VerifyError { id: string; error: string; protected?: boolean }
+
+// The engine exits 1 when it could apply the action to none of the ids, with the
+// reason for each id in `errors`. That is an answer about those ids, not a fault,
+// so it comes back as a result: the tool says which id was turned down and why.
+const perIdErrors: Accept = (parsed) => Array.isArray(parsed.errors);
+
+/** Approve pending memories: clears the flag, marks vetted. Origin/trust stay. `approved` holds the ids it applied to, `errors` the rest. */
+export async function verifyApprove(brainDir: string, ids: string[]): Promise<{ approved?: string[]; errors?: VerifyError[]; [k: string]: unknown }> {
+  return run("verify.js", ["approve", ...ids], brainDir, undefined, perIdErrors);
 }
 
-/** Reject pending memories: archives them (recoverable). */
-export async function verifyReject(brainDir: string, ids: string[]): Promise<any> {
-  return run("verify.js", ["reject", ...ids], brainDir);
+/** Reject pending memories: archives them (recoverable). `rejected` holds the ids it applied to, `errors` the rest. */
+export async function verifyReject(brainDir: string, ids: string[]): Promise<{ rejected?: string[]; errors?: VerifyError[]; [k: string]: unknown }> {
+  return run("verify.js", ["reject", ...ids], brainDir, undefined, perIdErrors);
 }

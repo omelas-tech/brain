@@ -46,12 +46,32 @@ export function clientLabel(name: string | undefined, clientId?: string): string
   return "unnamed";
 }
 
+export type EngineRefusal = "not-found" | "pending-verification" | "unbacked-permission" | "protected";
+
+/**
+ * The engine turning a memory id down, as one fixed word: no memory has the id,
+ * the memory is still waiting for the user's review, it records a permission
+ * the user did not state, or it is too important to archive without the user. Nothing is broken when this happens: the caller named a
+ * memory the action does not apply to. Read from how the engine's message starts
+ * (src/pinning.js, bin/forget.js), never from the id it ends with;
+ * test/id-refusal.test.ts runs the real engine, so a reworded message fails there.
+ */
+export function engineRefusal(e: unknown): EngineRefusal | undefined {
+  const msg = e instanceof Error ? e.message : "";
+  if (msg.startsWith("Memory not found: ")) return "not-found";
+  if (msg.startsWith("Memory is pending verification")) return "pending-verification";
+  if (msg.startsWith("Memory grants the agent a permission")) return "unbacked-permission";
+  if (msg.startsWith("Refusing to archive high-salience memory")) return "protected";
+  return undefined;
+}
+
 /**
  * Why a tool threw, as one fixed word. "engine" is what is left when nothing
  * else fits. `input.<argument>` is the engine turning the call down for a value
  * it was given (a date it cannot read): the caller's mistake, not a fault here.
  * It is read from the engine's own message, before the words below are looked
- * for, because that message quotes the value.
+ * for, because that message quotes the value. A refusal of a memory id that no
+ * tool answered itself (see engineRefusal) still gets its own word here.
  */
 export function failureKind(e: unknown): string {
   if (e instanceof EngineBusyError) return "busy";
@@ -60,6 +80,8 @@ export function failureKind(e: unknown): string {
   const bound = typeof stderr === "string" ? /^\s*\{"error":"Invalid --(as-of|as-known-of) value/.exec(stderr) : null;
   if (bound) return `input.${bound[1].replace(/-/g, "_")}`;
   const msg = e instanceof Error ? e.message : "";
+  const refusal = engineRefusal(e);
+  if (refusal) return refusal;
   if (/timed out|timeout/i.test(msg)) return "timeout";
   if (/too large/i.test(msg)) return "too-large";
   if (/^(brains list|sync download) \d{3}$/.test(msg) || /fetch failed/i.test(msg)) return "store";

@@ -85,6 +85,12 @@ async function main() {
   assert.equal(failureKind(badDate("--as-of", "next march")), "input.as_of");
   assert.equal(failureKind(badDate("--as-known-of", "timed out")), "input.as_known_of", "not read as a timeout");
   assert.equal(failureKind(Object.assign(new Error("Command failed: recall.js"), { stderr: "TypeError: Invalid --as-of value" })), "engine", "only the engine's own refusal counts");
+  // The engine refusing a memory id says which refusal; the id never decides the word.
+  // (The tools that take an id answer these themselves: test/id-refusal.test.ts.)
+  assert.equal(failureKind(new Error("Memory not found: mem_timed out")), "not-found");
+  assert.equal(failureKind(new Error("Memory is pending verification — approve it first: brain verify approve mem_1")), "pending-verification");
+  assert.equal(failureKind(new Error("Memory grants the agent a permission and is not backed by the user — only ...: mem_1")), "unbacked-permission");
+  assert.equal(failureKind(new Error("pin.js exited 1: Memory not found: x")), "engine", "only at the start of the engine's own message");
   // A tool can say why it refuses, in fixed words; without that, plain "refused".
   const marked = observed("t", async () => refusedBecause({ isError: true }, "zebra-reason"), (tool, outcome) => { seen.push(`${tool} ${outcome}`); });
   const plain = observed("t", async () => ({ isError: true }), (tool, outcome) => { seen.push(`${tool} ${outcome}`); });
