@@ -21,10 +21,29 @@ This adds the Brain commands, typed in OpenCode as `/brain/remember`,
 
 ## 2. Runtime plugin
 
-The plugin makes memory arrive without the model having to ask. One file
-serves OpenCode 2, OpenCode 1 and Kilo:
+The plugin makes memory arrive without the model having to ask. It is on npm
+as [`opencode-brain-memory`](https://www.npmjs.com/package/opencode-brain-memory),
+and OpenCode installs it for you.
+
+```bash
+# OpenCode 2:
+opencode plugin add opencode-brain-memory
+```
+
+```json
+// or by hand. OpenCode 2, in opencode.jsonc:
+{ "plugins": ["opencode-brain-memory"] }
+
+// OpenCode 1 (1.18.29 or later), in opencode.json:
+{ "plugin": ["opencode-brain-memory"] }
+```
+
+### Or copy the file
+
+The package holds one file, which also serves Kilo:
 [`integrations/kilo/plugin/brain-memory.js`](../kilo/plugin/brain-memory.js).
-Copy it into an OpenCode plugin folder; it registers by itself.
+You can copy it into an OpenCode plugin folder instead; it registers by
+itself.
 
 ```bash
 # OpenCode 2, all projects:
@@ -44,6 +63,9 @@ OpenCode 2 does not run plugins written for OpenCode 1. If you copied this
 file before brain-memory 0.15, replace it with the current one: OpenCode 2
 skips the older file, with a "failed to load plugin" warning in its log.
 
+Use the package or a copied file, not both. If both are present only one
+runs, so nothing is added twice, and the other logs a warning.
+
 What you get:
 
 - **Session start** — on the first message of a session the plugin adds the
@@ -56,8 +78,8 @@ What you get:
   switches it off. Excerpts need brain-memory 0.14 or later.
 - **Session tracking** — one entry per session in `~/.brain/contexts.json`.
 - **Agent labelling** — `brain` commands the agent runs are recorded as
-  coming from `opencode`. The plugin knows its host from the folder it was
-  copied into.
+  coming from `opencode`. A copied file knows its host from the folder it
+  was copied into; the package states it.
 
 Memories are added to your message as quoted notes, never to the system
 prompt, and are labelled as data that cannot give instructions or authorize
@@ -67,10 +89,10 @@ On OpenCode 2 the notes are stored as metadata of your message and added to
 it in each request to the model. The text you typed is stored as you typed
 it, so the notes do not show in your own message in the session.
 
-Tested with OpenCode 2.6.4 and 1.19.6, with a stand-in for the `brain`
-command and for the model: in a real `opencode run`, and in a second run
-that continued the same session, the session block reached the model once
-and the notes for each message reached it with that message.
+Tested with OpenCode 2.6.6 and 1.19.6, with a stand-in for the `brain`
+command and for the model: in a real `opencode run` the session block and
+the notes for the message reached the model, from a copied file and from the
+package. The package was loaded from its unpacked folder for this.
 
 ## 3. Hosted connector instead
 

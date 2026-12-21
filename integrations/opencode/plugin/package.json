@@ -1,0 +1,40 @@
+{
+  "name": "opencode-brain-memory",
+  "version": "0.1.0",
+  "description": "Long-term memory for OpenCode, kept on your own computer and shared with your other AI agents. Adds your pinned facts and the memories that match each message, with a receipt for every one.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./server": "./index.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/omelas-tech/brain.git",
+    "directory": "integrations/opencode/plugin"
+  },
+  "homepage": "https://brainmemory.ai",
+  "bugs": {
+    "url": "https://github.com/omelas-tech/brain/issues"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "memory",
+    "long-term-memory",
+    "persistent-memory",
+    "brain-memory",
+    "ai-memory"
+  ],
+  "files": [
+    "index.js",
+    "brain-memory.js",
+    "README.md"
+  ],
+  "scripts": {
+    "prepack": "node scripts/copy-plugin.mjs",
+    "postpack": "node scripts/copy-plugin.mjs --clean",
+    "test": "node --test ../test/*.test.mjs"
+  }
+}

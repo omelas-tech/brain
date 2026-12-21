@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added
+- **The OpenCode plugin is an npm package.** `opencode-brain-memory` holds the same plugin file as before, so OpenCode installs it itself: `opencode plugin add opencode-brain-memory` on OpenCode 2, or its name in the `plugins` list (`plugin` on OpenCode 1, 1.18.29 or later). Copying the file into a plugin folder still works. Tested with OpenCode 2.6.6 and 1.19.6 against a stand-in for the model.
+
+### Fixed
+- **The OpenCode and Kilo plugin no longer adds its notes twice when it is installed twice.** With a copied file in a plugin folder and the package in the config, both ran and each memory reached the model two times. Now the first copy to start does the work and the other logs one warning.
+
 ## [0.18.0] - 2026-12-21
 
 ### Added

@@ -150,6 +150,28 @@ function resolveBrainDir(env, homedir) {
   return path.join(homedir, ".brain");
 }
 
+/**
+ * The plugin can reach one host twice: a file copied into a plugin folder and
+ * the npm package named in the config. Each is a separate module, and two of
+ * them would add every note twice. The first module to start claims the
+ * process; any other copy stays silent, after one warning.
+ */
+const COPY_KEY = Symbol.for("brain-memory.plugin.copy");
+const COPY_TOKEN = Symbol("brain-memory.plugin.this-copy");
+let warnedSecondCopy = false;
+
+function isSecondCopy(options) {
+  const registry = isRecord(options.registry) ? options.registry : globalThis;
+  if (!registry[COPY_KEY]) registry[COPY_KEY] = COPY_TOKEN;
+  if (registry[COPY_KEY] === COPY_TOKEN) return false;
+  if (!warnedSecondCopy) {
+    warnedSecondCopy = true;
+    const warn = typeof options.warn === "function" ? options.warn : (message) => console.error(message);
+    warn("brain-memory: the plugin is installed twice (a copied file and the npm package?). This copy does nothing; remove one of them.");
+  }
+  return true;
+}
+
 function projectFromInput(input, fallbackCwd) {
   const record = isRecord(input) ? input : {};
   const proj = isRecord(record.project) ? record.project : {};
@@ -600,6 +622,7 @@ function createRuntime(options, detectedProject) {
  * @param {object} [options] Plugin options from kilo.jsonc; also the test seam.
  */
 const server = async (input = {}, options = {}) => {
+  if (isSecondCopy(isRecord(options) ? options : {})) return {};
   const {
     agentLabel, warn, subagents, startsSession,
     buildSessionStartBlock, buildPromptRecallBlock, saveSessionBoundary,
@@ -703,6 +726,7 @@ const setup = async (ctx = {}) => {
   // included. That host is served by `server`; hand it an empty hooks object and stay quiet.
   if (!isRecord(ctx) || !isRecord(ctx.session) || typeof ctx.session.hook !== "function") return {};
   const options = isRecord(ctx.options) ? ctx.options : {};
+  if (isSecondCopy(options)) return () => {};
   const location = isRecord(ctx.location) ? ctx.location : {};
   const {
     agentLabel, warn, subagents, startsSession,
