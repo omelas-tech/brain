@@ -213,7 +213,7 @@ async function main() {
     logged.length = 0;
     const notSwitched = await use("Second");
     assert.equal(notSwitched.isError, true);
-    assert.match(notSwitched.content[0].text, /^Not switched: recent memories are still uploading to the current brain\. Try again in \d+s\./);
+    assert.match(notSwitched.content[0].text, /^Not switched: recent memories are still uploading to the current brain\. Try again in 1s\./, "the wait the store gave (Retry-After: 1), not a guess");
     assert.equal(getBrainChoice("brain_switcher"), undefined, "a refused switch saves no choice");
     assert.ok(logged.some((l) => /result brain_use brain_switcher app=\S+ outcome=refused:upload-pending ms=\d+/.test(l)), "and the journal says why");
     const again = await use("Second");

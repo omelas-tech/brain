@@ -674,10 +674,13 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
           const wait = pushWaitMs(session.brainDir, { ignoreInterval: true });
           const flushed = wait === 0 ? await flushPending(session.brainDir) : { pushed: false };
           if (!flushed.pushed) {
+            // Asked again after the upload was tried: if the store refused it just
+            // now, this is the wait it gave (60s), not a guess.
+            const retry = pushWaitMs(session.brainDir, { ignoreInterval: true }) || 30_000;
             return refusedBecause({
               ...memoryResult(
                 `Not switched: recent memories are still uploading to the current brain. ` +
-                `Try again in ${Math.max(1, Math.ceil((wait || 30_000) / 1000))}s.`,
+                `Try again in ${Math.max(1, Math.ceil(retry / 1000))}s.`,
               ),
               isError: true as const,
             }, "upload-pending");
