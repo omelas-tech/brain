@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-21
+
 ### Added
 - **A sleep cycle starts with a backup and leaves a record.** `brain sleep begin` copies the brain to `.local/sleep-backups/` (on this device only, newest three kept) before the agent changes anything, and `brain sleep end` writes `sleep-log.json` with a history of past runs. Both write an event to the audit log, which until now had no trace of a sleep. `brain sleep undo` puts the latest backup back and moves the current state aside; `brain sleep status` lists runs and backups. `/brain:sleep` calls them itself.
 
