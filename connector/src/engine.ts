@@ -254,7 +254,7 @@ export async function recall(
     also?: string[]; all?: boolean;
   } = {},
 ): Promise<RecallHit[]> {
-  const args = [RECALL_BIN, query, "--top", String(opts.top ?? 10)];
+  const args = [RECALL_BIN, "--top", String(opts.top ?? 10)];
   // Other phrasings of the same question, merged by the engine (best score per
   // memory), and --all: every match above the relevance floor, not a top-N.
   for (const alt of opts.also ?? []) args.push("--also", alt);
@@ -268,6 +268,10 @@ export async function recall(
   // present-day memories.
   if (opts.asOf) args.push("--as-of", opts.asOf);
   if (opts.asKnownOf) args.push("--as-known-of", opts.asKnownOf);
+  // The query is the caller's text. After "--" the engine reads it as the query
+  // whatever it starts with: without it, "--reindex" ran a reindex and any other
+  // "--word" was dropped, leaving no query at all.
+  args.push("--", query);
 
   const { stdout } = await runEngine(args, brainDir);
   const parsed = JSON.parse(stdout || "[]");

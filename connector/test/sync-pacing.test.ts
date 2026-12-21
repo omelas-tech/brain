@@ -8,7 +8,9 @@
 //     call in between, and the waiting writes then go up by themselves;
 //   • if another device pushed while writes waited, the store's brain is pulled
 //     and EVERY waiting write is applied again: nothing of either side is lost;
-//   • past the daily write cap, a write is refused and nothing is saved.
+//   • past the daily write cap, a write is refused and nothing is saved;
+//   • a brain switch that is refused because a write is still waiting leaves the
+//     brain choice where it was, and goes through once the write is up.
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -22,6 +24,7 @@ import { createApp, pendingWriteCount } from "../src/server.js";
 import { issueToken } from "../src/auth.js";
 import { resolveBrainDir } from "../src/oauth.js";
 import { hasUnsyncedWrite } from "../src/store.js";
+import { getBrainChoice } from "../src/persist.js";
 import { memorize } from "../src/write.js";
 
 const INTERVAL = 400;
@@ -37,14 +40,18 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // The store: one brain, a conditional PUT (If-Match / If-None-Match → 412), and a
 // switch to answer the next uploads with 429.
-const cloud = { archive: null as Buffer | null, checksum: null as string | null, version: 0, puts: 0, limited: 0, limitNext: 0 };
+const cloud = { archive: null as Buffer | null, checksum: null as string | null, version: 0, puts: 0, limited: 0, limitNext: 0, second: false };
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (url: any, init?: any) => {
   const u = String(url);
   if (!u.startsWith("http://cloud.test")) return realFetch(url, init);
   const method = (init?.method ?? "GET").toUpperCase();
   if (u.endsWith("/api/brains")) {
-    return Response.json([{ id: "b1", created_at: "2026-01-01T00:00:00.000Z", checksum: cloud.checksum }]);
+    return Response.json([
+      { id: "b1", name: "First", created_at: "2026-01-01T00:00:00.000Z", checksum: cloud.checksum },
+      // A second brain that was never pushed to, for the brain switch at the end.
+      ...(cloud.second ? [{ id: "b2", name: "Second", created_at: "2026-02-01T00:00:00.000Z", checksum: null }] : []),
+    ]);
   }
   if (method === "PUT") {
     if (cloud.limitNext > 0) {
@@ -60,7 +67,7 @@ globalThis.fetch = (async (url: any, init?: any) => {
     cloud.puts++;
     return Response.json({ checksum: cloud.checksum });
   }
-  if (!cloud.archive) return new Response('{"error":"brain archive not found"}', { status: 404 });
+  if (!cloud.archive || u.includes("/api/brains/b2/")) return new Response('{"error":"brain archive not found"}', { status: 404 });
   return new Response(new Uint8Array(cloud.archive), { status: 200 });
 }) as typeof fetch;
 
@@ -191,9 +198,41 @@ async function main() {
     assert.equal(await count(), before + 2, "the refused write was not saved");
     log("④ daily cap: the 3rd write of 2 allowed is refused, logged once, and not saved");
 
+    // ⑤ A brain switch while a write waits and the store answers 429. The switch
+    //    is refused, and the choice must not be saved: it used to be, so the next
+    //    pull moved the connection to the other brain after "Not switched".
+    delete process.env.CONNECTOR_DAILY_WRITE_CAP;
+    cloud.second = true;
+    const switcher = await connect(port, "brain_switcher");
+    const sdir = resolveBrainDir("brain_switcher");
+    const use = (brain: string): Promise<any> => switcher.callTool({ name: "brain_use", arguments: { brain } });
+    assert.match((await save(switcher, "Kilo")).content[0].text, /— synced/);
+    await save(switcher, "Lima");
+    assert.equal(pendingWriteCount(sdir), 1, "Lima waits for the next upload");
+    cloud.limitNext = 1;
+    logged.length = 0;
+    const notSwitched = await use("Second");
+    assert.equal(notSwitched.isError, true);
+    assert.match(notSwitched.content[0].text, /^Not switched: recent memories are still uploading to the current brain\. Try again in \d+s\./);
+    assert.equal(getBrainChoice("brain_switcher"), undefined, "a refused switch saves no choice");
+    assert.ok(logged.some((l) => /result brain_use brain_switcher app=\S+ outcome=refused:upload-pending ms=\d+/.test(l)), "and the journal says why");
+    const again = await use("Second");
+    assert.equal(again.isError, true, "still waiting out the store's Retry-After");
+    assert.equal(getBrainChoice("brain_switcher"), undefined);
+    assert.equal(pendingWriteCount(sdir), 1, "the waiting write is kept");
+    await sleep(1300);
+    assert.equal(pendingWriteCount(sdir), 0, "after Retry-After the write went up by itself");
+    assert.ok((await cloudTitles()).includes("Lima"), "into the brain it was written to");
+    const switched = await use("Second");
+    assert.ok(!switched.isError);
+    assert.match(switched.content[0].text, /^Now using "Second"/);
+    assert.equal(getBrainChoice("brain_switcher"), "b2", "a switch that happened is remembered");
+    log("⑤ switch refused while a write waits out a 429: no choice saved; once uploaded, the switch goes through");
+
     await c.close();
     await capped.close();
-    realLog("\n✅ SYNC PACING: bursts share uploads, 429s are waited out, conflicts re-apply every waiting write, daily cap holds.");
+    await switcher.close();
+    realLog("\n✅ SYNC PACING: bursts share uploads, 429s are waited out, conflicts re-apply every waiting write, daily cap holds, a refused switch changes nothing.");
   } finally {
     console.error = realError;
     console.log = realLog;

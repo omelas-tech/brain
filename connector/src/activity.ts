@@ -46,10 +46,19 @@ export function clientLabel(name: string | undefined, clientId?: string): string
   return "unnamed";
 }
 
-/** Why a tool threw, as one fixed word. */
+/**
+ * Why a tool threw, as one fixed word. "engine" is what is left when nothing
+ * else fits. `input.<argument>` is the engine turning the call down for a value
+ * it was given (a date it cannot read): the caller's mistake, not a fault here.
+ * It is read from the engine's own message, before the words below are looked
+ * for, because that message quotes the value.
+ */
 export function failureKind(e: unknown): string {
   if (e instanceof EngineBusyError) return "busy";
   if (e instanceof StoreUnavailableError) return e.timedOut ? "timeout" : "store";
+  const stderr = (e as { stderr?: unknown } | null)?.stderr;
+  const bound = typeof stderr === "string" ? /^\s*\{"error":"Invalid --(as-of|as-known-of) value/.exec(stderr) : null;
+  if (bound) return `input.${bound[1].replace(/-/g, "_")}`;
   const msg = e instanceof Error ? e.message : "";
   if (/timed out|timeout/i.test(msg)) return "timeout";
   if (/too large/i.test(msg)) return "too-large";
@@ -91,8 +100,20 @@ export function rejectionReason(schema: unknown, args: unknown): string {
   return [...pairs].slice(0, 4).join(",");
 }
 
-export type ToolOutcome = "ok" | "refused" | `rejected:${string}` | `error:${string}`;
+export type ToolOutcome = "ok" | "refused" | `refused:${string}` | `rejected:${string}` | `error:${string}`;
 export type OnToolDone = (tool: string, outcome: ToolOutcome, ms: number) => void;
+
+const refusals = new WeakMap<object, string>();
+
+/**
+ * Mark a result the tool refuses with why, as fixed words of our own
+ * (`empty-query`), for the outcome line: `refused:empty-query`. The result is
+ * returned as it is and nothing is added to what the caller receives.
+ */
+export function refusedBecause<R extends object>(result: R, why: string): R {
+  refusals.set(result, why);
+  return result;
+}
 
 /** Wrap a tool handler so its outcome is reported. The result or error passes through unchanged. */
 export function observed<A extends unknown[], R>(tool: string, handler: (...args: A) => R | Promise<R>, done: OnToolDone) {
@@ -101,7 +122,9 @@ export function observed<A extends unknown[], R>(tool: string, handler: (...args
     const ms = () => Math.round(performance.now() - start);
     try {
       const result = await handler(...args);
-      done(tool, (result as { isError?: boolean } | undefined)?.isError ? "refused" : "ok", ms());
+      const refused = (result as { isError?: boolean } | undefined)?.isError;
+      const why = refused ? refusals.get(result as object) : undefined;
+      done(tool, refused ? (why ? `refused:${why}` : "refused") : "ok", ms());
       return result;
     } catch (e) {
       done(tool, `error:${failureKind(e)}`, ms());

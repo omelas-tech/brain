@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
-import { clientApp, clientLabel, failureKind, observed } from "../src/activity.js";
+import { clientApp, clientLabel, failureKind, observed, refusedBecause } from "../src/activity.js";
 import { EngineBusyError } from "../src/limits.js";
 import { createApp } from "../src/server.js";
 import { issueToken, sweepExpiredTokens, TOKEN_TTL_MS } from "../src/auth.js";
@@ -77,7 +77,21 @@ async function main() {
   const failing = observed("t", async () => { throw boom; }, (tool, outcome) => { seen.push(`${tool} ${outcome}`); });
   await assert.rejects(failing(), (e) => e === boom, "the original error passes through");
   assert.deepEqual(seen, ["t error:engine"]);
-  console.log("  ② a thrown error is logged as one fixed word and still reaches the caller");
+  // The engine turning a call down for a date it cannot read is the caller's
+  // input, not an engine fault. The value it quotes never decides the word.
+  const badDate = (flag: string, value: string) => Object.assign(new Error(`Command failed: recall.js\n{"error":"Invalid ${flag} value: ${JSON.stringify(value)}"}`), {
+    stderr: `{"error":"Invalid ${flag} value: ${JSON.stringify(value)} — expected an ISO date (e.g. 2026-03-01)"}\n`,
+  });
+  assert.equal(failureKind(badDate("--as-of", "next march")), "input.as_of");
+  assert.equal(failureKind(badDate("--as-known-of", "timed out")), "input.as_known_of", "not read as a timeout");
+  assert.equal(failureKind(Object.assign(new Error("Command failed: recall.js"), { stderr: "TypeError: Invalid --as-of value" })), "engine", "only the engine's own refusal counts");
+  // A tool can say why it refuses, in fixed words; without that, plain "refused".
+  const marked = observed("t", async () => refusedBecause({ isError: true }, "zebra-reason"), (tool, outcome) => { seen.push(`${tool} ${outcome}`); });
+  const plain = observed("t", async () => ({ isError: true }), (tool, outcome) => { seen.push(`${tool} ${outcome}`); });
+  assert.deepEqual(await marked(), { isError: true }, "the caller's result carries nothing extra");
+  await plain();
+  assert.deepEqual(seen.slice(1), ["t refused:zebra-reason", "t refused"]);
+  console.log("  ② a thrown error is logged as one fixed word and still reaches the caller; a bad date is input, a refusal can say why");
 
   const srv = createApp().listen(0);
   await new Promise((r) => srv.once("listening", r));
@@ -102,6 +116,37 @@ async function main() {
     assert.equal(results().length, 1);
     assert.match(results()[0], /^\[connector\] result brain_recall brain_act app=chatgpt outcome=ok ms=\d+$/);
     console.log("  ③ a working recall: outcome=ok, with app and duration");
+
+    // A query with no words used to reach the engine, come back as its
+    // command-line usage text, and be logged as an engine error.
+    for (const q of ["", "   \n"]) {
+      logged.length = 0;
+      const empty: any = await client.callTool({ name: "brain_recall", arguments: { query: q } });
+      assert.ok(empty.isError, "an empty query is refused");
+      assert.match(empty.content[0].text, /^The query is empty, so nothing was searched\./);
+      assert.doesNotMatch(empty.content[0].text, /Usage|Command failed/);
+      await settle();
+      assert.equal(results().length, 1);
+      assert.match(results()[0], /brain_recall brain_act app=chatgpt outcome=refused:empty-query ms=\d+$/);
+    }
+    // A query that looks like one of the engine's options is searched for, not run.
+    for (const q of ["--reindex", "--context", "--zebra-flag", "--all --top"]) {
+      logged.length = 0;
+      const dashed: any = await client.callTool({ name: "brain_recall", arguments: { query: q } });
+      assert.ok(!dashed.isError, `${q} is a query`);
+      assert.deepEqual(dashed.structuredContent.results, [], `${q}: searched, nothing stored to match`);
+      await settle();
+      assert.match(results()[0], /brain_recall brain_act app=chatgpt outcome=ok ms=\d+$/);
+    }
+    // A date the engine cannot read: still an error for the caller, logged as input.
+    logged.length = 0;
+    const dated: any = await client.callTool({ name: "brain_recall", arguments: { query: "zebra-question", as_of: "zebra-date" } })
+      .catch((e) => ({ isError: true, e }));
+    assert.ok(dated.isError);
+    await settle();
+    assert.match(results()[0], /brain_recall brain_act app=chatgpt outcome=error:input\.as_of ms=\d+$/);
+    assert.ok(!logged.some((l) => l.includes("zebra")), "and the value is not logged");
+    console.log("  ③a an empty query is refused in plain words; a query starting with -- is searched; a bad date is logged as input");
 
     logged.length = 0;
     const refused: any = await client.callTool({ name: "brain_memorize", arguments: { title: "zebra-title", content: "zebra-content", type: "learning" } });

@@ -269,3 +269,24 @@ describe('recall CLI: every match (--all)', () => {
     assert.equal(all[0].truncated, undefined);
   });
 });
+
+describe('recall CLI: "--" ends the options', () => {
+  beforeEach(() => { setup(); initBrain(); seed(THREE_MEMORIES); });
+  afterEach(teardown);
+
+  it('reads everything after "--" as the query, whatever it starts with', () => {
+    // Without "--", a query that is an option is run as one (or dropped).
+    assert.ok(!Array.isArray(recall(['--reindex']).json), '--reindex alone rebuilds the index');
+    assert.equal(recall(['--zebra']).status, 1, 'an unknown --word alone leaves no query');
+
+    for (const q of ['--reindex', '--context', '--zebra', '--all --top']) {
+      const r = recall(['--top', '5', '--', q]);
+      assert.equal(r.status, 0, `${q} is searched for`);
+      assert.ok(Array.isArray(r.json), `${q} returns results, not another mode's output`);
+    }
+    const r = recall(['--top', '5', '--', '--reindex database connection pooling']);
+    assert.equal(r.json[0].title, 'Database connection pooling');
+    // Options before "--" still apply.
+    assert.equal(recall(['--top', '1', '--', 'database jwt flexbox']).json.length, 1);
+  });
+});

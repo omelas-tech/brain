@@ -37,7 +37,7 @@ import { memorize, pin, unpin, forget, verifyList, verifyApprove, verifyReject }
 import { rateLimit } from "./ratelimit.js";
 import { securityHeaders, checkOrigin } from "./http-guard.js";
 import { memoryResult } from "./result.js";
-import { clientApp, clientLabel, observed, rejectionReason, type ClientApp, type OnToolDone } from "./activity.js";
+import { clientApp, clientLabel, observed, refusedBecause, rejectionReason, type ClientApp, type OnToolDone } from "./activity.js";
 import { adjustmentNote, lenientSchema, type Adjustment } from "./lenient.js";
 import { registerTeamTools, teamInstructions, teamSurface, teamToolsEnabled, TOOLS_HEADER, type TeamSurface } from "./team.js";
 
@@ -247,6 +247,52 @@ async function queueWrite(session: Session, op: () => Promise<unknown>): Promise
   return flushPending(dir);
 }
 
+// ---- A switch and a write never overlap ---------------------------------------
+//
+// brain_use throws the working copy away and pulls another brain into the same
+// directory. A write that was mid-way then (from another app of the same user, or
+// from one app sending its calls together) was applied to a copy that no longer
+// exists: it reached neither brain. So per working copy: a switch waits for the
+// writes that have started, and a write that arrives during a switch waits for it
+// and lands in the brain that was switched to. A write counts until it is in the
+// upload queue, where the switch finds it and uploads it first.
+interface CopyGate { writes: number; switching: Promise<void> | null; idle: Array<() => void> }
+const copyGates = new Map<string, CopyGate>();
+function copyGate(brainDir: string): CopyGate {
+  let g = copyGates.get(brainDir);
+  if (!g) { g = { writes: 0, switching: null, idle: [] }; copyGates.set(brainDir, g); }
+  return g;
+}
+function dropGateIfUnused(brainDir: string, g: CopyGate): void {
+  if (g.writes === 0 && !g.switching && copyGates.get(brainDir) === g) copyGates.delete(brainDir);
+}
+/** Start a write: waits out a switch. Call the returned function once the write is queued for upload. */
+async function beginWrite(brainDir: string): Promise<() => void> {
+  const g = copyGate(brainDir);
+  while (g.switching) await g.switching;
+  g.writes++;
+  let ended = false;
+  return () => {
+    if (ended) return;
+    ended = true;
+    if (--g.writes === 0) for (const wake of g.idle.splice(0)) wake();
+    dropGateIfUnused(brainDir, g);
+  };
+}
+/** Start a switch: waits out another switch and every write mid-way. Call the returned function when done. */
+async function beginSwitch(brainDir: string): Promise<() => void> {
+  const g = copyGate(brainDir);
+  while (g.switching) await g.switching;
+  let release!: () => void;
+  g.switching = new Promise<void>((r) => { release = r; });
+  if (g.writes > 0) await new Promise<void>((r) => g.idle.push(r));
+  return () => {
+    g.switching = null;
+    release();
+    dropGateIfUnused(brainDir, g);
+  };
+}
+
 // ---- Daily write cap ----------------------------------------------------------
 //
 // A person saving by hand, even in a long session, stays far below this. A client
@@ -453,6 +499,18 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       annotations: { title: "Recall memories", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async ({ query, also, all, limit, project, as_of, as_known_of }) => {
+      // Matching is by the query's words, so a query without any has nothing to
+      // search for. The engine answers that with its command-line usage text,
+      // which tells a chat model nothing; say what happened instead.
+      if (!query.trim()) {
+        return refusedBecause({
+          ...memoryResult(
+            "The query is empty, so nothing was searched. brain_recall matches the words of the " +
+            "query: a topic, a question or a task. brain_status gives an overview of the brain.",
+          ),
+          isError: true as const,
+        }, "empty-query");
+      }
       await ensureFresh();
       // The engine returns metadata; a chat host cannot open the files, so the
       // stored text travels with each hit.
@@ -604,32 +662,45 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
         const names = cloud.map((b) => `"${b.name ?? "default"}"`).join(", ") || "none";
         return { ...memoryResult(`No brain named "${brain}". This account has: ${names}.`), isError: true };
       }
-      const previous = pulledBrainId(session.brainDir) ?? session.brainId ?? null;
-      setBrainChoice(session.userId, target.id);
-      if (target.id !== previous) {
+      // No write is mid-way from here on, and none starts until this is done.
+      const switched = await beginSwitch(session.brainDir);
+      let changed: boolean;
+      try {
+        const previous = pulledBrainId(session.brainDir) ?? session.brainId ?? null;
+        changed = target.id !== previous;
         // Writes still waiting for upload belong to the previous brain: get them
         // there first, or refuse to switch rather than throw them away.
-        if (pendingWriteCount(session.brainDir) > 0) {
+        if (changed && pendingWriteCount(session.brainDir) > 0) {
           const wait = pushWaitMs(session.brainDir, { ignoreInterval: true });
           const flushed = wait === 0 ? await flushPending(session.brainDir) : { pushed: false };
           if (!flushed.pushed) {
-            return {
+            return refusedBecause({
               ...memoryResult(
                 `Not switched: recent memories are still uploading to the current brain. ` +
                 `Try again in ${Math.max(1, Math.ceil((wait || 30_000) / 1000))}s.`,
               ),
-              isError: true,
-            };
+              isError: true as const,
+            }, "upload-pending");
           }
         }
+        // Remembered only now. A refused switch must leave the choice where it was:
+        // saved earlier, the next pull would have moved this connection to the
+        // other brain after the caller was told it had not switched.
+        setBrainChoice(session.userId, target.id);
         // Start clean from the chosen brain; the previous one stays as it is in the cloud.
-        purgeBrain(session.brainDir);
-        await ensureUserBrain({ userId: session.userId, brainDir: session.brainDir, idToken: session.idToken, refresh: true });
+        if (changed) purgeBrain(session.brainDir);
+        // requireBrain: if the brain cannot be loaded, say so. Without it this
+        // answered "Now using … (0 memories)" over an empty stand-in. The choice
+        // is kept, so the next call loads the brain that was asked for. Also when
+        // nothing changed: the working copy may have been purged while idle.
+        await ensureUserBrain({ userId: session.userId, brainDir: session.brainDir, idToken: session.idToken, refresh: changed, requireBrain: true });
         session.brainId = target.id;
+      } finally {
+        switched();
       }
       const out = {
         active: { id: target.id, name: target.name ?? "default" },
-        changed: target.id !== previous,
+        changed,
         brains: summarizeBrains(cloud, target.id),
         memory_count: status(session.brainDir).memory_count,
       };
@@ -658,8 +729,17 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
         `Nothing was saved; writes are accepted again tomorrow (UTC).`,
       );
     }
-    let result = await op();
-    const { last, ...sync } = await queueWrite(session, op);
+    // Held until the write is in the upload queue: see beginSwitch.
+    const queuedForUpload = await beginWrite(session.brainDir);
+    let result: Awaited<T>;
+    let queued: ReturnType<typeof queueWrite>;
+    try {
+      result = await op();
+      queued = queueWrite(session, op); // queued before its first await
+    } finally {
+      queuedForUpload();
+    }
+    const { last, ...sync } = await queued;
     // Re-applied on a fresh copy after a conflict: this write was the last one queued.
     if (last !== undefined) result = last as Awaited<T>;
     return { result, sync };

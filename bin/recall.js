@@ -19,6 +19,7 @@
  *                                              # Several phrasings, one merged ranking
  *   brain recall "auth decisions" --all        # Every match above the floor, titles only
  *   brain recall "deploy target" --excerpts    # Add a short excerpt of each memory's text
+ *   brain recall --top 5 -- "--all flag"       # After "--", everything is the query
  *
  * Output: JSON array of scored results, sorted by score descending.
  */
@@ -411,6 +412,13 @@ function parseArgs(argv) {
         break;
       case '--excerpts':
         args.excerpts = true;
+        break;
+      case '--':
+        // End of options: what follows is the query, whatever it starts with.
+        // A caller that passes someone else's text (the connector) puts it here,
+        // so a query such as "--reindex" is searched for, not run.
+        positional.push(...argv.slice(i + 1));
+        i = argv.length;
         break;
       default:
         if (!argv[i].startsWith('--')) {
