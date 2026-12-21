@@ -411,6 +411,17 @@ export async function ensureUserBrain(opts: EnsureOpts): Promise<{ source: strin
         waitedOnFailure = await running.then(() => false, () => true);
       }
       const st = pullState.get(brainDir);
+      // A copy on disk that this process never pulled was left by the previous one,
+      // on a host that does not clear the directory between runs (the systemd unit
+      // does). Which brain it holds and how old it is are unknown here: served as
+      // it is, it was shown under the sign-in's brain name, never refreshed, and
+      // the next write uploaded it into that brain, another brain's memories
+      // included. So it is not served: removed, and the brain is pulled again.
+      if (!st && hasBrain() && !standIns.has(brainDir)) {
+        console.log(`[connector] working copy of ${path.basename(path.dirname(brainDir))} was left by an earlier run: loading the brain again`);
+        purgeBrain(brainDir);
+        recordBrainActivity(brainDir);
+      }
       const have = hasBrain();
       const forced = opts.refresh || !have || waitedOnFailure || standIns.has(brainDir); // login, no brain yet (or only a stand-in), or the pull we waited on failed → must pull
       const stale = !forced && opts.ttlMs != null && st != null && Date.now() - st.at > opts.ttlMs;
