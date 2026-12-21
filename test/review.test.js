@@ -17,6 +17,9 @@ function memorize(mems) {
   })).stored;
 }
 
+const FLY = 'The shop API deploys to Fly.io from the main branch. Releases run through the deploy script, which builds the image and waits for the health check before it switches traffic.';
+const RENDER = 'The shop API deploys to Render from the main branch. Releases run through the deploy script, which builds the image and waits for the health check before it switches traffic. Fly.io is no longer used.';
+
 describe('brain review', () => {
   beforeEach(() => {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-review-'));
@@ -28,15 +31,15 @@ describe('brain review', () => {
   it('proposes duplicates, supersessions and faded memories, and changes nothing', () => {
     const ctx = { project: 'shop', topics: [], task_type: '' };
     const [a, b] = memorize([
-      { title: 'Deploy to Fly', path: 'p/a.md', content: 'We deploy to Fly.io.', tags: ['deploy', 'hosting'], encoding_context: ctx },
-      { title: 'Deploy to Fly (again)', path: 'p/b.md', content: 'We deploy to Fly.io.', tags: ['misc'], encoding_context: ctx },
+      { title: 'Deploy to Fly', path: 'p/a.md', content: FLY, tags: ['deploy', 'hosting'], encoding_context: ctx },
+      { title: 'Deploy to Fly (again)', path: 'p/b.md', content: FLY, tags: ['misc'], encoding_context: ctx },
     ]);
     const idx = readIndex(tmp);
     idx.memories[a.id].created = '2026-06-01T00:00:00.000Z';
     // the second one was a replayed copy written earlier
     idx.memories[b.id].created = '2026-05-01T00:00:00.000Z';
     writeIndex(idx, tmp);
-    const [c] = memorize([{ title: 'Deploy to Render', path: 'p/c.md', content: 'We moved to Render.', tags: ['deploy', 'hosting'], encoding_context: ctx }]);
+    const [c] = memorize([{ title: 'Deploy to Render', path: 'p/c.md', content: RENDER, tags: ['deploy', 'hosting'], encoding_context: ctx }]);
     const [d] = memorize([{ title: 'Old note', path: 'p/d.md', content: 'Something minor.', type: 'observation', tags: ['x'] }]);
     const idx2 = readIndex(tmp);
     idx2.memories[d.id].last_accessed = '2025-01-01T00:00:00.000Z';
@@ -51,6 +54,7 @@ describe('brain review', () => {
     assert.ok(sup, 'Render memory proposed as ending the Fly one');
     assert.equal(sup.older.id, a.id);
     assert.equal(sup.apply, `brain supersede ${a.id} --by ${c.id}`);
+    assert.ok(sup.overlap >= 0.25, 'carries the share of words the two bodies have in common');
     assert.ok(r.faded.items.some((f) => f.id === d.id));
     assert.ok(!r.faded.items.some((f) => f.id === c.id));
     // `created` is signed: the two memories whose dates this test rewrote in
@@ -58,6 +62,23 @@ describe('brain review', () => {
     assert.equal(r.signatures.counts.valid, 2);
     assert.deepEqual(r.signatures.invalid.map((x) => x.id).sort(), [a.id, b.id].sort());
     assert.equal(fs.readFileSync(path.join(getBrainDir(tmp), 'index.json'), 'utf-8'), before, 'read-only');
+  });
+
+  it('lists a rewrite and leaves out memories that only share tags', () => {
+    const ctx = { project: 'shop', topics: [], task_type: '' };
+    const [old] = memorize([{ title: 'Goal: move hosting', type: 'goal', path: 'p/g.md', content: FLY, tags: ['deploy', 'hosting'], encoding_context: ctx }]);
+    const [related] = memorize([{ title: 'Postgres backups', path: 'p/pg.md', content: 'Backups of the shop database are taken nightly with pg_dump and kept for thirty days in object storage.', tags: ['deploy', 'hosting'], encoding_context: ctx }]);
+    const idx = readIndex(tmp);
+    idx.memories[old.id].created = '2026-05-01T00:00:00.000Z';
+    idx.memories[related.id].created = '2026-05-02T00:00:00.000Z';
+    writeIndex(idx, tmp);
+    // a different type, a different project and one shared tag: still a rewrite
+    const [next] = memorize([{ title: 'Hosting moved', path: 'p/n.md', content: RENDER, tags: ['hosting'], encoding_context: { ...ctx, project: 'shop-api' } }]);
+
+    const items = computeReview(getBrainDir(tmp), readIndex(tmp), {}).supersession_candidates.items;
+    assert.deepEqual(items.map((s) => [s.older.id, s.newer.id]), [[old.id, next.id]]);
+    assert.equal(items[0].authority, 'other-type');
+    assert.deepEqual(items[0].shared_tags, ['hosting']);
   });
 
   /** Rewrite a stored memory's body, as if it predated today's categories. */

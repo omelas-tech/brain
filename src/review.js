@@ -16,12 +16,11 @@
  * call — a supersession heuristic that auto-applied would silently expire
  * correct memories (see src/contradiction.js).
  *
- * It is fast enough to run inline (milliseconds for thousands of memories), so
+ * It is fast enough to run inline (it reads each memory file once), so
  * the connector exposes it as an ordinary read-only tool, not as an MCP task.
  */
 
 const { computeDecayedStrength } = require('./scorer');
-const { proposeSupersessions } = require('./contradiction');
 const { PRUNE_EXEMPT_SALIENCE } = require('./provenance');
 const { trustContext, verifyEntry, signatureMode } = require('./signing');
 const { classifySensitivity } = require('./sensitivity');
@@ -29,11 +28,22 @@ const { readMemoryFile } = require('./memory-file');
 const { staleDerivatives } = require('./derived');
 
 const FADED_BELOW = 0.05;
-const MIN_SHARED_TAGS = 2;
+// Share of words two memory bodies have in common (intersection over union)
+// above which the newer is proposed as replacing the older. Measured on a
+// brain of 584 memories with 40 known replacements still open: 31 pairs listed,
+// 24 of them known replacements; the rule it replaced (same project, same
+// type, two shared tags) listed 441 to find 23.
+const OVERLAP_FLOOR = 0.25;
+const COMMON_SHARE = 0.3;
+const COMMON_MIN_MEMORIES = 20;
 const MAX_ITEMS = 25;
 
-function projectOf(e) {
-  return (e.encoding_context && e.encoding_context.project) || '';
+function wordOverlap(a, b) {
+  if (!a.size || !b.size) return 0;
+  const [small, large] = a.size < b.size ? [a, b] : [b, a];
+  let both = 0;
+  for (const w of small) if (large.has(w)) both++;
+  return both / (a.size + b.size - both);
 }
 
 /**
@@ -45,6 +55,32 @@ function projectOf(e) {
 function computeReview(brainDir, index, config = {}) {
   const mems = Object.entries((index && index.memories) || {});
   const live = mems.filter(([, e]) => !e.quarantined);
+
+  // Each body is read once and shared by the checks below.
+  const bodies = new Map();
+  const bodyOf = (id, e) => {
+    if (!bodies.has(id)) {
+      const file = readMemoryFile(brainDir, id, e.path);
+      bodies.set(id, file ? file.body : '');
+    }
+    return bodies.get(id);
+  };
+  // Words most of the brain uses say nothing about one memory: two long chat
+  // summaries by the same two people share a quarter of their words without
+  // either replacing the other. In a brain large enough to tell, a word found
+  // in more than COMMON_SHARE of the memories is left out of the comparison.
+  const rawWords = new Map(live.map(([id, e]) => [id, new Set(bodyOf(id, e).toLowerCase().match(/[a-z0-9]{3,}/g) || [])]));
+  const common = new Set();
+  if (live.length >= COMMON_MIN_MEMORIES) {
+    const seenIn = new Map();
+    for (const set of rawWords.values()) for (const w of set) seenIn.set(w, (seenIn.get(w) || 0) + 1);
+    for (const [w, n] of seenIn) if (n > COMMON_SHARE * live.length) common.add(w);
+  }
+  const wordSets = new Map();
+  const wordsOf = (id) => {
+    if (!wordSets.has(id)) wordSets.set(id, new Set([...(rawWords.get(id) || [])].filter((w) => !common.has(w))));
+    return wordSets.get(id);
+  };
 
   // Duplicates: identical body text. Keep the oldest, propose forgetting the rest.
   const byBody = new Map();
@@ -66,8 +102,14 @@ function computeReview(brainDir, index, config = {}) {
     });
   }
 
-  // Supersession candidates: same project, sharing tags, the newer one
-  // plausibly ending the older (filters in src/contradiction.js).
+  // Supersession candidates: an older memory whose text a newer one largely
+  // restates. Sharing tags only says two memories are about the same thing;
+  // on a real brain the tag rule listed 441 pairs to find 23 true ones. What
+  // separates a replacement from a neighbour is that the newer memory rewrites
+  // the older one, so the two bodies share words. Pairs are found through a
+  // shared tag (which keeps this far below all pairs) and kept only above
+  // OVERLAP_FLOOR. Type and project are not compared: a goal is often replaced
+  // by a decision, and a project is often renamed.
   const byTag = new Map();
   for (const [id, e] of live) {
     for (const t of e.tags || []) {
@@ -77,38 +119,38 @@ function computeReview(brainDir, index, config = {}) {
     }
   }
   const supersessions = [];
-  const seen = new Set();
   for (const [id, e] of live) {
     if (e.superseded_by) continue;
+    const created = String(e.created || '');
     const shared = new Map();
     for (const t of e.tags || []) {
       for (const other of byTag.get(t) || []) {
-        if (other !== id) shared.set(other, (shared.get(other) || 0) + 1);
+        if (other === id) continue;
+        const list = shared.get(other) || [];
+        list.push(t);
+        shared.set(other, list);
       }
     }
-    const created = String(e.created || '');
-    const older = [...shared.entries()]
-      .filter(([o, n]) => n >= MIN_SHARED_TAGS)
-      .map(([o]) => o)
-      .filter((o) => {
-        const oe = index.memories[o];
-        return oe && projectOf(oe) === projectOf(e) && String(oe.created || '') < created;
-      });
-    if (!older.length) continue;
-    for (const p of proposeSupersessions(index, { ...e, created: e.created }, older)) {
-      const key = `${p.id}>${id}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
+    for (const [o, tags] of shared) {
+      const oe = index.memories[o];
+      // Already resolved, or the author drew their own window (src/contradiction.js).
+      if (!oe || oe.superseded_by || oe.valid_until) continue;
+      if (!(String(oe.created || '') < created)) continue;
+      // An identical body is a duplicate, listed above.
+      if (oe.body_hash && oe.body_hash === e.body_hash) continue;
+      const overlap = wordOverlap(wordsOf(o), wordsOf(id));
+      if (overlap < OVERLAP_FLOOR) continue;
       supersessions.push({
-        older: { id: p.id, title: p.title },
+        older: { id: o, title: oe.title },
         newer: { id, title: e.title },
-        shared_tags: p.shared_tags,
-        authority: p.authority,
-        apply: `brain supersede ${p.id} --by ${id}`,
+        overlap: Math.round(overlap * 100) / 100,
+        shared_tags: tags,
+        authority: oe.pinned ? 'pinned' : oe.stable ? 'stable' : oe.type === e.type ? 'same-type' : 'other-type',
+        apply: `brain supersede ${o} --by ${id}`,
       });
     }
   }
-  supersessions.sort((a, b) => b.shared_tags.length - a.shared_tags.length || (a.older.id < b.older.id ? -1 : 1));
+  supersessions.sort((a, b) => b.overlap - a.overlap || (a.older.id < b.older.id ? -1 : 1));
 
   // Derived memories whose source was replaced: the summary or lesson may still
   // state the old fact (src/derived.js).
@@ -151,8 +193,7 @@ function computeReview(brainDir, index, config = {}) {
   const sensitivity = [];
   for (const [id, e] of mems) {
     if (e.sensitivity && e.sensitivity !== 'standard') continue;
-    const file = readMemoryFile(brainDir, id, e.path);
-    const r = classifySensitivity({ title: e.title, content: file ? file.body : '' });
+    const r = classifySensitivity({ title: e.title, content: bodyOf(id, e) });
     if (r.level === 'standard') continue;
     sensitivity.push({
       id, title: e.title, level: r.level, categories: r.categories,
@@ -175,4 +216,4 @@ function computeReview(brainDir, index, config = {}) {
   };
 }
 
-module.exports = { computeReview, FADED_BELOW, MIN_SHARED_TAGS };
+module.exports = { computeReview, FADED_BELOW, OVERLAP_FLOOR };

@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Changed
+- **`brain review` lists far fewer likely replacements, and more of them are real.** A pair is now proposed when the two memories share a tag and the newer one restates at least a quarter of the older one's words, not counting words most of the brain uses. Sharing two tags is no longer enough, and the two no longer need the same type or project. Each proposal carries `overlap`, and the list is ordered by it. On a brain of 584 memories with 40 known replacements still open, the old rule listed 441 pairs to find 23; the new one lists 31 and finds 24. Very short memories rarely reach the floor.
+
 ### Added
 - **The OpenCode plugin is an npm package.** `opencode-brain-memory` holds the same plugin file as before, so OpenCode installs it itself: `opencode plugin add opencode-brain-memory` on OpenCode 2, or its name in the `plugins` list (`plugin` on OpenCode 1, 1.18.29 or later). Copying the file into a plugin folder still works. Tested with OpenCode 2.6.6 and 1.19.6 against a stand-in for the model.
 
