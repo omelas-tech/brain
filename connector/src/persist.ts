@@ -97,17 +97,20 @@ const brainChoices = new Map<string, string>();
  * The last switch of a user's brain (brain_use), and which of the user's other
  * sign-ins have not been told yet. The choice is the account's, so a switch in
  * one app moves the others: each of them says so once, and holds its first
- * write (server.ts). `pending` holds sign-ins that existed at the switch.
+ * write (server.ts). `pending` holds the sign-ins that existed at the switch,
+ * each with the brain it last used: a switch there and back leaves a sign-in on
+ * the brain it knows, so it has nothing to be told.
  */
 export interface BrainSwitch {
   brainId: string;
   name: string;
-  fromName?: string; // the brain in use before, when it was known
+  fromName?: string; // the brain this sign-in last used, when it was known
   app: string; // the app the switch was made in (activity.ts ClientApp)
   at: number;
-  pending: string[];
 }
-const brainSwitches = new Map<string, BrainSwitch>();
+interface KnownBrain { id?: string; name?: string }
+interface StoredSwitch extends Omit<BrainSwitch, "fromName"> { pending: Record<string, KnownBrain> }
+const brainSwitches = new Map<string, StoredSwitch>();
 const sessions = new Map<string, AccessSession>(); // key: hashToken(access token)
 
 export const hashToken = (token: string) =>
@@ -186,12 +189,19 @@ export function initOAuthState(opts?: { dir?: string | null; key?: string | null
         if (typeof brainId === "string") brainChoices.set(userId, brainId);
       }
       for (const [userId, sw] of Object.entries<any>(raw.brainSwitches ?? {})) {
-        if (sw && typeof sw.brainId === "string" && typeof sw.name === "string" && typeof sw.at === "number" && Array.isArray(sw.pending)) {
-          brainSwitches.set(userId, {
-            brainId: sw.brainId, name: sw.name, app: typeof sw.app === "string" ? sw.app : "other", at: sw.at,
-            ...(typeof sw.fromName === "string" ? { fromName: sw.fromName } : {}),
-            pending: sw.pending.filter((k: unknown) => typeof k === "string"),
-          });
+        // `pending` was a list for the first hour this existed (21 Dec 2026). A
+        // record in that form does not say which brain each sign-in last used, so
+        // it is dropped: nobody is told about that switch.
+        if (sw && typeof sw.brainId === "string" && typeof sw.name === "string" && typeof sw.at === "number" &&
+            sw.pending && typeof sw.pending === "object" && !Array.isArray(sw.pending)) {
+          const pending: Record<string, KnownBrain> = {};
+          for (const [login, known] of Object.entries<any>(sw.pending)) {
+            pending[login] = {
+              ...(typeof known?.id === "string" ? { id: known.id } : {}),
+              ...(typeof known?.name === "string" ? { name: known.name } : {}),
+            };
+          }
+          brainSwitches.set(userId, { brainId: sw.brainId, name: sw.name, app: typeof sw.app === "string" ? sw.app : "other", at: sw.at, pending });
         }
       }
       let dropped = 0;
@@ -311,32 +321,47 @@ function loginKey(session: AccessSession): string | undefined {
 
 /**
  * The user switched brains from `session`: remember the choice, and that every
- * other live sign-in of this user has yet to be told.
+ * other live sign-in of this user has yet to be told. `fromId`/`fromName` are
+ * the brain in use until now. A sign-in that was still to be told about an
+ * earlier switch keeps the brain it last used; if this switch goes back to that
+ * brain, it has nothing to be told.
  */
-export function recordBrainSwitch(session: AccessSession, sw: Omit<BrainSwitch, "pending">): void {
+export function recordBrainSwitch(session: AccessSession, sw: Omit<BrainSwitch, "fromName"> & { fromId?: string; fromName?: string }): void {
   ensureLoaded();
   const me = loginKey(session);
   const now = Date.now();
-  const pending = new Set<string>();
+  const logins = new Set<string>();
   for (const g of grants.values()) {
-    if (g.userId === session.userId && !g.revoked && g.exp > now) pending.add(g.familyId);
+    if (g.userId === session.userId && !g.revoked && g.exp > now) logins.add(g.familyId);
   }
   for (const [hash, s] of sessions) {
-    if (s.userId === session.userId && !s.revoked && s.exp > now) pending.add(s.familyId ?? `at:${hash}`);
+    if (s.userId === session.userId && !s.revoked && s.exp > now) logins.add(s.familyId ?? `at:${hash}`);
   }
-  if (me) pending.delete(me);
+  if (me) logins.delete(me);
+  const earlier = brainSwitches.get(session.userId)?.pending ?? {};
+  const pending: Record<string, KnownBrain> = {};
+  for (const login of logins) {
+    const known: KnownBrain = earlier[login] ?? {
+      ...(sw.fromId ? { id: sw.fromId } : {}),
+      ...(sw.fromName ? { name: sw.fromName } : {}),
+    };
+    if (known.id && known.id === sw.brainId) continue; // back on the brain it last used
+    pending[login] = known;
+  }
   brainChoices.set(session.userId, sw.brainId);
-  brainSwitches.set(session.userId, { ...sw, pending: [...pending] });
+  brainSwitches.set(session.userId, { brainId: sw.brainId, name: sw.name, app: sw.app, at: sw.at, pending });
   persistNow();
 }
 
-/** The switch this sign-in has not been told about, if there is one. */
+/** The switch this sign-in has not been told about, if there is one; `fromName` is the brain it last used. */
 export function untoldBrainSwitch(session: AccessSession): BrainSwitch | undefined {
   ensureLoaded();
   const sw = brainSwitches.get(session.userId);
-  if (!sw || sw.pending.length === 0) return undefined;
+  if (!sw) return undefined;
   const key = loginKey(session);
-  return key && sw.pending.includes(key) ? sw : undefined;
+  const known = key ? sw.pending[key] : undefined;
+  if (!known) return undefined;
+  return { brainId: sw.brainId, name: sw.name, app: sw.app, at: sw.at, ...(known.name ? { fromName: known.name } : {}) };
 }
 
 /** This sign-in has now been told. */
@@ -344,8 +369,8 @@ export function toldBrainSwitch(session: AccessSession): void {
   ensureLoaded();
   const sw = brainSwitches.get(session.userId);
   const key = loginKey(session);
-  if (!sw || !key || !sw.pending.includes(key)) return;
-  sw.pending = sw.pending.filter((k) => k !== key);
+  if (!sw || !key || !(key in sw.pending)) return;
+  delete sw.pending[key];
   persistNow();
 }
 

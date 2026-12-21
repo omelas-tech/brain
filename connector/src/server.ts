@@ -799,6 +799,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
           const before = cloud.find((b) => b.id === previous);
           recordBrainSwitch(session, {
             brainId: target.id, name: target.name ?? "default", app: opts.app ?? "other", at: Date.now(),
+            ...(previous ? { fromId: previous } : {}),
             ...(before ? { fromName: before.name ?? "default" } : {}),
           });
         } else {

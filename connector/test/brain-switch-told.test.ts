@@ -31,7 +31,7 @@ try {
   const other = signIn("brain_bob", "fam_bob");
 
   assert.equal(untoldBrainSwitch(s(claude)), undefined, "nothing to tell before any switch");
-  recordBrainSwitch(s(cursor), { brainId: "home", name: "Home", fromName: "Work", app: "cursor", at: 1_000 });
+  recordBrainSwitch(s(cursor), { brainId: "home", name: "Home", fromId: "work", fromName: "Work", app: "cursor", at: 1_000 });
   assert.equal(getBrainChoice("brain_ann"), "home", "the switch is the choice");
   assert.equal(untoldBrainSwitch(s(cursor)), undefined, "the sign-in that switched is not told");
   assert.equal(untoldBrainSwitch(s(claude))?.name, "Home");
@@ -60,21 +60,40 @@ try {
   const late = signIn("brain_ann", "fam_late");
   assert.equal(untoldBrainSwitch(s(late)), undefined, "a sign-in made after the switch was never on the other brain");
   // The next switch starts over: everyone but its maker, the late sign-in included.
-  recordBrainSwitch(s(claude), { brainId: "work", name: "Work", fromName: "Home", app: "claude", at: 2_000 });
+  recordBrainSwitch(s(claude), { brainId: "work", name: "Work", fromId: "home", fromName: "Home", app: "claude", at: 2_000 });
   assert.equal(untoldBrainSwitch(s(claude)), undefined);
   assert.equal(untoldBrainSwitch(s(cursor))?.name, "Work");
   assert.equal(untoldBrainSwitch(s(late))?.app, "claude");
   console.log("  ④ a sign-in made after a switch is told nothing; the next switch is told to all but its maker");
 
+  // There and back. `dev` was never told about the first switch, and it last
+  // used Work: now the account is on Work again, so it has nothing to be told.
+  assert.equal(untoldBrainSwitch(s(dev)), undefined, "back on the brain it last used");
+  // On to a third brain without the others having called: each is told from the
+  // brain IT last used, which is not the same for all of them.
+  recordBrainSwitch(s(claude), { brainId: "fresh", name: "Fresh", fromId: "work", fromName: "Work", app: "claude", at: 3_000 });
+  assert.deepEqual([untoldBrainSwitch(s(cursor))?.fromName, untoldBrainSwitch(s(cursor))?.name], ["Home", "Fresh"], "cursor last used Home");
+  assert.deepEqual([untoldBrainSwitch(s(dev))?.fromName, untoldBrainSwitch(s(dev))?.name], ["Work", "Fresh"], "dev last used Work");
+  restart();
+  assert.equal(untoldBrainSwitch(s(cursor))?.fromName, "Home", "which brain each last used survives a restart");
+  // And back to Home: cursor is where it was; dev is not.
+  recordBrainSwitch(s(claude), { brainId: "home", name: "Home", fromId: "fresh", fromName: "Fresh", app: "claude", at: 4_000 });
+  assert.equal(untoldBrainSwitch(s(cursor)), undefined);
+  assert.equal(untoldBrainSwitch(s(dev))?.fromName, "Work");
+  assert.equal(untoldBrainSwitch(s(late)), undefined, "late signed in on Home and is back on it");
+  console.log("  ⑤ a switch there and back tells nothing to a sign-in that is on the brain it last used; otherwise it is told from that brain");
+
   // A state file written before this existed, or with a damaged entry, loads without it.
   const file = path.join(dir, "oauth-state.json");
   const raw = JSON.parse(fs.readFileSync(file, "utf8"));
-  raw.brainSwitches = { brain_ann: { brainId: 7, pending: "x" }, brain_bob: null };
+  assert.ok(untoldBrainSwitch(s(dev)), "something is still to be told before the file is damaged");
+  // The list form of the first hour: it cannot say which brain a sign-in last used.
+  raw.brainSwitches = { brain_ann: { brainId: "home", name: "Home", app: "claude", at: 4_000, fromName: "Fresh", pending: Object.keys(raw.brainSwitches.brain_ann.pending) }, brain_bob: null, brain_cy: { brainId: 7, pending: "x" } };
   fs.writeFileSync(file, JSON.stringify(raw));
   restart();
-  assert.equal(untoldBrainSwitch(s(cursor)), undefined);
-  assert.equal(getBrainChoice("brain_ann"), "work", "the choice itself is kept");
-  console.log("  ⑤ a damaged record is dropped; the choice is kept");
+  assert.equal(untoldBrainSwitch(s(dev)), undefined);
+  assert.equal(getBrainChoice("brain_ann"), "home", "the choice itself is kept");
+  console.log("  ⑥ a damaged record, or one in the first hour's list form, is dropped; the choice is kept");
 
   console.log("\n✅ BRAIN SWITCH TOLD: every other sign-in of the user is told once, across renewals and restarts.");
 } catch (e) {
