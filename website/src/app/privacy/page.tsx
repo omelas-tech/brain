@@ -72,6 +72,18 @@ export default function PrivacyPage() {
                 conversation.
               </li>
               <li>
+                <strong className="text-[var(--text-primary)]">Daily summary figures.</strong> Each
+                time a brain syncs, the server reads it and keeps one summary row per brain per
+                day: the number of memories, a health score and its parts, how many memories are
+                strong, fading or dormant, how many links and clusters there are, the counts by
+                memory kind, the names and levels of the topic areas the brain knows most about,
+                and when the brain last ran its sleep cycle and how many phases ran. These rows
+                hold no memory text. They are kept in our database, outside the encrypted brain
+                archive, and are deleted when you delete the brain or your account. They draw the
+                charts in your Brain Cloud panel. We also look at them across accounts, for
+                example to see how often sleep is run, when we decide what to build.
+              </li>
+              <li>
                 <strong className="text-[var(--text-primary)]">Encrypted at rest.</strong> Brains
                 in Brain Cloud are encrypted on disk with AES-256-GCM using a per-user key that is
                 wrapped by Google Cloud KMS (the key is hosted in the EU). The connector keeps your
