@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added
+- **A sleep cycle starts with a backup and leaves a record.** `brain sleep begin` copies the brain to `.local/sleep-backups/` (on this device only, newest three kept) before the agent changes anything, and `brain sleep end` writes `sleep-log.json` with a history of past runs. Both write an event to the audit log, which until now had no trace of a sleep. `brain sleep undo` puts the latest backup back and moves the current state aside; `brain sleep status` lists runs and backups. `/brain:sleep` calls them itself.
+
+### Fixed
+- **The docs no longer say sleep is automatic or idempotent.** Sleep runs only when asked, and a second run straight after the first changes strengths again. The pages now say so, and say that its effect on recall has not been measured.
+
 ### Changed
 - **Memories saved through the hosted connector name the app they came from.** A memory saved from ChatGPT, Claude, Cursor, Codex, Gemini, Antigravity or Pi now records that app as its agent, where it used to record `unknown`. `brain memorize` accepts an `agent` name in its input for this; `BRAIN_AGENT` still wins when it is set. Memories saved before this keep the label they have.
 

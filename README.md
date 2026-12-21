@@ -116,6 +116,7 @@ Some command-line commands are used directly:
 | `brain cloud sync` | Merge `~/.brain/` and Brain Cloud, memory by memory, in both directions. |
 | `brain cloud auto on` | Do that automatically in the background from now on. Off by default. |
 | `brain review` | List duplicates, likely replaced memories, summaries built on a replaced memory, faded memories and signature problems. Changes nothing. |
+| `brain sleep begin\|end\|undo\|status` | The record around a sleep cycle: a backup before it, a log entry and audit event after it, and `undo` to put the backup back. |
 | `brain keys` | Show this machine's signing key and manage trusted signers. |
 | `brain episodes` | Ingest, search and read past Claude Code and Codex sessions. They stay on this machine. |
 | `brain port` | Export memories to, or import them from, another memory system. |

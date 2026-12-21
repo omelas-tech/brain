@@ -26,10 +26,16 @@ Sleep performs an integrity sweep plus nine phases, mimicking real neuroscience:
 8. **REM Dreaming** — Discover creative cross-domain associations via analogical reasoning
 9. **Expertise Detection** — Identify dense knowledge areas and generate expertise profiles
 
-## Before you start: hold automatic sync
+## Before you start: hold automatic sync, then back up
 
 Run `brain cloud auto pause --for 60m`, so a half-finished reorganization is never uploaded to
 other devices. It does nothing when automatic sync is off.
+
+Then run `brain sleep begin` (add `--scope <path>` when the cycle is scoped). It copies the whole
+brain to `~/.brain/.local/sleep-backups/<timestamp>/`, which stays on this device, and writes a
+`sleep_begin` event to the audit log. Do not start Phase 0 until it has succeeded: it is the only
+way back if a merge or an archive in this cycle turns out wrong. Tell the user the backup name it
+returns. Do not make a backup of your own anywhere else in `~/.brain/`: that copy would sync.
 
 ## Phase 0: Integrity Sweep (Poisoning Forensics)
 
@@ -640,4 +646,5 @@ After all phases complete, present a comprehensive sleep report:
 9. **Salience protection** — never auto-prune memories with salience >= 0.7.
 10. **Edge shape** — `associations.json` edges are a nested map, `edges[<src_id>][<dst_id>] = {weight, co_retrievals, last_activated, origin}`, written in both directions. Never write flat `"a::b"` keys (the reader folds them in, but they are a sign of hand-rolled writes).
 11. **Folder and project hygiene** — in Phase 5, merge synonym folders (e.g. `tools/` vs `tooling/`, `workflow/` vs `workflows/`, `patterns/` vs `engineering/patterns/`) and keep one `encoding_context.project` slug per project (no display names, no aliases).
-12. **Record the run** — as the very last step, write `~/.brain/sleep-log.json` as `{"last_sleep": "<ISO now>", "phases_run": [...]}`. `brain session-start` reads it to decide when to report `sleep_due`; without it, sleep looks overdue forever. Then run `brain cloud auto resume`, also when the user stops the cycle early.
+12. **Record the run** — as the very last step, run `brain sleep end --phases <comma-separated list of the phases you ran, e.g. 0-integrity,1-replay,2-homeostasis-skipped>`. It writes `~/.brain/sleep-log.json` and a `sleep_end` event to the audit log; do not write the file by hand. `brain session-start` reads it to decide when to report `sleep_due`; without it, sleep looks overdue forever. Then run `brain cloud auto resume`, also when the user stops the cycle early.
+13. **Undo** — if the user wants the cycle reversed, run `brain sleep undo` to show what would be restored, and `brain sleep undo --yes` only after they confirm. It puts the backup from `brain sleep begin` back and moves the current state aside under `.local/sleep-backups/`. Memories stored after the backup was taken are in that moved-aside copy, not in the restored brain: say so before they confirm.

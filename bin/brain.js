@@ -47,6 +47,7 @@ const DELEGATED = {
   keys: 'keys.js',
   episodes: 'episodes.js',
   review: 'review.js',
+  sleep: 'sleep.js',
 };
 
 // install.js finds its positional subcommand from process.argv itself, so it is
@@ -95,6 +96,9 @@ Trust
   audit --erase <id>          Strip an erased memory from audit.log (deep forget)
   review                      Maintenance proposals: duplicates, likely supersessions,
                               faded memories, signature problems (changes nothing)
+  sleep <begin|end|undo|status>
+                              The record around a sleep cycle: a backup before it, a log
+                              entry and audit event after it, and \`undo\` to put the backup back
   keys <show|list|trust|untrust|status|sign-existing>
                               Signed provenance: this writer's key, trusted signers
 

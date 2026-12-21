@@ -50,6 +50,24 @@ Lists maintenance proposals: duplicate memories, likely supersessions, `stale_de
 brain review
 ```
 
+## sleep
+
+The record around a [sleep cycle](/docs/commands/sleep/). It does not run the cycle: the agent does that from `/brain:sleep`, which calls these itself.
+
+```bash
+brain sleep begin [--scope <path>]
+brain sleep end [--phases a,b,c]
+brain sleep undo [--backup <name>] [--yes]
+brain sleep status
+```
+
+| Command | Description |
+|---|---|
+| `begin` | Copies the brain to `.local/sleep-backups/<timestamp>/` and writes a `sleep_begin` event to the audit log. The backup stays on this device; the newest three are kept. |
+| `end` | Writes `sleep-log.json` (`last_sleep`, the phases, and a history of runs) and a `sleep_end` event. |
+| `undo` | Without `--yes`, shows which backup would be restored and how many memories it holds. With `--yes`, puts it back, moves the current state aside under `.local/sleep-backups/`, and holds automatic sync until you run a sync. Memories stored after the backup are in the moved-aside copy, not in the restored brain. |
+| `status` | Past runs, backups on this device, and a cycle that began and has not ended. |
+
 ## audit
 
 Scans the audit log, the index and the associations for anomalous writes: write bursts, co-tagged low-trust cliques and quietly reinforced low-trust memories. It also reports `content_drift`, memories whose bytes no longer match the baseline taken when they were written. The [sleep cycle](/docs/commands/sleep/) runs it as Phase 0. See [Provenance & Trust](/docs/concepts/provenance-trust/#detection-brain-audit).

@@ -171,14 +171,14 @@ Phase 9/9: Expertise Detection
   • DevOps: Awareness (0.35)
   Added 8 memories to review queue.
 
-✅ Sleep complete. Brain health improved.
+✅ Sleep complete.
    Active: 38 memories (was 42)
    Archived: 9 (was 5)
    New: 2 (1 crystallized, 1 dream insight)
 ```
 
 <Callout type="tip">
-  Run `/brain:sleep` about once a week for optimal brain health. Sleep never runs by itself: session start tells you when it is due. It is safe to run more frequently — the phases are idempotent and adaptive.
+  Sleep never runs by itself: session start tells you when it is due. Each run starts with a backup (`brain sleep begin`) that `brain sleep undo` can put back. Running it again straight away is not a no-op: homeostasis and consolidation change strengths on every run.
 </Callout>
 
 <Callout type="info">

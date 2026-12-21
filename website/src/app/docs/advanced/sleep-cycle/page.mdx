@@ -225,12 +225,12 @@ Archived memories remain searchable as a fallback during recall.
 
 ## Recording the Run
 
-As its last step, sleep writes `~/.brain/sleep-log.json` with the time it ran and the phases it ran. `brain session-start` reads that file and reports `sleep_due` when 7 days have passed since the last sleep and at least 10 memories were written since, or when 40 were written at any age.
+Before the first phase, the agent runs `brain sleep begin`, which copies the brain to `~/.brain/.local/sleep-backups/` (kept on this device, newest three) and writes a `sleep_begin` event to the audit log. As its last step it runs `brain sleep end`, which writes `~/.brain/sleep-log.json` with the time and the phases that ran, keeps a history of past runs there, and writes a `sleep_end` event. `brain sleep undo` puts the latest backup back. `brain session-start` reads that file and reports `sleep_due` when 7 days have passed since the last sleep and at least 10 memories were written since, or when 40 were written at any age.
 
 <Callout type="tip">
-  Run `/brain:sleep` about once a week for optimal brain health. You can also target specific areas with a scope argument — for example, `/brain:sleep professional/skills` runs the phases only on your skills subtree.
+  Sleep never runs by itself: session start tells you when it is due. You can also target specific areas with a scope argument — for example, `/brain:sleep professional/skills` runs the phases only on your skills subtree.
 </Callout>
 
 <Callout type="info">
-  Each phase is idempotent — running sleep multiple times in a row is safe and will not cause unintended side effects. Subsequent runs will simply find fewer items to process.
+  Sleep is not idempotent. Homeostasis scales strengths down again on every run while the average stays above 0.5, and each consolidation raises the strength of the merged memory. A second run straight after the first mostly finds less to do, but it is not a no-op. The effect of sleep on recall quality has not been measured yet.
 </Callout>

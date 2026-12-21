@@ -166,7 +166,7 @@ An append-only record of every write, used by `brain audit` and for tracing a me
 
 ### sleep-log.json
 
-Written as the last step of a sleep cycle: `last_sleep` and the phases that ran. `brain session-start` reads it to decide when to report `sleep_due`.
+Written by `brain sleep end` as the last step of a sleep cycle: `last_sleep`, the phases that ran, and `runs`, a history of past cycles (up to 50). The backup each cycle starts with is in `.local/sleep-backups/`, which stays on this device. `brain session-start` reads it to decide when to report `sleep_due`.
 
 ## Category Directories
 
