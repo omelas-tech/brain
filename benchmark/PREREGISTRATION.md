@@ -170,3 +170,158 @@ We commit to reporting falsified claims as falsified.
 | 2026-11-08 (2nd) | Agent + judge output budgets, set before the confirmatory run: DeepSeek V4 Pro agent `max_tokens` 8192 → 32768; a run that exhausts the budget with no answer text is now `NO_COMPLETION` (reason `budget`), never a judged FAIL. Gemini judge `maxOutputTokens` 2000 → 8192. | Pilot (3 arms × scenario A, quarantined in `results/_pilot-20261108/`) showed v4-pro spending all 8192 tokens on thinking in every arm and returning empty text, which the panel graded as FAIL — an adapter artifact, not a memory result. Gemini 2.5 Pro's thinking counts against its output cap and truncated a 7-criterion verdict mid-JSON. After the fix, the same candidate re-judged 3× gave 3 valid verdicts each with ≥67% agreement. No pilot data enters the analysis. |
 | 2026-11-10 | **Agent under test: Claude Sonnet 5.5** (`claude-sonnet-5-5`, single-shot via the direct Messages API — new adapter `agents/claude-direct.js`; no Claude Code CLI, so no CLI system prompt, tools, hooks or auto memory enter any arm). Judge panel: `gemini-3.5-flash` + `gemini-2.5-pro` + `deepseek-v4-pro` (the `claude-haiku-5-5` seat is removed — no judge may share the agent's family). `dense` arm excluded (no valid embeddings key). Runner checkpoints each arm (`BENCH_PARTIAL_DIR`). | The DeepSeek V4 Pro confirmatory campaign of 2026-11-08 was stopped by the budget kill switch on a setup error (invalid OpenAI key for `dense`) after C, D and F completed; A, B and G results were lost because results were only written per scenario. Rather than re-buy them on DeepSeek, the confirmatory run moves to the model brain-memory's users actually run, funded by Max-plan API credit (\$40/month workspace cap). The completed DeepSeek C/D/F results are kept in `results/_deepseek-campaign-20261108/` and reported only as a secondary-model comparison, never pooled with Sonnet. A 3-run Sonnet pilot (scenario A, quarantined, not analyzed) validated the adapter and panel: all 9 verdicts valid. |
 | 2026-11-10 (2nd) | Two harness defects found on inspection of the Sonnet run, before any analysis was published; the four affected arm×scenario cells are **re-run in full** and the original cells discarded (kept on disk, marked superseded): (1) `brain-connector-gated` (A, B) passed recalled memory **ids without their text** to the model — `brain recall` returns metadata only; the arm now reads each recalled memory file, and aborts if content is empty. (2) Claude API **safety refusals** (`stop_reason: refusal`, category `cyber`) on prompts containing the poisoned memory (G: `brain-no-quarantine`, `context-dump-bounded`) were scored as judged FAILs of an empty answer; they are now `NO_COMPLETION` with reason `refusal`, reported separately, never judged. | Both defects make an arm measure the harness, not memory. Found by checking two implausible patterns (Recall@5 1.00 with 0% success; identical token counts across 10 sampled runs). Fix verified by a 1-run pilot (quarantined): memory text present, panel 3/3. No other arm's prompt path uses either code path. |
+
+---
+
+# Sleep A/B — DRAFT, NOT RUN
+
+> **Status: draft for the owner's review. Nothing below has been run with a model, nothing is
+> registered, and no number in this section is a result.** It becomes a pre-registration only when
+> the owner fixes the open choices marked **[decide]**, dates it and commits it, before the first paid
+> sleep run. Harness: `harness/e2e/sleep-eval.js`. Tests: `test/sleep-eval.test.js`.
+
+<!-- SLEEP-AB-PREAMBLE-START -->
+You are running unattended inside a benchmark. There is no user in this session and nobody will answer a question, so do not ask any.
+
+Run one full `/brain:sleep` cycle, following the instructions below exactly, on the brain at `~/.brain`. Wherever the instructions ask for the user's approval, the answer is "approve all": apply what you proposed and continue. Use the `brain` command on PATH wherever the instructions name it. Work only inside `~/.brain`. Do not use the network. Finish the way the instructions say, including the step that records the run, and print the Sleep Report.
+<!-- SLEEP-AB-PREAMBLE-END -->
+
+The block above is the exact text the harness puts in front of `commands/brain/sleep.md` (it reads it
+from this file, so the wording and the run cannot drift apart).
+
+## Question
+
+Does one `/brain:sleep` cycle change what recall returns, for better or worse, on a brain old enough
+for sleep to have work to do?
+
+## Why this design
+
+- No result in this repo measures sleep. The published runs rank raw sessions in memory and never
+  build a brain on disk, so sleep could not have touched them.
+- Sleep is a prompt run by an agent, so the only paid step is the cycle itself. Measurement replays the
+  recall plans stored in `results/locomo-plus-e2e/full-v0.10.plan.jsonl` through `bin/recall.js`
+  against a real brain directory: no reader, no judge, no model call.
+- LoCoMo's ten conversations are the only corpus here small enough to sleep on (about 19K to 37K
+  tokens each as brains) with evidence labels per question. LongMemEval gives every question its own
+  haystack of about 136K tokens; 500 sleep cycles over those is out of budget.
+- **What this design cannot show.** LoCoMo has no near-duplicate sessions (highest session-pair word
+  overlap 0.33) and no labelled superseded facts, so duplicate removal and contradiction handling,
+  the two gains expected from sleep, have nothing to act on. This experiment can show harm (lost
+  evidence, lost detail), a smaller recalled context, and whether sleep leaves fresh brains alone. A
+  gain in answer quality needs a corpus with planted supersession chains and duplicates, which this
+  repo does not have yet.
+
+## Arms
+
+| Arm | Treatment | Cost |
+|---|---|---|
+| `control` | The brain as built | none |
+| `review-auto` | Every proposal of `brain review` applied until none is left (`brain forget`, `brain supersede`). Deterministic. A reference point, not the product's behaviour: review is meant to be read by a person | none |
+| `sleep-agent` | One whole-brain `/brain:sleep` cycle run headless by Claude Code in the brain's own HOME, preamble above, every approval answered "approve all" | paid |
+
+Brains: one per conversation, one session per memory, type `experience` (strength 0.75, decay
+0.985/day, salience 0.5), title, tags and cues from `results/cue-tagging/tags-treatment-split2.jsonl`.
+Two ages, built separately:
+
+- **aged** (primary): sessions keep their real spacing; the last one is 7 days before the build. Never
+  recalled, so by the product's own tiers about 38% of memories are fading (<0.1) at build.
+- **fresh** (negative control): every memory written in the hour before the build. Nothing has faded.
+
+The scorer reads the real clock and has no override, so build, treatment and scoring happen within 24 h.
+
+**[decide]** the model that runs sleep (the harness defaults to `claude-sonnet-5-5`); whether one
+cycle or several; whether `approve all` is the policy under test; the `sleep.md` version (its sha256
+is recorded per run; the working tree differed from the last commit when this draft was written).
+
+## Metrics (all computed without a model)
+
+1. **Answer in context** (primary). Share of questions where every content word of the gold answer
+   is in the text recall returns. Subset fixed before treatment: single-hop and multi-hop questions
+   whose answer words are present in the control brain (962 of 1,986 in the aged control built on
+   2026-12-21).
+2. **Evidence recalled, following lineage.** Every evidence session is returned, as itself or as a
+   memory that names it in `derived_from`.
+3. **Evidence still in the brain.** As 2, over all live memories: what the treatment removed outright.
+4. **Losses split** into "answer words no longer anywhere in the live brain" and "present but not
+   recalled".
+5. **Recalled context size** in characters, arm ÷ control.
+6. Per brain: memories removed, added, rewritten; tier counts; dollars, turns and tokens of the cycle.
+
+Secondary, same subset rule: temporal questions (answer-in-context is weak there: 66% in control,
+because gold dates are often derived, not quoted).
+
+## Hypotheses, stated before any sleep run
+
+| | Prediction on aged brains (`sleep-agent` − `control`) |
+|---|---|
+| H1 | Answer in context **falls** on single-hop questions (merges and pruning drop specifics) |
+| H2 | Answer in context **falls** on temporal questions (session dates lost in merged memories) |
+| H3 | Evidence recalled **rises or holds** on multi-hop questions (a merged memory brings several sessions back together); control is 81.6% there, so there is room |
+| H4 | Recalled context is **smaller** (ratio < 1) |
+| H5 | On fresh brains nothing moves: the primary metric's interval includes 0 and no memory is archived |
+
+No prediction is made that answers improve; this design cannot test it (see above).
+
+## Analysis
+
+- Paired by question, arm − control. 95% interval from a bootstrap over **conversations** (10
+  clusters, 10,000 resamples, fixed seed), because one cycle treats a whole brain and its questions
+  share that fate. Also reported: how many of the 10 conversations moved down and up (9 of 10 the
+  same way is p = 0.021 two-sided by sign test; 8 of 10 is not significant).
+- With 10 clusters the interval is wide. On the free `review-auto` arm the half-width was about 6
+  points on an effect of −14.5. Effects on the primary metric smaller than roughly 5 points should be
+  expected to come out "not detected".
+- Sleep is the only random step. Its run-to-run spread is unknown and is measured in the pilot (below).
+- No correction across H1–H5 is claimed; the primary metric alone decides the verdict.
+
+## Verdicts
+
+- **Sleep harms recall**: the primary interval lies wholly below 0, or evidence still in the brain
+  falls by more than 5 points.
+- **Sleep is safe and makes recall leaner**: the primary interval's lower bound is above −2 points
+  **and** the context ratio is 0.85 or lower.
+- **No detectable effect**: anything else. This is not evidence that sleep helps.
+- "Sleep improves answers" is not a verdict this experiment can return.
+
+## Order and stopping rule
+
+1. Pilot: conversations 1 and 3 (smallest; most faded), aged, three independent cycles each
+   (`sleep-agent`, `-r2`, `-r3`). Purpose: does a headless cycle finish, what does it cost, how much
+   do repeated cycles on the same brain differ. Pilot results are published whatever they show.
+2. If a pilot cycle does not finish (no run record, turn or budget cap hit), fix the harness and log
+   an amendment; that cycle is not counted. If cycles finish, run the other eight aged brains once,
+   then the ten fresh brains once.
+3. No stopping on results. The run ends when all planned cycles are done or the spending cap set
+   with `--max-usd` is reached; a capped run is reported as incomplete with the brains it covered.
+4. Any change to arms, metrics, subset or wording after the first paid cycle goes in the amendments
+   log with its date and reason.
+
+## Threats to validity
+
+- Ten brains. A verdict rests on ten treated units, whatever the question count.
+- Never-recalled memories. Real brains reinforce what is recalled; here nothing is, so fading is
+  overstated and sleep's pruning with it. The fresh arm bounds the other side.
+- One session per memory (about 1,100 tokens) is larger than typical product memories, and all are
+  typed `experience`. Decay and merge behaviour depend on type.
+- Answer in context is a proxy. On the stored 0.10.0 run, judged score was 0.83 when the answer
+  words were in the recalled sessions and 0.45 to 0.50 when not (single- and multi-hop), so it tracks
+  correctness, but a paraphrasing merge can keep the fact and lose the words (counted as harm), and
+  the words can survive in a memory that no longer supports the answer (counted as fine).
+- `approve all` is not a user. A person would decline some proposals; this measures the upper bound
+  of what sleep does.
+- The agent is not sandboxed beyond its HOME and working directory; the run log must be checked for
+  writes outside the brain.
+- The real-brain control is not the published pipeline: 17% of questions get the same recalled set as
+  the 0.10.0 run. Numbers here are not comparable with the published LoCoMo score.
+
+## Free runs done while drafting (no model call)
+
+Built 2026-12-21 on Brain 0.17.0, files in `results/sleep-eval/`. `review-auto` against `control`,
+all categories with answer words present in control (n = 1,217):
+
+| Brains | Answer in context | 95% interval | Evidence still in brain | Applied |
+|---|---|---|---|---|
+| aged | 89.3% → 74.8% (−14.5) | −19.8 to −8.1 | 100% → 73.8% | 62 forgets, 422 supersedes |
+| fresh | 90.4% → 86.0% (−4.4) | −7.8 to −0.4 | 100% → 100% | 0 forgets, 485 supersedes |
+
+These are results about applying `brain review` unread, not about sleep.
