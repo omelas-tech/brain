@@ -1,0 +1,10 @@
+{"conv":"0","at":"2026-12-21T09:36:38.701Z","applied":{"forget":0,"supersede":26,"failed":0,"rounds":2},"diff":{"removed":0,"added":0,"rewritten":0,"restrengthened":0}}
+{"conv":"1","at":"2026-12-21T09:36:39.807Z","applied":{"forget":3,"supersede":22,"failed":0,"rounds":1},"diff":{"removed":3,"added":0,"rewritten":0,"restrengthened":0}}
+{"conv":"2","at":"2026-12-21T09:36:40.125Z","applied":{"forget":6,"supersede":0,"failed":0,"rounds":1},"diff":{"removed":6,"added":0,"rewritten":0,"restrengthened":0}}
+{"conv":"3","at":"2026-12-21T09:36:40.860Z","applied":{"forget":12,"supersede":4,"failed":0,"rounds":2},"diff":{"removed":12,"added":0,"rewritten":0,"restrengthened":0}}
+{"conv":"4","at":"2026-12-21T09:36:41.036Z","applied":{"forget":3,"supersede":0,"failed":0,"rounds":1},"diff":{"removed":3,"added":0,"rewritten":0,"restrengthened":0}}
+{"conv":"5","at":"2026-12-21T09:36:41.379Z","applied":{"forget":7,"supersede":0,"failed":0,"rounds":1},"diff":{"removed":7,"added":0,"rewritten":0,"restrengthened":0}}
+{"conv":"6","at":"2026-12-21T09:36:41.895Z","applied":{"forget":11,"supersede":0,"failed":0,"rounds":1},"diff":{"removed":11,"added":0,"rewritten":0,"restrengthened":0}}
+{"conv":"7","at":"2026-12-21T09:36:42.580Z","applied":{"forget":11,"supersede":4,"failed":0,"rounds":2},"diff":{"removed":11,"added":0,"rewritten":0,"restrengthened":0}}
+{"conv":"8","at":"2026-12-21T09:36:42.756Z","applied":{"forget":3,"supersede":0,"failed":0,"rounds":1},"diff":{"removed":3,"added":0,"rewritten":0,"restrengthened":0}}
+{"conv":"9","at":"2026-12-21T09:36:43.091Z","applied":{"forget":6,"supersede":0,"failed":0,"rounds":1},"diff":{"removed":6,"added":0,"rewritten":0,"restrengthened":0}}

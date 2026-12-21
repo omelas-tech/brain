@@ -325,3 +325,18 @@ all categories with answer words present in control (n = 1,217):
 | fresh | 90.4% → 86.0% (−4.4) | −7.8 to −0.4 | 100% → 100% | 0 forgets, 485 supersedes |
 
 These are results about applying `brain review` unread, not about sleep.
+
+`review-auto-r3` is the same arm after `brain review` changed how it picks likely replacements (a
+shared tag and at least a quarter of the words in common, common words left out; it was same project,
+same type and two shared tags). Scored 2026-12-21, later the same day; control moved slightly because
+strength depends on the date:
+
+| Brains | Answer in context | 95% interval | Evidence still in brain | Applied |
+|---|---|---|---|---|
+| aged | 89.3% → 74.9% (−14.5) | −20.3 to −8.9 | 100% → 73.8% | 62 forgets, 56 supersedes |
+| fresh | 90.2% → 91.1% (+0.9) | 0.0 to +2.6 | 100% → 100% | 0 forgets, 48 supersedes |
+
+The 48 supersedes on fresh brains come from the two conversations with fewer than 20 memories, where
+common words are not left out. The loss on aged brains is from the 62 forgets of faded memories.
+The word floor and the common-word share were chosen with these brains and one real brain in view,
+so this is not an independent test of them.
