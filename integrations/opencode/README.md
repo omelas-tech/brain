@@ -92,7 +92,8 @@ it, so the notes do not show in your own message in the session.
 Tested with OpenCode 2.6.6 and 1.19.6, with a stand-in for the `brain`
 command and for the model: in a real `opencode run` the session block and
 the notes for the message reached the model, from a copied file and from the
-package. The package was loaded from its unpacked folder for this.
+package installed from npm (`opencode plugin add` on OpenCode 2, the
+`plugin` list on OpenCode 1).
 
 ## 3. Hosted connector instead
 
