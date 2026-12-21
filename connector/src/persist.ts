@@ -92,6 +92,22 @@ const grants = new Map<string, RefreshGrant>(); // key: hashToken(refresh token)
 // Which Brain Cloud brain each user chose to serve (brain_use). Absent → the
 // account's oldest brain. Keyed by brain user id; survives restarts like a login.
 const brainChoices = new Map<string, string>();
+
+/**
+ * The last switch of a user's brain (brain_use), and which of the user's other
+ * sign-ins have not been told yet. The choice is the account's, so a switch in
+ * one app moves the others: each of them says so once, and holds its first
+ * write (server.ts). `pending` holds sign-ins that existed at the switch.
+ */
+export interface BrainSwitch {
+  brainId: string;
+  name: string;
+  fromName?: string; // the brain in use before, when it was known
+  app: string; // the app the switch was made in (activity.ts ClientApp)
+  at: number;
+  pending: string[];
+}
+const brainSwitches = new Map<string, BrainSwitch>();
 const sessions = new Map<string, AccessSession>(); // key: hashToken(access token)
 
 export const hashToken = (token: string) =>
@@ -151,6 +167,7 @@ export function initOAuthState(opts?: { dir?: string | null; key?: string | null
   clients.clear();
   grants.clear();
   brainChoices.clear();
+  brainSwitches.clear();
   sessions.clear();
   ended.clear();
   loaded = true;
@@ -167,6 +184,15 @@ export function initOAuthState(opts?: { dir?: string | null; key?: string | null
       for (const [id, c] of Object.entries(raw.clients ?? {})) clients.set(id, c as RegisteredClient);
       for (const [userId, brainId] of Object.entries(raw.brainChoices ?? {})) {
         if (typeof brainId === "string") brainChoices.set(userId, brainId);
+      }
+      for (const [userId, sw] of Object.entries<any>(raw.brainSwitches ?? {})) {
+        if (sw && typeof sw.brainId === "string" && typeof sw.name === "string" && typeof sw.at === "number" && Array.isArray(sw.pending)) {
+          brainSwitches.set(userId, {
+            brainId: sw.brainId, name: sw.name, app: typeof sw.app === "string" ? sw.app : "other", at: sw.at,
+            ...(typeof sw.fromName === "string" ? { fromName: sw.fromName } : {}),
+            pending: sw.pending.filter((k: unknown) => typeof k === "string"),
+          });
+        }
       }
       let dropped = 0;
       for (const [hash, g] of Object.entries<any>(raw.grants ?? {})) {
@@ -225,6 +251,7 @@ function persistNow(): void {
         }),
       ),
       brainChoices: Object.fromEntries(brainChoices),
+      brainSwitches: Object.fromEntries(brainSwitches),
       sessions: Object.fromEntries(
         [...sessions].map(([hash, a]) => {
           const { idToken, ...rest } = a;
@@ -272,6 +299,53 @@ export function setBrainChoice(userId: string, brainId: string | undefined): voi
   ensureLoaded();
   if (brainId) brainChoices.set(userId, brainId);
   else brainChoices.delete(userId);
+  persistNow();
+}
+
+/** One sign-in, across its token renewals. A token from no sign-in (dev, tests) stands for itself. */
+function loginKey(session: AccessSession): string | undefined {
+  if (session.familyId) return session.familyId;
+  for (const [hash, s] of sessions) if (s === session) return `at:${hash}`;
+  return undefined;
+}
+
+/**
+ * The user switched brains from `session`: remember the choice, and that every
+ * other live sign-in of this user has yet to be told.
+ */
+export function recordBrainSwitch(session: AccessSession, sw: Omit<BrainSwitch, "pending">): void {
+  ensureLoaded();
+  const me = loginKey(session);
+  const now = Date.now();
+  const pending = new Set<string>();
+  for (const g of grants.values()) {
+    if (g.userId === session.userId && !g.revoked && g.exp > now) pending.add(g.familyId);
+  }
+  for (const [hash, s] of sessions) {
+    if (s.userId === session.userId && !s.revoked && s.exp > now) pending.add(s.familyId ?? `at:${hash}`);
+  }
+  if (me) pending.delete(me);
+  brainChoices.set(session.userId, sw.brainId);
+  brainSwitches.set(session.userId, { ...sw, pending: [...pending] });
+  persistNow();
+}
+
+/** The switch this sign-in has not been told about, if there is one. */
+export function untoldBrainSwitch(session: AccessSession): BrainSwitch | undefined {
+  ensureLoaded();
+  const sw = brainSwitches.get(session.userId);
+  if (!sw || sw.pending.length === 0) return undefined;
+  const key = loginKey(session);
+  return key && sw.pending.includes(key) ? sw : undefined;
+}
+
+/** This sign-in has now been told. */
+export function toldBrainSwitch(session: AccessSession): void {
+  ensureLoaded();
+  const sw = brainSwitches.get(session.userId);
+  const key = loginKey(session);
+  if (!sw || !key || !sw.pending.includes(key)) return;
+  sw.pending = sw.pending.filter((k) => k !== key);
   persistNow();
 }
 

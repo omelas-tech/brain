@@ -26,7 +26,7 @@ import {
   type Session,
 } from "./auth.js";
 import { registerOAuthRoutes, mcpResource, sweepExpired } from "./oauth.js";
-import { getClient, initOAuthState, setBrainChoice } from "./persist.js";
+import { getClient, initOAuthState, recordBrainSwitch, setBrainChoice, toldBrainSwitch, untoldBrainSwitch, type BrainSwitch } from "./persist.js";
 import { activeProvider, providerProblem } from "./identity.js";
 import {
   ensureUserBrain, syncBack, purgeBrain, startBrainReaper,
@@ -121,6 +121,51 @@ function scopeError(tool: string): ReturnType<typeof memoryResult> & { isError: 
     ),
     isError: true,
   };
+}
+
+// ---- A switch made in another app ----------------------------------------------
+//
+// The brain in use is the account's choice, not the app's: brain_use in one app
+// moves every other app of that user. An open conversation there was reading and
+// writing another brain a moment ago. So the first call from each other sign-in
+// after a switch says what happened, and if that call writes, it is held: the
+// user decides which brain it goes to. Said once per sign-in and switch.
+const APP_NAMES: Record<string, string> = {
+  chatgpt: "ChatGPT", codex: "Codex", claude: "Claude", "claude-code": "Claude Code", gemini: "Gemini",
+  cursor: "Cursor", antigravity: "Antigravity", pi: "Pi",
+};
+function ago(ms: number): string {
+  const min = Math.floor(ms / 60_000);
+  if (min < 1) return "less than a minute ago";
+  if (min < 60) return `${min} minute${min === 1 ? "" : "s"} ago`;
+  const h = Math.floor(min / 60);
+  if (h < 48) return `${h} hour${h === 1 ? "" : "s"} ago`;
+  return `${Math.floor(h / 24)} days ago`;
+}
+function switchFacts(sw: BrainSwitch, now = Date.now()): string {
+  const where = APP_NAMES[sw.app] ? `in ${APP_NAMES[sw.app]}` : "in another app";
+  return `This account was switched ${sw.fromName ? `from "${sw.fromName}" ` : ""}to "${sw.name}" ${where} ${ago(now - sw.at)}. ` +
+    `The brain in use is the account's, so every connected app follows a switch.`;
+}
+const switchBack = (sw: BrainSwitch) =>
+  sw.fromName ? `brain_use "${sw.fromName}" switches back, for every app.` : `brain_use switches to another brain, for every app.`;
+/** For a call that would write: nothing is done, and the user chooses. Statements only (the Gemini profile allows no instructions in results). */
+function switchHeldText(sw: BrainSwitch, gemini: boolean): string {
+  return `Nothing was changed: the brain in use is not the one this app last used. ${switchFacts(sw)} ` +
+    `This call would have gone to "${sw.name}". The same call again goes there. ` +
+    (sw.fromName ? `brain_use "${sw.fromName}" first switches back, for every app.` : `brain_use first switches to another brain, for every app.`) +
+    (gemini ? "" : ` Ask the user which brain they want before repeating the call.`);
+}
+/** For a call that only reads: it is answered from the brain now in use, and says so. */
+function switchNoteText(sw: BrainSwitch, gemini: boolean): string {
+  return `Note: the brain in use changed since this app last used Brain. ${switchFacts(sw)} ` +
+    `This reply comes from "${sw.name}". ${switchBack(sw)}` +
+    (gemini ? "" : ` Tell the user in one line.`);
+}
+
+/** A write that waited for a switch made in another app: held, like one that arrived after it. */
+class HeldForSwitch extends Error {
+  constructor(readonly sw: BrainSwitch) { super("held: the brain in use was switched from another app"); }
 }
 
 type SyncResult = { pushed: boolean; error?: string; conflict?: boolean; retryInMs?: number; deferredMs?: number };
@@ -460,6 +505,43 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
   if (opts.team) registerTeamTools(server, session, opts.team, input);
   if (opts.team?.only) return server;
 
+  // The personal tools say when the brain was switched from another app (above).
+  {
+    const gemini = session.profile === "gemini";
+    const register = server.registerTool.bind(server) as (...args: unknown[]) => RegisteredTool;
+    server.registerTool = ((name: string, config: any, handler: (...args: any[]) => unknown) => {
+      if (name === "brain_use") return register(name, config, handler); // it is the answer to the question
+      const writes = config?.annotations?.readOnlyHint !== true;
+      const held = (sw: BrainSwitch) => {
+        toldBrainSwitch(session);
+        return refusedBecause({ ...memoryResult(switchHeldText(sw, gemini)), isError: true as const }, "brain-switched");
+      };
+      return register(name, config, async (...args: any[]) => {
+        const sw = untoldBrainSwitch(session);
+        if (!sw) {
+          try { return await handler(...args); }
+          catch (e) { if (e instanceof HeldForSwitch) return held(e.sw); throw e; }
+        }
+        if (writes && hasScope(session, "brain.write")) return held(sw);
+        const result: any = await handler(...args);
+        // Only when the reply did come from that brain (a failed load answers from none).
+        if (Array.isArray(result?.content) && pulledBrainId(session.brainDir) === sw.brainId) {
+          toldBrainSwitch(session);
+          const note = switchNoteText(sw, gemini);
+          // Added to the result in place: the outcome log knows a result by the object.
+          result.content.push({ type: "text", text: note });
+          if (result.structuredContent && typeof result.structuredContent === "object") {
+            result.structuredContent.brain_switched = {
+              to: sw.name, ...(sw.fromName ? { from: sw.fromName } : {}), in_app: APP_NAMES[sw.app] ?? "another app",
+              at: new Date(sw.at).toISOString(), note,
+            };
+          }
+        }
+        return result;
+      });
+    }) as typeof server.registerTool;
+  }
+
   // Freshness: re-pull the user's brain from brain-cloud when the cached working copy
   // is older than CONNECTOR_REPULL_TTL_MS (default 120s; 0 disables). The re-pull is
   // cheap — it skips the download unless the cloud checksum changed — and never
@@ -712,7 +794,17 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
         // Remembered only now. A refused switch must leave the choice where it was:
         // saved earlier, the next pull would have moved this connection to the
         // other brain after the caller was told it had not switched.
-        setBrainChoice(session.userId, target.id);
+        if (changed) {
+          // And the user's other sign-ins are told at their next call.
+          const before = cloud.find((b) => b.id === previous);
+          recordBrainSwitch(session, {
+            brainId: target.id, name: target.name ?? "default", app: opts.app ?? "other", at: Date.now(),
+            ...(before ? { fromName: before.name ?? "default" } : {}),
+          });
+        } else {
+          setBrainChoice(session.userId, target.id);
+          toldBrainSwitch(session); // asking for the brain in use is knowing about it
+        }
         // Start clean from the chosen brain; the previous one stays as it is in the cloud.
         if (changed) purgeBrain(session.brainDir);
         // requireBrain: if the brain cannot be loaded, say so. Without it this
@@ -729,9 +821,14 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
         changed,
         brains: summarizeBrains(cloud, target.id),
         memory_count: status(session.brainDir).memory_count,
+        // The choice is the account's: said here, so a switch is not a surprise elsewhere.
+        ...(changed ? { applies_to: "every app connected to this account" } : {}),
       };
       return memoryResult(
-        `${out.changed ? "Now using" : "Already using"} "${out.active.name}" (${out.memory_count} memories).`,
+        `${out.changed ? "Now using" : "Already using"} "${out.active.name}" (${out.memory_count} memories).` +
+        (out.changed
+          ? ` Every app connected to this account uses "${out.active.name}" from now on. Each says so at its next use, and holds its first change until the user confirms the brain.`
+          : ""),
         out,
       );
     },
@@ -757,6 +854,10 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     }
     // Held until the write is in the upload queue: see beginSwitch.
     const queuedForUpload = await beginWrite(session.brainDir);
+    // It may have waited here for a switch made in another app. Then it is not
+    // written into the brain that was switched to without the user knowing.
+    const moved = untoldBrainSwitch(session);
+    if (moved) { queuedForUpload(); throw new HeldForSwitch(moved); }
     let result: Awaited<T>;
     let queued: ReturnType<typeof queueWrite>;
     try {

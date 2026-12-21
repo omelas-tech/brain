@@ -113,8 +113,8 @@ async function main() {
   const user = "brain_switcher";
   const dir = resolveBrainDir(user);
 
-  const connect = async (agent: string) => {
-    const token = issueToken(user, dir, { aud: `http://localhost:${port}/mcp`, scope: "brain.read brain.write", idToken: "tok", brainId: "work" });
+  const connect = async (agent: string, profile?: "gemini") => {
+    const token = issueToken(user, dir, { aud: `http://localhost:${port}/mcp`, scope: "brain.read brain.write", idToken: "tok", brainId: "work", profile });
     const client = new Client({ name: "switch-test", version: "0.0.1" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${port}/mcp`), {
       requestInit: { headers: { Authorization: `Bearer ${token}`, "User-Agent": agent } },
@@ -186,21 +186,75 @@ async function main() {
     const claude = await connect("Claude-User");
     assert.deepEqual(await active(claude), { name: "Fresh", count: 1 });
     assert.ok(!(await use(cursor, "Home")).isError);
-    assert.deepEqual(await active(claude), { name: "Home", count: 2 }, "the other app follows the switch");
+    // Its first call after the switch says so: the reply comes from another brain
+    // than the one this app last used.
+    const told = await call(claude, "brain_status");
+    assert.deepEqual({ name: told.structuredContent.brains.find((b: any) => b.active).name, count: told.structuredContent.memory_count }, { name: "Home", count: 2 }, "the other app follows the switch");
+    const sw = told.structuredContent.brain_switched;
+    assert.deepEqual({ to: sw.to, from: sw.from, in_app: sw.in_app }, { to: "Home", from: "Fresh", in_app: "Cursor" });
+    assert.match(sw.note, /^Note: the brain in use changed since this app last used Brain\. This account was switched from "Fresh" to "Home" in Cursor less than a minute ago\. The brain in use is the account's, so every connected app follows a switch\. This reply comes from "Home"\. brain_use "Fresh" switches back, for every app\. Tell the user in one line\.$/);
+    assert.equal(told.content.at(-1).text, sw.note, "also as text, for an app that reads only that");
+    // Said once: the next calls carry nothing, and a write goes through.
+    assert.equal((await call(claude, "brain_status")).structuredContent.brain_switched, undefined);
     assert.match((await save(claude, "Compost bin")).content[0].text, /— synced/);
     assert.deepEqual(await stored("home"), ["Compost bin", "Sourdough starter", "Tomato seedlings"]);
     assert.deepEqual(await stored("fresh"), ["First note"]);
-    log("⑥ a second app of the same account follows the switch; its write goes to the brain now in use");
+    // The app that switched is told what its switch means, and is never told back.
+    const mine = await use(cursor, "Fresh");
+    assert.match(mine.content[0].text, /^Now using "Fresh" \(1 memories\)\. Every app connected to this account uses "Fresh" from now on\. Each says so at its next use, and holds its first change until the user confirms the brain\.$/);
+    assert.equal(mine.structuredContent.applies_to, "every app connected to this account");
+    assert.equal((await call(cursor, "brain_status")).structuredContent.brain_switched, undefined);
+    log("⑥ a second app of the same account follows the switch, and its first reply says which brain it now comes from, once");
+
+    // ⑥b When that first call would write, nothing is written: the user chooses.
+    logged.length = 0;
+    const heldSave = await save(claude, "Rain barrel");
+    assert.equal(heldSave.isError, true);
+    assert.match(heldSave.content[0].text, /^Nothing was changed: the brain in use is not the one this app last used\. This account was switched from "Home" to "Fresh" in Cursor less than a minute ago\. The brain in use is the account's, so every connected app follows a switch\. This call would have gone to "Fresh"\. The same call again goes there\. brain_use "Home" first switches back, for every app\. Ask the user which brain they want before repeating the call\.$/);
+    for (const b of ["work", "home", "fresh"]) assert.ok(!(await stored(b)).includes("Rain barrel"), `nothing was written to ${b}`);
+    assert.ok(logged.some((l) => /result brain_memorize \S+ app=claude outcome=refused:brain-switched/.test(l)), logged.filter((l) => /result/.test(l)).join(" | "));
+    // Choice one: the brain it was in. brain_use is the answer, so the save then goes there.
+    assert.ok(!(await use(claude, "Home")).isError);
+    assert.match((await save(claude, "Rain barrel")).content[0].text, /— synced/);
+    assert.ok((await stored("home")).includes("Rain barrel"));
+    assert.ok(!(await stored("fresh")).includes("Rain barrel"));
+    // Choice two: the brain now in use. The same call again, after being told once.
+    assert.ok(!(await use(cursor, "Fresh")).isError);
+    assert.equal((await save(claude, "Bird bath")).isError, true, "held once");
+    assert.match((await save(claude, "Bird bath")).content[0].text, /— synced/);
+    assert.ok((await stored("fresh")).includes("Bird bath"));
+    // A sign-in made after the switch was never on the other brain: it is told nothing.
+    const late = await connect("codex-mcp-client/1.0");
+    assert.equal((await call(late, "brain_status")).structuredContent.brain_switched, undefined);
+    assert.match((await save(late, "Late note")).content[0].text, /— (synced|saved)/);
+    await late.close();
+    for (let i = 0; i < 200 && pendingWriteCount(dir) > 0; i++) await new Promise((r) => setTimeout(r, 20));
+    assert.ok(!(await use(cursor, "Home")).isError);
+    await call(claude, "brain_status");
+    // Gemini's policy allows no instruction inside a result: the same facts, no request.
+    const gemini = await connect("Google-Gemini", "gemini");
+    assert.ok(!(await use(cursor, "Work")).isError);
+    const gNote = (await call(gemini, "brain_recall", { query: EVERY })).structuredContent.brain_switched.note as string;
+    assert.match(gNote, /^Note: the brain in use changed .* This reply comes from "Work"\. brain_use "Home" switches back, for every app\.$/);
+    assert.ok(!(await use(cursor, "Home")).isError);
+    const gHeld = await save(gemini, "Gemini note");
+    assert.equal(gHeld.isError, true);
+    assert.match(gHeld.content[0].text, /^Nothing was changed: .* brain_use "Work" first switches back, for every app\.$/);
+    for (const text of [gNote, gHeld.content[0].text]) assert.doesNotMatch(text, /Tell the user|Ask the user/);
+    await gemini.close();
+    log("⑥b a first call that would write is held with nothing written; the user picks: brain_use back, or the same call again");
 
     // ⑦ A write and a switch at the same moment. The write must end up in exactly
     //    one brain, and the reply must not say it is stored when it is not.
     //    The write starts a little before, with, or a little after the switch.
     const later = <T>(ms: number, fn: () => Promise<T>) => new Promise<T>((res, rej) => setTimeout(() => fn().then(res, rej), ms));
+    const raced = { saved: 0, held: 0 };
     for (let round = 0; round < 12; round++) {
       const title = `Racing note ${round}`;
       const target = round % 2 === 0 ? "Work" : "Home";
       const lead = [0, 5, 15, 30][round % 4];
       const writeFirst = round % 3 !== 0;
+      await call(cursor, "brain_status"); // told about the last round's switch: this round starts clean
       const [w, s] = await Promise.all([
         later(writeFirst ? 0 : lead, () => save(cursor, title)),
         later(writeFirst ? lead : 0, () => use(claude, target)),
@@ -208,20 +262,38 @@ async function main() {
       assert.ok(!s.isError, `the switch goes through: ${s.content?.[0]?.text}`);
       for (let i = 0; i < 100 && pendingWriteCount(dir) > 0; i++) await new Promise((r) => setTimeout(r, 20));
       const inWork = (await stored("work")).includes(title), inHome = (await stored("home")).includes(title);
-      assert.ok(!w.isError && /— synced/.test(w.content[0].text), `${title} is saved and uploaded: ${w.content?.[0]?.text}`);
-      assert.ok(inWork !== inHome, `${title} is in exactly one brain (work=${inWork} home=${inHome})`);
+      if (w.isError) {
+        // The switch came first: the write is held and said so, and is nowhere.
+        assert.match(w.content[0].text, /^Nothing was changed: the brain in use is not the one this app last used\./, `${title}: ${w.content?.[0]?.text}`);
+        assert.ok(!inWork && !inHome, `${title} was held, so it is in no brain (work=${inWork} home=${inHome})`);
+        raced.held++;
+      } else {
+        assert.match(w.content[0].text, /— synced/, `${title} is saved and uploaded: ${w.content?.[0]?.text}`);
+        assert.ok(inWork !== inHome, `${title} is in exactly one brain (work=${inWork} home=${inHome})`);
+        raced.saved++;
+      }
     }
     // Three writes and a switch together: every write is somewhere, once.
     {
       const batch = ["Batch note A", "Batch note B", "Batch note C"];
+      await call(cursor, "brain_status");
       const replies = await Promise.all([...batch.map((t) => save(cursor, t)), use(claude, "Fresh")]);
-      for (const r of replies) assert.ok(!r.isError, r.content?.[0]?.text);
+      assert.ok(!replies[3].isError, replies[3].content?.[0]?.text);
       for (let i = 0; i < 100 && pendingWriteCount(dir) > 0; i++) await new Promise((r) => setTimeout(r, 20));
       const everywhere = [...await stored("work"), ...await stored("home"), ...await stored("fresh")];
-      for (const t of batch) assert.equal(everywhere.filter((x) => x === t).length, 1, `${t} is stored once`);
+      batch.forEach((t, i) => {
+        const n = everywhere.filter((x) => x === t).length;
+        if (replies[i].isError) {
+          assert.match(replies[i].content[0].text, /^Nothing was changed:/);
+          assert.equal(n, 0, `${t} was held, so it is stored nowhere`);
+        } else {
+          assert.equal(n, 1, `${t} is stored once`);
+        }
+      });
     }
     assert.ok(!logged.some((l) => /never reached the store|purged before upload/.test(l)), "no write was thrown away with a working copy");
-    log("⑦ a write racing a switch is saved, uploaded, and in exactly one brain (12 timings, then 3 writes at once)");
+    assert.equal(raced.saved + raced.held, 12);
+    log(`⑦ a write racing another app's switch is either saved in exactly one brain (${raced.saved}) or held with nothing written (${raced.held}); never lost, never doubled (12 timings, then 3 writes at once)`);
 
     // ⑧ The download fails during a switch. The caller is told; it is not shown
     //    an empty brain as if that were the brain it asked for.
