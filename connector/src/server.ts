@@ -149,6 +149,7 @@ interface PendingSync {
   timer: ReturnType<typeof setTimeout> | null;
   inflight: Promise<SyncResult & { last?: unknown }> | null;
   failures: number;
+  retryAt?: number; // when the scheduled upload runs
 }
 const pendingSync = new Map<string, PendingSync>();
 
@@ -163,6 +164,27 @@ export async function flushAllPending(): Promise<void> {
   const results = await Promise.allSettled(dirs.map((d) => flushPending(d)));
   const failed = results.filter((r) => r.status === "rejected" || !r.value.pushed).length;
   console.log(`[connector] shutdown: uploaded waiting writes for ${dirs.length - failed} of ${dirs.length} working ${dirs.length === 1 ? "copy" : "copies"}`);
+  // What could not be uploaded goes with the working copies. Said as an error, with
+  // the count, so a loss is in the journal and not only missing from the store.
+  const lost = dirs.reduce((n, d) => n + (pendingSync.get(d)?.ops.length ?? 0), 0);
+  if (lost > 0) console.error(`[connector] shutdown: ${lost} write(s) in ${failed} working ${failed === 1 ? "copy" : "copies"} were NOT uploaded and are lost with this process`);
+}
+
+/**
+ * Working copies whose last upload failed (the store answered 429, or could not
+ * be reached) and whose writes wait for the retry. A restart now would lose
+ * them: the deploy script asks this and waits. Writes that only wait out the
+ * pacing interval are not counted, because shutdown uploads those.
+ */
+export function uploadsHeld(now = Date.now()): { copies: number; writes: number; wait_ms: number } {
+  let copies = 0, writes = 0, wait = 0;
+  for (const p of pendingSync.values()) {
+    if (p.failures === 0 || p.ops.length === 0) continue;
+    copies++;
+    writes += p.ops.length;
+    wait = Math.max(wait, p.inflight ? 1000 : Math.max(0, (p.retryAt ?? now) - now));
+  }
+  return { copies, writes, wait_ms: wait };
 }
 
 export function pendingWriteCount(brainDir: string): number {
@@ -173,6 +195,7 @@ function scheduleFlush(brainDir: string, inMs: number): void {
   const p = pendingSync.get(brainDir);
   if (!p) return;
   if (p.timer) clearTimeout(p.timer);
+  p.retryAt = Date.now() + Math.max(0, inMs);
   p.timer = setTimeout(() => {
     p.timer = null;
     flushPending(brainDir).catch((e) => console.error(`[connector] scheduled sync-back error: ${(e as Error).message}`));
@@ -1063,7 +1086,13 @@ export function createApp() {
   // OAuth 2.1 Authorization Server (authorize / token / register / metadata).
   registerOAuthRoutes(app);
 
-  app.get("/health", (_req, res) => res.json({ status: "ok" }));
+  // Asked from the machine itself (the deploy script), it also says whether any
+  // upload is held back. nginx adds the forwarding headers to every request from
+  // outside, so the public answer stays as it was.
+  app.get("/health", (req, res) => {
+    const local = !req.headers["x-forwarded-for"] && !req.headers["x-real-ip"];
+    res.json(local ? { status: "ok", uploads_held: uploadsHeld() } : { status: "ok" });
+  });
 
   // MCP endpoint — OAuth resource server. Bearer required on every request.
   app.post("/mcp", async (req: Request, res: Response) => {

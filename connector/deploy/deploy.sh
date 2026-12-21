@@ -36,6 +36,20 @@ stage="$(mktemp -d)"
 trap 'rm -rf -- "$stage"' EXIT
 git -C "$REPO" archive "$revision" -- bin src connector store/lib | tar -xf - -C "$stage"
 
+# A write whose upload the store put off (429) or could not take is held in the
+# connector's memory until the retry, and the working copies do not survive a
+# restart: restarting now would lose it after its user was told it was saved.
+# So wait for the retry first, before anything on the box is changed.
+echo "→ checking for uploads the store put off"
+if ! ssh "$VPS" bash -s -- http://127.0.0.1:8788/health "${HELD_UPLOAD_WAIT_S:-90}" < "$stage/connector/deploy/wait-held-uploads.sh"; then
+  if [ "${RESTART_ANYWAY:-0}" != "1" ]; then
+    echo "Not deployed: restarting now would lose those writes. Nothing was changed on the box." >&2
+    echo "Run the deploy again in a minute, or set RESTART_ANYWAY=1 to restart and lose them." >&2
+    exit 1
+  fi
+  echo "RESTART_ANYWAY=1: going on; those writes will be lost." >&2
+fi
+
 echo "→ syncing $revision to $VPS:$DEST"
 rsync -az --delete "$stage/bin/" "$VPS:$DEST/bin/"
 rsync -az --delete "$stage/src/" "$VPS:$DEST/src/"
@@ -81,6 +95,9 @@ cp deploy/brain-connector.service /etc/systemd/system/brain-connector.service
 cp deploy/brain-connector.socket /etc/systemd/system/brain-connector.socket
 systemctl daemon-reload
 systemctl enable brain-connector >/dev/null 2>&1 || true
+# Asked once more: the sync and the install took a while. The new files are in
+# place by now, so this one only waits; it does not call the deploy off.
+bash deploy/wait-held-uploads.sh http://127.0.0.1:8788/health 90 || echo "restarting with uploads still held: the journal will name what was lost" >&2
 if systemctl is-active --quiet brain-connector.socket; then
   # The socket unit keeps listening across the restart: requests that arrive
   # meanwhile wait for the new process, none is refused.

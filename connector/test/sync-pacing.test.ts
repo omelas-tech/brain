@@ -146,14 +146,21 @@ async function main() {
     assert.match(limited.content[0].text, /— saved; it uploads to Brain Cloud within 1s/);
     assert.ok(logged.some((l) => /sync-back rate-limited for brain_pacer: upload answered 429, next upload in 1s/.test(l)));
     const putsAt429 = cloud.puts;
+    const health = async (headers: Record<string, string> = {}) => (await fetch(`http://localhost:${port}/health`, { headers })).json() as Promise<any>;
+    const held = (await health()).uploads_held;
+    assert.equal(held.copies, 1, "asked locally: one working copy holds a write the store put off");
+    assert.equal(held.writes, 1);
+    assert.ok(held.wait_ms > 0 && held.wait_ms <= 1000, `the wait is the store's Retry-After (${held.wait_ms}ms)`);
+    assert.deepEqual(await health({ "X-Forwarded-For": "203.0.113.9", "X-Real-IP": "203.0.113.9" }), { status: "ok" }, "through the proxy the answer is unchanged");
     await c.callTool({ name: "brain_status", arguments: {} });
     await save(c, "Foxtrot");
     assert.equal(cloud.puts, putsAt429, "no upload while backing off");
     assert.equal(cloud.limited, 1, "and no extra refused uploads either");
     await sleep(1300);
     assert.equal(cloud.puts, putsAt429 + 1, "after Retry-After, one upload carries both waiting writes");
+    assert.deepEqual((await health()).uploads_held, { copies: 0, writes: 0, wait_ms: 0 }, "nothing is held once it went up");
     assert.deepEqual(await cloudTitles(), ["Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot"]);
-    log("② 429 → wait 1s (Retry-After), no upload in between, then both writes in one upload");
+    log("② 429 → wait 1s (Retry-After), no upload in between, then both writes in one upload; /health says so, to the machine only");
 
     // ③ Another device pushes while writes wait: pull its brain, apply ours again.
     await sleep(INTERVAL + 50);

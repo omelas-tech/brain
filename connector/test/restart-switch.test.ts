@@ -7,6 +7,9 @@
 //     uploaded to the brain it was made in before the process exits;
 //   • a switch in flight when the process is told to stop finishes and is
 //     answered, and the next process serves the brain that was switched to;
+//   • a stop while the store holds an upload off (429) still loses that write:
+//     pinned as the known limit, with what is promised instead: /health reports
+//     it held, so a deploy waits, and the journal names what was lost;
 //   • a working copy left on disk by the previous process (a host that does not
 //     clear the directory, unlike the systemd unit) is not served as if it were
 //     known: the brain is loaded again, and nothing of it reaches another brain.
@@ -233,6 +236,28 @@ async function main() {
     await c.close();
     assert.equal(await stop(p), 0);
     log("④ a working copy left on disk by the previous process: the right brain is named, and a write goes only to it");
+
+    // ⑤ The known limit, pinned: a stop while the store holds an upload off (429)
+    //    cannot save that write. What is promised instead: /health said it was
+    //    held (the deploy script waits on that), and the journal names the loss.
+    p = await start(false); procs.push(p);
+    c = await connect(token);
+    assert.match(text(await save(c, "Compost bin")), /— synced/);
+    assert.match(text(await save(c, "Water butt")), /— saved; it uploads/);
+    control.limitPuts = 99; // the store keeps answering 429, as inside its one-minute window
+    const refused = await use(c, "Work");
+    assert.match(text(refused), /^Not switched: recent memories are still uploading to the current brain\. Try again in 60s\./);
+    const health = await (await fetch(`http://127.0.0.1:${port}/health`)).json() as any;
+    assert.equal(health.uploads_held.copies, 1, "the deploy script would have waited");
+    assert.equal(health.uploads_held.writes, 1);
+    assert.ok(health.uploads_held.wait_ms > 50_000 && health.uploads_held.wait_ms <= 60_000, `the store's Retry-After (${health.uploads_held.wait_ms}ms)`);
+    await c.close();
+    assert.equal(await stop(p), 0);
+    control.limitPuts = 0;
+    assert.ok(p.out.some((l) => /shutdown: 1 write\(s\) in 1 working copy were NOT uploaded and are lost with this process/.test(l)), p.out.join("\n"));
+    assert.ok(!(await stored("home")).includes("Water butt"), "the write did not reach the store");
+    assert.ok((await stored("home")).includes("Compost bin"));
+    log("⑤ stop while the store holds an upload off: /health reported it held, and the journal names the 1 write lost");
 
     console.log("\n✅ RESTART + SWITCH: the choice, the sign-in and every write survive a restart, also one in the middle of a switch.");
   } finally {
