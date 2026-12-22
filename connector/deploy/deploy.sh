@@ -6,7 +6,8 @@
 #
 # This is the whole release. Requests reach the connector through a Cloudflare
 # Worker and an nginx entry (deploy/README.md); neither changes with the code,
-# and this script touches neither.
+# and this script touches neither. It does say, at the end, when the nginx entry
+# on the server is not the one in this commit.
 set -euo pipefail
 
 VPS="${VPS:?set VPS=user@host (the box running brain-cloud)}"
@@ -117,5 +118,7 @@ fi
 sleep 3
 echo "service: $(systemctl is-active brain-connector)"
 echo "health:  $(curl -s http://127.0.0.1:8788/health || echo UNREACHABLE)"
+# The nginx entry is installed by hand: say when the server's copy is not this commit's.
+bash deploy/check-origin-entry.sh deploy/nginx-mcp-origin.conf /etc/nginx/sites-available/mcp-origin || true
 REMOTE
 echo "→ done"

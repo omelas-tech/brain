@@ -46,6 +46,9 @@ scp connector/deploy/nginx-mcp-origin.conf root@HOST:/etc/nginx/sites-available/
 ssh root@HOST 'nginx -t && systemctl reload nginx'
 ```
 
+Every deploy compares the server's copy with the repository's
+(`check-origin-entry.sh`) and prints a warning when they differ. It changes nothing.
+
 Reload only after `nginx -t` passes. The certificate for `mcp-origin.brainmemory.ai`
 is renewed by certbot like the others.
 
