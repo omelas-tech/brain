@@ -142,8 +142,9 @@ export default function PrivacyPage() {
             </h2>
             <p>
               Brain Cloud is hosted in the European Union, and your synced brains are stored and
-              backed up within the EU. We rely on a small set of sub-processors, solely to operate
-              the Service:
+              backed up within the EU. Requests from the AI apps you connect reach that server
+              through Cloudflare&apos;s network, as described below. We rely on a small set of
+              sub-processors, solely to operate the Service:
             </p>
             <ul className="list-disc pl-5 space-y-1.5 mt-3">
               <li>
@@ -151,9 +152,14 @@ export default function PrivacyPage() {
                 server hosting for Brain Cloud and the connector.
               </li>
               <li>
-                <strong className="text-[var(--text-primary)]">Cloudflare</strong> — TLS/CDN and
-                encrypted off-site backups (Cloudflare R2, EU-jurisdiction bucket). Backups contain
-                only ciphertext.
+                <strong className="text-[var(--text-primary)]">Cloudflare</strong> — serves this
+                website, carries requests to the connector (mcp.brainmemory.ai) to our server in
+                Germany, and holds encrypted off-site backups (Cloudflare R2, EU-jurisdiction
+                bucket). A connector request and its answer, which can contain the text of your
+                memories, are decrypted in Cloudflare&apos;s memory on the way, at the Cloudflare
+                location nearest the AI app that sent the request. That location can be outside the
+                EU, most often in the United States. Cloudflare passes them on and does not keep
+                their content. Backups contain only ciphertext.
               </li>
               <li>
                 <strong className="text-[var(--text-primary)]">Google Cloud KMS</strong> (EU) —
@@ -177,8 +183,9 @@ export default function PrivacyPage() {
               </li>
             </ul>
             <p className="mt-3">
-              Firebase and Stripe are global providers that may process limited data (your account
-              identity; billing details) outside the EU. Where that happens, those transfers rely on
+              Firebase, Stripe and Cloudflare are global providers that may process limited data
+              (your account identity; billing details; connector requests while they are carried)
+              outside the EU. Where that happens, those transfers rely on
               the providers&apos; standard safeguards, such as the EU Standard Contractual Clauses and
               applicable adequacy decisions. We use no third-party advertising or analytics processors.
             </p>

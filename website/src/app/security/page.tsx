@@ -132,7 +132,10 @@ export default function SecurityPage() {
               </li>
               <li>
                 <strong className="text-[var(--text-primary)]">Encrypted in transit.</strong> All
-                traffic to Brain Cloud and the connector is HTTPS/TLS.
+                traffic to Brain Cloud and the connector is HTTPS/TLS. Requests to the connector
+                travel through Cloudflare&apos;s network, which decrypts them in memory to pass them
+                on to our server in Germany over a second TLS connection, and does not keep their
+                content.
               </li>
               <li>
                 <strong className="text-[var(--text-primary)]">Strict tenant isolation.</strong> Every
