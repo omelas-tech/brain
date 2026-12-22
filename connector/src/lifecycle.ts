@@ -10,7 +10,7 @@
 //   • Draining. On SIGTERM the process stops taking new connections and lets the
 //     requests it already has finish, within a bound, before it exits.
 
-import type { Server } from "node:http";
+import type { Server, ServerResponse } from "node:http";
 import type { RequestHandler } from "express";
 
 const SD_LISTEN_FDS_START = 3;
@@ -50,6 +50,29 @@ export const trackInflight: RequestHandler = (_req, res, next) => {
  */
 export function notWaitedFor(res: object): void {
   inflight.delete(res);
+}
+
+/**
+ * Keep a held event stream alive through a proxy that ends quiet responses.
+ *
+ * An open subscription carries nothing most of the time, and a proxy in front of
+ * the connector ends a response that sends no bytes for a while (Cloudflare: about
+ * two minutes). So write a comment line, which a client ignores, every `everyMs`.
+ * Only once the headers are out and only on an event stream: a comment line in a
+ * JSON body would break it. 0 turns it off.
+ */
+export function keepStreamAlive(
+  res: Pick<ServerResponse, "headersSent" | "writableEnded" | "destroyed" | "getHeader" | "write" | "once">,
+  everyMs = Number(process.env.CONNECTOR_STREAM_KEEPALIVE_MS ?? 30_000),
+): void {
+  if (!(everyMs > 0)) return;
+  const timer = setInterval(() => {
+    if (res.writableEnded || res.destroyed) { clearInterval(timer); return; }
+    if (!res.headersSent || !String(res.getHeader("content-type") ?? "").includes("text/event-stream")) return;
+    res.write(": keepalive\n\n");
+  }, everyMs);
+  timer.unref();
+  res.once("close", () => clearInterval(timer));
 }
 
 /** Requests still worth waiting for: in flight and younger than `streamAfterMs`. */

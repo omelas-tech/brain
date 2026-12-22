@@ -14,7 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { recall, attachContent, status, review, warmEngine, stopEngine } from "./engine.js";
-import { inheritedListener, drainOnSignal, trackInflight, notWaitedFor } from "./lifecycle.js";
+import { inheritedListener, drainOnSignal, trackInflight, notWaitedFor, keepStreamAlive } from "./lifecycle.js";
 import {
   authenticate,
   bearerToken,
@@ -1348,7 +1348,12 @@ export function createApp() {
       console.log(`[connector] result ${tool} ${session.userId} app=${app} outcome=${outcome} ms=${ms}${unknownClient}`);
 
     // A subscription stays open until the client leaves: a restart must not wait for it.
-    if ((Array.isArray(req.body) ? req.body : [req.body]).some((m: any) => m?.method === "subscriptions/listen")) notWaitedFor(res);
+    // It is silent most of the time, and a proxy in front ends a silent response, so
+    // it also gets a comment line now and then (src/lifecycle.ts).
+    if ((Array.isArray(req.body) ? req.body : [req.body]).some((m: any) => m?.method === "subscriptions/listen")) {
+      notWaitedFor(res);
+      keepStreamAlive(res);
+    }
 
     // Whether this account sees the team tools. Never throws; off means no work at all.
     const team = await teamSurface(session, req.body, req.get(TOOLS_HEADER));
