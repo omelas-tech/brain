@@ -53,6 +53,7 @@ Brain Memory stores every memory as a human-readable Markdown file with YAML fro
 - [Self-Hosting a Store](https://brainmemory.ai/docs/advanced/self-hosting): Run brain-store, an open reference server for the Brain store contract, and your own MCP connector in front of it.
 - [Moving Memory In and Out](https://brainmemory.ai/docs/advanced/moving-memory): Export brain memories to Claude Code memory files, a pasteable text list, AWS AgentCore, or the draft shared agent-memory record, and import them back.
 - [Shared Brains](https://brainmemory.ai/docs/advanced/shared-brains): A shared brain holds short entries that teammates chose to share. An AI tool suggests an entry, a person approves it, and every member's AI tools can find it.
+- [Two-Factor Sign-In](https://brainmemory.ai/docs/advanced/two-factor-sign-in): Add a second step to your Brain Cloud sign-in: a six-digit code from an authenticator app. How to turn it on, recovery codes, and what to do when the phone is lost.
 
 ## Reference
 

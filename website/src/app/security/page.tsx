@@ -150,6 +150,20 @@ export default function SecurityPage() {
                 Login is Google OAuth via Firebase; account-linking requires a verified email.
               </li>
               <li>
+                <strong className="text-[var(--text-primary)]">Two-factor sign-in (optional).</strong>{" "}
+                An account can ask for a six-digit code from an authenticator app at every sign-in,
+                on the dashboard and on the connector&apos;s sign-in page. Turning it on or off
+                signs out every other session. Recovery codes are stored only as keyed hashes, and
+                a recovery takes a code and a link sent to the account&apos;s address. Once it is
+                on, a session that did not give a code cannot delete the account, approve a
+                command-line login, change the subscription or use shared brains in the dashboard.
+                See{" "}
+                <a href="/docs/advanced/two-factor-sign-in" className="text-[var(--accent-text)] hover:text-[var(--accent-hover)] underline underline-offset-2">
+                  how it works
+                </a>
+                .
+              </li>
+              <li>
                 <strong className="text-[var(--text-primary)]">Least privilege.</strong> The connector
                 runs as an unprivileged, sandboxed service (systemd hardening: no new privileges,
                 read-only filesystem, private tmp).

@@ -72,6 +72,19 @@ export default function PrivacyPage() {
                 conversation.
               </li>
               <li>
+                <strong className="text-[var(--text-primary)]">Two-factor sign-in, if you turn it on.</strong>{" "}
+                We record that it is on and since when, a keyed hash of each recovery code, and,
+                for the 30 minutes it is valid, a hash of an open recovery link. We cannot read a
+                recovery code back. The secret that your authenticator app uses is kept by
+                Firebase Authentication as part of sign-in, not in our database. We do not ask for
+                a phone number. All of this is deleted when you turn two-factor sign-in off or
+                delete your account. The{" "}
+                <a href="/docs/advanced/two-factor-sign-in" className="text-[var(--accent-text)] hover:text-[var(--accent-hover)] underline underline-offset-2">
+                  two-factor sign-in page
+                </a>{" "}
+                explains how it works.
+              </li>
+              <li>
                 <strong className="text-[var(--text-primary)]">Daily summary figures.</strong> Each
                 time a brain syncs, the server reads it and keeps one summary row per brain per
                 day: the number of memories, a health score and its parts, how many memories are
@@ -149,12 +162,13 @@ export default function PrivacyPage() {
               <li>
                 <strong className="text-[var(--text-primary)]">Google Firebase Authentication</strong>{" "}
                 — sign-in (your account identity only: your Google account, or your email address
-                and password).
+                and password, and the authenticator secret if you turn on two-factor sign-in).
               </li>
               <li>
                 <strong className="text-[var(--text-primary)]">Scaleway</strong> (France, EU) — delivers
-                the emails that confirm your address or reset your password, the getting-started
-                email to new accounts, and the emails about shared brains. It receives the email
+                the emails that confirm your address or reset your password, the notices about
+                two-factor sign-in, the getting-started email to new accounts, and the emails about
+                shared brains. It receives the email
                 address and the message.
               </li>
               <li>
@@ -174,7 +188,8 @@ export default function PrivacyPage() {
             <h2 className="font-semibold text-[var(--text-primary)] mb-2">Emails we send</h2>
             <p>
               Account emails, such as the links that confirm your address or reset your
-              password, are part of the Service.
+              password and the notices that two-factor sign-in was turned on, turned off or
+              used for a recovery, are part of the Service.
               When you create a Brain Cloud account, we also send{" "}
               <strong className="text-[var(--text-primary)]">one getting-started email</strong> that
               explains how to use it. Its version depends on the first AI tool you connect, or explains
