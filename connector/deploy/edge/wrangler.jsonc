@@ -1,0 +1,14 @@
+// Deploy: npx wrangler deploy   (from connector/deploy/edge, signed in to the omelas.tech account)
+{
+  "name": "mcp-edge",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-22",
+  // Run next to the server, wherever the caller entered Cloudflare.
+  "placement": { "region": "aws:eu-central-1" },
+  // Applies while the DNS record mcp.brainmemory.ai is proxied.
+  "routes": [{ "pattern": "mcp.brainmemory.ai/*", "zone_name": "brainmemory.ai" }],
+  "workers_dev": false,
+  "preview_urls": false,
+  // No logs: a request must leave nothing behind at Cloudflare.
+  "observability": { "enabled": false }
+}
