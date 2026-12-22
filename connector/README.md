@@ -165,6 +165,10 @@ your verified `firebase_uid` → `brain_user_id` → `brain_dir` — which is ho
 whose brain to serve. (`localhost` is an authorized Firebase domain by default, so popup sign-in
 works locally.)
 
+An account that has an authenticator app as a second sign-in step is asked for its six-digit code
+on the same page, after the password or Google, before it connects. Set `TWO_FACTOR_RECOVERY_URL`
+to show a link for a person who cannot give a code (see `.env.example`).
+
 ## Per-user store (`src/store.ts`)
 
 `ensureUserBrain({ userId, brainDir, idToken })` populates the user's brain working copy from a

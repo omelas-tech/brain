@@ -162,6 +162,15 @@ function accountEmailApi(): string | null {
   return /^https:\/\//.test(url) ? url : null;
 }
 
+/**
+ * Where a person goes when their account asks for a code from an authenticator
+ * app and they cannot give one. Unset by default: the page then shows no link.
+ */
+function codeRecoveryUrl(): string | null {
+  const url = process.env.TWO_FACTOR_RECOVERY_URL ?? "";
+  return /^https:\/\/[^\s]+$/.test(url) ? url : null;
+}
+
 export function loginPageHtml(opts: {
   action: string;
   loginId?: string;
@@ -179,6 +188,7 @@ export function loginPageHtml(opts: {
   const verb = canWrite ? "read and write" : "read";
   const origin = escapeHtml(opts.origin || "mcp.brainmemory.ai");
   const title = escapeHtml(opts.title);
+  const recovery = codeRecoveryUrl();
 
   // The brand mark, the same drawing as website/public/icon.svg (64-space).
   const MARK =
@@ -351,11 +361,33 @@ svg { display: block; }
 .links button:hover { color: var(--accent-bright); }
 .links button:disabled { opacity: .6; cursor: default; }
 .wait { text-align: center; margin-top: 28px; padding-top: 26px; border-top: 1px solid var(--border); }
-.lede:has(~ #wait:not([hidden])) .ask { display: none; }
+.lede:has(~ #wait:not([hidden])) .ask, .lede:has(~ #code:not([hidden])) .ask { display: none; }
 .wait h2 { margin: 0 0 10px; font-size: 1.2rem; font-weight: 600; }
 .wait p { margin: 0 0 12px; color: var(--fg-2); font-size: 0.94rem; overflow-wrap: anywhere; }
 .wait p b { color: var(--fg); font-weight: 500; }
 .wait .links { justify-content: center; gap: 0 24px; }
+.links a { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.88rem; color: var(--fg); text-underline-offset: 3px; }
+.links a:hover { color: var(--accent-bright); }
+.links a:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+
+/* The six digits of a code, one box each. It is one input, so pasting, autofill
+   and screen readers work as in any field: the boxes are a background and the
+   letter spacing puts one digit in each. A box and the gap after it take 56 of
+   the 326px width and shrink with the frame. The input is wider than its frame,
+   so the caret after the sixth digit has room and the row never slides. */
+.code form { display: grid; gap: 12px; justify-items: center; margin-top: 18px; }
+.code label { font-size: 0.88rem; color: var(--fg-2); }
+.code .hint { margin: 0; font-size: 0.82rem; }
+.boxes { width: 100%; max-width: 326px; height: 54px; overflow: clip; container-type: inline-size; }
+.boxes input {
+  --pitch: 17.178cqw;
+  display: block; width: 125cqw; height: 54px; margin: 0; border: 0; border-radius: 0; outline: 0;
+  padding: 0 0 0 calc((var(--pitch) * 0.8214 - 1ch) / 2); text-align: left;
+  font: 500 24px var(--mono); letter-spacing: calc(var(--pitch) - 1ch);
+  color: var(--fg); caret-color: var(--accent);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 54' preserveAspectRatio='none'%3E%3Crect x='.5' y='.5' width='45' height='53' rx='10' fill='%23151B1F' stroke='%23E7F5F0' stroke-opacity='.22' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") 0 0 / var(--pitch) 100% repeat-x;
+}
+.boxes input:focus { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 54' preserveAspectRatio='none'%3E%3Crect x='.5' y='.5' width='45' height='53' rx='10' fill='%23151B1F' stroke='%2346C6FF' stroke-opacity='1' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
 [hidden] { display: none !important; }
 
 .status { margin-top: 14px; text-align: center; font-family: var(--mono); font-size: 0.74rem; color: var(--fg-2); min-height: 1em; }
@@ -442,6 +474,21 @@ svg { display: block; }
     <div class="links">
       <button type="button" id="resend">Send it again</button>
       <button type="button" id="other">Use another account</button>
+    </div>
+  </section>
+
+  <section class="wait code" id="code" hidden>
+    <h2>Enter your code</h2>
+    <p>Open your authenticator app and type the six-digit code it shows for this account.</p>
+    <form id="codef">
+      <label for="otp">Six-digit code</label>
+      <div class="boxes"><input id="otp" type="text" inputmode="numeric" autocomplete="one-time-code" aria-describedby="otphelp" required></div>
+      <p class="hint" id="otphelp">You can paste it too. It is checked as soon as the sixth digit is in.</p>
+      <button class="gbtn" type="submit" id="codebtn">Continue</button>
+    </form>
+    <div class="links">
+      <button type="button" id="codeback">Back</button>
+      ${recovery ? `<a href="${escapeHtml(recovery)}" target="_blank" rel="noopener noreferrer">I can't use my authenticator app</a>` : ""}
     </div>
   </section>
 
@@ -533,7 +580,7 @@ svg { display: block; }
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signOut, getMultiFactorResolver, TotpMultiFactorGenerator } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 const app = initializeApp(${scriptJson(cfg)});
 const auth = getAuth(app);
 const api = ${scriptJson(accountEmailApi())};
@@ -578,7 +625,7 @@ async function sendConfirmation(user) {
 // Email-and-password accounts must confirm their address first: Brain Cloud
 // links accounts by email and refuses an unverified one.
 function waitForConfirmation(user) {
-  $('ask').hidden = true; $('wait').hidden = false;
+  $('ask').hidden = true; $('code').hidden = true; $('wait').hidden = false;
   $('waitem').textContent = user.email;
   $('waith').focus();
   let checking = false;
@@ -608,7 +655,8 @@ function waitForConfirmation(user) {
 
 function showForm() {
   stopWaiting();
-  $('wait').hidden = true; $('ask').hidden = false;
+  pending = null;
+  $('wait').hidden = true; $('code').hidden = true; $('ask').hidden = false;
   busy(false);
 }
 $('other').addEventListener('click', async () => { showForm(); say(''); await signOut(auth).catch(() => {}); em.focus(); });
@@ -630,8 +678,62 @@ async function finish(cred) {
   fail('The connection did not go through. Close this page, go back to ' + client + ' and connect Brain Memory again.');
 }
 
+// An account can ask for a second step after the password or Google: the
+// six-digit code from an authenticator app. The sign-in is finished with it.
+let pending = null; // the sign-in that still owes its code
+const otp = $('otp');
+const codeBusy = (on) => { $('codebtn').disabled = on; $('codeback').disabled = on; };
+function askForCode(e) {
+  const resolver = getMultiFactorResolver(auth, e);
+  const factor = resolver.hints.find((hint) => hint.factorId === TotpMultiFactorGenerator.FACTOR_ID);
+  if (!factor) return fail('This account asks for a second step that this page cannot show.');
+  pending = { resolver, factor, typed: '', checking: false };
+  otp.value = '';
+  $('ask').hidden = true; $('code').hidden = false;
+  say(''); codeBusy(false);
+  otp.focus();
+}
+async function checkCode() {
+  const step = pending;
+  if (!step || step.checking) return;
+  if (Date.now() - opened > LIFE_MS) { showForm(); return expired(); }
+  const refuse = (text) => { msg.classList.add('err'); msg.textContent = text; };
+  if (otp.value.length !== 6) return refuse('Type the six digits from your app.');
+  step.checking = true; codeBusy(true); say('Checking the code…');
+  let cred;
+  try {
+    cred = await step.resolver.resolveSignIn(TotpMultiFactorGenerator.assertionForSignIn(step.factor.uid, otp.value));
+  } catch (e) {
+    step.checking = false;
+    if (pending !== step) return; // left the step meanwhile
+    codeBusy(false);
+    const code = String((e && e.code) || '');
+    // After about six wrong codes in a row no code is checked for that account
+    // for up to a minute, a right one included: the answer is "quota-exceeded".
+    refuse(/invalid-verification-code/.test(code) ? 'That code is not right. Check your app and try again.'
+      : /quota-exceeded|too-many-requests/.test(code) ? 'Too many wrong codes. Wait a minute, then try again.'
+      : /network-request-failed/.test(code) ? 'No connection. Check your internet and try again.'
+      : 'The code could not be checked. Go back and sign in again.');
+    otp.focus(); otp.select(); // the refused digits stay, selected: the next code replaces them
+    return;
+  }
+  if (pending !== step) return;
+  try { await finish(cred); } catch (e) { showForm(); explain(e); }
+}
+// An app shows "123 456": keep the digits of whatever is typed or pasted. The sixth digit sends the code.
+otp.addEventListener('input', () => {
+  const digits = otp.value.replace(/\\D/g, '').slice(0, 6);
+  if (otp.value !== digits) otp.value = digits;
+  const before = pending ? pending.typed : '';
+  if (pending) pending.typed = digits;
+  if (digits.length === 6 && digits !== before) checkCode();
+});
+$('codef').addEventListener('submit', (ev) => { ev.preventDefault(); checkCode(); });
+$('codeback').addEventListener('click', () => { showForm(); say(''); (em.value ? pa : em).focus(); });
+
 function explain(e) {
   const code = String((e && e.code) || '');
+  if (/multi-factor-auth-required/.test(code)) return askForCode(e);
   if (/popup-closed|cancelled/.test(code)) return fail('Sign-in was cancelled.');
   if (/popup-blocked/.test(code)) return fail('Your browser blocked the Google window. Allow pop-ups for this page and try again.');
   if (/email-already-in-use/.test(code)) { setMode(false); return fail('This address already has an account. Sign in, or use "Forgot password?".'); }
