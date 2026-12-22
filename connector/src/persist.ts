@@ -1,10 +1,16 @@
 // Persistent OAuth state — the DCR client registry + refresh-token grants, plus
 // each user's choice of brain (small, and lost choices would surprise users).
 //
-// Why this exists: everything else in the AS is in-memory on purpose (auth codes
-// and pending logins live seconds). But refresh grants ARE the login — if they die with
-// the process, every deploy logs every user out and even invalidates claude.ai's
-// registered client_id. So these two stores survive restarts on disk.
+// Why this exists: auth codes are in-memory on purpose (they live seconds). But
+// refresh grants ARE the login — if they die with the process, every deploy logs
+// every user out and even invalidates claude.ai's registered client_id. So these
+// two stores survive restarts on disk.
+//
+// A sign-in that has started and not finished is kept here too. Its page stays
+// open for up to half an hour (creating an account, finding the confirmation
+// email), so a restart in that time used to make the page answer "expired" and
+// send the person back to their app. It is written when the process is told to
+// stop and with every other write, not on each page load.
 //
 // Storage: one JSON file (atomic tmp+rename) under CONNECTOR_STATE_DIR. Our own
 // refresh tokens are stored HASHED (SHA-256) — the client holds the only copy.
@@ -80,6 +86,15 @@ export interface AccessSession {
   revoked?: boolean; // refused from now on; swept (and its working copy purged) at `exp`
 }
 
+/** A sign-in whose page is open: the OAuth request it will answer once the person is known. */
+export interface PendingLogin {
+  clientId: string; redirectUri: string; codeChallenge: string;
+  resource: string; scope: string; state?: string; exp: number;
+  clientName?: string;
+  attempts: number; // failed completions so far (see IdentityProvider.maxAttempts)
+  carry?: Record<string, string>; // redirect-style providers: PKCE verifier + nonce, server-side only; encrypted at rest
+}
+
 const STATE_FILE = "oauth-state.json";
 const KEY_FILE = "state.key";
 
@@ -112,6 +127,7 @@ interface KnownBrain { id?: string; name?: string }
 interface StoredSwitch extends Omit<BrainSwitch, "fromName"> { pending: Record<string, KnownBrain> }
 const brainSwitches = new Map<string, StoredSwitch>();
 const sessions = new Map<string, AccessSession>(); // key: hashToken(access token)
+const pendingLogins = new Map<string, PendingLogin>(); // key: login id (the page carries it)
 
 export const hashToken = (token: string) =>
   crypto.createHash("sha256").update(token).digest("base64url");
@@ -172,6 +188,7 @@ export function initOAuthState(opts?: { dir?: string | null; key?: string | null
   brainChoices.clear();
   brainSwitches.clear();
   sessions.clear();
+  pendingLogins.clear();
   ended.clear();
   loaded = true;
   stateDir = opts?.dir !== undefined ? opts.dir : process.env.CONNECTOR_STATE_DIR || null;
@@ -229,6 +246,24 @@ export function initOAuthState(opts?: { dir?: string | null; key?: string | null
         }
         sessions.set(hash, session);
       }
+      const str = (v: unknown): v is string => typeof v === "string";
+      for (const [id, l] of Object.entries<any>(raw.pendingLogins ?? {})) {
+        if (!l || !(l.exp > now)) continue; // its page expired while we were down
+        if (![l.clientId, l.redirectUri, l.codeChallenge, l.resource, l.scope].every(str)) continue;
+        const login: PendingLogin = {
+          clientId: l.clientId, redirectUri: l.redirectUri, codeChallenge: l.codeChallenge,
+          resource: l.resource, scope: l.scope, exp: l.exp,
+          attempts: typeof l.attempts === "number" ? l.attempts : 0,
+          ...(str(l.state) ? { state: l.state } : {}),
+          ...(str(l.clientName) ? { clientName: l.clientName } : {}),
+        };
+        try {
+          if (l.carryEnc) login.carry = JSON.parse(decryptSecret(l.carryEnc, stateKey));
+        } catch {
+          continue; // key changed: this sign-in starts again from the app
+        }
+        pendingLogins.set(id, login);
+      }
       if (dropped) console.error(`[connector] dropped ${dropped} refresh grant(s) that no longer decrypt (state key changed?) — those users must reconnect`);
     }
     return { persistent: true, dir: stateDir };
@@ -268,6 +303,15 @@ function persistNow(): void {
           return [hash, idToken && stateKey ? { ...rest, idTokenEnc: encryptSecret(idToken, stateKey) } : rest];
         }),
       ),
+      pendingLogins: Object.fromEntries(
+        [...pendingLogins].filter(([, l]) => l.exp > Date.now()).map(([id, l]) => {
+          const { carry, ...rest } = l;
+          // What a redirect-style provider keeps server-side is a secret: without
+          // a key it is left out, and that sign-in does not survive the restart.
+          if (carry && !stateKey) return [id, null];
+          return [id, carry && stateKey ? { ...rest, carryEnc: encryptSecret(JSON.stringify(carry), stateKey) } : rest];
+        }).filter(([, l]) => l !== null),
+      ),
     };
     const file = path.join(stateDir, STATE_FILE);
     const tmp = `${file}.tmp`;
@@ -276,6 +320,34 @@ function persistNow(): void {
   } catch (e) {
     console.error(`[connector] failed to persist OAuth state: ${(e as Error).message}`);
   }
+}
+
+/** Write the state as it is now. For shutdown: what changed without a write of its own (sign-ins in progress) is kept. */
+export function saveOAuthState(): void {
+  ensureLoaded();
+  persistNow();
+}
+
+// ---- sign-ins in progress -----------------------------------------------------
+
+/** Keep a sign-in whose page was just served (or put one back for another try). No write: see the top of the file. */
+export function putPendingLogin(id: string, login: PendingLogin): void {
+  ensureLoaded();
+  pendingLogins.set(id, login);
+}
+
+/** Take a sign-in out by the id its page sent. Single-use: it is gone afterwards. */
+export function takePendingLogin(id: unknown): PendingLogin | undefined {
+  ensureLoaded();
+  if (typeof id !== "string") return undefined;
+  const login = pendingLogins.get(id);
+  pendingLogins.delete(id);
+  return login;
+}
+
+/** Drop the sign-ins whose page has expired. */
+export function sweepPendingLogins(now = Date.now()): void {
+  for (const [id, l] of pendingLogins) if (l.exp < now) pendingLogins.delete(id);
 }
 
 // ---- client registry ---------------------------------------------------------

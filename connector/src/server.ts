@@ -26,7 +26,7 @@ import {
   type Session,
 } from "./auth.js";
 import { registerOAuthRoutes, mcpResource, sweepExpired } from "./oauth.js";
-import { getClient, initOAuthState, recordBrainSwitch, setBrainChoice, toldBrainSwitch, untoldBrainSwitch, type BrainSwitch } from "./persist.js";
+import { getClient, initOAuthState, recordBrainSwitch, saveOAuthState, setBrainChoice, toldBrainSwitch, untoldBrainSwitch, type BrainSwitch } from "./persist.js";
 import { activeProvider, providerProblem } from "./identity.js";
 import {
   ensureUserBrain, syncBack, purgeBrain, startBrainReaper,
@@ -1496,7 +1496,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     : app.listen(port, host, onListening);
   drainOnSignal(server, {
     graceMs: Number(process.env.CONNECTOR_SHUTDOWN_GRACE_MS) || undefined,
-    beforeExit: async () => { await flushAllPending(); await stopEngine(); },
+    // The state first: it is quick, and a sign-in page that is open must still work after the restart.
+    beforeExit: async () => { saveOAuthState(); await flushAllPending(); await stopEngine(); },
     log: (line) => console.log(line),
   });
 }

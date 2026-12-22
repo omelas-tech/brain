@@ -45,6 +45,10 @@ import {
   getClient,
   sweepGrants,
   refreshGraceMs,
+  putPendingLogin,
+  takePendingLogin,
+  sweepPendingLogins,
+  type PendingLogin,
   type RefreshGrant,
 } from "./persist.js";
 import { clientLabel } from "./activity.js";
@@ -78,15 +82,10 @@ interface AuthCode {
   fbRefreshToken?: string; // the provider's renewal secret (Firebase refresh token, or the static store token) — lets the OAuth refresh grant renew identity
   identityNote?: string; // carried to the session: login-time identity-hygiene hint
 }
-interface PendingLogin {
-  clientId: string; redirectUri: string; codeChallenge: string;
-  resource: string; scope: string; state?: string; exp: number;
-  clientName?: string;
-  attempts: number; // failed completions so far (see IdentityProvider.maxAttempts)
-  carry?: Record<string, string>; // redirect-style providers: PKCE verifier + nonce, server-side only
-}
 const authCodes = new Map<string, AuthCode>();
-const pendingLogins = new Map<string, PendingLogin>(); // login_id → validated OAuth params
+// Sign-ins whose page is open (login_id → validated OAuth params) live in
+// persist.ts, so a restart does not expire the page. A consent that is waiting
+// holds the person's verified identity and stays in memory only.
 // Only an explicit decision on the connector origin may finish a federated login.
 const pendingConsents = new Map<string, { login: PendingLogin; verified: VerifiedLogin; issuer: string }>();
 const LOGIN_TTL_MS = 1_800_000; // long enough to create an account and find the confirmation email
@@ -95,7 +94,7 @@ const MAX_CLIENTS = 50_000; // bound the open-DCR registry against memory exhaus
 /** Drop expired auth codes, pending logins, and refresh grants. */
 export function sweepExpired(now = Date.now()): void {
   for (const [k, v] of authCodes) if (v.exp < now) authCodes.delete(k);
-  for (const [k, v] of pendingLogins) if (v.exp < now) pendingLogins.delete(k);
+  sweepPendingLogins(now);
   for (const [k, v] of pendingConsents) if (v.login.exp < now) pendingConsents.delete(k);
   sweepGrants(now);
 }
@@ -306,7 +305,7 @@ export function registerOAuthRoutes(app: Express): void {
       // Redirect-style provider: the issuer hosts the login. Our login id travels
       // as `state`; the PKCE verifier and nonce stay here, never in the browser.
       idp.startRedirect({ callbackUrl: `${issuer}/oidc/callback`, state: loginId }).then((started) => {
-        pendingLogins.set(loginId, { ...params, clientName: client.name, state: q.state, exp: Date.now() + LOGIN_TTL_MS, attempts: 0, carry: started.carry });
+        putPendingLogin(loginId, { ...params, clientName: client.name, state: q.state, exp: Date.now() + LOGIN_TTL_MS, attempts: 0, carry: started.carry });
         res.redirect(302, started.url);
       }, (e: Error) => {
         console.error(`[connector] identity provider unavailable: ${e.message}`);
@@ -314,7 +313,7 @@ export function registerOAuthRoutes(app: Express): void {
       });
       return;
     }
-    pendingLogins.set(loginId, { ...params, clientName: client.name, state: q.state, exp: Date.now() + LOGIN_TTL_MS, attempts: 0 });
+    putPendingLogin(loginId, { ...params, clientName: client.name, state: q.state, exp: Date.now() + LOGIN_TTL_MS, attempts: 0 });
     // Every login page asks for a credential or a consent click: never let
     // another site frame it, whichever provider renders it.
     res.setHeader("X-Frame-Options", "DENY");
@@ -335,8 +334,7 @@ export function registerOAuthRoutes(app: Express): void {
   app.get("/oidc/callback", async (req: Request, res: Response) => {
     const issuer = issuerOf(req);
     const q = req.query as Record<string, string>;
-    const login = pendingLogins.get(q.state);
-    pendingLogins.delete(q.state); // single-use
+    const login = takePendingLogin(q.state); // single-use
     const idp = activeProvider();
     if (!login || login.exp < Date.now() || !login.carry || !idp?.finishRedirect) {
       res.status(400).type("text").send("This sign-in link is unknown or has expired. Start again from your client.");
@@ -391,8 +389,7 @@ export function registerOAuthRoutes(app: Express): void {
     const issuer = issuerOf(req);
     const body = (req.body ?? {}) as Record<string, unknown>;
     const login_id = body.login_id as string;
-    const login = pendingLogins.get(login_id);
-    pendingLogins.delete(login_id); // single-use (re-armed below for a provider that allows retries)
+    const login = takePendingLogin(login_id); // single-use (re-armed below for a provider that allows retries)
     if (!login || login.exp < Date.now()) {
       res.status(400).json({ error: "invalid_request", error_description: "unknown or expired login" });
       return;
@@ -410,7 +407,7 @@ export function registerOAuthRoutes(app: Express): void {
       // number of times, rather than sending the user back to their client.
       login.attempts += 1;
       const retry = login.attempts < idp.maxAttempts;
-      if (retry) pendingLogins.set(login_id, login);
+      if (retry) putPendingLogin(login_id, login);
       res.status(401).json({
         error: "access_denied",
         error_description: `login failed: ${e.message}${retry ? "" : idp.maxAttempts > 1 ? " — too many attempts, please reconnect from your client" : ""}`,
