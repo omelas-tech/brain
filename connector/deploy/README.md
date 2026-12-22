@@ -1,0 +1,78 @@
+# Deploying the connector
+
+Three parts serve `mcp.brainmemory.ai`. Only the first changes with the code.
+
+| Part | Where | Deployed by | When |
+|---|---|---|---|
+| The connector (Node service) | the server, `/opt/brain-connector`, systemd `brain-connector` | `VPS=user@host ./connector/deploy/deploy.sh` | every code change |
+| The origin entry (nginx) | the server, `/etc/nginx/sites-available/mcp-origin` | by hand, from `nginx-mcp-origin.conf` | only when that file changes |
+| The edge (Cloudflare Worker `mcp-edge`) | Cloudflare, account omelas.tech | `npx wrangler deploy` in `edge/` | only when `edge/` changes |
+
+`deploy.sh` does not touch the origin entry or the Worker, and does not need to: a
+normal release is still that one command.
+
+## How a request travels
+
+```
+AI app → Cloudflare (nearest location) → Worker mcp-edge (runs in Frankfurt)
+       → https://mcp-origin.brainmemory.ai (nginx, answers only Cloudflare)
+       → connector on 127.0.0.1:8788
+```
+
+- The DNS record `mcp.brainmemory.ai` is **proxied**, and the Worker's route is
+  `mcp.brainmemory.ai/*`. `mcp-origin.brainmemory.ai` is **DNS only**.
+- The origin entry passes `Host: mcp.brainmemory.ai` to the connector, so sign-in
+  metadata and tokens name the public host.
+- It takes the caller's address from `CF-Connecting-IP`. Rate limits and logs see the
+  real caller.
+- The Worker logs nothing and has no workers.dev address.
+
+Why it exists: apps such as Claude call from North America and open a new connection
+for every call. That cost about 300 ms across the Atlantic. Now the caller connects to
+a Cloudflare location next to it.
+
+## Changing the Worker
+
+```
+cd connector/deploy/edge
+npx wrangler deploy        # signed in to the omelas.tech account
+curl -sI https://mcp.brainmemory.ai/health | grep -i cf-placement   # expect remote-FRA
+```
+
+## Changing the origin entry
+
+```
+scp connector/deploy/nginx-mcp-origin.conf root@HOST:/etc/nginx/sites-available/mcp-origin
+ssh root@HOST 'nginx -t && systemctl reload nginx'
+```
+
+Reload only after `nginx -t` passes. The certificate for `mcp-origin.brainmemory.ai`
+is renewed by certbot like the others.
+
+Cloudflare's address ranges are listed twice in that file (`geo` and
+`set_real_ip_from`). If Cloudflare adds a range (https://www.cloudflare.com/ips/),
+requests from it get 403 until both lists have it.
+
+## Taking the edge out
+
+Set the DNS record `mcp.brainmemory.ai` to **DNS only** in the Cloudflare dashboard.
+Requests then reach the server directly, through the older nginx site
+`mcp.brainmemory.ai` (`nginx-mcp.conf`), which is kept for this. Nothing else has to
+change. Turn the proxy on again to go back.
+
+## Things to keep true
+
+- Cloudflare ends a response that sends nothing for about two minutes. An open
+  `subscriptions/listen` stream gets a comment line every 30 s for that reason
+  (`keepStreamAlive` in `src/lifecycle.ts`). A new response that can stay silent that
+  long needs the same.
+- The privacy page, the security page and the connector reference on the website say
+  that connector requests travel through Cloudflare. Change them with the route.
+- CrowdSec bans an address at the firewall. A caller that arrives through Cloudflare
+  is not stopped by that; the connector's own rate limits still apply.
+
+## Logs on the server
+
+- `/var/log/nginx/mcp-edge-timed.log`: requests that came through Cloudflare.
+- `/var/log/nginx/mcp-timed.log`: requests that reached the server directly.
+- `journalctl -u brain-connector`: the connector.

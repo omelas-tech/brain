@@ -3,6 +3,10 @@
 # Layout on the box: /opt/brain-connector/{bin,src,connector,store/lib} so the
 # connector's engine bridge resolves ../../bin/recall.js and the OIDC provider
 # resolves ../../store/lib/oidc.js. .env is NOT synced (set on the box once).
+#
+# This is the whole release. Requests reach the connector through a Cloudflare
+# Worker and an nginx entry (deploy/README.md); neither changes with the code,
+# and this script touches neither.
 set -euo pipefail
 
 VPS="${VPS:?set VPS=user@host (the box running brain-cloud)}"

@@ -14,7 +14,7 @@ engine, two faces.
 ## Status: 🟢 LIVE IN PRODUCTION — Phase 1 + 2 (read + write)
 
 Deployed at **`https://mcp.brainmemory.ai/mcp`** (Node service on the VPS beside brain-cloud;
-systemd + nginx + certbot — see `deploy/`). Added at claude.ai and verified on **Claude web +
+systemd + nginx + certbot, behind a Cloudflare Worker — see `deploy/README.md`). Added at claude.ai and verified on **Claude web +
 iPhone**. Tools: `brain_recall`, `brain_review`, `brain_status`, `brain_pending` (read) + `brain_memorize`,
 `brain_pin`, `brain_unpin`, `brain_forget`, `brain_verify` (write — writes sync back to brain-cloud;
 hosts gate them behind confirmation) + `brain_use` (switch between the account's brains).
