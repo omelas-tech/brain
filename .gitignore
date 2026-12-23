@@ -31,6 +31,8 @@ Thumbs.db
 pitch/
 AGENTS.md
 GEMINI.md
+# The Antigravity plugin's always-on rule, part of the plugin
+!integrations/antigravity/plugin/rules/AGENTS.md
 
 # Benchmark run artifacts (timestamped raw data — kept locally)
 # Use benchmark/results/REPORT.md for the curated public summary

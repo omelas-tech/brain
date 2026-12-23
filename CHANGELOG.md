@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed
+- **The Antigravity plugin includes its always-on rule.** The file was missing from the repository, so a plugin installed from GitHub had the connector and the skill but not the rule that tells the agent to recall before it starts and to offer to save decisions.
+
 ## [0.19.0] - 2026-12-23
 
 ### Changed
