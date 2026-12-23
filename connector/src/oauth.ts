@@ -18,7 +18,7 @@ import path from "node:path";
 import os from "node:os";
 import type { Express, Request, Response } from "express";
 
-import { issueToken } from "./auth.js";
+import { signInEnded, issueToken } from "./auth.js";
 import { activeProvider, RenewError, type VerifiedLogin } from "./identity.js";
 import { ensureUserBrain, signupClientOf } from "./store.js";
 import {
@@ -541,8 +541,8 @@ async function handleRefreshGrant(b: Record<string, string>, res: Response): Pro
   if (!found) return invalid("unknown or expired refresh token");
   const { hash, grant } = found;
   const now = Date.now();
-  if (grant.revoked) return invalid("refresh token revoked");
-  if (grant.exp < now) return invalid("refresh token expired — please reconnect");
+  if (grant.revoked) return invalid(signInEnded(grant.familyId));
+  if (grant.exp < now) return invalid(signInEnded(grant.familyId));
   if (b.client_id !== grant.clientId) return invalid("client mismatch");
   if (b.resource && b.resource !== grant.aud) {
     res.status(400).json({ error: "invalid_target", error_description: "resource mismatch" });
@@ -591,7 +591,7 @@ async function renewSession(
   let fbRefreshToken = grant.fbRefreshToken;
   const idp = activeProvider();
   if (idp) {
-    if (!fbRefreshToken) return invalid("session cannot be renewed — please reconnect");
+    if (!fbRefreshToken) return invalid("This sign-in cannot be renewed. Reconnect Brain Memory.");
     try {
       const renewed = await idp.renew(fbRefreshToken);
       idToken = renewed.storeToken;
@@ -607,9 +607,9 @@ async function renewSession(
       }
       // The provider refused the credential (account revoked/disabled, or the
       // store token rotated) → the login is over.
-      revokeFamily(grant.familyId);
+      revokeFamily(grant.familyId, { accountGone: reason === "USER_NOT_FOUND" || reason === "USER_DISABLED" });
       console.log(`[connector] refresh for ${grant.userId} refused by identity provider — family revoked reason=${reason}`);
-      return invalid("login expired — please reconnect");
+      return invalid(signInEnded(grant.familyId));
     }
   }
 

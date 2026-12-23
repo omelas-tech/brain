@@ -18,7 +18,7 @@ import { inheritedListener, drainOnSignal, trackInflight, notWaitedFor, keepStre
 import {
   authenticate,
   bearerToken,
-  refusal,
+  refusal, refusedTokenDetail,
   hasScope,
   protectedResourceMetadata,
   wwwAuthenticate,
@@ -1315,10 +1315,11 @@ export function createApp() {
         res.status(401).set("WWW-Authenticate", wwwAuthenticate(issuerOf(req))).end();
         return;
       }
+      const detail = refusedTokenDetail(authorization);
       res
         .status(401)
-        .set("WWW-Authenticate", wwwAuthenticate(issuerOf(req), "invalid token", "invalid_token"))
-        .json({ error: "invalid_token" });
+        .set("WWW-Authenticate", wwwAuthenticate(issuerOf(req), detail ?? "invalid token", "invalid_token"))
+        .json({ error: "invalid_token", ...(detail ? { error_description: detail } : {}) });
       return;
     }
     // RFC 8707 — only accept tokens minted for THIS resource (audience binding).

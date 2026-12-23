@@ -65,6 +65,7 @@ export interface RefreshGrant {
   successorToken?: string; // successor kept (encrypted at rest) ONLY through the grace
   // window so a benign concurrent refresh gets the same answer, not a family kill
   revoked?: boolean;
+  accountGone?: boolean; // revoked because the provider no longer has, or has disabled, the account
   /** Gemini: the same refresh token is returned on every refresh and its expiry slides. */
   persistent?: boolean;
   profile?: ClientProfile;
@@ -463,13 +464,14 @@ export function getSession(token: string): AccessSession | undefined {
 // Why recently swept tokens ended, so a refused request can be explained in the log.
 // Memory only, the oldest dropped first; after a restart such a token reads as unknown.
 const ENDED_MAX = 5000;
-const ended = new Map<string, { userId: string; reason: "expired" | "revoked" }>(); // key: hashToken
+type EndedSession = { userId: string; reason: "expired" | "revoked"; familyId?: string };
+const ended = new Map<string, EndedSession>(); // key: hashToken
 
 /** How a token that no longer works ended, or undefined if it is not one of ours (or too old to tell). */
-export function endedSession(token: string, now = Date.now()): { userId: string; reason: "expired" | "revoked" } | undefined {
+export function endedSession(token: string, now = Date.now()): EndedSession | undefined {
   const s = getSession(token);
-  if (s?.revoked) return { userId: s.userId, reason: "revoked" };
-  if (s && s.exp < now) return { userId: s.userId, reason: "expired" };
+  if (s?.revoked) return { userId: s.userId, reason: "revoked", familyId: s.familyId };
+  if (s && s.exp < now) return { userId: s.userId, reason: "expired", familyId: s.familyId };
   return s ? undefined : ended.get(hashToken(token));
 }
 
@@ -481,7 +483,7 @@ export function takeExpiredSessions(now = Date.now()): AccessSession[] {
     if (a.exp < now) {
       expired.push(a);
       sessions.delete(hash);
-      ended.set(hash, { userId: a.userId, reason: a.revoked ? "revoked" : "expired" });
+      ended.set(hash, { userId: a.userId, reason: a.revoked ? "revoked" : "expired", familyId: a.familyId });
       if (ended.size > ENDED_MAX) ended.delete(ended.keys().next().value!);
     }
   }
@@ -576,13 +578,31 @@ export function updateGrant(hash: string, patch: Partial<RefreshGrant>): void {
   persistNow();
 }
 
+/**
+ * Whether a login can still renew. "live": yes, so an access token of it that ran
+ * out is only the hourly renewal. "ended": it cannot, the person has to sign in
+ * again. "unknown": it cannot, and the account may be gone or the login forgotten.
+ */
+export function loginState(familyId: string, now = Date.now()): "live" | "ended" | "unknown" {
+  ensureLoaded();
+  let known = false;
+  let gone = false;
+  for (const g of grants.values()) {
+    if (g.familyId !== familyId) continue;
+    if (!g.revoked && !g.rotatedTo && g.exp > now) return "live";
+    known = true;
+    gone ||= g.accountGone === true;
+  }
+  return known && !gone ? "ended" : "unknown";
+}
+
 /** Revoke every grant in a family (token reuse, or identity-provider refusal). */
-export function revokeFamily(familyId: string): number {
+export function revokeFamily(familyId: string, opts: { accountGone?: boolean } = {}): number {
   ensureLoaded();
   let n = 0;
   for (const [hash, g] of grants) {
     if (g.familyId === familyId && !g.revoked) {
-      grants.set(hash, { ...g, revoked: true, fbRefreshToken: undefined, successorToken: undefined });
+      grants.set(hash, { ...g, revoked: true, fbRefreshToken: undefined, successorToken: undefined, ...(opts.accountGone ? { accountGone: true } : {}) });
       n++;
     }
   }

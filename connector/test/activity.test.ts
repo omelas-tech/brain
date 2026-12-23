@@ -16,7 +16,7 @@ import { clientApp, clientLabel, failureKind, observed, refusedBecause } from ".
 import { EngineBusyError } from "../src/limits.js";
 import { createApp } from "../src/server.js";
 import { issueToken, sweepExpiredTokens, TOKEN_TTL_MS } from "../src/auth.js";
-import { revokeSession } from "../src/persist.js";
+import { createRefreshGrant, lookupGrant, revokeFamily, revokeSession, rotateGrant, sweepGrants } from "../src/persist.js";
 import { resolveBrainDir } from "../src/oauth.js";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bc-activity-"));
@@ -276,6 +276,43 @@ async function main() {
     assert.equal(await knock(`Bearer ${old}`), "expired brain_act app=cursor", "still explained after the sweep removed it");
     assert.equal(await knock(`Bearer ${revoked}`), "revoked brain_act app=cursor");
     console.log("  ⑥ a refused request logs why, and never the key");
+
+    // ⑦ An access token runs out every hour while its login lives on: only a login that is over may say so.
+    const safe = "Your sign-in ended. Reconnect Brain Memory. Your memories are safe.";
+    const short = "Your sign-in ended. Reconnect Brain Memory.";
+    const aud = `http://localhost:${port}/mcp`;
+    const login = (familyId: string, exp = Date.now() + 86_400_000) => {
+      const rt = createRefreshGrant({ familyId, clientId: "c", userId: "brain_act", scope: "brain.read", aud, exp, createdAt: Date.now(), lastUsedAt: Date.now() });
+      return { rt, at: issueToken("brain_act", resolveBrainDir("brain_act"), { aud, familyId }) };
+    };
+    const told = async (token: string) => {
+      const res = await fetch(aud, { method: "POST", body: "{}", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` } });
+      assert.equal(res.status, 401);
+      const header = /error="invalid_token", error_description="([^"]*)"$/.exec(res.headers.get("www-authenticate") ?? "")?.[1];
+      const body: any = await res.json();
+      assert.equal(body.error, "invalid_token");
+      assert.equal(body.error_description, header === "invalid token" ? undefined : header, "header and body agree");
+      return header;
+    };
+    const live = login("fam-live"), closed = login("fam-over"), gone = login("fam-gone"), rotated = login("fam-rotated");
+    const ranOut = login("fam-ran-out", Date.now() + 1500);
+    rotateGrant(lookupGrant(rotated.rt)!.hash, { ...lookupGrant(rotated.rt)!.grant });
+    revokeFamily("fam-over");
+    revokeFamily("fam-gone", { accountGone: true });
+    const noLogin = mint();
+    sweepExpiredTokens(Date.now() + TOKEN_TTL_MS + 1000);
+    assert.equal(await told(live.at), "invalid token", "the hourly renewal is not an ended sign-in");
+    assert.equal(await told(rotated.at), "invalid token", "nor is one whose renewal key was exchanged");
+    assert.equal(await told(closed.at), safe);
+    assert.equal(await told(gone.at), short, "no promise about memories when the account is gone");
+    assert.equal(await told(noLogin), "invalid token", "a token without a login says nothing about one");
+    assert.equal(await told("at_zebra"), "invalid token", "nor does one we do not know");
+    await new Promise((r) => setTimeout(r, 1600));
+    assert.equal(await told(ranOut.at), safe, "a login that ran out unused");
+    sweepGrants();
+    assert.equal(await told(ranOut.at), short, "once the login is forgotten we no longer know about the account");
+    for (const text of [safe, short]) assert.match(text, /^[\x20\x21\x23-\x5B\x5D-\x7E]+$/, "RFC 6750/6749: plain ASCII, no quotes");
+    console.log("  ⑦ only an ended sign-in says so; the hourly renewal does not");
     console.log("\n✅ ACTIVITY: every tool call logs its app, outcome and duration, and no content.");
   } finally {
     srv.close();

@@ -230,10 +230,13 @@ async function main() {
       const r = await renewWith(token, secret, 400, google(message));
       assert.equal(r.status, 400);
       assert.equal(r.body.error, "invalid_grant");
-      assert.equal(r.body.error_description, "login expired — please reconnect", "the app's answer does not carry the code");
+      const gone = reason === "USER_DISABLED" || reason === "USER_NOT_FOUND";
+      const told = gone ? "Your sign-in ended. Reconnect Brain Memory." : "Your sign-in ended. Reconnect Brain Memory. Your memories are safe.";
+      assert.equal(r.body.error_description, told, "the app's answer says what to do, and does not carry the code");
       assert.deepEqual(r.seen, [ended + reason]);
       const again = await renewWith(token, secret, 200, JSON.stringify({ id_token: "t", refresh_token: "r" }));
       assert.equal(again.body.error, "invalid_grant", `${reason}: the login stays ended`);
+      assert.equal(again.body.error_description, told, `${reason}: an app that asks again gets the same answer`);
     }
     log(`⑧ refused renewal → the login ends, Google's code in the journal, nothing else of its answer`);
 

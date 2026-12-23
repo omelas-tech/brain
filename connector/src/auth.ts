@@ -6,7 +6,7 @@
 
 import crypto from "node:crypto";
 
-import { putSession, getSession, takeExpiredSessions, liveSessions, endedSession, type AccessSession, type ClientProfile } from "./persist.js";
+import { putSession, getSession, takeExpiredSessions, liveSessions, endedSession, loginState, type AccessSession, type ClientProfile } from "./persist.js";
 
 /** A live access token's session. Stored by persist.ts so it survives a restart. */
 export type Session = AccessSession;
@@ -80,6 +80,27 @@ export function refusal(authHeader: string | undefined): string {
   if (!token) return authHeader ? "not-a-bearer-key" : "no-key";
   const end = endedSession(token);
   return end ? `${end.reason} ${end.userId}` : "unknown-key";
+}
+
+/**
+ * What an app is told when a sign-in is over. Some apps show it to the person, so
+ * it says what to do. Plain ASCII without quotes: it also goes in a header
+ * (RFC 6750 §3) and in token errors (RFC 6749 §5.2). Nothing is promised about
+ * the memories when the account may be gone.
+ */
+export function signInEnded(familyId: string): string {
+  const text = "Your sign-in ended. Reconnect Brain Memory.";
+  return loginState(familyId) === "unknown" ? text : `${text} Your memories are safe.`;
+}
+
+/**
+ * The detail for a refused access token. A token runs out every hour and the app
+ * renews it unseen, so only a login that can no longer renew is called ended.
+ */
+export function refusedTokenDetail(authHeader: string | undefined): string | undefined {
+  const token = bearerToken(authHeader)?.trim();
+  const familyId = token ? endedSession(token)?.familyId : undefined;
+  return familyId && loginState(familyId) !== "live" ? signInEnded(familyId) : undefined;
 }
 
 /**
