@@ -1284,6 +1284,15 @@ export function createApp() {
     res.type("text/plain").set("Cache-Control", "no-store").send(token);
   });
 
+  // Muse connector verification: the same idea, with the token in the path too.
+  // Only the configured token is answered: echoing any token back would let
+  // anyone pass the check for this host.
+  app.get("/.well-known/muse-challenge/:token", (req, res) => {
+    const token = process.env.MUSE_CHALLENGE?.trim();
+    if (!token || req.params.token !== token) return void res.status(404).type("text").send("not configured");
+    res.type("text/plain").set("Cache-Control", "no-store").send(`muse-challenge=${token}`);
+  });
+
   // OAuth 2.1 Authorization Server (authorize / token / register / metadata).
   registerOAuthRoutes(app);
 

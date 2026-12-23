@@ -48,6 +48,18 @@ async function main() {
     delete process.env.OPENAI_APPS_CHALLENGE;
     console.log("  OpenAI apps domain challenge: served from OPENAI_APPS_CHALLENGE, 404 when unset");
 
+    delete process.env.MUSE_CHALLENGE;
+    const muse = base + "/.well-known/muse-challenge/";
+    assert.equal((await fetch(muse + "abc123")).status, 404, "Muse challenge 404 until configured");
+    process.env.MUSE_CHALLENGE = "abc123\n";
+    const mc = await fetch(muse + "abc123", { redirect: "manual" });
+    assert.equal(mc.status, 200);
+    assert.ok(mc.headers.get("content-type")?.startsWith("text/plain"), "Muse challenge is plain text");
+    assert.equal(await mc.text(), "muse-challenge=abc123", "Muse challenge holds only the expected line");
+    assert.equal((await fetch(muse + "someone-elses")).status, 404, "another token is never echoed back");
+    delete process.env.MUSE_CHALLENGE;
+    console.log("  Muse host challenge: served from MUSE_CHALLENGE for its own token only, 404 otherwise");
+
     console.log("\n✅ DISCOVERY: brand icon, RFC 9728 metadata at both locations, scope normalization.");
   } finally {
     srv.close();
