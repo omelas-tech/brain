@@ -203,6 +203,14 @@ p { margin: 0; }
   font-family: var(--mono); font-size: 15px; color: var(--fg); max-width: 100%;
 }
 .cmd-pill .prompt { color: var(--fg-4); }
+/* "Connect your <agent>" link, sized to sit beside the install pill */
+.connect-pill {
+  display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 14px 0 12px;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius);
+  font-size: 15px; font-weight: 500; color: var(--fg); white-space: nowrap; transition: border-color .15s, background .15s;
+}
+.connect-pill:hover { border-color: var(--fg-3); background: var(--surface-2); }
+.connect-pill svg { height: 19px; width: 20px; flex: none; }
 .icon-btn {
   height: 36px; min-width: 40px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   border: 1px solid var(--border); background: var(--bg); border-radius: 6px; cursor: pointer; color: var(--fg-2);
@@ -261,13 +269,22 @@ p { margin: 0; }
    HOME
    ============================================================ */
 .hm-hero { display: flex; flex-wrap: wrap; gap: 56px; align-items: center; padding-block: 88px 72px; }
-.hm-hero .copy { flex: 1 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 28px; }
+.hm-hero .copy { flex: 1 1 473px; min-width: 0; container-type: inline-size; display: flex; flex-direction: column; gap: 28px; }
 .hm-hero h1 { font-size: clamp(40px, 5vw, 60px); line-height: 1.04; letter-spacing: -0.035em; }
 .hm-hero .sub { font-size: 19px; line-height: 1.55; color: var(--fg-2); max-width: 540px; }
-.hm-hero .actions { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
-.hm-hero .actions .link-arrow { height: 48px; display: inline-flex; align-items: center; padding: 0 12px; font-size: 16px; }
+/* Install command and connect links: a 2×2 block where the column fits one,
+   else the command on its own line with the links wrapping below it. */
+.hm-hero .actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.hm-hero .actions .cmd-pill .icon-btn { margin-left: auto; }
+@container (min-width: 534px) {
+  .hm-hero .actions { display: grid; grid-template-columns: max-content max-content; }
+}
+@container (max-width: 439px) {
+  .hm-hero .actions > * { flex: 1 1 100%; }
+}
+.hm-hero .more-links { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: -8px; font-size: 16px; }
 
-.hero-film { flex: 1.25 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.hero-film { flex: 1.25 1 507px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .hero-film-note { font-family: var(--mono); font-size: 12px; color: var(--fg-3); }
 .player .memfile { width: 100%; }
 .memfile { flex: 1 1 460px; min-width: 0; margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }

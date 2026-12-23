@@ -4,6 +4,7 @@ import { Fragment, useEffect, useState } from "react";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
 import FilmPlayer, { FILM, SHARED_BRAINS_FILM } from "./components/FilmPlayer";
+import { ChatGPTMark, ClaudeMark, GrokMark } from "./components/AgentMarks";
 import { changelog } from "../lib/changelog-data";
 
 // Latest released version, baked in at build time from CHANGELOG.md (the
@@ -126,7 +127,16 @@ export default function Home() {
                 <span>npm i -g brain-memory</span>
                 <CopyButton text="npm i -g brain-memory" label="Copy install command" />
               </span>
+              {connectLinks.map(({ name, href, Mark }) => (
+                <a key={name} className="connect-pill" href={href}>
+                  <Mark />
+                  Connect your {name}
+                </a>
+              ))}
+            </div>
+            <div className="more-links">
               <a className="link-arrow" href="/docs/getting-started/quick-start">Read the quick start →</a>
+              <a className="link-arrow" href="/docs/getting-started/other-agents">Other agents →</a>
             </div>
           </div>
 
@@ -418,6 +428,13 @@ const neuroRows = [
   { name: "Synaptic homeostasis", impl: "Sleep scales all strengths down to prevent inflation." },
 ];
 
+// One-click connects shown next to the install command in the hero.
+const connectLinks = [
+  { name: "Claude", href: "https://claude.ai/directory/brain", Mark: ClaudeMark },
+  { name: "ChatGPT", href: "https://chatgpt.com/plugins/plugin_asdk_app_6b115597aa948191864324de2a8e74d4", Mark: ChatGPTMark },
+  { name: "Grok Build", href: "https://cursor.com/marketplace/cursor/brain-memory", Mark: GrokMark },
+];
+
 // The hosted MCP connector (streamable HTTP + OAuth): setup per host.
 const connectorHosts: { name: string; setup: string; mono?: boolean; href?: string }[] = [
   { name: "Claude Code", setup: "claude mcp add --transport http brain …/mcp", mono: true },
@@ -427,7 +444,7 @@ const connectorHosts: { name: string; setup: string; mono?: boolean; href?: stri
   { name: "Kilo", setup: "kilo.jsonc → mcp remote url" },
   { name: "Antigravity", setup: "mcp_config.json → serverUrl" },
   { name: "Claude apps", setup: "Add Brain Memory to Claude →", href: "https://claude.ai/directory/brain" },
-  { name: "ChatGPT", setup: "Settings → Connectors → custom (paid / Dev Mode)" },
+  { name: "ChatGPT", setup: "Add Brain Memory to ChatGPT →", href: "https://chatgpt.com/plugins/plugin_asdk_app_6b115597aa948191864324de2a8e74d4" },
   { name: "Grok Build (Cursor)", setup: "Add from the marketplace →", href: "https://cursor.com/marketplace/cursor/brain-memory" },
   { name: "More agents", setup: "Zed, Cline, Devin Desktop, VS Code and others →", href: "/docs/getting-started/other-agents" },
 ];
