@@ -48,7 +48,8 @@ The session works on the person routes until `auth_time` plus 12 hours. It is
 never renewed, so the rule that a renewal must not move the sign-in time holds
 by construction: there is nothing to renew. After 12 hours the same session
 still answers `GET /api/team`, so the page can show "sign in again", and
-nothing else.
+nothing else: the agent routes refuse it too. An ID token on those routes is not
+held to the 12 hours, because a connector renews it without the person.
 
 **No `auth_time`, no session.** If the ID token carries no `auth_time`, or one
 in the future, or one older than 12 hours, the sign-in fails with an
@@ -117,9 +118,11 @@ reads, decides and writes without yielding, so two requests cannot interleave:
 two approvals of one suggestion produce one entry, and a member list cannot
 change between the check and the write.
 
-Sharing writes two files. The entry goes first and carries the suggestion's
-identifier. If the process stops before the second write, the suggestion is
-recognised as shared the next time it is read.
+Sharing writes three files: the entry, the activity record, and the person's own
+file. The entry goes first and carries the suggestion's identifier. If the
+process stops after it, the rest is finished the first time that person's file is
+read after the start, or before the owner erases the entry. So a share ends as
+one entry, recorded once, and an erased text does not wait in an inbox again.
 
 ## 7. Removing an account
 

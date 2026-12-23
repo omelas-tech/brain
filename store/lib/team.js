@@ -21,6 +21,7 @@ const fs = require('fs');
 const path = require('path');
 const { UUID_RE } = require('./storage');
 const { hasCredential } = require('./credentials');
+const { stripInvisible } = require('./invisible');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_TITLE = 200;
@@ -61,10 +62,6 @@ const readOnly = () => fail(409, 'read_only', 'this shared brain is read-only');
 const sha256 = (text) => crypto.createHash('sha256').update(text, 'utf8').digest('hex');
 const textHash = (title, text) => sha256(title + '\0' + text);
 
-// Characters a reader cannot see but an AI model would: direction overrides,
-// zero-width characters and Unicode "tag" characters. A person approves what
-// they see, so nothing invisible may travel with it.
-const HIDDEN = /[\u202A-\u202E\u2066-\u2069\u200B\u2060\uFEFF\u{E0000}-\u{E007F}]/gu;
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
 const chars = (s) => [...s].length;
@@ -77,8 +74,9 @@ function cleanText(title, text) {
   if (LONE_SURROGATE.test(title) || LONE_SURROGATE.test(text)) {
     throw fail(400, 'invalid_text', 'the text is not valid UTF-8');
   }
-  title = title.replace(/\p{Cc}/gu, ' ').replace(HIDDEN, ' ').trim();
-  text = text.replace(/[^\P{Cc}\n\t]/gu, '').replace(HIDDEN, '').trim();
+  // A person approves what they see, so nothing invisible may travel with it.
+  title = stripInvisible(title.replace(/[\p{Cc}\u2028\u2029]/gu, ' ')).trim();
+  text = stripInvisible(text.replace(/[\u2028\u2029]/g, '\n').replace(/[^\P{Cc}\n\t]/gu, '')).trim();
   if (!title || !text) throw fail(400, 'empty', 'a title and a text are required');
   if (chars(title) > MAX_TITLE) throw fail(400, 'too_long', 'the title is longer than 200 characters');
   if (chars(text) > MAX_TEXT) throw fail(400, 'too_long', 'the text is longer than 2,000 characters');
@@ -91,7 +89,7 @@ function cleanText(title, text) {
 
 function cleanName(name) {
   if (typeof name !== 'string' || LONE_SURROGATE.test(name)) throw fail(400, 'invalid_name', 'use a name of 1 to 60 characters');
-  const clean = name.replace(/\p{Cc}/gu, ' ').replace(HIDDEN, ' ').replace(/\s+/g, ' ').trim();
+  const clean = stripInvisible(name.replace(/\p{Cc}/gu, ' ')).replace(/\s+/g, ' ').trim();
   if (!clean || chars(clean) > MAX_NAME) throw fail(400, 'invalid_name', 'use a name of 1 to 60 characters');
   return clean;
 }
@@ -129,6 +127,7 @@ class Team {
     this.now = opts.now || Date.now;
     this.brains = new Map();
     this.cleared = new Set(); // removed accounts whose own file is already gone
+    this.settled = new Set(); // people whose file is known to agree with the entries
     fs.mkdirSync(this.brainsDir, { recursive: true, mode: 0o700 });
     fs.mkdirSync(this.peopleDir, { recursive: true, mode: 0o700 });
     for (const name of fs.readdirSync(this.brainsDir)) {
@@ -195,7 +194,7 @@ class Team {
   person(userId) {
     const p = this.read(this.personFile(userId), 'team-person/' + userId) ||
       { settings: { enabled: false }, suggestions: [], decided: [] };
-    let changed = false;
+    let changed = this.finishShares(userId, p);
     const live = [];
     for (const s of p.suggestions) {
       if (this.past(s.expires_at)) {
@@ -211,7 +210,44 @@ class Team {
     if (keep.length !== p.decided.length) changed = true;
     p.decided = keep;
     if (changed) this.savePerson(userId, p);
+    this.settled.add(userId);
     return p;
+  }
+
+  /**
+   * Sharing writes the entry, then the record, then the person's file. If it
+   * stopped in between, the entry exists and its suggestion still waits. Do what
+   * was left. Checked once per person after a start, and after a share that failed.
+   */
+  finishShares(userId, p) {
+    if (this.settled.has(userId)) return false;
+    let changed = false;
+    for (const s of [...p.suggestions]) {
+      if (!this.brains.has(s.brain_id)) continue;
+      const entry = this.loadEntries(s.brain_id).entries.find((e) => e.suggestion_id === s.id);
+      if (!entry) continue;
+      this.recordShared(s.brain_id, userId, entry.id);
+      this.settle(p, s, entry);
+      changed = true;
+    }
+    return changed;
+  }
+
+  /** The suggestion became `entry`: its text goes, a record without text stays. */
+  settle(p, s, entry) {
+    p.suggestions = p.suggestions.filter((x) => x.id !== s.id);
+    p.decided.push({ id: s.id, brain_id: s.brain_id, state: 'shared', entry_id: entry.id, created_at: s.created_at, decided_at: entry.shared_at });
+  }
+
+  /** Record a share, unless the attempt that stopped already did. */
+  recordShared(brainId, userId, entryId) {
+    let log = '';
+    try {
+      log = fs.readFileSync(path.join(this.brainsDir, brainId, 'activity.log'), 'utf8');
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+    }
+    if (!log.includes(`"action":"shared","entry_id":"${entryId}"`)) this.record(brainId, userId, 'shared', entryId);
   }
 
   savePerson(userId, p) {
@@ -467,7 +503,11 @@ class Team {
   erase(userId, brainId, entryId) {
     const brain = this.owner(brainId, userId);
     const data = this.loadEntries(brain.id);
-    if (!data.entries.some((e) => e.id === entryId)) throw notFound('entry');
+    const entry = data.entries.find((e) => e.id === entryId);
+    if (!entry) throw notFound('entry');
+    // Reading its author's file finishes a share that stopped halfway. Without
+    // the entry nothing would say it was shared, and its text would wait again.
+    this.person(entry.author_id);
     data.entries = data.entries.filter((e) => e.id !== entryId);
     for (const e of data.entries) if (e.replaces === entryId) delete e.replaces;
     data.conflicts = data.conflicts.filter((pair) => !pair.includes(entryId));
@@ -528,8 +568,6 @@ class Team {
       const me = brain && brain.members.find((m) => m.user_id === userId);
       if (!me) continue;
       const data = this.loadEntries(brain.id);
-      // Shared already, but the process stopped before this file was updated.
-      if (data.entries.some((e) => e.suggestion_id === s.id)) continue;
       const similar = [];
       for (const id of s.similar_to) {
         const e = data.entries.find((x) => x.id === id && x.state === 'current');
@@ -600,16 +638,13 @@ class Team {
     const { brain, role } = this.member(s.brain_id, userId);
     const data = this.loadEntries(brain.id);
 
-    const settle = (entryId) => {
-      p.suggestions = p.suggestions.filter((x) => x.id !== id);
-      p.decided.push({ id, brain_id: brain.id, state: 'shared', entry_id: entryId, created_at: s.created_at, decided_at: this.iso() });
-      this.savePerson(userId, p);
-      return entryId;
-    };
-    const earlier = data.entries.find((e) => e.suggestion_id === id);
-    if (earlier) return settle(earlier.id);
-
     this.canWrite(brain, role);
+    // The text rules again: an older version may have stored what they now refuse.
+    const clean = cleanText(s.title, s.text);
+    if (clean.title !== s.title || clean.text !== s.text) {
+      Object.assign(s, clean);
+      this.savePerson(userId, p);
+    }
     if (input.review !== this.reviewOf(s, brain)) {
       throw fail(409, 'review_again', 'something changed since you opened this page. Please review it again');
     }
@@ -643,11 +678,14 @@ class Team {
     }
     if (kind === 'disagrees') data.conflicts.push([entry.id, target.id].sort());
     data.entries.push(entry);
-    // The entry first: it names its suggestion, so a stop between the two
-    // writes cannot produce a second entry.
+    // The entry first: it names its suggestion, so a share that stops after it
+    // cannot produce a second entry. finishShares does the rest.
+    this.settled.delete(userId);
     this.saveEntries(brain.id, data);
-    settle(entry.id);
     this.record(brain.id, userId, 'shared', entry.id);
+    this.settle(p, s, entry);
+    this.savePerson(userId, p);
+    this.settled.add(userId);
     return entry.id;
   }
 

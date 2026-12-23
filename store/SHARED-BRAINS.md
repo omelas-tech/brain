@@ -94,8 +94,19 @@ They apply to a suggestion when it is created, edited and shared:
 
 - Title: 1 to 200 characters. Text: 1 to 2,000 characters. Both valid UTF-8.
   Otherwise `400` with `empty`, `too_long` or `invalid_text`.
-- Control characters and invisible formatting characters are removed. The text
-  keeps line breaks and tabs.
+- Control characters are removed. The text keeps line breaks and tabs; in a
+  title they become spaces.
+- Characters that show nothing are removed, because a person approves what they
+  see and an AI tool reads everything: all of Unicode's
+  `Default_Ignorable_Code_Point` (variation selectors, tag characters,
+  zero-width characters, direction marks, fillers) and U+FFF9 to U+FFFB. Two
+  uses stay, one character at a time: a joiner (U+200C, U+200D) inside a script
+  that spells with it or between two emoji, and a style selector (U+FE0E,
+  U+FE0F) after a symbol or in a keycap. A shared brain's name must not
+  hold one either: a store removes it or answers `invalid_name`. The cases are in
+  [`test/fixtures/invisible.json`](test/fixtures/invisible.json).
+- A suggestion stored under older rules is held to these before it becomes an
+  entry. What a person approved is always the cleaned text.
 - Text that matches a known credential pattern MUST be refused: `422`, code
   `credential`. The patterns are those of the reference client
   (`SECRET_PATTERNS` in `src/episodes.js`). The conformance suite checks one

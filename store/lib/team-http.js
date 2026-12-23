@@ -384,7 +384,9 @@ function createTeamHttp(ctx) {
     const route = matching.find((r) => r.method === req.method);
     // A malformed identifier cannot exist, so it is simply not found.
     if (!route) throw matching.length ? refuse(405, 'invalid_request', 'method not allowed') : refuse(404, 'not_found', 'not found');
-    if (route.who !== 'agent') requirePerson(who, { recent: route.who === 'person' });
+    // A page session is held to its 12 hours on the agent routes too: it lies in a
+    // browser, and after that it may read the overview and nothing else.
+    if (route.who !== 'agent' || who.kind === 'person') requirePerson(who, { recent: route.who !== 'page' });
     const input = ['POST', 'PUT'].includes(req.method) ? await body(req) : {};
     team.sweep();
     const result = route.run(who, route.re.exec(rest).slice(1), input, url);
