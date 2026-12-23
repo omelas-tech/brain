@@ -604,7 +604,8 @@ async function renewSession(
       // The provider refused the credential (account revoked/disabled, or the
       // store token rotated) → the login is over.
       revokeFamily(grant.familyId);
-      console.log(`[connector] refresh for ${grant.userId} refused by identity provider — family revoked`);
+      const reason = (e instanceof RenewError && e.code) || "other";
+      console.log(`[connector] refresh for ${grant.userId} refused by identity provider — family revoked reason=${reason}`);
       return invalid("login expired — please reconnect");
     }
   }

@@ -63,11 +63,22 @@ export interface FirebaseIdentity {
  */
 export class FirebaseRefreshError extends Error {
   permanent: boolean;
-  constructor(message: string, permanent: boolean) {
+  /** Google's own code for the refusal (TOKEN_EXPIRED, USER_NOT_FOUND, …), safe to log. */
+  code?: string;
+  constructor(message: string, permanent: boolean, code?: string) {
     super(message);
     this.permanent = permanent;
+    this.code = code;
   }
 }
+
+/**
+ * The code at the start of a Google error message ("TOKEN_EXPIRED", or
+ * "INVALID_REFRESH_TOKEN : some text"). Only the code is taken: the rest is free
+ * text and may name an account.
+ */
+const googleErrorCode = (message: unknown): string | undefined =>
+  typeof message === "string" ? /^([A-Z][A-Z_]{2,39})(?: ?: .*)?$/.exec(message)?.[1] : undefined;
 
 export async function refreshFirebaseIdToken(refreshToken: string): Promise<{ idToken: string; refreshToken: string }> {
   const cfg = firebaseConfig();
@@ -86,9 +97,9 @@ export async function refreshFirebaseIdToken(refreshToken: string): Promise<{ id
     // 400 = the token itself is bad (TOKEN_EXPIRED / USER_DISABLED / USER_NOT_FOUND /
     // INVALID_REFRESH_TOKEN) — Google revoked the credential, so the session ends.
     // 5xx / anything else is Google having a moment; the caller retries later.
-    let detail = `${res.status}`;
-    try { detail = ((await res.json()) as any)?.error?.message ?? detail; } catch { /* body optional */ }
-    throw new FirebaseRefreshError(`identity refresh refused: ${detail}`, res.status === 400);
+    let detail: unknown;
+    try { detail = ((await res.json()) as any)?.error?.message; } catch { /* body optional */ }
+    throw new FirebaseRefreshError(`identity refresh refused: ${detail ?? res.status}`, res.status === 400, googleErrorCode(detail));
   }
   const d = (await res.json()) as { id_token?: string; refresh_token?: string };
   if (!d.id_token) throw new FirebaseRefreshError("identity refresh returned no token", false);

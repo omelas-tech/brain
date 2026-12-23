@@ -53,9 +53,12 @@ export interface VerifiedLogin {
  */
 export class RenewError extends Error {
   permanent: boolean;
-  constructor(message: string, permanent: boolean) {
+  /** The provider's own code for the refusal, when it gave one. Goes to the journal, so never free text. */
+  code?: string;
+  constructor(message: string, permanent: boolean, code?: string) {
     super(message);
     this.permanent = permanent;
+    this.code = code;
   }
 }
 
@@ -97,7 +100,7 @@ const firebaseProvider: IdentityProvider = {
       const renewed = await refreshFirebaseIdToken(renewal);
       return { storeToken: renewed.idToken, renewal: renewed.refreshToken };
     } catch (e) {
-      if (e instanceof FirebaseRefreshError) throw new RenewError(e.message, e.permanent);
+      if (e instanceof FirebaseRefreshError) throw new RenewError(e.message, e.permanent, e.code);
       // Anything else ended the session before this seam existed; keep it so.
       throw new RenewError((e as Error).message, true);
     }

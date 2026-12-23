@@ -5,7 +5,8 @@
 // refresh token, ③ an in-grace replay (burst race) gets the SAME successor back,
 // ④ a post-grace replay is treated as theft — the whole family dies, ⑤ refresh
 // tokens are client-bound, ⑥ grants + the DCR client registry survive a process
-// restart (deploys no longer log users out).
+// restart (deploys no longer log users out), ⑧ when Google refuses a renewal the
+// journal names Google's code, and nothing else of its answer.
 //
 // Run: npm test   (from connector/)
 
@@ -16,7 +17,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 
 import { createApp } from "../src/server.js";
-import { initOAuthState } from "../src/persist.js";
+import { createRefreshGrant, initOAuthState } from "../src/persist.js";
 
 const b64url = (b: Buffer) => b.toString("base64url");
 const redirectUri = "https://claude.ai/api/mcp/auth_callback";
@@ -189,8 +190,55 @@ async function main() {
     assert.equal(await mcpStatus(base, access), 401, "a token that expired while the server was down is not restored");
     log(`⑦ restart → live access tokens survive (stored hashed), expired ones do not`);
 
+    // ⑧ Google refuses the credential: the login ends, and the journal line carries
+    // Google's code. Text that is not a code is never copied, whatever it holds.
+    Object.assign(process.env, { FIREBASE_API_KEY: "k", FIREBASE_AUTH_DOMAIN: "x.test", FIREBASE_PROJECT_ID: "x" });
+    const realFetch = globalThis.fetch;
+    const refusedWith = async (status: number, answer: string) => {
+      const secret = `fb-secret-${crypto.randomUUID()}`;
+      const token = createRefreshGrant({
+        familyId: crypto.randomUUID(), clientId: reg.client_id, userId: "brain_refusedrenew", scope: "brain.read",
+        aud: `${base}/mcp`, fbRefreshToken: secret, exp: Date.now() + 60_000, createdAt: Date.now(), lastUsedAt: Date.now(),
+      });
+      globalThis.fetch = (async (url: any, init?: any) =>
+        String(url).startsWith("https://securetoken.googleapis.com/") ? new Response(answer, { status }) : realFetch(url, init)) as typeof fetch;
+      const seen: string[] = [];
+      const keep = console.log;
+      console.log = (...x: unknown[]) => { seen.push(x.join(" ")); };
+      try {
+        const res = await tokenRequest(base, { grant_type: "refresh_token", refresh_token: token, client_id: reg.client_id });
+        assert.ok(!seen.join("\n").includes(secret), "the credential is not in the journal");
+        return { ...res, refused: seen.filter((l) => l.includes("refused by identity provider")) };
+      } finally {
+        console.log = keep;
+        globalThis.fetch = realFetch;
+      }
+    };
+    const google = (message: unknown) => JSON.stringify({ error: { code: 400, message, status: "INVALID_ARGUMENT" } });
+    const line = "[connector] refresh for brain_refusedrenew refused by identity provider — family revoked reason=";
+    for (const [answer, reason] of [
+      [google("TOKEN_EXPIRED"), "TOKEN_EXPIRED"],
+      [google("USER_NOT_FOUND"), "USER_NOT_FOUND"],
+      [google("INVALID_REFRESH_TOKEN : for someone@example.com"), "INVALID_REFRESH_TOKEN"],
+      [google("No account for someone@example.com"), "other"],
+      [google("TOKEN_EXPIRED\n[connector] forged line"), "other"],
+      [google({ email: "someone@example.com" }), "other"],
+      ["<html>not json</html>", "other"],
+    ] as const) {
+      const r = await refusedWith(400, answer);
+      assert.equal(r.status, 400);
+      assert.equal(r.body.error, "invalid_grant");
+      assert.equal(r.body.error_description, "login expired — please reconnect", "the app's answer does not carry the code");
+      assert.deepEqual(r.refused, [line + reason]);
+    }
+    const outage = await refusedWith(503, google("UNAVAILABLE"));
+    assert.equal(outage.status, 503, "an outage at Google does not end the login");
+    assert.deepEqual(outage.refused, []);
+    log(`⑧ refused renewal → Google's code in the journal, nothing else of its answer`);
+
     console.log(`\n✅ REFRESH GRANT: silent renewal, rotation + theft detection, restart-proof logins.`);
   } finally {
+    for (const k of ["FIREBASE_API_KEY", "FIREBASE_AUTH_DOMAIN", "FIREBASE_PROJECT_ID"]) delete process.env[k];
     srv.close();
     initOAuthState({ dir: null }); // detach tests from the temp dir
   }
