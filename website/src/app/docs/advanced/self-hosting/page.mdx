@@ -141,6 +141,31 @@ Configure the store with `STORE_OIDC_ISSUER` and `STORE_OIDC_AUDIENCE`, and the 
   OpenID Connect sign-in is tested against a mock issuer that signs real tokens. It has not yet been exercised against each real provider. Expect to adjust scopes and parameters for yours.
 </Callout>
 
+## Shared brains for a team
+
+Your own store offers [shared brains](/docs/advanced/shared-brains) too: short entries that teammates share, which every member's AI tools can search. They need sign-in through an identity provider, because the store has to know that a person is sharing and not a tool.
+
+<Steps>
+  <Step title="Add a redirect address">
+    At your identity provider, add `https://store.example.com/team/callback` to the same application.
+  </Step>
+  <Step title="Switch it on">
+    In Compose, set `STORE_SHARED_BRAINS=1` and `CONNECTOR_TEAM_TOOLS=1` in `.env` and run `docker compose up -d --build`. The [full guide](https://github.com/omelas-tech/brain/blob/main/store/SELF-HOSTING.md#4-shared-brains-for-a-team) lists the settings for other setups and notes on each provider.
+  </Step>
+  <Step title="Open the Team page">
+    It is at `https://store.example.com/team`. Each person signs in there and switches shared brains on for their AI tools. The store sends no email: the page shows an invitation link, and the owner passes it on.
+  </Step>
+</Steps>
+
+**Sharing without review**, since 0.19.0: the owner of a shared brain can allow members to let their AI tools share at once, without reading each entry first. Each member then decides for themselves, on the same page. There is nothing to set at the server. Read [what it does and what it risks](/docs/advanced/shared-brains#sharing-without-review) first.
+
+## Updating
+
+- **The store by itself:** stop it, then start it with `npx -p brain-memory@latest brain-store serve`. Without `@latest`, npx can reuse the version it already downloaded.
+- **Docker Compose:** `git pull` in the repository, then `docker compose up -d --build` in `store/deploy`.
+
+The data directory stays as it is. Copy it first all the same.
+
 ## Before you expose this to the internet
 
 - **TLS is not optional.** Tokens are bearer credentials.

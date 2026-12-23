@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-23
+
 ### Changed
 - **Every recall result says when the memory was saved.** Results carry `created`, in `brain recall` and in the connector's `brain_recall`. Before, only the receipt gave a rough age. Scores and order are identical.
 - **Recall says when newer matches are waiting for your review.** Memories pending verification stay out of recall, so an answer about "the latest" could be out of date without a word. The first result now carries `pending_newer`, the number of hidden memories that clearly match and are newer than the matches shown. A question about a period counts all that wait from it (`pending_in_range`), and a search that finds nothing says when something matching is waiting. The connector puts it in a sentence. Titles and text stay hidden until you approve them, and hidden sensitive memories are not counted.

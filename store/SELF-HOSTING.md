@@ -175,8 +175,8 @@ for yours, and please report what you had to change.
 
 Off by default. A shared brain has members, and holds short entries that each
 member chose to share. An AI tool can suggest an entry; it lands in that
-person's own inbox, and only the person can share it, on a page the store
-serves. [SHARED-BRAINS.md](SHARED-BRAINS.md) is the specification and
+person's own inbox, and the person shares it, on a page the store serves
+(or lets their tools share without asking, see "Sharing without review" below). [SHARED-BRAINS.md](SHARED-BRAINS.md) is the specification and
 [SHARED-BRAINS-DESIGN.md](SHARED-BRAINS-DESIGN.md) says how this store does it.
 
 It needs section 3: the store has to know that a person signed in themselves,
@@ -232,7 +232,7 @@ member". A shared brain whose owner was removed becomes read-only, any
 contributor can take it over on the page, and after 30 days without an owner
 it is deleted.
 
-**Sharing without review.** Normally a person reads every entry before their
+**Sharing without review** (since 0.19.0). Normally a person reads every entry before their
 teammates' AI tools can. A shared brain's owner can allow members to skip that,
 on the page of the shared brain, and each member then decides for themselves.
 It is off until both have said yes, no AI tool can switch it on, and either can
@@ -241,6 +241,20 @@ Suggestions that resemble an entry, or read like instructions or a permission,
 still wait. The person whose tool shared an entry can erase it, and the owner
 can erase all of them from a chosen moment on. Text a teammate's AI tool has
 already read stays in that chat.
+
+There is nothing to set at the server. The store and the connector must both be
+0.19.0 or newer: with an older connector, every suggestion waits as before.
+
+## Updating
+
+- **The store by itself:** stop it, then start it with
+  `npx -p brain-memory@latest brain-store serve`. Without `@latest`, npx can
+  reuse the version it already downloaded.
+- **Docker Compose:** `git pull` in the repository, then
+  `docker compose up -d --build` in `store/deploy`. That rebuilds the store and
+  the connector together.
+
+The data directory stays as it is. Copy it first all the same (next section).
 
 ## Backups
 
