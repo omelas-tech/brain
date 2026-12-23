@@ -77,7 +77,7 @@ export function failureKind(e: unknown): string {
   if (e instanceof EngineBusyError) return "busy";
   if (e instanceof StoreUnavailableError) return e.timedOut ? "timeout" : "store";
   const stderr = (e as { stderr?: unknown } | null)?.stderr;
-  const bound = typeof stderr === "string" ? /^\s*\{"error":"Invalid --(as-of|as-known-of) value/.exec(stderr) : null;
+  const bound = typeof stderr === "string" ? /^\s*\{"error":"Invalid --(as-of|as-known-of|from|to) value/.exec(stderr) : null;
   if (bound) return `input.${bound[1].replace(/-/g, "_")}`;
   const msg = e instanceof Error ? e.message : "";
   const refusal = engineRefusal(e);

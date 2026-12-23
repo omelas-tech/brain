@@ -324,3 +324,191 @@ describe('recall CLI: "--" ends the options', () => {
     assert.equal(recall(['--top', '1', '--', 'database jwt flexbox']).json.length, 1);
   });
 });
+
+describe('recall CLI: newer matches waiting for review are counted, not shown', () => {
+  // Edit the index the way time and review would: save dates, and what waits.
+  function edit(changes, config) {
+    const indexPath = path.join(brainDir, 'index.json');
+    const index = JSON.parse(fs.readFileSync(indexPath, 'utf-8'));
+    for (const m of Object.values(index.memories)) Object.assign(m, changes[m.title] || {});
+    fs.writeFileSync(indexPath, JSON.stringify(index));
+    if (config) fs.writeFileSync(path.join(brainDir, 'config.json'), JSON.stringify(config));
+  }
+  const mem = (title, content) => ({
+    title, content, type: 'learning', cognitive_type: 'semantic', origin: 'user',
+    path: `professional/${title.toLowerCase().replace(/[^a-z]+/g, '-')}.md`, tags: [title.split(' ')[0].toLowerCase()],
+  });
+  const waiting = (created) => ({ created, quarantined: true, quarantine_reasons: ['test'] });
+
+  beforeEach(() => {
+    setup(); initBrain();
+    seed([
+      mem('Falcon arena lighting', 'The falcon arena uses warm lighting.'),
+      mem('Falcon arena swords', 'Falcon arena swords are held by the hilt.'),
+      mem('Falcon arena shadows', 'Falcon arena shadows are cheap on phones.'),
+      mem('Pasta recipe', 'Carbonara with guanciale.'),
+    ]);
+  });
+  afterEach(teardown);
+
+  it('counts them on the first result, with no title, id or text', () => {
+    edit({
+      'Falcon arena lighting': { created: '2026-12-13T10:00:00.000Z' },
+      'Falcon arena swords': waiting('2026-12-15T10:00:00.000Z'),
+      'Falcon arena shadows': waiting('2026-12-15T11:00:00.000Z'),
+      'Pasta recipe': waiting('2026-12-16T10:00:00.000Z'),
+    });
+    for (const args of [['falcon arena'], ['falcon arena', '--all']]) {
+      const r = recall(args);
+      assert.deepEqual(r.json.map((x) => x.title), ['Falcon arena lighting']);
+      assert.equal(r.json[0].pending_newer, 2, 'the unrelated pending memory is not counted');
+      assert.ok(!/swords|shadows|hilt/i.test(r.stdout), 'nothing unreviewed reaches the caller');
+    }
+  });
+
+  it('says nothing about pending memories older than the matches shown', () => {
+    edit({
+      'Falcon arena lighting': { created: '2026-12-13T10:00:00.000Z' },
+      'Falcon arena swords': waiting('2026-12-12T10:00:00.000Z'),
+      'Falcon arena shadows': waiting('2026-12-11T10:00:00.000Z'),
+    });
+    assert.ok(!('pending_newer' in recall(['falcon arena']).json[0]));
+  });
+
+  it('leaves out sensitive and replaced memories, and dated questions', () => {
+    const shown = { 'Falcon arena lighting': { created: '2026-12-13T10:00:00.000Z' } };
+    edit({
+      ...shown,
+      'Falcon arena swords': { ...waiting('2026-12-15T10:00:00.000Z'), sensitivity: 'sensitive' },
+      'Falcon arena shadows': { ...waiting('2026-12-15T10:00:00.000Z'), superseded_by: 'mem_x' },
+    });
+    assert.ok(!('pending_newer' in recall(['falcon arena']).json[0]), 'a hidden sensitive topic is not hinted at');
+    edit({ 'Falcon arena shadows': { superseded_by: undefined } });
+    assert.equal(recall(['falcon arena']).json[0].pending_newer, 1);
+    for (const flag of ['--as-of', '--as-known-of']) {
+      const { json } = recall(['falcon arena', flag, '2026-12-20']);
+      assert.ok(json.length > 0 && !('pending_newer' in json[0]), flag);
+    }
+  });
+
+  it('has nothing to count when pending memories are shown (flag mode)', () => {
+    edit({
+      'Falcon arena lighting': { created: '2026-12-13T10:00:00.000Z' },
+      'Falcon arena swords': waiting('2026-12-15T10:00:00.000Z'),
+    }, { quarantine_mode: 'flag' });
+    const { json } = recall(['falcon arena']);
+    assert.ok(json.some((r) => r.quarantine_pending));
+    assert.ok(json.every((r) => !('pending_newer' in r)));
+  });
+});
+
+describe('recall CLI: by save date (--newest, --oldest, --from, --to)', () => {
+  const seeded = {};
+  const day = (n) => `2026-12-${String(n).padStart(2, '0')}T10:00:00.000Z`;
+  function patchIndex(fn) {
+    const indexPath = path.join(brainDir, 'index.json');
+    const index = JSON.parse(fs.readFileSync(indexPath, 'utf-8'));
+    fn(index.memories);
+    fs.writeFileSync(indexPath, JSON.stringify(index));
+  }
+  const titles = (args) => recall(args).json.map((r) => r.title);
+
+  beforeEach(() => {
+    setup(); initBrain();
+    const rows = [
+      ['Falcon arena lighting', 'The falcon arena uses warm lighting.', 'falcon-game', 3],
+      ['Falcon arena swords', 'Falcon arena swords are held by the hilt.', 'falcon-game', 5],
+      ['Store build uploaded', 'Build 57 went to both stores.', 'falcon-game', 9],
+      ['Garden arena fence', 'The arena fence needs paint.', 'garden', 20],
+    ];
+    seed(rows.map(([title, content, project], i) => ({
+      title, content, type: 'learning', cognitive_type: 'semantic', origin: 'user',
+      path: `professional/m${i}.md`, tags: [`t${i}`], encoding_context: { project, topics: [], task_type: 'x' },
+    })));
+    patchIndex((memories) => {
+      for (const [id, m] of Object.entries(memories)) {
+        m.created = day(rows.find((r) => r[0] === m.title)[3]);
+        seeded[m.title] = id;
+      }
+    });
+  });
+  afterEach(teardown);
+
+  it('lists a project newest first without a query, however its name is written', () => {
+    const want = ['Store build uploaded', 'Falcon arena swords', 'Falcon arena lighting'];
+    for (const p of ['falcon-game', 'Falcon Game', 'falcongame']) assert.deepEqual(titles(['--newest', '--project', p]), want, p);
+    const { json } = recall(['--newest', '--project', 'falcon-game', '--top', '2']);
+    assert.deepEqual(json.map((r) => r.created), [day(9), day(5)]);
+    assert.equal(json[0].total_matches, 3);
+    assert.ok(json.every((r) => r.receipt && r.path && r.score === undefined), 'no score: the order is the date');
+  });
+
+  it('with a query and a project, keeps the matches inside the project', () => {
+    assert.deepEqual(titles(['falcon arena', '--newest', '--project', 'falcon-game']), ['Falcon arena swords', 'Falcon arena lighting']);
+  });
+
+  it('with a query alone, keeps clear matches only', () => {
+    assert.deepEqual(titles(['falcon arena swords hilt', '--newest']).slice(0, 1), ['Falcon arena swords']);
+    assert.ok(!titles(['falcon lighting', '--newest']).includes('Garden arena fence'));
+  });
+
+  it('falls back to the project name as a query when nothing is filed under it, and says so', () => {
+    const { json } = recall(['--newest', '--project', 'Falcon arena']);
+    assert.deepEqual(json.map((r) => r.title).slice(0, 2), ['Falcon arena swords', 'Falcon arena lighting']);
+    assert.equal(json[0].project_not_found, true);
+    assert.deepEqual(recall(['--newest', '--project', 'nosuchthing']).json, []);
+  });
+
+  it('counts newer pending memories of the project, and never shows them', () => {
+    patchIndex((m) => Object.assign(m[seeded['Store build uploaded']], { quarantined: true, quarantine_reasons: ['test'] }));
+    const r = recall(['--newest', '--project', 'falcon-game']);
+    assert.deepEqual(r.json.map((x) => x.title), ['Falcon arena swords', 'Falcon arena lighting']);
+    assert.equal(r.json[0].pending_newer, 1);
+    assert.ok(!/Store build/.test(r.stdout));
+  });
+
+  it('lists the whole brain without a query or a project, in either direction', () => {
+    const latest = titles(['--newest']);
+    assert.deepEqual(latest, ['Garden arena fence', 'Store build uploaded', 'Falcon arena swords', 'Falcon arena lighting']);
+    assert.deepEqual(titles(['--oldest']), [...latest].reverse());
+    assert.deepEqual(titles(['--oldest', '--project', 'falcon-game', '--top', '1']), ['Falcon arena lighting']);
+  });
+
+  it('narrows to a day or a period, both ends included', () => {
+    assert.deepEqual(titles(['--from', '2026-12-05', '--to', '2026-12-05']), ['Falcon arena swords']);
+    assert.deepEqual(titles(['--from', '2026-12-05', '--to', '2026-12-09']), ['Store build uploaded', 'Falcon arena swords']);
+    assert.deepEqual(titles(['--from', '2026-12-05', '--project', 'falcon-game', '--oldest']), ['Falcon arena swords', 'Store build uploaded']);
+    assert.deepEqual(titles(['--to', '2026-12-05T09:00:00Z']), ['Falcon arena lighting'], 'an exact time is taken as it is');
+  });
+
+  it('refuses a date it cannot read, and a period that ends before it starts', () => {
+    for (const args of [['--from', 'last week'], ['--to', '12/05/2026'], ['--from', '2026-12-09', '--to', '2026-12-05']]) {
+      const r = recall(args);
+      assert.equal(r.status, 1, args.join(' '));
+      assert.match(r.json.error, /^Invalid --(from|to) value/);
+    }
+  });
+
+  it('counts everything of a period that waits for review, even when nothing else is there', () => {
+    patchIndex((m) => {
+      for (const t of ['Store build uploaded', 'Falcon arena lighting']) Object.assign(m[seeded[t]], { quarantined: true, quarantine_reasons: ['test'] });
+    });
+    const { json } = recall(['--from', '2026-12-01', '--to', '2026-12-10']);
+    assert.deepEqual(json.map((r) => r.title), ['Falcon arena swords']);
+    assert.equal(json[0].pending_in_range, 2, 'older than the one shown counts too');
+
+    const { spawnSync } = require('child_process');
+    const r = spawnSync('node', [RECALL, '--from', '2026-12-09', '--to', '2026-12-09'], { env: { ...process.env, BRAIN_DIR: brainDir }, encoding: 'utf-8' });
+    assert.equal(r.status, 0);
+    assert.deepEqual(JSON.parse(r.stdout), []);
+    assert.equal(JSON.parse(r.stderr).pending_matching, 1);
+    assert.ok(!/Store build/.test(r.stdout + r.stderr));
+  });
+
+  it('leaves plain recall as it was', () => {
+    assert.equal(recall([]).status, 1, 'still needs a query');
+    const { json } = recall(['falcon arena', '--project', 'falcon-game']);
+    for (let i = 1; i < json.length; i++) assert.ok(json[i].score <= json[i - 1].score);
+    assert.ok(json.some((x) => x.title === 'Garden arena fence'), 'a project does not filter plain recall');
+  });
+});

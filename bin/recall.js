@@ -18,6 +18,10 @@
  *   brain recall "doctors visited" --also "dermatologist" --also "ENT appointment"
  *                                              # Several phrasings, one merged ranking
  *   brain recall "auth decisions" --all        # Every match above the floor, titles only
+ *   brain recall --newest --project my-app      # The project's memories, latest first
+ *   brain recall "auth" --oldest               # Clear matches, earliest first
+ *   brain recall --from 2026-12-01 --to 2026-12-07
+ *                                              # What was saved in those days
  *   brain recall "deploy target" --excerpts    # Add a short excerpt of each memory's text
  *   brain recall --top 5 -- "--all flag"       # After "--", everything is the query
  *
@@ -77,6 +81,82 @@ const ALL_MAX = 50;
 // Alternative phrasings per recall (--also). Each costs one BM25 pass.
 const MAX_ALSO = 8;
 
+// What counts as a clear match where the date decides instead of the score:
+// `pending_newer` and the date order. Well above the recall floor, because a weak
+// match that is recent would come out on top. At the floor, three quarters of
+// the pending counts on a real brain of 639 memories (40 pending) came from
+// other projects that shared a word or two with the query; at 0.3 one search
+// in 120 had such a count.
+const CLEAR_MATCH = 0.3;
+
+/** Project names as people write them: "Rune Arena", "rune-arena", "runearena". */
+const projectKey = (name) => String(name || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+const inProject = (entry, key) => projectKey(entry.encoding_context && entry.encoding_context.project) === key;
+
+/**
+ * A bound on the save date. A plain day as the upper bound includes that day.
+ * Days are UTC, as `created` is. Null for anything that is not an ISO date.
+ */
+function dayBound(value, upper) {
+  if (!/^\d{4}-\d{2}-\d{2}(T.+)?$/.test(String(value))) return null;
+  const at = parseInstant(value);
+  return at != null && upper && !String(value).includes('T') ? at + 24 * 60 * 60 * 1000 - 1 : at;
+}
+
+/** Results by save date instead of score: --newest, --oldest, --from or --to. */
+const isByDate = (args) => Boolean(args.order || args.from || args.to) && !args.context;
+
+/**
+ * By date: which memories qualify, before they are ordered.
+ *   project alone      every memory filed under it
+ *   project and query  those of them that match the query at all
+ *   query alone        clear matches
+ *   neither            the whole brain
+ * --from and --to narrow each of these. A project nothing is filed under (chat
+ * apps often save without one) is searched for by name instead, and
+ * `projectNotFound` says so.
+ */
+function dateScope(args, entries, searchIndex, relevance) {
+  const from = args.from ? dayBound(args.from, false) : -Infinity;
+  const to = args.to ? dayBound(args.to, true) : Infinity;
+  const inRange = (entry) => {
+    if (!args.from && !args.to) return true;
+    const at = parseInstant(entry.created);
+    return at != null && at >= from && at <= to;
+  };
+  const key = projectKey(args.project);
+  if (key && entries.some(([, entry]) => inProject(entry, key))) {
+    return {
+      relevance,
+      qualifies: (id, entry) => inRange(entry) && inProject(entry, key)
+        && (!args.query || (relevance[id] || 0) >= RELEVANCE_FLOOR),
+    };
+  }
+  if (!key && !args.query) return { relevance, qualifies: (id, entry) => inRange(entry) };
+  const scores = args.query ? relevance : relevanceFor(searchIndex, [args.project]);
+  return {
+    relevance: scores,
+    qualifies: (id, entry) => inRange(entry) && (scores[id] || 0) >= CLEAR_MATCH,
+    projectNotFound: Boolean(key),
+  };
+}
+
+/**
+ * How many memories hidden for review qualify for this question, saved after
+ * `after`. Without it, an answer to "the latest on X" is quietly out of date.
+ * Only a count leaves here: a title or text nobody has reviewed must not reach
+ * the agent.
+ */
+function countPending(entries, qualifies, config, after = -Infinity) {
+  return Object.entries(entries).filter(([id, entry]) =>
+    entry.quarantined
+    && !entry.superseded_by
+    // A hidden sensitive topic is not hinted at, not even by a number.
+    && !isSensitiveHidden(entry, config)
+    && qualifies(id, entry)
+    && (after === -Infinity || (parseInstant(entry.created) ?? -Infinity) > after)).length;
+}
+
 /**
  * Relevance of each memory to a query and its alternative phrasings: the best
  * score any one phrasing gives it. Each phrasing is scored on its own, already
@@ -118,8 +198,19 @@ function main() {
     }
   }
 
+  for (const [flag, value] of [['--from', args.from], ['--to', args.to]]) {
+    if (value != null && dayBound(value) == null) {
+      console.error(JSON.stringify({ error: `Invalid ${flag} value: ${JSON.stringify(value)} — expected an ISO date (e.g. 2026-03-01)` }));
+      process.exit(1);
+    }
+  }
+  if (args.from && args.to && dayBound(args.from, false) > dayBound(args.to, true)) {
+    console.error(JSON.stringify({ error: `Invalid --from value: ${JSON.stringify(args.from)} is after --to ${JSON.stringify(args.to)}` }));
+    process.exit(1);
+  }
+
   // Need a query for search
-  if (!args.query && !args.context) {
+  if (!args.query && !args.context && !isByDate(args)) {
     console.error(JSON.stringify({ error: 'Usage: brain recall "query" or brain recall --context' }));
     process.exit(1);
   }
@@ -137,6 +228,13 @@ function main() {
   // Citation lock: remember what this session was shown (src/surfaced.js).
   recordSurfaced(getBrainDir(), { session: envSession(), source: 'recall', results });
 
+  // An empty list has no first result to carry the count, so it goes beside it.
+  if (results.pendingMatching) {
+    console.error(JSON.stringify({
+      pending_matching: results.pendingMatching,
+      note: 'Matching memories are waiting for your review: brain verify list',
+    }));
+  }
   console.log(JSON.stringify(results, null, 2));
 }
 
@@ -145,7 +243,7 @@ function main() {
  * in-process (plugin hooks, tests) with byte-identical scoring to the CLI.
  * Throws when index.json is corrupt; returns [] for an empty brain.
  *
- * @param {Object} args - { query, also, all, project, task, topics, top, context, asOf, asKnownOf }
+ * @param {Object} args - { query, also, all, order, from, to, project, task, topics, top, context, asOf, asKnownOf }
  * @param {string} [projectRoot] - Filesystem root whose .brain/ to read
  * @param {Function} [excerptOf] - format a validated memory file for a prompt hook
  * @returns {Object[]} scored results, best first
@@ -182,7 +280,10 @@ function computeRecall(args, projectRoot, excerptOf) {
   // The calling agent can bridge vocabulary the index cannot ("doctors" vs
   // "dermatologist") by passing more phrasings with --also.
   const also = args.context ? [] : (args.also || []).filter((q) => q && String(q).trim()).slice(0, MAX_ALSO);
-  const tfidfScores = relevanceFor(searchIndex, [query, ...also]);
+  let tfidfScores = relevanceFor(searchIndex, [query, ...also].filter(Boolean));
+  const byDate = isByDate(args);
+  const scope = byDate ? dateScope(args, Object.entries(index.memories), searchIndex, tfidfScores) : null;
+  if (scope) tfidfScores = scope.relevance;
 
   // Build memory list from index. In enforce mode, quarantined (pending-
   // verification) memories are excluded here — before ranking — which also
@@ -195,6 +296,7 @@ function computeRecall(args, projectRoot, excerptOf) {
   const memories = Object.entries(index.memories)
     .filter(([, entry]) => !hidePending || !entry.quarantined)
     .filter(([, entry]) => !isSensitiveHidden(entry, config))
+    .filter(([id, entry]) => !scope || scope.qualifies(id, entry))
     .map(([id, entry]) => ({ ...entry, id }));
 
   // Load associations for spreading activation
@@ -218,13 +320,25 @@ function computeRecall(args, projectRoot, excerptOf) {
     {
       associations: associations || undefined,
       recallContext: Object.keys(recallContext).length > 0 ? recallContext : undefined,
-      relevanceFloor: args.context ? undefined : RELEVANCE_FLOOR,
+      // By date, the memories are chosen already (dateScope).
+      relevanceFloor: args.context || byDate ? undefined : RELEVANCE_FLOOR,
       // Bitemporal travel: --as-of filters on valid time (the fact was true
       // then), --as-known-of on record time (the brain had it by then).
       asOf: args.asOf,
       asKnownOf: args.asKnownOf,
     }
   );
+  if (byDate) {
+    // Memories saved together share a timestamp: the ranking breaks the tie
+    // (sort is stable). One without a date goes last, whatever the order.
+    const sign = args.order === 'oldest' ? 1 : -1;
+    const at = (mem) => parseInstant(mem.created);
+    ranked.sort((a, b) => {
+      const [x, y] = [at(a), at(b)];
+      if (x == null || y == null) return (x == null) - (y == null);
+      return sign * (x - y);
+    });
+  }
 
   // Return top N, holding low-trust occupancy to the configured ceiling.
   // --all lifts N to the output cap: the relevance floor decides what is in.
@@ -294,6 +408,17 @@ function computeRecall(args, projectRoot, excerptOf) {
       receipt: receiptFor({ ...mem, title }),
     };
   });
+  if (byDate) {
+    // Ordered by date, so nothing that reads as a ranking goes along.
+    for (const r of results) {
+      delete r.score; delete r.decayed_strength; delete r.context_match; delete r.spreading_bonus;
+      if (!args.query) delete r.relevance;
+    }
+    if (results.length > 0) {
+      if (ranked.length > results.length) results[0].total_matches = ranked.length;
+      if (scope.projectNotFound) results[0].project_not_found = true;
+    }
+  }
   if (all) {
     // Titles, not score breakdowns: the agent opens the few it needs by path.
     for (const r of results) {
@@ -309,6 +434,28 @@ function computeRecall(args, projectRoot, excerptOf) {
   // Reported on the first result so the suppression is visible, not silent.
   if (suppressed > 0 && results.length > 0) results[0].low_trust_suppressed = suppressed;
   if (screened.held > 0 && results.length > 0) results[0].signature_held = screened.held;
+  // Memories hidden for review, counted where they bear on the answer. Not for
+  // --as-of and --as-known-of: those ask about the past.
+  if (hidePending && !args.context && !args.asOf && !args.asKnownOf) {
+    const qualifies = scope ? scope.qualifies : (id) => (tfidfScores[id] || 0) >= CLEAR_MATCH;
+    if (results.length === 0) {
+      const n = countPending(index.memories, qualifies, config);
+      if (n > 0) results.pendingMatching = n;
+    } else if (args.from || args.to) {
+      // Asked for a period: whatever else was saved in it belongs to the answer.
+      const n = countPending(index.memories, qualifies, config);
+      if (n > 0) results[0].pending_in_range = n;
+    } else if (args.order !== 'oldest') {
+      // Newer than every clear match shown. A recent but barely related result
+      // does not count as one, or it would hide the number.
+      let newest = -Infinity;
+      for (const r of results) {
+        if (qualifies(r.id, index.memories[r.id])) newest = Math.max(newest, parseInstant(r.created) ?? -Infinity);
+      }
+      const n = countPending(index.memories, qualifies, config, newest);
+      if (n > 0) results[0].pending_newer = n;
+    }
+  }
   return results;
 }
 
@@ -376,6 +523,9 @@ function parseArgs(argv) {
     asKnownOf: null,
     also: [],
     all: false,
+    order: null,
+    from: null,
+    to: null,
     excerpts: false,
   };
 
@@ -412,6 +562,18 @@ function parseArgs(argv) {
         break;
       case '--all':
         args.all = true;
+        break;
+      case '--newest':
+        args.order = 'newest';
+        break;
+      case '--oldest':
+        args.order = 'oldest';
+        break;
+      case '--from':
+        args.from = argv[++i];
+        break;
+      case '--to':
+        args.to = argv[++i];
         break;
       case '--excerpts':
         args.excerpts = true;

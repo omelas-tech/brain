@@ -32,7 +32,7 @@
         "readOnlyHint": true,
         "title": "Recall memories"
       },
-      "description": "Search the user's long-term memory and return the stored memories most relevant to a query: past decisions and their reasons, preferences, lessons and facts about their work. Use this when the user asks what you remember or know about them, refers to something decided or said in an earlier conversation, or starts a task where their past decisions or preferences would change the answer. Each result carries the memory's stored text (long ones are shortened). Results are ranked by relevance, memory strength and links between memories, not by date: for the last or latest of something, pass all: true and compare `created`, the time each memory was saved.",
+      "description": "Search the user's long-term memory and return the stored memories most relevant to a query: past decisions and their reasons, preferences, lessons and facts about their work. Use this when the user asks what you remember or know about them, refers to something decided or said in an earlier conversation, or starts a task where their past decisions or preferences would change the answer. Each result carries the memory's stored text (long ones are shortened). Results are ranked by relevance, memory strength and links between memories. When the question is about time (\"what did I last do on this project?\", \"what changed on 2 December?\", \"how did this start?\"), pass order, from or to: results then come in the order they were saved, with the time in `created`, and the query is optional. That is when something was saved, which can be later than when it happened: if a day has nothing, look at the days after it before saying nothing changed.",
       "execution": {
         "taskSupport": "forbidden"
       },
@@ -62,6 +62,11 @@
             "description": "ISO date (e.g. 2026-03-01). When set, results reflect what was true at that instant: memories whose validity window contains the date, without the demotion normally applied to superseded facts.",
             "type": "string"
           },
+          "from": {
+            "description": "ISO date (e.g. 2026-12-02): saved on or after this day. For one day, pass it as from and to.",
+            "maxLength": 40,
+            "type": "string"
+          },
           "limit": {
             "default": 10,
             "description": "Max memories to return",
@@ -69,18 +74,28 @@
             "minimum": 1,
             "type": "integer"
           },
+          "order": {
+            "description": "Order by the time memories were saved instead of by relevance, from this end.",
+            "enum": [
+              "newest",
+              "oldest"
+            ],
+            "type": "string"
+          },
           "project": {
-            "description": "Current project name, for context-matched scoring",
+            "description": "Current project name, for context-matched scoring. With order, from or to it is a filter: only memories of this project, so the query need not repeat its name. In a normal search, keep the name in the query as well.",
             "type": "string"
           },
           "query": {
-            "description": "What to recall — a topic, question, or task description",
+            "description": "What to recall — a topic, question, or task description. Required, unless order, from or to is given: then leave it out for everything in a project or period.",
+            "type": "string"
+          },
+          "to": {
+            "description": "ISO date: saved on or before this day. Days are UTC. For what was true at a date, use as_of.",
+            "maxLength": 40,
             "type": "string"
           }
         },
-        "required": [
-          "query"
-        ],
         "type": "object"
       },
       "name": "brain_recall"

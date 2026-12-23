@@ -160,6 +160,7 @@ brain recall "<query>" [--project P] [--task T] [--topics a,b] [--top N]
 brain recall "<query>" --as-of 2026-03-01
 brain recall "<query>" --as-known-of 2026-03-01
 brain recall "<query>" --also "<phrasing>" [--also "<phrasing>" …] [--all]
+brain recall ["<query>"] --newest | --oldest [--project P] [--from <date>] [--to <date>]
 brain recall --context [--project P]
 brain recall --reindex
 ```
@@ -170,12 +171,14 @@ brain recall --reindex
 | `--top <N>` | How many results to return. Default 10. |
 | `--also <phrasing>` | Another phrasing of the same question, repeatable up to 8 times. Each is scored separately, and a memory keeps its best score, so "doctors" plus `--also "dermatologist"` finds both. The order of phrasings does not change the ranking. |
 | `--all` | Return every memory above the relevance floor (up to 50) instead of the top N, for "how many", "how much in total" and "every decision about X". Results leave out the score breakdown and `tags`; the first carries `truncated` and `total_matches` when the cap was reached. |
+| `--newest`, `--oldest` | Order by save date, for "what did I last do on X" or "how did this start". The query is optional. With `--project` it lists that project; with a query alone it keeps clear matches only; with neither it lists the whole brain. Results leave out the scores; the first carries `total_matches` when there are more. |
+| `--from <date>`, `--to <date>` | Only what was saved in that period, both days included, newest first unless `--oldest` is given. For one day, pass it as both. Days are UTC. This is when a memory was saved; for what was true at a date, use `--as-of`. |
 | `--as-of <date>` | Valid time: what was true at that date, using everything known now. A superseded memory inside its validity window is not demoted. |
 | `--as-known-of <date>` | Record time: only what the brain had recorded by that date. Pass both to reconstruct what the brain believed then. |
 | `--context` | Session-start mode: no query, ranks by project context. |
 | `--reindex` | Rebuild the search index from all memories. |
 
-Each result carries `id`, `title`, `path`, `type`, `created`, `score`, `relevance`, `decayed_strength`, `context_match`, `spreading_bonus`, `confidence`, `origin`, `tags` and a `receipt`. `created` is when the memory was saved. Results are ordered by score, not date, so for "what did I last do on X" the agent adds `--all` and compares `created`. These appear only when they apply:
+Each result carries `id`, `title`, `path`, `type`, `created`, `score`, `relevance`, `decayed_strength`, `context_match`, `spreading_bonus`, `confidence`, `origin`, `tags` and a `receipt`. `created` is when the memory was saved. Results are ordered by score, not date; `--newest` and `--oldest` order them by `created`. These appear only when they apply:
 
 | Field | Meaning |
 |---|---|
@@ -187,6 +190,9 @@ Each result carries `id`, `title`, `path`, `type`, `created`, `score`, `relevanc
 | `sensitivity` | Present when the memory is `sensitive`. |
 | `signature` | Its signature state (see [`brain keys`](/docs/reference/cli/#keys)). |
 | `low_trust_suppressed`, `signature_held` | On the first result: how many memories were held back by `recall_low_trust_max` or by `signature_mode: enforce`. |
+| `project_not_found` | On the first result, ordered by date: nothing is filed under that project, so the whole brain was searched by words instead. |
+| `pending_newer` | On the first result: how many memories match, are newer than the matches shown, and are hidden until you [review](/docs/commands/verify/) them. Only the number is given. Not counted for `--as-of` and `--as-known-of`. |
+| `pending_in_range` | The same for `--from` and `--to`: how many hidden memories from that period match. When nothing else matches, the list is empty and the number goes to standard error as `pending_matching`. |
 
 The `receipt` is a line of the form `◉ memory: "<title>" (<type>, <age>)`, with `⚠ <origin>`, `⊘ unverified`, `⌛ expired`, `⚠ sensitive` or `⚠ authorization` appended when they apply. The agent copies it verbatim; it never composes one.
 

@@ -199,8 +199,40 @@ async function main() {
     assert.match(c.getInstructions() ?? "", /Use brain_recall when/);
     const cst: any = await c.callTool({ name: "brain_status", arguments: {} });
     assert.equal(cst.structuredContent.next_step, EMPTY_BRAIN_HINT, "claude.ai still gets the next-step hint");
-    await c.close();
     log("⑦ claude.ai: rotation, reuse refusal, default instructions and hints all unchanged");
+
+    // ⑧ A newer match that waits for review: its number is told, its text is not
+    const g2 = await mcp(base, access);
+    for (const client of [c, g2]) {
+      const save = (content: string, origin: string) =>
+        client.callTool({ name: "brain_memorize", arguments: { title: content, content, type: "learning", origin } }) as Promise<any>;
+      await save("Falcon arena uses warm lighting", "user");
+      await new Promise((r) => setTimeout(r, 5));
+      const held = await save("Falcon arena swords are held by the hilt", "external");
+      assert.equal(held.structuredContent.stored.quarantine_pending, true);
+      const hit: any = await client.callTool({ name: "brain_recall", arguments: { query: "falcon arena", all: true } });
+      const text = hit.content[0].text;
+      assert.equal(hit.structuredContent.results[0].pending_newer, 1);
+      assert.match(text, /1 newer memory that matches is waiting for the user's review, so it is not shown\./);
+      assert.ok(!/swords|hilt/.test(JSON.stringify(hit)), "nothing unreviewed is in the reply");
+      assert.equal(/Mention this to the user/.test(text), client === c, "Gemini gets the fact without an instruction");
+      const latest: any = await client.callTool({ name: "brain_recall", arguments: { project: "Falcon arena", order: "newest" } });
+      assert.equal(latest.structuredContent.results[0].pending_newer, 1);
+      assert.match(latest.content[0].text, /No memory is filed under that project/);
+      assert.ok(!/swords|hilt/.test(JSON.stringify(latest)));
+      const today = new Date().toISOString().slice(0, 10);
+      const onlyHeld: any = await client.callTool({ name: "brain_recall", arguments: { query: "swords hilt", from: today } });
+      assert.equal(onlyHeld.structuredContent.count, 0);
+      assert.ok(onlyHeld.structuredContent.pending_matching >= 1, "nothing to show, but not nothing there");
+      assert.match(onlyHeld.content[0].text, /matching memor(y|ies) (is|are) waiting for the user's review/);
+      const badDate: any = await client.callTool({ name: "brain_recall", arguments: { from: "2 December" } });
+      assert.equal(badDate.isError, true, "a date it cannot read is refused, not ignored");
+      const nothing: any = await client.callTool({ name: "brain_recall", arguments: {} });
+      assert.equal(nothing.isError, true, "without a date the query is still needed");
+      assert.match(nothing.content[0].text, /nothing was searched/);
+    }
+    await c.close(); await g2.close();
+    log("⑧ a newer match waiting for review is counted in the reply, never quoted");
 
     console.log("✅ gemini (Connected Apps) test passed");
   } finally {

@@ -222,7 +222,12 @@ async function main() {
     await settle();
     assert.match(results()[0], /outcome=rejected:query\.invalid_type\(number\),limit\.invalid_type\(text\) ms=0$/, "each argument at fault, by our name for it, with the kind of thing that arrived");
 
-    for (const [args, kind] of [[{ also: ["zebra-a"] }, "missing"], [{ query: null }, "null"], [{ query: ["zebra-a"] }, "list"], [{ query: { zebra: "zebra-value" } }, "object"]] as const) {
+    // The query may be left out when a date option is given, so the tool itself refuses here.
+    logged.length = 0;
+    const noQuery: any = await client.callTool({ name: "brain_recall", arguments: { also: ["zebra-a"] } });
+    assert.ok(noQuery.isError);
+    assert.match(results()[0], /outcome=refused:empty-query ms=\d+$/);
+    for (const [args, kind] of [[{ query: null }, "null"], [{ query: ["zebra-a"] }, "list"], [{ query: { zebra: "zebra-value" } }, "object"]] as const) {
       logged.length = 0;
       const wrong: any = await client.callTool({ name: "brain_recall", arguments: args as any }).catch((e) => ({ isError: true, e }));
       assert.ok(wrong.isError);

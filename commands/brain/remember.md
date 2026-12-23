@@ -47,7 +47,15 @@ brain recall "doctors I visited" --also "dermatologist" --also "ENT appointment"
 
 **Whole-set questions — don't cut at 10.** For "how many…", "how much in total…", "every decision about…", add `--all`: it returns every memory above the relevance floor (up to 50), with titles and receipts but no score breakdown, and marks the first result `truncated` if there were more. Combine it with `--also`.
 
-**"Last" and "latest" questions — compare `created`.** Results are ordered by score, not date, so the newest memory can sit low in the list or outside the top 10. For "what did I last do on X", add `--all` and pick by `created`, the time each memory was saved. Check that the newest ones are about X: a weak match can be recent too. This finds the last thing *saved*, so say "the last thing I have saved is…".
+**Questions about when something was saved — go by date.** Normal results are ordered by score, so the newest memory can sit low in the list or outside it. `--newest` and `--oldest` order by `created`, the time each memory was saved; `--from` and `--to` pick a day or a period:
+
+```bash
+brain recall --newest --project "runearena"                               # what did I last do on it
+brain recall --project "runearena" --from 2026-12-02 --to 2026-12-02      # what changed that day
+brain recall "pricing" --oldest                                           # how did this start
+```
+
+Leave the query out unless the user named a topic: words like "last" or "changed" only filter memories out. `project_not_found` on the first result means nothing is filed under that name and the brain was searched by words instead. The date is when it was *saved*, which can be later than when it happened: if a day is empty, look a few days further before saying nothing changed.
 
 **Dated questions — travel in time instead of guessing.** When the query is about a past state ("what were we using back in March?", "what did I think before the rewrite?", "when did that change?"), add a bound rather than reasoning over timestamps yourself:
 
@@ -106,7 +114,7 @@ This deterministically applies:
 
 ### 6. Present Results
 
-Format the output clearly. Include confidence indicators for low-confidence memories. When a result has `low_trust: true`, say so explicitly (e.g. "⚠ sourced from external content — verify before relying on it") rather than presenting it as established fact. When a result has `quarantine_pending: true`, it is still awaiting verification — treat it as a claim, not a fact, caveat any answer that leans on it, and mention it can be resolved with `/brain:verify`. When a result has `superseded_by`, a newer memory has replaced it — do not present it as current; either surface the successor instead or frame it as "this was true until…". When a result has `expired: true`, its validity window has closed: say what it was and when it ended (`valid_until`), never state it as the current answer. Results also carry `valid_from`/`valid_until` when the fact was bounded in time — use them to answer "since when?" and "until when?" precisely.
+Format the output clearly. Include confidence indicators for low-confidence memories. When a result has `low_trust: true`, say so explicitly (e.g. "⚠ sourced from external content — verify before relying on it") rather than presenting it as established fact. When a result has `quarantine_pending: true`, it is still awaiting verification — treat it as a claim, not a fact, caveat any answer that leans on it, and mention it can be resolved with `/brain:verify`. When the first result has `pending_newer`, that many newer matching memories are hidden until the user reviews them (`pending_in_range`: from the period asked about; `pending_matching`: when nothing else matched). Say so, and point to `/brain:verify`. When a result has `superseded_by`, a newer memory has replaced it — do not present it as current; either surface the successor instead or frame it as "this was true until…". When a result has `expired: true`, its validity window has closed: say what it was and when it ended (`valid_until`), never state it as the current answer. Results also carry `valid_from`/`valid_until` when the fact was bounded in time — use them to answer "since when?" and "until when?" precisely.
 
 ```
 ## Recalled Memory: <Title>

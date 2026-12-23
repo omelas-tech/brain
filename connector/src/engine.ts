@@ -176,7 +176,7 @@ export function runInWorker(script: string, args: string[], brainDir: string, in
 }
 
 /** Run an engine CLI under the per-brain and global slot limits, with a hard deadline. */
-function runEngine(args: string[], brainDir: string): Promise<{ stdout: string }> {
+function runEngine(args: string[], brainDir: string): Promise<{ stdout: string; stderr: string }> {
   if (ENGINE_MODE === "pool") {
     const [script, ...rest] = args;
     return withEngineSlot(brainDir, () => runInWorker(script, rest, brainDir));
@@ -201,6 +201,9 @@ export interface RecallHit {
   score?: number;
   [k: string]: unknown;
 }
+
+/** Hits, and when there are none, how many matching memories wait for review. */
+export type RecallHits = RecallHit[] & { pendingMatching?: number };
 
 /** Per-memory and per-reply caps on the memory text recall returns (characters). */
 const CONTENT_MAX_PER_HIT = 1600;
@@ -252,13 +255,18 @@ export async function recall(
   opts: {
     project?: string; task?: string; top?: number; asOf?: string; asKnownOf?: string;
     also?: string[]; all?: boolean;
+    order?: "newest" | "oldest"; from?: string; to?: string;
   } = {},
-): Promise<RecallHit[]> {
+): Promise<RecallHits> {
   const args = [RECALL_BIN, "--top", String(opts.top ?? 10)];
   // Other phrasings of the same question, merged by the engine (best score per
   // memory), and --all: every match above the relevance floor, not a top-N.
   for (const alt of opts.also ?? []) args.push("--also", alt);
   if (opts.all) args.push("--all");
+  // By save date instead of score; the query may then be empty.
+  if (opts.order) args.push(`--${opts.order}`);
+  if (opts.from) args.push("--from", opts.from);
+  if (opts.to) args.push("--to", opts.to);
   if (opts.project) args.push("--project", opts.project);
   if (opts.task) args.push("--task", opts.task);
   // Bitemporal travel: --as-of filters on valid time (the fact was true then),
@@ -273,10 +281,15 @@ export async function recall(
   // "--word" was dropped, leaving no query at all.
   args.push("--", query);
 
-  const { stdout } = await runEngine(args, brainDir);
+  const { stdout, stderr } = await runEngine(args, brainDir);
   const parsed = JSON.parse(stdout || "[]");
   if (parsed && parsed.error) throw new Error(parsed.error);
-  return Array.isArray(parsed) ? parsed : (parsed.results ?? []);
+  const hits: RecallHits = Array.isArray(parsed) ? parsed : (parsed.results ?? []);
+  if (hits.length === 0) {
+    const n = Number(/"pending_matching":\s*(\d+)/.exec(stderr)?.[1]);
+    if (n > 0) hits.pendingMatching = n;
+  }
+  return hits;
 }
 
 /** Lightweight brain health summary read straight from index.json. */

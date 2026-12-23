@@ -4,7 +4,8 @@
 //      possible replacement of the old one when it is written.
 //   2. brain_recall `also`: other phrasings find what the question's words miss.
 //   3. brain_recall `all`: every match above the floor, not the top `limit`.
-//   4. Every hit carries `created`, for "what did I last do on X".
+//   4. Every hit carries `created`.
+//   5. `order`, `from` and `to` go by it, for "what did I last do on X".
 //
 // Run: npx tsx test/recall-breadth.test.ts   (from connector/)
 
@@ -64,7 +65,24 @@ async function main() {
     for (const hits of [every, await recall(brainDir, "bike expenses", { top: 10 })]) {
       assert.ok(hits.every((h) => h.created && h.created === saved[String(h.id)].created));
     }
-    console.log("  ④ every hit says when it was saved, so a caller can find the latest one");
+    console.log("  ④ every hit says when it was saved");
+
+    for (const n of [1, 2, 3]) {
+      await memorize(brainDir, {
+        title: `Kestrel note ${n}`, content: n === 3 ? "Uploaded to both stores." : "Hero art.",
+        type: "learning", origin: "user", project: "kestrel-game", tags: [`k${n}`],
+      });
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    const latest = await recall(brainDir, "", { order: "newest", project: "Kestrel Game", top: 2 });
+    assert.deepEqual(latest.map((h) => h.title), ["Kestrel note 3", "Kestrel note 2"]);
+    assert.equal(latest[0].total_matches, 3);
+    assert.deepEqual((await recall(brainDir, "hero art", { order: "newest", project: "kestrel-game" })).map((h) => h.title), ["Kestrel note 2", "Kestrel note 1"]);
+    assert.deepEqual((await recall(brainDir, "", { order: "oldest", project: "kestrel-game", top: 1 })).map((h) => h.title), ["Kestrel note 1"]);
+    const today = new Date().toISOString().slice(0, 10);
+    assert.equal((await recall(brainDir, "", { project: "kestrel-game", from: today, to: today })).length, 3);
+    assert.equal((await recall(brainDir, "", { project: "kestrel-game", to: "2020-01-01" })).length, 0);
+    console.log("  ⑤ by save date: a project newest or oldest first, a topic in it, a day");
 
     console.log("\n✅ RECALL BREADTH: restated facts are proposed, phrasings merge, whole sets come back.");
   } finally {

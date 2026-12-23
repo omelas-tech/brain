@@ -92,7 +92,7 @@ Behavior is controlled by `quarantine_mode` in `~/.brain/config.json`:
 | `flag` | Recallable but marked (`⊘ unverified` receipt, surfaced at session start); never pinnable |
 | `enforce` (default) | Excluded from recall and session start until approved; still counted in `pending_verification` |
 
-Exclusion is the default because ranking an untrusted memory lower is not a defense on its own: a poisoned memory that is the best match for a query still reaches the context window. Keeping it out of the candidate pool until someone looks at it does not depend on outranking it. (Before 0.5.0 the default was `flag`; set it explicitly to keep that behavior.)
+Exclusion is the default because ranking an untrusted memory lower is not a defense on its own: a poisoned memory that is the best match for a query still reaches the context window. Keeping it out of the candidate pool until someone looks at it does not depend on outranking it. When hidden memories match a query and are newer than the matches shown, recall gives their number (`pending_newer`) and nothing else, so the agent can say that newer notes are waiting for you. (Before 0.5.0 the default was `flag`; set it explicitly to keep that behavior.)
 
 ### Occupancy: at most one low-trust memory per result
 
