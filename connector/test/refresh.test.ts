@@ -6,7 +6,9 @@
 // ④ a post-grace replay is treated as theft — the whole family dies, ⑤ refresh
 // tokens are client-bound, ⑥ grants + the DCR client registry survive a process
 // restart (deploys no longer log users out), ⑧ when Google refuses a renewal the
-// journal names Google's code, and nothing else of its answer.
+// journal names Google's code, and nothing else of its answer, ⑨ only Google's own
+// word that a sign-in is over ends it: a wrong key of ours, an unknown refusal or
+// an unreadable answer keeps it, and the next renewal works.
 //
 // Run: npm test   (from connector/)
 
@@ -194,47 +196,74 @@ async function main() {
     // Google's code. Text that is not a code is never copied, whatever it holds.
     Object.assign(process.env, { FIREBASE_API_KEY: "k", FIREBASE_AUTH_DOMAIN: "x.test", FIREBASE_PROJECT_ID: "x" });
     const realFetch = globalThis.fetch;
-    const refusedWith = async (status: number, answer: string) => {
-      const secret = `fb-secret-${crypto.randomUUID()}`;
-      const token = createRefreshGrant({
-        familyId: crypto.randomUUID(), clientId: reg.client_id, userId: "brain_refusedrenew", scope: "brain.read",
-        aud: `${base}/mcp`, fbRefreshToken: secret, exp: Date.now() + 60_000, createdAt: Date.now(), lastUsedAt: Date.now(),
-      });
+    const USER = "brain_refusedrenew";
+    const newGrant = (secret: string) => createRefreshGrant({
+      familyId: crypto.randomUUID(), clientId: reg.client_id, userId: USER, scope: "brain.read",
+      aud: `${base}/mcp`, fbRefreshToken: secret, exp: Date.now() + 60_000, createdAt: Date.now(), lastUsedAt: Date.now(),
+    });
+    /** One renewal while Google answers like this. */
+    const renewWith = async (token: string, secret: string, status: number, answer: string) => {
       globalThis.fetch = (async (url: any, init?: any) =>
         String(url).startsWith("https://securetoken.googleapis.com/") ? new Response(answer, { status }) : realFetch(url, init)) as typeof fetch;
       const seen: string[] = [];
-      const keep = console.log;
-      console.log = (...x: unknown[]) => { seen.push(x.join(" ")); };
+      const keep = { log: console.log, error: console.error };
+      console.log = console.error = (...x: unknown[]) => { seen.push(x.join(" ")); };
       try {
         const res = await tokenRequest(base, { grant_type: "refresh_token", refresh_token: token, client_id: reg.client_id });
         assert.ok(!seen.join("\n").includes(secret), "the credential is not in the journal");
-        return { ...res, refused: seen.filter((l) => l.includes("refused by identity provider")) };
+        return { ...res, seen: seen.filter((l) => l.includes(USER) && l.includes("identity provider")) };
       } finally {
-        console.log = keep;
+        Object.assign(console, keep);
         globalThis.fetch = realFetch;
       }
     };
     const google = (message: unknown) => JSON.stringify({ error: { code: 400, message, status: "INVALID_ARGUMENT" } });
-    const line = "[connector] refresh for brain_refusedrenew refused by identity provider — family revoked reason=";
-    for (const [answer, reason] of [
-      [google("TOKEN_EXPIRED"), "TOKEN_EXPIRED"],
-      [google("USER_NOT_FOUND"), "USER_NOT_FOUND"],
-      [google("INVALID_REFRESH_TOKEN : for someone@example.com"), "INVALID_REFRESH_TOKEN"],
-      [google("No account for someone@example.com"), "other"],
-      [google("TOKEN_EXPIRED\n[connector] forged line"), "other"],
-      [google({ email: "someone@example.com" }), "other"],
-      ["<html>not json</html>", "other"],
+    const ended = `[connector] refresh for ${USER} refused by identity provider — family revoked reason=`;
+    for (const [message, reason] of [
+      ["TOKEN_EXPIRED", "TOKEN_EXPIRED"],
+      ["USER_DISABLED", "USER_DISABLED"],
+      ["USER_NOT_FOUND", "USER_NOT_FOUND"],
+      ["INVALID_REFRESH_TOKEN : for someone@example.com", "INVALID_REFRESH_TOKEN"],
     ] as const) {
-      const r = await refusedWith(400, answer);
+      const secret = `fb-secret-${crypto.randomUUID()}`;
+      const token = newGrant(secret);
+      const r = await renewWith(token, secret, 400, google(message));
       assert.equal(r.status, 400);
       assert.equal(r.body.error, "invalid_grant");
       assert.equal(r.body.error_description, "login expired — please reconnect", "the app's answer does not carry the code");
-      assert.deepEqual(r.refused, [line + reason]);
+      assert.deepEqual(r.seen, [ended + reason]);
+      const again = await renewWith(token, secret, 200, JSON.stringify({ id_token: "t", refresh_token: "r" }));
+      assert.equal(again.body.error, "invalid_grant", `${reason}: the login stays ended`);
     }
-    const outage = await refusedWith(503, google("UNAVAILABLE"));
-    assert.equal(outage.status, 503, "an outage at Google does not end the login");
-    assert.deepEqual(outage.refused, []);
-    log(`⑧ refused renewal → Google's code in the journal, nothing else of its answer`);
+    log(`⑧ refused renewal → the login ends, Google's code in the journal, nothing else of its answer`);
+
+    // ⑨ Anything else is a fault of ours or of Google's, and costs nobody the login.
+    const kept = `[connector] refresh for ${USER} failed at the identity provider, login kept: status=`;
+    for (const [status, answer, line] of [
+      // What Google really answers to a wrong key (tried 23 December 2026): a 400, like an ended sign-in.
+      [400, google("API key not valid. Please pass a valid API key."), "400 reason=other"],
+      [400, google("PROJECT_NUMBER_MISMATCH"), "400 reason=PROJECT_NUMBER_MISMATCH"],
+      [400, google("No account for someone@example.com"), "400 reason=other"],
+      [400, google("TOKEN_EXPIRED\n[connector] forged line"), "400 reason=other"],
+      [400, google({ email: "someone@example.com" }), "400 reason=other"],
+      [400, "<html>not json</html>", "400 reason=other"],
+      [403, google("TOKEN_EXPIRED"), "403 reason=TOKEN_EXPIRED"], // the code counts only in the answer it belongs to
+      [429, google("RESOURCE_EXHAUSTED"), "429 reason=RESOURCE_EXHAUSTED"],
+      [503, google("UNAVAILABLE"), "503 reason=UNAVAILABLE"],
+      [200, '{"id_token":"cut o', "200 reason=other"],
+      [200, "null", "200 reason=other"],
+      [200, "{}", "200 reason=other"],
+    ] as const) {
+      const secret = `fb-secret-${crypto.randomUUID()}`;
+      const token = newGrant(secret);
+      const r = await renewWith(token, secret, status, answer);
+      assert.equal(r.status, 503, `${status} ${answer}: the app is asked to try again later`);
+      assert.equal(r.body.error, "temporarily_unavailable");
+      assert.deepEqual(r.seen, [kept + line]);
+      const after = await renewWith(token, secret, 400, google("TOKEN_EXPIRED"));
+      assert.deepEqual(after.seen, [ended + "TOKEN_EXPIRED"], `${status} ${answer}: the login was still there to renew`);
+    }
+    log(`⑨ a wrong key, an unknown refusal or an unreadable answer ends nobody's login`);
 
     console.log(`\n✅ REFRESH GRANT: silent renewal, rotation + theft detection, restart-proof logins.`);
   } finally {

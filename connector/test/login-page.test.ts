@@ -51,9 +51,13 @@ class Page {
   focused = "";
   now = 1_000;
   location: string | null = null;
+  reloads = 0;
+  timers: { fn: () => void; ms: number }[] = [];
+  answer: unknown = { redirect: "https://client.test/back" };
   posted: any[] = [];
   checked: string[] = [];
   private els = new Map<string, El>();
+  document = { hidden: false, onvisibilitychange: null as null | (() => void), getElementById: (id: string) => this.el(id) };
   /** What the first step of a sign-in answers: a signed-in person, or the error that asks for a code. */
   firstStep: () => Promise<unknown> = async () => this.signedIn("token-1");
 
@@ -71,14 +75,18 @@ class Page {
     const imported = [...names("firebase-app"), ...names("firebase-auth")];
     for (const name of imported) assert.ok(name in firebase, `the page imports ${name}, which the stand-in knows`);
     const page = this;
-    const document = { hidden: false, onvisibilitychange: null, getElementById: (id: string) => this.el(id) };
-    const window = { set location(to: string) { page.location = to; } };
+    const document = this.document;
+    const window = {
+      get location(): any { return { reload: () => { page.reloads++; } }; },
+      set location(to: any) { page.location = to; },
+    };
+    const setTimeout = (fn: () => void, ms: number) => { this.timers.push({ fn, ms }); };
     const fetch = async (url: string, init: { body: string }) => {
       this.posted.push({ url, ...JSON.parse(init.body) });
-      return { status: 200, json: async () => ({ redirect: "https://client.test/back" }) };
+      return { status: 200, json: async () => this.answer };
     };
-    new Function("document", "window", "fetch", "Date", ...imported, script.replace(/^import .*$/gm, ""))(
-      document, window, fetch, { now: () => this.now }, ...imported.map((name) => firebase[name]));
+    new Function("document", "window", "fetch", "setTimeout", "Date", ...imported, script.replace(/^import .*$/gm, ""))(
+      document, window, fetch, setTimeout, { now: () => this.now }, ...imported.map((name) => firebase[name]));
   }
   el(id: string) {
     if (!this.els.has(id)) {
@@ -106,7 +114,7 @@ class Page {
   async withPassword() { this.el("em").value = "mina@example.com"; this.el("pa").value = "a password"; await this.el("pw").fire("submit"); }
   async type(code: string) { this.el("otp").value = code; await this.el("otp").fire("input"); }
   message() { return this.el("msg").textContent; }
-  panels() { return ["ask", "wait", "code"].filter((id) => !this.el(id).hidden).join(","); }
+  panels() { return ["ask", "wait", "code", "over"].filter((id) => !this.el(id).hidden).join(","); }
 }
 const PAYLOAD = `</span><script>alert("xss")</script><img src=x onerror=alert(1)>`;
 
@@ -224,9 +232,9 @@ async function main() {
     await page.withPassword();
     page.now += 30 * 60_000;
     await page.type(RIGHT);
-    assert.match(page.message(), /This page has expired/);
+    assert.equal(page.panels(), "over");
+    assert.equal(page.message(), "");
     assert.deepEqual(page.checked, []);
-    assert.equal(page.panels(), "ask");
 
     // A second step of another kind is said plainly, and the form stays.
     page = open();
@@ -243,6 +251,67 @@ async function main() {
     assert.match(page.message(), /Incorrect email or password/);
     assert.equal(page.panels(), "ask");
     log("③ a sign-in that asks for a code gets the code panel; every other sign-in is unchanged");
+  }
+
+  // 4. A page that can no longer sign anybody in says so, before a password is typed.
+  {
+    const html = loginPageHtml({ action: "/authorize/complete", loginId: "login-1", title: "Connect", clientName: "Example" });
+    const MIN = 60_000;
+    const over = (page: Page, title: string) => {
+      assert.equal(page.panels(), "over", "only the explanation is left");
+      assert.equal(page.el("overh").textContent, title);
+      assert.match(page.el("overp").textContent, /Reload it to go on\. If Example then shows an error, start again there/);
+      assert.equal(page.focused, "overh", "a screen reader hears it");
+      assert.equal(page.message(), "");
+    };
+
+    // By itself, when its time is up.
+    let page = new Page(html);
+    const timer = page.timers.find((t) => t.ms >= 29 * MIN && t.ms < 30 * MIN);
+    assert.ok(timer, "the page sets a clock that ends before the server's 30 minutes");
+    page.now += timer!.ms;
+    timer!.fn();
+    over(page, "This page was open too long");
+    await page.el("reload").fire("click");
+    assert.equal(page.reloads, 1);
+
+    // A computer that slept has not run the clock: the page looks when it is seen again.
+    page = new Page(html);
+    page.document.onvisibilitychange!();
+    assert.equal(page.panels(), "ask", "in time: nothing changes");
+    page.now += 45 * MIN;
+    page.document.hidden = true;
+    page.document.onvisibilitychange!();
+    assert.equal(page.panels(), "ask", "not while nobody looks");
+    page.document.hidden = false;
+    page.document.onvisibilitychange!();
+    over(page, "This page was open too long");
+
+    // A sign-in on its way when the time is up is not interrupted.
+    page = new Page(html);
+    let answer!: (v: unknown) => void;
+    page.answer = new Promise((done) => { answer = done; });
+    const sending = page.withPassword();
+    await new Promise((done) => setImmediate(done));
+    page.now += 29 * MIN + 1000;
+    page.timers.find((t) => t.ms >= 29 * MIN)!.fn();
+    assert.equal(page.panels(), "ask");
+    answer({ redirect: "https://client.test/back" });
+    await sending;
+    assert.equal(page.location, "https://client.test/back");
+
+    // The server no longer knows the page: used already, or too old.
+    page = new Page(html);
+    page.answer = { error: "invalid_request" };
+    await page.withPassword();
+    over(page, "This page has expired");
+    log("④ a page that is too old or used says so and offers to reload");
+
+    // Who comes back is told that nothing is lost, and which account to take.
+    const lede = html.slice(html.indexOf('class="lede"'), html.indexOf('id="ask"'));
+    assert.match(lede, /<b>Connected before\?<\/b> Your memories are safe\. Choose the same account as last time: another one opens an empty brain\./);
+    assert.match(lede, /New here\? Continue with Google or create an account with your email address\. It is free\./);
+    log("⑤ the page speaks to people who connected before, and to new ones");
   }
 
   // 2. Through the app: a hostile self-registered name reaches /authorize inert,

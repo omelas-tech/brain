@@ -26,6 +26,7 @@ import {
   type Session,
 } from "./auth.js";
 import { registerOAuthRoutes, mcpResource, sweepExpired } from "./oauth.js";
+import { registerSignInRoutes, startSignInReports } from "./sign-in-events.js";
 import { getClient, initOAuthState, recordBrainSwitch, saveOAuthState, setBrainChoice, toldBrainSwitch, untoldBrainSwitch, type BrainSwitch } from "./persist.js";
 import { activeProvider, providerProblem } from "./identity.js";
 import {
@@ -1247,6 +1248,7 @@ export function createApp() {
   app.use("/register", rateLimit({ name: "register", windowMs: 60_000, max: 30 }));
   app.use(["/authorize", "/authorize/complete", "/oidc/callback", "/oidc/consent"], rateLimit({ name: "sign-in", windowMs: 60_000, max: 30 }));
   app.use("/token", rateLimit({ name: "token", windowMs: 60_000, max: 60 }));
+  app.use("/internal", rateLimit({ name: "internal", windowMs: 60_000, max: 60 }));
   app.use("/revoke", rateLimit({ name: "revoke", windowMs: 60_000, max: 60 }));
   const rateUser = new WeakMap<Request, string>();
   const mcpAnonLimit = rateLimit({ name: "mcp-no-token", windowMs: 60_000, max: MCP_RATE_PER_IP_ANON });
@@ -1295,6 +1297,7 @@ export function createApp() {
 
   // OAuth 2.1 Authorization Server (authorize / token / register / metadata).
   registerOAuthRoutes(app);
+  registerSignInRoutes(app);
 
   // Asked from the machine itself (the deploy script), it also says whether any
   // upload is held back. nginx adds the forwarding headers to every request from
@@ -1473,6 +1476,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         "to log in again.",
     );
   }
+  if (startSignInReports()) console.log("  sign-in reports: sent to the store");
   // Garbage-collect expired auth codes / pending logins / tokens (they are only
   // pruned lazily on use otherwise). Unref'd so it never holds the process open.
   // Session end: when a user's last token expires, purge their plaintext working

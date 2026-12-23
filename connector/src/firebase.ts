@@ -58,19 +58,30 @@ export interface FirebaseIdentity {
  * This is what lets a connector session outlive the 1-hour ID token: the OAuth
  * refresh grant renews the Google credential server-side, with no user present.
  * `permanent: true` means the credential itself was refused (revoked / disabled
- * account) — the caller must kill the session; anything else is a retryable
- * outage and must NOT invalidate the user's grant.
+ * account) — the caller must kill the session; anything else, a fault of our own
+ * setup included, is retryable and must NOT invalidate the user's grant.
  */
 export class FirebaseRefreshError extends Error {
   permanent: boolean;
   /** Google's own code for the refusal (TOKEN_EXPIRED, USER_NOT_FOUND, …), safe to log. */
   code?: string;
-  constructor(message: string, permanent: boolean, code?: string) {
+  /** The HTTP status Google answered with, when it answered. */
+  status?: number;
+  constructor(message: string, permanent: boolean, code?: string, status?: number) {
     super(message);
     this.permanent = permanent;
     this.code = code;
+    this.status = status;
   }
 }
+
+/**
+ * The only answers that end a sign-in: Google says, in these words and with a
+ * 400, that the credential or its account is no longer good. The status alone
+ * proves nothing: a wrong API key of ours is also a 400, and would otherwise
+ * sign out everybody whose app renews.
+ */
+const SIGN_IN_OVER = new Set(["TOKEN_EXPIRED", "USER_DISABLED", "USER_NOT_FOUND", "INVALID_REFRESH_TOKEN"]);
 
 /**
  * The code at the start of a Google error message ("TOKEN_EXPIRED", or
@@ -82,7 +93,7 @@ const googleErrorCode = (message: unknown): string | undefined =>
 
 export async function refreshFirebaseIdToken(refreshToken: string): Promise<{ idToken: string; refreshToken: string }> {
   const cfg = firebaseConfig();
-  if (!cfg) throw new FirebaseRefreshError("Firebase not configured", true);
+  if (!cfg) throw new FirebaseRefreshError("Firebase not configured", false);
   let res: Response;
   try {
     res = await fetch(`https://securetoken.googleapis.com/v1/token?key=${cfg.apiKey}`, {
@@ -94,15 +105,15 @@ export async function refreshFirebaseIdToken(refreshToken: string): Promise<{ id
     throw new FirebaseRefreshError(`securetoken unreachable: ${(e as Error).message}`, false);
   }
   if (!res.ok) {
-    // 400 = the token itself is bad (TOKEN_EXPIRED / USER_DISABLED / USER_NOT_FOUND /
-    // INVALID_REFRESH_TOKEN) — Google revoked the credential, so the session ends.
-    // 5xx / anything else is Google having a moment; the caller retries later.
     let detail: unknown;
     try { detail = ((await res.json()) as any)?.error?.message; } catch { /* body optional */ }
-    throw new FirebaseRefreshError(`identity refresh refused: ${detail ?? res.status}`, res.status === 400, googleErrorCode(detail));
+    const code = googleErrorCode(detail);
+    const over = res.status === 400 && code !== undefined && SIGN_IN_OVER.has(code);
+    throw new FirebaseRefreshError(`identity refresh refused: ${detail ?? res.status}`, over, code, res.status);
   }
-  const d = (await res.json()) as { id_token?: string; refresh_token?: string };
-  if (!d.id_token) throw new FirebaseRefreshError("identity refresh returned no token", false);
+  // Cut off or not JSON: no token, so the check below asks for another try.
+  const d = (await res.json().catch(() => null)) as { id_token?: string; refresh_token?: string } | null;
+  if (!d?.id_token) throw new FirebaseRefreshError("identity refresh returned no token", false, undefined, res.status);
   return { idToken: d.id_token, refreshToken: d.refresh_token ?? refreshToken };
 }
 
@@ -326,6 +337,7 @@ svg { display: block; }
 .lede h1 { margin: 0; font-size: 1.42rem; font-weight: 600; letter-spacing: -0.02em; }
 .lede p { margin: 10px auto 0; max-width: 320px; color: var(--fg-2); font-size: 0.94rem; }
 .lede p b { color: var(--fg); font-weight: 500; }
+.lede .hint b { color: var(--fg); font-weight: 500; }
 .lede .hint { margin-top: 12px; font-family: var(--mono); font-size: 0.72rem; line-height: 1.5; color: var(--fg-2); }
 
 .scopes { margin: 28px 0 26px; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
@@ -372,10 +384,12 @@ svg { display: block; }
 .links button:hover { color: var(--accent-bright); }
 .links button:disabled { opacity: .6; cursor: default; }
 .wait { text-align: center; margin-top: 28px; padding-top: 26px; border-top: 1px solid var(--border); }
-.lede:has(~ #wait:not([hidden])) .ask, .lede:has(~ #code:not([hidden])) .ask { display: none; }
+.lede:has(~ #wait:not([hidden])) .ask, .lede:has(~ #code:not([hidden])) .ask, .lede:has(~ #over:not([hidden])) .ask { display: none; }
 .wait h2 { margin: 0 0 10px; font-size: 1.2rem; font-weight: 600; }
 .wait p { margin: 0 0 12px; color: var(--fg-2); font-size: 0.94rem; overflow-wrap: anywhere; }
 .wait p b { color: var(--fg); font-weight: 500; }
+.wait .gbtn { margin-top: 18px; }
+.wait h2:focus { outline: none; } /* focused by the page, for screen readers; not a control */
 .wait .links { justify-content: center; gap: 0 24px; }
 .links a { display: inline-flex; align-items: center; min-height: 44px; font-size: 0.88rem; color: var(--fg); text-underline-offset: 3px; }
 .links a:hover { color: var(--accent-bright); }
@@ -448,7 +462,8 @@ svg { display: block; }
     <div class="eyebrow">Authorize connection</div>
     <h1>${title}</h1>
     <p><b>${clientLabel}</b> wants to ${verb} memories in your Brain Memory store.</p>
-    <p class="hint ask">New here? Continue with Google or create an account with your email address. It is free and starts with an empty brain. Already have one? Use the account your brain is on.</p>
+    <p class="hint ask"><b>Connected before?</b> Your memories are safe. Choose the same account as last time: another one opens an empty brain.</p>
+    <p class="hint ask">New here? Continue with Google or create an account with your email address. It is free.</p>
     ${canWrite ? `<p class="hint ask">Once connected, start a new chat and say: &ldquo;Use Brain Memory to remember that I prefer short answers.&rdquo;</p>` : ""}
   </div>
 
@@ -501,6 +516,12 @@ svg { display: block; }
       <button type="button" id="codeback">Back</button>
       ${recovery ? `<a href="${escapeHtml(recovery)}" target="_blank" rel="noopener noreferrer">I can't use my authenticator app</a>` : ""}
     </div>
+  </section>
+
+  <section class="wait" id="over" hidden>
+    <h2 id="overh" tabindex="-1"></h2>
+    <p id="overp"></p>
+    <button type="button" class="gbtn" id="reload">Reload this page</button>
   </section>
 
   <p class="status" id="msg" role="status"></p>
@@ -601,8 +622,25 @@ const msg = $('msg'), em = $('em'), pa = $('pa');
 const busy = (on) => { for (const id of ['btn', 'pwbtn', 'swap', 'forgot']) $(id).disabled = on; };
 const say = (text) => { msg.classList.remove('err'); msg.textContent = text; };
 const fail = (text) => { msg.classList.add('err'); msg.textContent = text; busy(false); };
-const expired = () => fail('This page has expired. Close it, go back to ' + client + ' and connect Brain Memory again.');
 const opened = Date.now(), LIFE_MS = ${LOGIN_PAGE_MS};
+const tooOld = () => Date.now() - opened > LIFE_MS;
+
+// This page can no longer sign anybody in: say so instead of the form. A reload
+// starts a new sign-in with the same request. Whether the app still takes the
+// answer that late is up to the app, so the text names the way back too.
+function expired(title = 'This page was open too long', why = 'For your safety it stopped working after 30 minutes.') {
+  showForm(); say('');
+  $('ask').hidden = true; $('over').hidden = false;
+  $('overh').textContent = title;
+  $('overp').textContent = why + ' Reload it to go on. If ' + client + ' then shows an error, start again there and connect Brain Memory once more.';
+  $('overh').focus();
+}
+$('reload').addEventListener('click', () => window.location.reload());
+let sending = false; // the sign-in is with the server, which still takes it for a minute
+const lookAtClock = () => { if (tooOld() && !sending && $('over').hidden) expired(); };
+setTimeout(lookAtClock, LIFE_MS + 1000);
+// The clock stands still while a computer sleeps: look again when the page is seen.
+document.onvisibilitychange = () => { if (!document.hidden) lookAtClock(); };
 
 // Brain Cloud sends the account emails from its own domain. If it cannot (or
 // this connector runs without it), Firebase sends its version. Refusals for
@@ -642,7 +680,7 @@ function waitForConfirmation(user) {
   let checking = false;
   const check = async () => {
     if (checking || !polling) return;
-    if (Date.now() - opened > LIFE_MS) { stopWaiting(); return expired(); }
+    if (tooOld()) return expired();
     checking = true;
     try {
       await user.reload();
@@ -659,7 +697,7 @@ function waitForConfirmation(user) {
   };
   stopWaiting();
   polling = setInterval(check, 4000);
-  document.onvisibilitychange = () => { if (!document.hidden) check(); };
+  document.onvisibilitychange = () => { if (!document.hidden) { lookAtClock(); check(); } };
   $('resend').onclick = () => sendConfirmation(user);
   return sendConfirmation(user);
 }
@@ -676,16 +714,20 @@ async function finish(cred) {
   if (!cred.user.emailVerified) return waitForConfirmation(cred.user);
   const id_token = await cred.user.getIdToken();
   say('Connecting…');
+  sending = true;
   // The Firebase REFRESH token lets the connector renew the (1-hour) ID token
   // server-side, so the session doesn't force a new sign-in every hour.
-  const res = await fetch(${scriptJson(opts.action)}, {
-    method:'POST', headers:{'content-type':'application/json'},
-    body: JSON.stringify({ login_id: ${scriptJson(opts.loginId ?? null)}, id_token, refresh_token: cred.user.refreshToken })
-  });
-  const data = await res.json().catch(() => ({}));
+  let data = {};
+  try {
+    const res = await fetch(${scriptJson(opts.action)}, {
+      method:'POST', headers:{'content-type':'application/json'},
+      body: JSON.stringify({ login_id: ${scriptJson(opts.loginId ?? null)}, id_token, refresh_token: cred.user.refreshToken })
+    });
+    data = await res.json().catch(() => ({}));
+  } finally { sending = false; }
   if (data.redirect) { say('Connected. Going back to ' + client + '…'); window.location = data.redirect; return; }
   showForm();
-  if (data.error === 'invalid_request') return expired();
+  if (data.error === 'invalid_request') return expired('This page has expired', 'A sign-in page works once, and for 30 minutes.');
   fail('The connection did not go through. Close this page, go back to ' + client + ' and connect Brain Memory again.');
 }
 
@@ -707,7 +749,7 @@ function askForCode(e) {
 async function checkCode() {
   const step = pending;
   if (!step || step.checking) return;
-  if (Date.now() - opened > LIFE_MS) { showForm(); return expired(); }
+  if (tooOld()) return expired();
   const refuse = (text) => { msg.classList.add('err'); msg.textContent = text; };
   if (otp.value.length !== 6) return refuse('Type the six digits from your app.');
   step.checking = true; codeBusy(true); say('Checking the code…');

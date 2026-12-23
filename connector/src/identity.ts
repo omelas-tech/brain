@@ -55,10 +55,13 @@ export class RenewError extends Error {
   permanent: boolean;
   /** The provider's own code for the refusal, when it gave one. Goes to the journal, so never free text. */
   code?: string;
-  constructor(message: string, permanent: boolean, code?: string) {
+  /** The provider's HTTP status, when it answered. */
+  status?: number;
+  constructor(message: string, permanent: boolean, code?: string, status?: number) {
     super(message);
     this.permanent = permanent;
     this.code = code;
+    this.status = status;
   }
 }
 
@@ -100,9 +103,9 @@ const firebaseProvider: IdentityProvider = {
       const renewed = await refreshFirebaseIdToken(renewal);
       return { storeToken: renewed.idToken, renewal: renewed.refreshToken };
     } catch (e) {
-      if (e instanceof FirebaseRefreshError) throw new RenewError(e.message, e.permanent, e.code);
-      // Anything else ended the session before this seam existed; keep it so.
-      throw new RenewError((e as Error).message, true);
+      if (e instanceof FirebaseRefreshError) throw new RenewError(e.message, e.permanent, e.code, e.status);
+      // Not an answer from Google, so no word that the sign-in is over.
+      throw new RenewError((e as Error).message, false);
     }
   },
 };
