@@ -33,8 +33,20 @@ export function appOf(grant: Pick<RefreshGrant, "clientId">): string {
   return signupClientOf(client?.redirectUris[0] ?? grant.clientId, client?.name);
 }
 
+/**
+ * The app as a report names it: its host, except where two apps of one company
+ * share a host and a person signs in to each of them on its own.
+ */
+export function reportedApp(grant: Pick<RefreshGrant, "clientId">): string {
+  const host = appOf(grant);
+  const name = getClient(grant.clientId)?.name ?? "";
+  if (host === "chatgpt.com" && grant.clientId.startsWith("https://chatgpt.com/oauth/codex/")) return "codex";
+  if (host === "claude.ai" && (grant.clientId.startsWith("https://claude.ai/oauth/claude-code") || name.startsWith("Claude Code"))) return "claude-code";
+  return host;
+}
+
 const addSignIn = (grant: RefreshGrant) =>
-  addSignInEvent({ id: `in:${grant.familyId}`, kind: "signed-in", user: grant.userId, app: appOf(grant), at: grant.createdAt });
+  addSignInEvent({ id: `in:${grant.familyId}`, kind: "signed-in", user: grant.userId, app: reportedApp(grant), at: grant.createdAt });
 
 /** An app has just signed in. */
 export function reportSignIn(grant: RefreshGrant): void {
@@ -49,7 +61,7 @@ export function reportEnded(grant: RefreshGrant, code: string): void {
   // The person's other sign-ins first: the store may not know those from before
   // reports were on, and would call an app gone that works on a second device.
   for (const g of liveGrantsOf(grant.userId)) if (g.familyId !== grant.familyId) addSignIn(g);
-  addSignInEvent({ id: `ended:${grant.familyId}`, kind: "ended", user: grant.userId, app: appOf(grant), at: Date.now(), since: grant.createdAt, code });
+  addSignInEvent({ id: `ended:${grant.familyId}`, kind: "ended", user: grant.userId, app: reportedApp(grant), at: Date.now(), since: grant.createdAt, code });
   void deliverSignInEvents();
 }
 

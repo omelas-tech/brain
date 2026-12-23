@@ -17,8 +17,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { createApp } from "../src/server.js";
-import { addSignInEvent, createRefreshGrant, initOAuthState, pendingSignInEvents } from "../src/persist.js";
-import { deliverSignInEvents } from "../src/sign-in-events.js";
+import { addSignInEvent, createRefreshGrant, initOAuthState, pendingSignInEvents, putClient } from "../src/persist.js";
+import { deliverSignInEvents, reportedApp } from "../src/sign-in-events.js";
 
 const SECRET = "s".repeat(40);
 const redirectUri = "https://claude.ai/api/mcp/auth_callback";
@@ -195,6 +195,22 @@ async function main() {
     initOAuthState(state);
     assert.deepEqual(await (await ask(SECRET, { users: ["brain_over"] })).json(), { newest: {}, waiting: 1 }, "an expired sign-in does not count");
     log("⑥ the store can ask who is signed in; nobody else can");
+
+    // Two apps of one company share a host, but are two sign-ins to a person.
+    const named = (name: string, redirect: string) => { const id = crypto.randomUUID(); putClient(id, { redirectUris: [redirect], name }); return id; };
+    for (const [clientId, app] of [
+      ["https://chatgpt.com/oauth/client.json", "chatgpt.com"],
+      ["https://chatgpt.com/oauth/codex/client.json", "codex"],
+      ["https://claude.ai/oauth/mcp-oauth-client-metadata", "claude.ai"],
+      ["https://claude.ai/oauth/claude-code-client-metadata", "claude-code"],
+      ["https://example.com/oauth/codex/client.json", "example.com"],
+      [named("Claude Code (brain)", "https://claude.ai/api/mcp/auth_callback"), "claude-code"],
+      [named("Claude", "https://claude.ai/api/mcp/auth_callback"), "claude.ai"],
+      [named("Claude Code", "https://example.com/back"), "example.com"],
+      [named("Codex", "http://127.0.0.1:1455/back"), "codex.localhost"],
+      [named("Cursor", "https://www.cursor.com/back"), "www.cursor.com"],
+    ]) assert.equal(reportedApp({ clientId }), app, clientId);
+    log("⑥ Codex and Claude Code are told apart from ChatGPT and Claude");
 
     // ⑦ a store that never answers does not fill the disk: the newest 5000 are kept
     const quiet = console.error;
