@@ -15,23 +15,23 @@ const VERSION = changelog[0]?.version ?? "0.0.0";
 const FAQ = [
   {
     q: "What is Brain Memory?",
-    a: "Long-term memory for AI agents. Agents store decisions, conventions and preferences as Markdown files and recall them in later sessions.",
+    a: "Brain Memory is long-term memory for AI agents and chat apps. It saves decisions, conventions and preferences as Markdown files and recalls them in later sessions.",
   },
   {
-    q: "Which agents does it work with?",
-    a: "Any agent that supports remote MCP with OAuth can use the hosted connector: Claude Code, Codex, the Claude apps, ChatGPT, GitHub Copilot, Grok Build (formerly Cursor), Antigravity, OpenCode, Devin Desktop (formerly Windsurf), Kilo, Zed, Cline and more. Claude Code, Codex CLI, OpenCode, Copilot CLI and Kilo also have a local plugin with session hooks. OpenClaw and Hermes use Brain as their memory engine, and apps on OpenRouter or any OpenAI-compatible API get recall and memory tools from a small module.",
+    q: "Which AI agents does it work with?",
+    a: "Claude, ChatGPT, Claude Code, Codex, GitHub Copilot, Grok Build (formerly Cursor), Antigravity, OpenCode, Devin Desktop (formerly Windsurf), Kilo, Zed, Cline and any other agent that supports remote MCP with OAuth. Claude Code, Codex CLI, OpenCode, Copilot CLI and Kilo also have a local plugin with session hooks. OpenClaw and Hermes can use it as their memory engine, and apps on OpenRouter or any OpenAI-compatible API can add it with a small module.",
   },
   {
     q: "Where are memories stored?",
-    a: "In ~/.brain/ on your machine, one Markdown file per memory. There is no database. Set BRAIN_DIR to keep the folder elsewhere.",
+    a: "With the local plugin, in ~/.brain/ on your machine: one Markdown file per memory, no database. Set BRAIN_DIR to use another folder. With the hosted connector, in your Brain Cloud account.",
   },
   {
     q: "How is it different from a vector database?",
-    a: "Recall is computed from the files, without embeddings or model calls: keyword relevance, strength after decay, links between memories and the current project. Every agent gets the same ranking.",
+    a: "It uses no embeddings and no model calls. Memories are ranked by keyword relevance, strength, links to other memories and the current project, so every agent gets the same ranking.",
   },
   {
     q: "Is it free?",
-    a: "Yes. The plugin is MIT-licensed and published on npm as brain-memory. Brain Cloud sync is optional.",
+    a: "Yes. The plugin is open source (MIT) and published on npm as brain-memory. Brain Cloud, which the hosted connector uses, is free up to 20 MB.",
   },
 ];
 
@@ -115,11 +115,11 @@ export default function Home() {
         {/* ============ HERO ============ */}
         <section className="wrap hm-hero">
           <div className="copy">
-            <p className="label">Long-term memory for Claude Code, Codex, ChatGPT and more · v{VERSION}</p>
-            <h1>Your agents forget everything. Give them one memory they share.</h1>
+            <p className="label">Open source · v{VERSION}</p>
+            <h1>Long-term memory for your AI tools.</h1>
             <p className="sub">
-              Brain Memory keeps what agents learn as Markdown files in ~/.brain. Memories fade when
-              unused and strengthen when recalled, so the useful ones surface first, in every agent you run.
+              Brain Memory saves key information from your AI sessions and recalls it in Claude,
+              ChatGPT and other AI agents.
             </p>
             <div className="actions">
               <span className="cmd-pill">
@@ -142,14 +142,14 @@ export default function Home() {
 
           <div className="hero-film">
             <FilmPlayer eager />
-            <p className="hero-film-note">Brain Memory in a minute · the video loads from YouTube only when you press play.</p>
+            <p className="hero-film-note">Brain Memory in one minute · loads from YouTube only when you press play.</p>
           </div>
         </section>
 
         {/* ============ AGENTS ============ */}
         <section className="agents-band" aria-label="Agents">
           <div className="wrap">
-            <span className="label">One brain, read by</span>
+            <span className="label">Works with</span>
             {AGENTS.map((a) => <span key={a}>{a}</span>)}
             <a className="more" href="/docs/getting-started/other-agents">and any MCP client →</a>
           </div>
@@ -157,7 +157,7 @@ export default function Home() {
 
         {/* ============ HOW IT WORKS ============ */}
         <section className="wrap hm-sec" id="how">
-          <h2 className="hm-h2 reveal">Three things happen to every memory.</h2>
+          <h2 className="hm-h2 reveal">How Brain Memory works.</h2>
           <div className="rule-grid reveal" style={{ marginTop: 44 }}>
             {steps.map((s) => (
               <div key={s.label}>
@@ -168,8 +168,8 @@ export default function Home() {
             ))}
           </div>
           <p className="small-note reveal" style={{ marginTop: 28 }}>
-            New to the subject? Read <a href="/docs/concepts/ai-agent-memory">what AI agent memory is</a>, the
-            four types and five ways to build it.
+            Background: <a href="/docs/concepts/ai-agent-memory">what AI agent memory is</a>, its four types and
+            five ways to build it.
           </p>
         </section>
 
@@ -177,10 +177,10 @@ export default function Home() {
         <section className="wrap hm-sec" id="memory-file" aria-label="What a memory looks like">
           <div className="film-row reveal">
             <div className="copy">
-              <h2>What a memory looks like.</h2>
+              <h2>Every memory is a Markdown file.</h2>
               <p>
-                A plain Markdown file you can read, edit and keep in git. The frontmatter tracks how strong
-                it is; every recall makes it stronger and slower to fade.
+                You can read it, edit it and keep it in Git. The file also records the memory&apos;s strength:
+                each recall makes it stronger and slower to fade.
               </p>
             </div>
             <div className="player">
@@ -190,16 +190,16 @@ export default function Home() {
                   <b>decision</b>
                 </div>
                 <pre>{`---
-    type: decision
-    cognitive_type: semantic
-    strength: 0.93
-    decay_rate: 0.996
-    access_count: 4
-    related: [api-error-format, orders-table-lock]
-    ---
-    `}<span className="h"># Use cursor pagination for every list endpoint</span>{`
-    Offset pages skipped rows when orders were inserted
-    mid-scroll. Cursor on (created_at, id) fixed it.`}</pre>
+type: decision
+cognitive_type: semantic
+strength: 0.93
+decay_rate: 0.996
+access_count: 4
+related: [api-error-format, orders-table-lock]
+---
+`}<span className="h"># Use cursor pagination for every list endpoint</span>{`
+Offset pages skipped rows when orders were inserted
+mid-scroll. Cursor on (created_at, id) fixed it.`}</pre>
                 <div className="mf-chart">
                   <div className="row"><span>strength over 60 days</span><b>0.93 now</b></div>
                   <svg viewBox="0 0 480 90" width="100%" height="90" role="img" aria-label="Strength falls between recalls and jumps back up at each of four recalls">
@@ -209,7 +209,7 @@ export default function Home() {
                       <circle cx="100" cy="26" r="3.5" /><circle cx="220" cy="22" r="3.5" /><circle cx="340" cy="16" r="3.5" /><circle cx="450" cy="12" r="3.5" />
                     </g>
                   </svg>
-                  <p>Each dot is a recall. The longer the gap, the bigger the boost, and the slower it fades afterwards.</p>
+                  <p>Each dot is a recall. A longer gap gives a larger boost, and the memory then fades more slowly.</p>
                 </div>
               </figure>
             </div>
@@ -220,19 +220,19 @@ export default function Home() {
         <section className="wrap hm-sec" id="teams" aria-label="Shared brains for teams">
           <div className="film-row reveal">
             <div className="copy">
-              <h2>A shared brain for your team.</h2>
+              <h2>Shared AI memory for teams.</h2>
               <p>
-                A small, separate memory for what your team has agreed on. An AI tool suggests an entry,
-                you approve it, and every teammate&apos;s tools can find it. Your own brain stays private.
+                A shared brain holds what your team has agreed on. An AI tool suggests an entry, you approve
+                it, and every teammate&apos;s tools can recall it. Your own memory stays private.
               </p>
               <p className="small-note">
-                Part of Brain Cloud. Free for up to 3 members.{" "}
+                Part of Brain Cloud, free for up to 3 members.{" "}
                 <a href="/docs/advanced/shared-brains">Set up a shared brain →</a>
               </p>
             </div>
             <div className="player">
               <FilmPlayer film={SHARED_BRAINS_FILM} />
-              <p className="hero-film-note">Shared brains in a minute · the video loads from YouTube only when you press play.</p>
+              <p className="hero-film-note">Shared brains in one minute · loads from YouTube only when you press play.</p>
             </div>
           </div>
         </section>
@@ -240,38 +240,38 @@ export default function Home() {
         {/* ============ BENCHMARKS ============ */}
         <section className="wrap hm-sec" id="benchmarks">
           <div className="reveal">
-            <h2 className="hm-h2">93.4% on LongMemEval-S, with keyword search and no embeddings.</h2>
+            <h2 className="hm-h2">93.4% on the LongMemEval-S memory benchmark, without embeddings.</h2>
             <p className="hm-lede">
-              All 500 questions, LongMemEval&apos;s official prompts, Claude Sonnet 5.5 as reader and judge.
-              In the same range as Mem0, Supermemory and Mastra.
+              All 500 questions, with the official prompts and Claude Sonnet 5.5 as reader and judge. The
+              result is in the same range as Mem0, Supermemory and Mastra.
             </p>
           </div>
           <div className="rule-grid stats reveal" style={{ marginTop: 36 }}>
-            <div><span className="big">93.4<span className="u">%</span></span><p>of 500 questions answered correctly. GPT-4o with the full history in its prompt: 60.6%.</p></div>
-            <div><span className="big">97.8<span className="u">%</span></span><p>of questions had every needed session recalled, from about 48 per question.</p></div>
-            <div><span className="big">$0.06</span><p>per question to run end to end. The whole benchmark is reproducible for about $32.</p></div>
+            <div><span className="big">93.4<span className="u">%</span></span><p>of 500 questions answered correctly. GPT-4o with the full history in its prompt scores 60.6%.</p></div>
+            <div><span className="big">97.8<span className="u">%</span></span><p>of questions had every relevant session recalled, from about 48 sessions each.</p></div>
+            <div><span className="big">$0.06</span><p>per question, end to end. The full benchmark costs about $32 to reproduce.</p></div>
           </div>
           <p className="small-note reveal" style={{ marginTop: 20 }}>
-            Sonnet-judged: the official judge is gpt-4o, so comparisons are approximate.{" "}
+            The official judge is GPT-4o; ours is Sonnet, so comparisons are approximate.{" "}
             <a href="/docs/benchmarks/longmemeval">Full report</a> · <a href="/docs/benchmarks">Comparison</a> ·{" "}
             <a href="/benchmarks/longmemeval-s-2026-12-08.json">Raw JSON</a>
           </p>
 
           <div className="reveal" style={{ marginTop: 64 }}>
-            <h3 className="hm-h2" style={{ fontSize: "1.6em" }}>LoCoMo-Plus: strong on what you ask, weaker on what you imply.</h3>
+            <h3 className="hm-h2" style={{ fontSize: "1.6em" }}>LoCoMo-Plus: strong on direct questions, weaker on implied context.</h3>
             <p className="hm-lede">
-              All 2,387 samples, the repository&apos;s official prompts, Sonnet 5.5 as reader and judge. Its
-              &ldquo;Cognitive&rdquo; samples test whether a reply reflects something mentioned in passing weeks
-              earlier, without being asked about it.
+              All 2,387 samples, with the official prompts and Sonnet 5.5 as reader and judge. The
+              &ldquo;Cognitive&rdquo; samples test whether a reply takes account of a remark made weeks earlier,
+              without being asked about it.
             </p>
           </div>
           <div className="rule-grid stats reveal" style={{ marginTop: 36 }}>
-            <div><span className="big">76.6<span className="u">%</span></span><p>on the five classic LoCoMo categories (1,986 questions), under a judge that penalises extra detail.</p></div>
-            <div><span className="big">58.4<span className="u">%</span></span><p>on Cognitive memory. The paper&apos;s full-context gpt-4o and Gemini readers: 21&ndash;26%.</p></div>
-            <div><span className="big">99.5<span className="u">%</span></span><p>on Cognitive when the earlier remark was recalled, which happened 48% of the time. Recall is the gap, and the next thing we&apos;re fixing.</p></div>
+            <div><span className="big">76.6<span className="u">%</span></span><p>on the five original LoCoMo categories (1,986 questions), with a judge that penalises extra detail.</p></div>
+            <div><span className="big">58.4<span className="u">%</span></span><p>on Cognitive samples. GPT-4o and Gemini with full context score 21&ndash;26% in the paper.</p></div>
+            <div><span className="big">99.5<span className="u">%</span></span><p>on Cognitive samples when the earlier remark was recalled, which happened 48% of the time. Improving recall is our next priority.</p></div>
           </div>
           <p className="small-note reveal" style={{ marginTop: 20 }}>
-            Sonnet-judged; the paper judged with Gemini-2.5-Flash and older readers, so the comparison is context, not a ranking.{" "}
+            The paper used Gemini-2.5-Flash as judge and older readers, so this comparison is context, not a ranking.{" "}
             <a href="/docs/benchmarks/locomo-plus">Full report</a> ·{" "}
             <a href="/benchmarks/locomo-plus-2026-12-08.json">Raw JSON</a>
           </p>
@@ -280,7 +280,7 @@ export default function Home() {
         {/* ============ MECHANISMS ============ */}
         <section className="wrap hm-sec" id="neuro">
           <div className="hm-split reveal">
-            <h2 className="hm-h2">Each mechanism follows a published model.</h2>
+            <h2 className="hm-h2">Based on published memory research.</h2>
             <div className="body" style={{ overflowX: "auto" }}>
               <table className="rule-table">
                 <thead><tr><th scope="col">mechanism</th><th scope="col">in brain memory</th></tr></thead>
@@ -296,12 +296,12 @@ export default function Home() {
 
         {/* ============ INSTALL ============ */}
         <section className="wrap hm-sec" id="quickstart">
-          <h2 className="hm-h2 reveal">Install, then connect your agent.</h2>
+          <h2 className="hm-h2 reveal">Set up Brain Memory.</h2>
           <div className="install-row reveal">
             <div className="install-card">
               <span className="label">hosted · Brain Cloud account</span>
-              <h3>Add the connector</h3>
-              <p>One URL for every agent. Sign-in is OAuth.</p>
+              <h3>Hosted connector</h3>
+              <p>One MCP server URL for every AI agent, with OAuth sign-in.</p>
               <div className="codebox">
                 <code>https://mcp.brainmemory.ai/mcp</code>
                 <CopyButton text="https://mcp.brainmemory.ai/mcp" label="Copy connector URL" />
@@ -317,12 +317,12 @@ export default function Home() {
             </div>
             <div className="install-card">
               <span className="label">local · no account</span>
-              <h3>Or run it locally</h3>
-              <p>The npm plugin writes to ~/.brain on your machine.</p>
-              <pre><span className="c">$</span>{" npm i -g brain-memory\n"}<span className="c">$</span>{" brain --claude      "}<span className="c"># or --codex, --opencode, --copilot, --kilo</span></pre>
+              <h3>Local plugin</h3>
+              <p>An npm package that stores memories in ~/.brain on your machine.</p>
+              <pre><span className="c">$</span>{" npm i -g brain-memory\n"}<span className="c">$</span>{" brain --claude\n"}<span className="c"># or --codex, --opencode, --copilot, --kilo</span></pre>
               <p className="note">
-                Antigravity support (--antigravity) is experimental. Brain Cloud sync is optional: free up to
-                20 MB, Pro is €0.99 a month for 1 GB and 10 brains.
+                Antigravity support (--antigravity) is experimental. Brain Cloud sync is optional and free
+                up to 20 MB. Pro is €0.99 a month for 1 GB and 10 brains.
               </p>
             </div>
           </div>
@@ -331,7 +331,7 @@ export default function Home() {
         {/* ============ FAQ ============ */}
         <section className="wrap hm-sec" id="faq">
           <div className="hm-split reveal">
-            <h2 className="hm-h2">Questions.</h2>
+            <h2 className="hm-h2">Frequently asked questions.</h2>
             <div className="body faq">
               {FAQ.map(({ q, a }, i) => (
                 <details key={q} open={i === 0}>
@@ -346,7 +346,7 @@ export default function Home() {
         {/* ============ REFERENCES ============ */}
         <section className="wrap hm-sec" id="references">
           <div className="hm-split reveal">
-            <h2 className="hm-h2">Sources.</h2>
+            <h2 className="hm-h2">References.</h2>
             <div className="body refs">
               {referenceGroups.map((group) => (
                 <div key={group.heading}>
@@ -414,9 +414,9 @@ const AGENTS = [
 ];
 
 const steps = [
-  { label: "01 · write", title: "Agents write it down", body: "Decisions, conventions and preferences become Markdown files you can open, edit, grep and commit. No database." },
-  { label: "02 · fade or strengthen", title: "Use decides what stays", body: "Unused memories decay on a forgetting curve. Recalled ones get stronger and link to what they were recalled with." },
-  { label: "03 · share", title: "Every agent recalls it", body: "Recall is computed from the files, without embeddings or model calls, so every agent gets the same ranking." },
+  { label: "01 · save", title: "Agents save key information", body: "Decisions, conventions and preferences are stored as Markdown files. No database is needed." },
+  { label: "02 · rank", title: "Use determines strength", body: "Unused memories fade over time. Recalled memories become stronger and link to related ones." },
+  { label: "03 · recall", title: "Every agent recalls it", body: "All your AI agents search the same memory and get the same ranking, without embeddings or model calls." },
 ];
 
 const neuroRows = [
@@ -425,7 +425,7 @@ const neuroRows = [
   { name: "Spreading activation", impl: "Recalling a memory also surfaces its linked memories." },
   { name: "Hebbian learning", impl: "Memories recalled together become more strongly linked." },
   { name: "Context-dependent recall", impl: "Memories from the current project rank higher." },
-  { name: "Synaptic homeostasis", impl: "Sleep scales all strengths down to prevent inflation." },
+  { name: "Synaptic homeostasis", impl: "A maintenance cycle scales all strengths down to prevent inflation." },
 ];
 
 // One-click connects shown next to the install command in the hero.

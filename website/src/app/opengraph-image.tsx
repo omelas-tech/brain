@@ -45,12 +45,12 @@ export default function OpengraphImage() {
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", borderTop: `2px solid ${INK}`, paddingTop: 36 }}>
-          <span style={{ color: INK, fontSize: 70, fontWeight: 700, lineHeight: 1.05, letterSpacing: -2, maxWidth: 1000 }}>
-            Your agents forget everything. Give them one memory they share.
+          <span style={{ color: INK, fontSize: 70, fontWeight: 700, lineHeight: 1.05, letterSpacing: -2, maxWidth: 690 }}>
+            Long-term memory for your AI tools.
           </span>
           <span style={{ marginTop: 26, color: TEXT, fontSize: 28, lineHeight: 1.4, maxWidth: 1000 }}>
-            Markdown files in ~/.brain that fade when unused and strengthen when recalled, in Claude Code,
-            Codex, ChatGPT and more.
+            Brain Memory saves key information from your AI sessions and recalls it in Claude, ChatGPT and
+            other AI agents.
           </span>
         </div>
 
