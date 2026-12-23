@@ -858,7 +858,6 @@ describe('shared brains', () => {
       refused(await people.b.page.json('GET', at), 403, 'owner_only');
       refused(await people.b.page.json('POST', at, { name: 'Mine' }), 403, 'owner_only');
       refused(await people.c.page.json('GET', at), 404, 'not_found');
-      if (pageOnly) refused(await people.a.agent.json('POST', at, { name: 'By a tool' }), 403, 'person_only');
       refused(await people.a.page.json('POST', at, { name: ' ' }), 400, 'invalid_name');
       source = await create(`Meeting notes ${run}`);
       assert.ok(source.key.length >= 43);
@@ -866,6 +865,15 @@ describe('shared brains', () => {
       const [one] = (await listed()).sources;
       assert.deepEqual([one.id, one.name, one.running, one.entries], [source.id, `Meeting notes ${run}`, true, 0]);
       assert.ok(!JSON.stringify(await listed()).includes(source.key), 'the key is shown once');
+
+      // Not even the owner's own AI tool adds, starts, stops, removes or approves anything.
+      for (const [method, path, body] of [
+        ['GET', ''], ['POST', '', { name: 'By a tool' }], ['POST', `/${source.id}/key`], ['DELETE', `/${source.id}/key`],
+        ['DELETE', `/${source.id}`], ['POST', `/waiting/${source.id}/share`, {}], ['DELETE', `/waiting/${source.id}`],
+      ]) {
+        if (pageOnly) refused(await people.a.agent.json(method, at + path, body), 403, 'person_only');
+      }
+      assert.equal((await source.api.json('GET', '/api/team/source')).status, 200, 'its key still works');
       return undefined;
     });
 
@@ -923,11 +931,18 @@ describe('shared brains', () => {
 
     may('a source reaches neither people\'s entries nor another source\'s', async () => {
       const other = await create(`Tickets ${run}`);
-      const theirs = fine(await send(other, 'status/acme', `Ticket ${run}`, 'Same ref, another source.'), 201);
+      const remove = (from, ref) => from.api.json('POST', '/api/team/source/entries/remove', { ref });
+      const [mine] = await current();
+      assert.deepEqual(fine(await remove(other, 'status/acme')), { removed: false }, 'it is there, but not its own');
+      const same = fine(await send(other, 'status/acme', mine.title, mine.text), 201);
+      assert.notEqual(same.entry_id, mine.id, 'the same ref and text are still two entries');
+      const theirs = fine(await send(other, 'status/acme', `Ticket ${run}`, 'Same ref, another source.'));
+      assert.equal(theirs.entry_id, same.entry_id);
+      assert.equal((await current()).find((e) => e.id === mine.id).text, mine.text);
       assert.equal((await current()).length, 2);
       assert.deepEqual(fine(await source.api.json('GET', '/api/team/source')).entries.length, 1);
-      assert.deepEqual(fine(await other.api.json('POST', '/api/team/source/entries/remove', { ref: 'nothing' })), { removed: false });
-      assert.deepEqual(fine(await source.api.json('POST', '/api/team/source/entries/remove', { ref: 'status/acme' })), { removed: true });
+      assert.deepEqual(fine(await remove(other, 'nothing')), { removed: false });
+      assert.deepEqual(fine(await remove(source, 'status/acme')), { removed: true });
       assert.deepEqual((await pageEntries()).map((e) => e.id), [theirs.entry_id], 'removed for good, and only its own');
       const back = fine(await send(source, 'status/acme', `Acme ${run}`, 'Open again.'), 201);
       assert.notEqual(back.entry_id, theirs.entry_id);

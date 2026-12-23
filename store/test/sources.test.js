@@ -9,6 +9,7 @@ const { describe, it, beforeEach, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
 const fs = require('fs');
+const http = require('http');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
@@ -47,6 +48,7 @@ describe('trusted sources: time, limits and files', () => {
   let brain;
   let id; // the source
   let api;
+  let bearer; // of the source
   const team = () => s.store.team;
   const at = (p = '') => `/api/team/brains/${brain}/sources${p}`;
   const put = (ref, text, title = 'Note') => api.json('POST', '/api/team/source/entries', { ref, title, text });
@@ -66,6 +68,7 @@ describe('trusted sources: time, limits and files', () => {
     brain = ok(await owner.json('POST', '/api/team/brains', { name: 'Clients' }), 201).id;
     const made = ok(await owner.json('POST', at(), { name: 'Status page' }), 201);
     id = made.id;
+    bearer = 'Bearer ' + made.key;
     api = client(s.url, made.key);
   }
 
@@ -279,6 +282,33 @@ describe('trusted sources: time, limits and files', () => {
     const guess = client(s.url, 'bss_' + 'x'.repeat(43));
     for (let n = 0; n < 3; n++) refused(await guess.json('GET', '/api/team/source'), 401, 'source_key');
     assert.equal((await guess.json('GET', '/api/team/source')).status, 429);
+  });
+
+  it('stopped while its text arrives: refused, and nothing is written', async () => {
+    const body = JSON.stringify({ ref: 'late', title: 'Note', text: 'Too late.' });
+    const answer = new Promise((resolve, reject) => {
+      const req = http.request(s.url + '/api/team/source/entries', {
+        method: 'POST', headers: { Authorization: bearer, 'Content-Type': 'application/json', 'Content-Length': body.length },
+      }, (res) => {
+        let text = '';
+        res.on('data', (d) => { text += d; }).on('end', () => resolve({ status: res.statusCode, data: JSON.parse(text) }));
+      });
+      req.on('error', reject);
+      req.write(body.slice(0, 20));
+      const find = team().sources.find;
+      team().sources.find = function first(key) { // the store has looked at the key once, and waits for the rest
+        team().sources.find = find;
+        const from = find.call(this, key);
+        assert.ok(from);
+        setImmediate(async () => {
+          ok(await owner.json('DELETE', at(`/${id}/key`)));
+          req.end(body.slice(20));
+        });
+        return from;
+      };
+    });
+    refused(await answer, 401, 'source_key');
+    assert.deepEqual(await entries(), []);
   });
 
   it('a method that is not there, a body that is not one, and an odd key', async () => {
