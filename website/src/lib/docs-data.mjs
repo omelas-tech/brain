@@ -70,6 +70,13 @@ export const docPages = [
     category: "Getting Started",
     order: 6,
   },
+  {
+    title: "Sign in again",
+    description: "What to do when an app says Brain Memory needs authentication or stops using your memories: sign in again in Claude, ChatGPT, Grok Build (Cursor), Claude Code and Codex.",
+    href: "/docs/getting-started/sign-in-again",
+    category: "Getting Started",
+    order: 7,
+  },
 
   // Concepts
   {

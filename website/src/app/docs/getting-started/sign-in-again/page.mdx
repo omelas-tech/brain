@@ -1,0 +1,98 @@
+import Callout from "@/app/components/docs/Callout";
+
+import { docMeta } from "@/lib/docs";
+
+export const metadata = docMeta("/docs/getting-started/sign-in-again", {
+  title: "Brain Stopped Working? Sign In Again - Brain Memory",
+  description:
+    "If an app says Brain Memory needs authentication, or stops using your memories, its sign-in has ended. How to sign in again in Claude, ChatGPT, Grok Build (Cursor), Claude Code and Codex.",
+  category: "Getting Started",
+  order: 7,
+});
+
+# Brain stopped working? Sign in again
+
+Each app you connect to Brain keeps its own sign-in. It renews itself while you use the app, but it
+can end. The app then cannot reach your memories until you sign in again. It takes about a minute.
+
+<Callout type="info" title="your memories are safe">
+  When a sign-in ends, only the connection stops. Your memories stay in your Brain Cloud account.
+  Sign in with the **same account** as before: a different one opens a different brain, usually an
+  empty one.
+</Callout>
+
+## How to tell
+
+- The app says that Brain needs authentication, a sign-in or a reconnect.
+- The app answers as if it knows nothing about you, or says that it cannot use Brain.
+- Brain works in one app and not in another. Each app signs in separately.
+
+Some apps show nothing until you open their settings.
+
+## Claude (web, desktop, mobile)
+
+1. On claude.ai or in the desktop app, open Claude's connector settings and find **Brain Memory**.
+2. Connect it again and sign in.
+3. Start a new chat and ask for your *brain status*.
+
+This covers every Claude app on your account, the phone included.
+
+## ChatGPT
+
+1. Open **Settings → Plugins → Brain Memory**.
+2. Under **Connected accounts**, open the **…** menu next to your account and choose **Reconnect**.
+3. Sign in, then ask for your *brain status* in a new chat.
+
+## Grok Build (formerly Cursor)
+
+1. Open the app's plugin or MCP settings and find **Brain Memory**.
+2. Sign in again. If it looks connected but does not work, sign out there first, or remove it and add
+   it back.
+3. If you use **Cloud Agents**, sign in for them too. They keep their own sign-in, separate from the
+   one on your computer.
+
+## Claude Code
+
+Claude Code says **MCP server needs authentication** when it starts. Type `/mcp`, choose Brain, then
+**Authenticate**. Or run this in a terminal, with the name you gave the server:
+
+```bash
+claude mcp login brain
+```
+
+If you added Brain on claude.ai instead, sign in there: see [Claude](#claude-web-desktop-mobile).
+
+## Codex
+
+```bash
+codex mcp login brain
+```
+
+Restart any Codex session that was open. To check, type `/mcp` in Codex: a sign-in that has ended
+shows **authentication required**. `codex mcp list` is not a reliable check, because it keeps showing
+**OAuth** after the sign-in has ended.
+
+## Other apps
+
+Open the app's MCP or connector settings, find Brain and sign in again. If there is no such button,
+remove the server and add it back: see [Connect other agents](/docs/getting-started/other-agents/).
+Removing it from an app does not delete any memory.
+
+## The brain command on your computer
+
+The `brain` command has its own sign-in too:
+
+```bash
+brain cloud login
+```
+
+## Why a sign-in ends
+
+- You changed or reset your password, or turned
+  [two-factor sign-in](/docs/advanced/two-factor-sign-in/) on.
+- You did not use Brain in that app for 30 days.
+- You signed the app out, or removed it.
+
+An app can stop some time after the cause, because the access it already has lasts up to an hour. If
+sign-ins keep ending and none of these fits, write to
+[support@omelas.tech](mailto:support@omelas.tech) and say which app it is.
