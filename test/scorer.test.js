@@ -665,3 +665,106 @@ describe('improveDecayRate above the ceiling', () => {
     assert.ok(improveDecayRate(0.99) > 0.99);
   });
 });
+
+// ===========================================================================
+// computeSpreadingActivationBatch — cost and exact results
+// ===========================================================================
+describe('computeSpreadingActivationBatch', () => {
+  const { computeSpreadingActivationBatch } = require('../src/scorer');
+
+  // The rule in its plainest form, one step per link: from each source, hop by
+  // hop, the first path to reach a memory decides its bonus from that source,
+  // and the best source wins. Slow on densely linked brains, and the reference
+  // the real one must equal to the last bit.
+  function reference(sources, associations, maxDepth = 2) {
+    const { edges } = associations;
+    const bonuses = {};
+    for (const source of sources) {
+      if (source.score <= 0.3) continue;
+      const visited = new Set([source.id]);
+      let frontier = [{ id: source.id, accumulator: source.score }];
+      for (let hop = 1; hop <= maxDepth; hop++) {
+        const next = [];
+        for (const node of frontier) {
+          for (const id in edges[node.id] || {}) {
+            if (visited.has(id)) continue;
+            visited.add(id);
+            const bonus = node.accumulator * edges[node.id][id].weight * Math.pow(0.5, hop);
+            if (bonus > (bonuses[id] || 0)) bonuses[id] = bonus;
+            next.push({ id, accumulator: bonus });
+          }
+        }
+        frontier = next;
+      }
+    }
+    for (const id in bonuses) if (bonuses[id] > 1) bonuses[id] = 1;
+    return bonuses;
+  }
+
+  /** Memories that are all linked to each other, counting every link listed. */
+  function countedClique(size) {
+    const count = { links: 0, listed: 0 };
+    const edges = {};
+    for (let a = 0; a < size; a++) {
+      const links = {};
+      for (let b = 0; b < size; b++) if (b !== a) links[`m${b}`] = { weight: 0.1 + ((a * b) % 7) / 10 };
+      count.links += size - 1;
+      edges[`m${a}`] = new Proxy(links, {
+        ownKeys(target) { count.listed += size - 1; return Reflect.ownKeys(target); },
+      });
+    }
+    return { edges, count };
+  }
+
+  it('does not walk the links again for every memory that matches', () => {
+    const { edges, count } = countedClique(80);
+    const sources = Array.from({ length: 80 }, (_, i) => ({ id: `m${i}`, score: 0.4 + i / 200 }));
+    computeSpreadingActivationBatch(sources, { edges });
+    assert.ok(count.listed <= 2 * count.links,
+      `${count.links} links were listed ${count.listed} times in total for ${sources.length} matching memories`);
+  });
+
+  it('equals the plain rule on dense, sparse, one-way and odd graphs', () => {
+    let seed = 20261223;
+    const rand = () => { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return (seed >>> 0) / 2 ** 32; };
+    let compared = 0;
+    for (let round = 0; round < 240; round++) {
+      const size = 1 + Math.floor(rand() * 75); // crosses the 32- and 64-memory word boundaries
+      const density = [0.03, 0.15, 0.6, 1][round % 4];
+      const edges = {};
+      for (let a = 0; a < size; a++) {
+        if (rand() < 0.1) continue; // a memory with no entry of its own
+        const order = Array.from({ length: size + 2 }, (_, i) => i).sort(() => rand() - 0.5);
+        edges[`m${a}`] = {};
+        for (const b of order) {
+          if (b === a || rand() >= density) continue;
+          edges[`m${a}`][`m${b}`] = rand() < 0.01 ? {} : { weight: Math.round(rand() * 100) / 100 };
+        }
+      }
+      const sources = [];
+      for (let i = 0; i < size + 3; i++) if (rand() < 0.5) sources.push({ id: `m${i}`, score: rand() * (rand() < 0.05 ? 9 : 1) });
+      for (const depth of [1, 2, 3]) {
+        const got = computeSpreadingActivationBatch(sources, { edges }, depth);
+        assert.deepStrictEqual(got, reference(sources, { edges }, depth), `round ${round}, depth ${depth}`);
+        compared += Object.keys(got).length;
+      }
+    }
+    assert.ok(compared > 10_000, `only ${compared} bonuses compared`);
+  });
+
+  it('keeps the first path to a memory, not the strongest', () => {
+    // s reaches x through a (weak, first) and b (strong, second): a decides.
+    const edges = { s: { a: { weight: 0.2 }, b: { weight: 0.9 } }, a: { x: { weight: 0.5 } }, b: { x: { weight: 0.5 } } };
+    const got = computeSpreadingActivationBatch([{ id: 's', score: 1 }], { edges });
+    assert.equal(got.x, 1 * 0.2 * 0.5 * 0.5 * 0.25);
+  });
+
+  it('leaves the links as they are and copes with none', () => {
+    const edges = { a: { b: { weight: 0.5 } }, b: { a: { weight: 0.5 } }, c: null };
+    const before = JSON.stringify(edges);
+    computeSpreadingActivationBatch([{ id: 'a', score: 0.9 }, { id: 'c', score: 0.9 }, { id: 'gone', score: 0.9 }], { edges });
+    assert.equal(JSON.stringify(edges), before);
+    assert.deepEqual(computeSpreadingActivationBatch([{ id: 'a', score: 0.9 }], { edges: {} }), {});
+    assert.deepEqual(computeSpreadingActivationBatch([{ id: 'a', score: 0.9 }], null), {});
+  });
+});

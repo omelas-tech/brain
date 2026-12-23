@@ -316,11 +316,51 @@ function computeConsolidatedStrength(sourceStrengths) {
 }
 
 /**
+ * The links as numbered memories, each with the list of its neighbours in link
+ * order. A memory with more links than a bit set of the whole graph has words
+ * also gets that bit set, so the memory used stays in proportion to the links.
+ *
+ * @param {Object} edges - associations.edges
+ */
+function linkGraph(edges) {
+  const ids = [];
+  const numbers = new Map();
+  const numberOf = (id) => {
+    let n = numbers.get(id);
+    if (n === undefined) { n = ids.length; numbers.set(id, n); ids.push(id); }
+    return n;
+  };
+  const neighbours = [];
+  for (const id of Object.keys(edges)) {
+    const list = [];
+    for (const neighbourId in edges[id]) list.push(numberOf(neighbourId));
+    neighbours[numberOf(id)] = list;
+  }
+
+  const words = (ids.length + 31) >>> 5;
+  const bitSets = neighbours.map((list) => {
+    if (list.length <= words) return null;
+    const bits = new Int32Array(words);
+    for (const n of list) bits[n >>> 5] |= 1 << (n & 31);
+    return bits;
+  });
+  return { ids, numbers, neighbours, bitSets, words };
+}
+
+/**
  * Batch-compute spreading activation bonuses for all memories in a single pass.
  *
- * Instead of calling computeSpreadingActivation per-memory (O(N*M*E)),
- * this does one BFS per high-scoring source and collects bonuses for all
- * reachable targets at once (O(M*E)).
+ * One walk per high-scoring source, collecting the bonus of everything it
+ * reaches within maxDepth hops. The first path to reach a memory decides its
+ * bonus from that source; the best source wins.
+ *
+ * Memories stored together often share tags, and then nearly all of them are
+ * linked to each other: on the second hop almost every link leads to a memory
+ * the walk has already reached. Stepping through those links one by one made
+ * the cost grow with the cube of such a group. The last hop therefore compares
+ * whole sets of memories, 32 at a time, and only steps to the ones still
+ * unreached. Their order within one memory's links cannot matter there, since
+ * nothing is reached from them.
  *
  * @param {Object[]} scoredMemories - Array of {id, score}
  * @param {Object} associations - The associations graph
@@ -331,31 +371,48 @@ function computeSpreadingActivationBatch(scoredMemories, associations, maxDepth 
   if (!associations || !associations.edges) return {};
 
   const edges = associations.edges;
+  const { ids, numbers, neighbours, bitSets, words } = linkGraph(edges);
+  const unreached = new Int32Array(words); // one bit per memory, reset for each source
   const bonuses = {};
 
   for (const source of scoredMemories) {
     if (source.score <= 0.3) continue;
+    const start = numbers.get(source.id);
+    if (start === undefined) continue; // no links at all
 
-    const visited = new Set([source.id]);
-    let frontier = [{ id: source.id, accumulator: source.score }];
+    unreached.fill(-1);
+    unreached[start >>> 5] &= ~(1 << (start & 31));
+    let frontier = [{ node: start, accumulator: source.score }];
 
     for (let hop = 1; hop <= maxDepth; hop++) {
+      const lastHop = hop === maxDepth;
       const nextFrontier = [];
       const dampening = Math.pow(0.5, hop);
-      for (const node of frontier) {
-        const neighbors = edges[node.id];
-        if (!neighbors) continue;
+      for (const { node, accumulator } of frontier) {
+        const links = edges[ids[node]];
+        const reach = (neighbour) => {
+          const id = ids[neighbour];
+          const bonus = accumulator * links[id].weight * dampening;
+          if (bonus > (bonuses[id] || 0)) bonuses[id] = bonus;
+          if (!lastHop) nextFrontier.push({ node: neighbour, accumulator: bonus });
+        };
 
-        for (const neighborId in neighbors) {
-          if (visited.has(neighborId)) continue;
-          visited.add(neighborId);
-
-          const bonus = node.accumulator * neighbors[neighborId].weight * dampening;
-          if (bonus > (bonuses[neighborId] || 0)) {
-            bonuses[neighborId] = bonus;
+        const bits = lastHop ? bitSets[node] : null;
+        if (bits) {
+          for (let w = 0; w < words; w++) {
+            let found = bits[w] & unreached[w];
+            unreached[w] &= ~found;
+            for (; found !== 0; found &= found - 1) {
+              reach((w << 5) + 31 - Math.clz32(found & -found)); // lowest set bit
+            }
           }
-
-          nextFrontier.push({ id: neighborId, accumulator: bonus });
+          continue;
+        }
+        for (const neighbour of neighbours[node] || []) {
+          const mask = 1 << (neighbour & 31);
+          if ((unreached[neighbour >>> 5] & mask) === 0) continue;
+          unreached[neighbour >>> 5] &= ~mask;
+          reach(neighbour);
         }
       }
       frontier = nextFrontier;

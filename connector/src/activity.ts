@@ -7,7 +7,7 @@
 // call the schema refused also names the argument at fault: the name is ours,
 // from the tool's schema, and its value is never logged.
 
-import { EngineBusyError, StoreUnavailableError } from "./limits.js";
+import { EngineBusyError, StoreUnavailableError, timedCall, type EngineTime } from "./limits.js";
 import { kindAt, sizeAt } from "./lenient.js";
 
 export type ClientApp = "chatgpt" | "codex" | "claude" | "claude-code" | "gemini" | "cursor" | "antigravity" | "pi" | "other";
@@ -123,7 +123,7 @@ export function rejectionReason(schema: unknown, args: unknown): string {
 }
 
 export type ToolOutcome = "ok" | "refused" | `refused:${string}` | `rejected:${string}` | `error:${string}`;
-export type OnToolDone = (tool: string, outcome: ToolOutcome, ms: number) => void;
+export type OnToolDone = (tool: string, outcome: ToolOutcome, ms: number, parts?: EngineTime) => void;
 
 const refusals = new WeakMap<object, string>();
 
@@ -139,18 +139,30 @@ export function refusedBecause<R extends object>(result: R, why: string): R {
 
 /** Wrap a tool handler so its outcome is reported. The result or error passes through unchanged. */
 export function observed<A extends unknown[], R>(tool: string, handler: (...args: A) => R | Promise<R>, done: OnToolDone) {
-  return async (...args: A): Promise<R> => {
+  return (...args: A): Promise<R> => timedCall(async (parts) => {
     const start = performance.now();
     const ms = () => Math.round(performance.now() - start);
     try {
       const result = await handler(...args);
       const refused = (result as { isError?: boolean } | undefined)?.isError;
       const why = refused ? refusals.get(result as object) : undefined;
-      done(tool, refused ? (why ? `refused:${why}` : "refused") : "ok", ms());
+      done(tool, refused ? (why ? `refused:${why}` : "refused") : "ok", ms(), parts());
       return result;
     } catch (e) {
-      done(tool, `error:${failureKind(e)}`, ms());
+      done(tool, `error:${failureKind(e)}`, ms(), parts());
       throw e;
     }
-  };
+  });
+}
+
+/**
+ * The parts of a call's time, for the end of its log line: waiting for an engine
+ * slot, the engine itself, and the rest (the freshness check, reading the texts).
+ * Nothing for a call that never used the engine. No name here may end in `ms=`:
+ * readers of the journal take that as the total.
+ */
+export function timeParts(ms: number, parts: EngineTime | undefined): string {
+  if (!parts) return "";
+  const wait = Math.round(parts.wait), engine = Math.round(parts.engine);
+  return ` wait=${wait} engine=${engine} rest=${Math.max(0, ms - wait - engine)}`;
 }

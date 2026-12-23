@@ -7,6 +7,8 @@
 // short per-brain queue beyond which the call is refused, and a hard deadline
 // after which the child is killed.
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
 const int = (name: string, fallback: number) => {
   const n = Number(process.env[name]);
   return Number.isInteger(n) && n > 0 ? n : fallback;
@@ -60,6 +62,19 @@ export class EngineBusyError extends Error {
   constructor() { super("too many requests for this brain at once; retry shortly"); }
 }
 
+/** Where the time of one tool call went, in ms: waiting for a slot, and in the engine. */
+export interface EngineTime { wait: number; engine: number }
+const callTime = new AsyncLocalStorage<{ used?: EngineTime }>();
+
+/**
+ * Run one tool call and add up the time its engine jobs wait and run. `parts()`
+ * gives the sums so far, or undefined while the call has not used the engine.
+ */
+export function timedCall<T>(call: (parts: () => EngineTime | undefined) => T): T {
+  const time: { used?: EngineTime } = {};
+  return callTime.run(time, () => call(() => time.used));
+}
+
 let active = 0;
 const activeByKey = new Map<string, number>();
 const waitingByKey = new Map<string, number>();
@@ -92,6 +107,7 @@ function drain() {
 
 /** Run `fn` once an engine slot for `key` (the brain directory) is free. */
 export async function withEngineSlot<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const asked = performance.now();
   if (hasRoom(key)) {
     take(key);
   } else {
@@ -99,9 +115,16 @@ export async function withEngineSlot<T>(key: string, fn: () => Promise<T>): Prom
     bump(waitingByKey, key, 1);
     await new Promise<void>((resolve) => queue.push({ key, start: resolve })); // slot taken by drain()
   }
+  const began = performance.now();
   try {
     return await fn();
   } finally {
+    const time = callTime.getStore(); // none outside a tool call, such as a background upload
+    if (time) {
+      time.used ??= { wait: 0, engine: 0 };
+      time.used.wait += began - asked;
+      time.used.engine += performance.now() - began;
+    }
     active--;
     bump(activeByKey, key, -1);
     drain();

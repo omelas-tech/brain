@@ -120,8 +120,12 @@ async function main() {
     assert.ok(!ok.isError);
     await settle();
     assert.equal(results().length, 1);
-    assert.match(results()[0], /^\[connector\] result brain_recall brain_act app=chatgpt outcome=ok ms=\d+$/);
-    console.log("  ③ a working recall: outcome=ok, with app and duration");
+    assert.match(results()[0], /^\[connector\] result brain_recall brain_act app=chatgpt outcome=ok ms=\d+ wait=\d+ engine=\d+ rest=\d+$/);
+    const part = (name: string) => Number(new RegExp(` ${name}=(\\d+)`).exec(results()[0])![1]);
+    assert.ok(part("engine") > 0, "the engine's own time is in the line");
+    assert.ok(Math.abs(part("wait") + part("engine") + part("rest") - part("ms")) <= 2, `the parts add up to ms: ${results()[0]}`);
+    assert.equal([...results()[0].matchAll(/ms=(\d+)/g)].length, 1, "a reader looking for ms= finds the total and nothing else");
+    console.log("  ③ a working recall: outcome=ok, with app, duration and its parts");
 
     // A query with no words used to reach the engine, come back as its
     // command-line usage text, and be logged as an engine error.
@@ -142,7 +146,7 @@ async function main() {
       assert.ok(!dashed.isError, `${q} is a query`);
       assert.deepEqual(dashed.structuredContent.results, [], `${q}: searched, nothing stored to match`);
       await settle();
-      assert.match(results()[0], /brain_recall brain_act app=chatgpt outcome=ok ms=\d+$/);
+      assert.match(results()[0], /brain_recall brain_act app=chatgpt outcome=ok ms=\d+ wait=\d+ engine=\d+ rest=\d+$/);
     }
     // A date the engine cannot read: still an error for the caller, logged as input.
     logged.length = 0;
@@ -150,7 +154,7 @@ async function main() {
       .catch((e) => ({ isError: true, e }));
     assert.ok(dated.isError);
     await settle();
-    assert.match(results()[0], /brain_recall brain_act app=chatgpt outcome=error:input\.as_of ms=\d+$/);
+    assert.match(results()[0], /brain_recall brain_act app=chatgpt outcome=error:input\.as_of ms=\d+ wait=\d+ engine=\d+ rest=\d+$/);
     assert.ok(!logged.some((l) => l.includes("zebra")), "and the value is not logged");
     console.log("  ③a an empty query is refused in plain words; a query starting with -- is searched; a bad date is logged as input");
 
@@ -179,7 +183,7 @@ async function main() {
     const over: any = await client.callTool({ name: "brain_recall", arguments: { query: "zebra-question", also: phrasings, limit: 500 } });
     assert.ok(!over.isError, "over the limits, and still answered");
     await settle();
-    assert.match(results()[0], /brain_recall brain_act app=chatgpt outcome=ok ms=\d+$/);
+    assert.match(results()[0], /brain_recall brain_act app=chatgpt outcome=ok ms=\d+ wait=\d+ engine=\d+ rest=\d+$/);
     const adjustedLine = logged.find((l) => l.startsWith("[connector] adjusted "));
     assert.match(adjustedLine ?? "", /^\[connector\] adjusted brain_recall brain_act app=chatgpt what=\S+$/);
     assert.deepEqual(new Set(adjustedLine!.split("what=")[1].split(",")), new Set(["also.items:12>8", "also.length:770>500", "limit.value:500>25"]));

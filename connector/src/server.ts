@@ -38,7 +38,7 @@ import { memorize, pin, unpin, forget, verifyList, verifyApprove, verifyReject, 
 import { rateLimit } from "./ratelimit.js";
 import { securityHeaders, checkOrigin } from "./http-guard.js";
 import { memoryResult } from "./result.js";
-import { clientApp, clientLabel, engineRefusal, observed, refusedBecause, rejectionReason, type ClientApp, type EngineRefusal, type OnToolDone } from "./activity.js";
+import { clientApp, clientLabel, engineRefusal, observed, refusedBecause, rejectionReason, timeParts, type ClientApp, type EngineRefusal, type OnToolDone } from "./activity.js";
 import { adjustmentNote, lenientSchema, type Adjustment } from "./lenient.js";
 import { registerTeamTools, teamInstructions, teamSurface, teamToolsEnabled, TOOLS_HEADER, type TeamSurface } from "./team.js";
 
@@ -106,7 +106,7 @@ function toolCalls(body: unknown): { tool: string; args: unknown }[] {
 }
 import { INSPECTOR_URI, INSPECTOR_MIME, INSPECTOR_TOOL_META, inspectorHtml } from "./inspector.js";
 import { attachSkills, brainSkillCatalog } from "./skills.js";
-import { MCP_MAX_BATCH, MCP_RATE_PER_IP_ANON, MCP_RATE_PER_IP_AUTHED, MCP_RATE_PER_USER } from "./limits.js";
+import { MCP_MAX_BATCH, MCP_RATE_PER_IP_ANON, MCP_RATE_PER_IP_AUTHED, MCP_RATE_PER_USER, type EngineTime } from "./limits.js";
 
 /**
  * A tool result the client MUST NOT act on because the token lacks the write
@@ -1356,8 +1356,8 @@ export function createApp() {
     const unknownClient = app === "other" ? ` client=${clientLabel(session.clientId ? getClient(session.clientId)?.name : undefined, session.clientId)}` : "";
     const unstarted = called.map((c) => c.tool);
     const inputSchemas = new Map<string, unknown>();
-    const ended = (tool: string, outcome: string, ms: number) =>
-      console.log(`[connector] result ${tool} ${session.userId} app=${app} outcome=${outcome} ms=${ms}${unknownClient}`);
+    const ended = (tool: string, outcome: string, ms: number, parts?: EngineTime) =>
+      console.log(`[connector] result ${tool} ${session.userId} app=${app} outcome=${outcome} ms=${ms}${unknownClient}${timeParts(ms, parts)}`);
 
     // A subscription stays open until the client leaves: a restart must not wait for it.
     // It is silent most of the time, and a proxy in front ends a silent response, so

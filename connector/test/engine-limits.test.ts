@@ -57,6 +57,22 @@ async function main() {
     log("② a failed call releases its slot");
   }
 
+  // 2b. The time a call spends in line and in the engine is told apart, per call.
+  {
+    const { timedCall } = await import("../src/limits.js");
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const call = () => timedCall(async (parts) => { await withEngineSlot("brain-d", () => sleep(60)); return parts(); });
+    const [first, second, third] = await Promise.all([call(), call(), call()]); // two slots: the third waits
+    for (const p of [first, second]) assert.ok(p!.wait < 30 && p!.engine >= 55, JSON.stringify(p));
+    assert.ok(third!.wait >= 55 && third!.engine >= 55, `the third waited its turn: ${JSON.stringify(third)}`);
+    const twice = await timedCall(async (parts) => { for (let i = 0; i < 2; i++) await withEngineSlot("brain-d", () => sleep(30)); return parts(); });
+    assert.ok(twice!.engine >= 55, "two jobs in one call add up");
+    assert.equal(await timedCall(async (parts) => parts()), undefined, "a call that never used the engine has no parts");
+    const failed = await timedCall(async (parts) => { await withEngineSlot("brain-d", async () => { await sleep(20); throw new Error("boom"); }).catch(() => undefined); return parts(); });
+    assert.ok(failed!.engine >= 15, "a job that failed counts too");
+    log(`②b waiting and working are told apart: the third call waited ${Math.round(third!.wait)} ms`);
+  }
+
   // 3. A pulled archive that inflates past the bound is refused before anything is written.
   {
     const tar = await import("tar");

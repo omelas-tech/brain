@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 ## [Unreleased]
 
 ### Changed
+- **Recall is faster on brains with many links, with the same results.** Memories that share two tags are linked, so a long session about one project can link nearly all of its memories to each other, and recall walked those links again for every memory that matched. It now passes over the ones it has already reached in bulk. On made-up brains of 250 memories, with half to three quarters of the possible links, a recall takes about a third of the time it did; without links nothing changes. Scores and order are identical.
+- **Connector: the log line of a call says where its time went.** After `ms=`, a call that used the engine now also has `wait=` (in line for a slot), `engine=` and `rest=`.
 - **`brain review` lists far fewer likely replacements, and more of them are real.** A pair is now proposed when the two memories share a tag and the newer one restates at least a quarter of the older one's words, not counting words most of the brain uses. Sharing two tags is no longer enough, and the two no longer need the same type or project. Each proposal carries `overlap`, and the list is ordered by it. On a brain of 584 memories with 40 known replacements still open, the old rule listed 441 pairs to find 23; the new one lists 31 and finds 24. Very short memories rarely reach the floor.
 
 ### Added
