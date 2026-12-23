@@ -376,9 +376,10 @@ Comments on these are especially welcome.
 1. **Identity providers and `auth_time`.** Do the providers people use
    (Microsoft Entra, Google Workspace, Keycloak, Okta) return `auth_time`, and
    keep it unchanged when a token is renewed? The reference store asks for the
-   claim and gives no session without it. That has been tested against a mock
-   issuer only; [SELF-HOSTING.md](SELF-HOSTING.md) says what each provider is
-   documented to need.
+   claim and gives no session without it. Keycloak 26.8.4 does both, as reported
+   on [issue 7](https://github.com/omelas-tech/brain/issues/7). The others are
+   still open; [SELF-HOSTING.md](SELF-HOSTING.md) says what each is documented
+   to need.
 2. **Groups.** Membership is by invitation. Should a later version map an OIDC
    group to a shared brain, and what should happen to entries when someone
    drops out of the group?

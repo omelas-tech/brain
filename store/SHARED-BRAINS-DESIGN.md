@@ -68,10 +68,11 @@ What each provider does with `auth_time`:
 | Any conforming provider | OpenID Connect Core requires `auth_time` in the ID token when the request carries `max_age` (§2, §3.1.2.1) |
 | Microsoft Entra | `auth_time` is an optional claim on v2.0 ID tokens: it has to be added to the application's token configuration ([optional claims reference](https://learn.microsoft.com/en-us/entra/identity-platform/optional-claims-reference)). Not yet tried against a tenant |
 | Google | `auth_time` is returned when "Session age claims" is switched on for the client and the request asks for it in `claims` ([Sign in with Google: security bundle](https://developers.google.com/identity/siwg/security-bundle)). The store sends that request. Not yet tried |
-| Keycloak, Okta | Expected to return `auth_time` without configuration. Not yet tried |
+| Keycloak | Returns `auth_time` without configuration. Reported for 26.8.4 with default client settings ([issue 7](https://github.com/omelas-tech/brain/issues/7), 2026-12-23). The claim comes from the `auth_time` mapper in the `basic` client scope; without it there is no `auth_time` and the store gives no session. A refresh and a second sign-in on the same Keycloak session leave the time unchanged |
+| Okta | Expected to return `auth_time` without configuration. Not yet tried |
 
-Only the mock issuer in `test/` has been exercised. The first real deployment
-will show what needs adjusting; `STORE_TEAM_AUTH_PARAMS` adds query parameters
+Our own tests use the mock issuer in `test/`. Keycloak is the one real provider
+somebody has reported on, from a local trial. Other providers may need adjusting; `STORE_TEAM_AUTH_PARAMS` adds query parameters
 to the sign-in request for that.
 
 ## 4. Who a person is

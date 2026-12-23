@@ -214,11 +214,14 @@ hours after that; then the page asks the person to sign in again.
   under the application's token configuration.
 - **Google:** the claim is sent only when the client has session age claims
   enabled in its settings.
-- **Keycloak, Okta and others:** not checked. If sign-in ends with a message
-  about `auth_time`, your provider did not send it.
+- **Keycloak:** works with the default client settings, as reported for 26.8.4
+  on [issue 7](https://github.com/omelas-tech/brain/issues/7). The client needs
+  the `basic` client scope with its `auth_time` mapper, which it has by default.
+- **Okta and others:** not checked. If sign-in ends with a message about
+  `auth_time`, your provider did not send it.
 
-As in section 3, this is tested against a mock issuer that signs real tokens,
-not yet against each real provider. Please report what you had to change.
+Our own tests use a mock issuer that signs real tokens, not each real provider.
+Please report what you had to change.
 
 **Who can do what.** Anyone who can sign in can create a shared brain (up to 5)
 and invite up to 20 members. An invitation works only for an account whose
