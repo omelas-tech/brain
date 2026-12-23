@@ -93,7 +93,7 @@ These need `brain.write`.
 | `brain_forget` | Moves a memory to the archive, so recall no longer returns it. It is not permanently deleted. | Yes: the memory can be recovered from the archive. |
 | `brain_verify` | Approves or rejects memories that wait for review. Rejecting archives them. | Yes |
 | `brain_use` | Switches which of the account's brains the connector reads and writes. Nothing is copied. | Yes: switch back. |
-| `team_suggest` | Puts a suggested entry in the person's own inbox for a shared brain. Teammates see it only after the person shares it themselves. | Yes: the person can discard it. |
+| `team_suggest` | Puts a suggested entry in the person's own inbox for a shared brain. Teammates see it only after the person shares it themselves. Where the person switched on [sharing without review](/docs/advanced/shared-brains#sharing-without-review), it can become an entry at once. | Yes: the person can discard it, or erase an entry shared without review. |
 
 No tool is a sensitive write. Nothing a tool does is irreversible, and permanent deletion is
 done by the person in their [dashboard](https://app.brainmemory.ai), not through the connector.

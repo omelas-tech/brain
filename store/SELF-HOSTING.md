@@ -232,6 +232,16 @@ member". A shared brain whose owner was removed becomes read-only, any
 contributor can take it over on the page, and after 30 days without an owner
 it is deleted.
 
+**Sharing without review.** Normally a person reads every entry before their
+teammates' AI tools can. A shared brain's owner can allow members to skip that,
+on the page of the shared brain, and each member then decides for themselves.
+It is off until both have said yes, no AI tool can switch it on, and either can
+end it at once. Entries shared this way are marked "shared by AI, not reviewed".
+Suggestions that resemble an entry, or read like instructions or a permission,
+still wait. The person whose tool shared an entry can erase it, and the owner
+can erase all of them from a chosen moment on. Text a teammate's AI tool has
+already read stays in that chat.
+
 ## Backups
 
 Everything is under the store's data directory (the `store-data` volume in

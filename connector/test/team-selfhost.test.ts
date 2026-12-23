@@ -11,6 +11,8 @@
 //   ④ the same ID token the connector holds cannot share: only the page can
 //   ⑤ once shared on the page, a teammate's team_recall quotes it with its author
 //   ⑥ a removed member's tools get nothing more
+//   ⑦ sharing without review: on by the page only, marked, held on a
+//     contradiction, and erased for everyone's tools
 //
 // Run: npm test   (from connector/)
 
@@ -130,6 +132,23 @@ try {
   const refused = await tool(leo.tools, "team_suggest", { title: "Tags", text: "Tags are cut on Thursdays." });
   assert.match(refused.text, /read this shared brain but not add/);
   ok("⑤ once shared on the page, a teammate's team_recall quotes it with its author; a reader cannot suggest");
+
+  // ⑦ (before the membership ends) sharing without review, switched on by the person on the page
+  const direct = { title: "Office plants", text: "Water is given on Mondays by whoever arrives first.", needs_review: false };
+  assert.match((await tool(mina.tools, "team_suggest", direct)).text, /nobody else can see it/);
+  fine(await mina.page.json("PUT", `/api/team/brains/${brainId}/auto-share`, { allowed: true }));
+  fine(await mina.page.json("PUT", `/api/team/brains/${brainId}/auto-share/mine`, { on: true }));
+  assert.equal((await mina.agent.json("PUT", `/api/team/brains/${brainId}/auto-share/mine`, { on: true })).data.code, "person_only");
+  teamInternals.reset();
+  const at = await tool(mina.tools, "team_suggest", { ...direct, title: "Meeting rooms", text: "Booked through the calendar, never by a note on the door." });
+  assert.equal(at.data.status, "shared", at.text);
+  assert.equal(at.data.review_at, `${s.url}/team#/brain/${brainId}`);
+  assert.match((await tool(leo.tools, "team_recall", { query: "meeting rooms" })).text, /Mina's AI tool, not reviewed by a person/);
+  const clash = await tool(mina.tools, "team_suggest", { ...direct, title: "Meeting rooms", text: "Booked by a note on the door, never through the calendar." });
+  assert.match(clash.text, /resembles an entry/);
+  assert.deepEqual(fine(await mina.page.json("POST", `/api/team/brains/${brainId}/auto-shared/erase`, { since: "2020-01-01T00:00:00Z" })), { erased: 1 });
+  assert.ok(!(await tool(leo.tools, "team_recall", { query: "meeting rooms" })).text.includes("calendar"));
+  ok("⑦ without review: shared at once and marked, a contradiction still waits, and erasing reaches a teammate's tools");
 
   // ⑥ membership ends → nothing more, not even from the copy the connector held
   const leoId = fine(await mina.page.json("GET", `/api/team/brains/${brainId}`)).people.find((p: any) => p.name === "Leo").user_id;

@@ -124,6 +124,14 @@ process stops after it, the rest is finished the first time that person's file i
 read after the start, or before the owner erases the entry. So a share ends as
 one entry, recorded once, and an erased text does not wait in an inbox again.
 
+Sharing without review (contract §5.5) takes the same path. The suggestion is
+written to the person's file first and then shared, so a stop in between leaves
+it waiting in their inbox. The entry carries `auto_shared`, and the activity
+record says `auto_shared` where a person's share says `shared`.
+
+The owner's yes is a field of `brain.json`, a member's yes a field of their
+membership there. Ending it removes all of them in one write.
+
 ## 7. Removing an account
 
 `brain-store user remove` leaves a marker and touches no team file. The running

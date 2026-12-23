@@ -26,7 +26,8 @@ true. A **shared brain** is a different thing:
 - It holds **entries**: short texts with a title, an author and a date. An entry
   is `current`, `replaced` or `retired`.
 - An entry starts as a **suggestion**. An AI tool may create a suggestion. Only
-  its author can see it, and only that person can turn it into an entry.
+  its author can see it, and only that person can turn it into an entry, unless
+  they switched on sharing without review for that brain (§5.5).
 
 The store keeps entries and suggestions as individual records. A shared brain
 is never an archive:
@@ -44,7 +45,9 @@ receives.
 ## 2. Two kinds of caller
 
 The design rests on one rule: **an AI tool can suggest, and only a person can
-share.** The store therefore has to tell the two apart.
+share.** There is one exception, and only a person can make it: with *sharing
+without review* (§5.5), an owner and a member decide together that this member's
+suggestions need no reading first. The store therefore has to tell the two apart.
 
 | Caller | May call | Credential |
 |---|---|---|
@@ -132,7 +135,8 @@ counts as a member, and a closed brain counts as owned until it is deleted.
 ## 4. Agent routes
 
 These read current entries and add to the caller's own suggestions. They can do
-nothing else.
+nothing else, except that a suggestion can become an entry at once where §5.5
+allows it. No agent route can switch that on.
 
 Each person has a switch, off by default, that allows their AI tools to use
 shared brains at all (`PUT /api/team/settings`, §5.1). People connected those
@@ -155,7 +159,8 @@ tools for personal memory, so the store MUST NOT assume consent.
 
 `state` is `active`, `closed` or `no_owner`. The last two are read-only and
 carry `delete_after`. `pending_suggestions` counts the caller's own.
-`can_create` is always `false` here.
+`can_create` is always `false` here. A store that offers §5.5 adds `auto_share`
+to each brain: `off`, `allowed` or `on`, for this caller.
 
 With the person's switch off, the answer is `200` with `"brains": []` and
 nothing else about them.
@@ -194,6 +199,8 @@ searched for them.
 `author` is a display name, or `Former member` when the author's account no
 longer exists. `conflicts_with` lists current entries that a person marked as
 disagreeing with this one. Replaced and retired entries are not returned.
+`auto_shared: true` marks an entry that no person read before it was shared
+(§5.5). It is absent from every other entry.
 
 `403` `team_off` when the person's switch is off.
 
@@ -222,6 +229,9 @@ suggested or shared the same text in that brain, `200` with
 
 Refusals: `403` `team_off`; `403` `reader` for a reader; `409` `read_only` for
 a brain that is closed or has no owner; `429` `daily_limit`; the text rules.
+
+`auto_share: true` asks for the exception of §5.5, which describes the answer. A
+store that does not offer it ignores the field.
 
 A suggestion is stored so that only its author can read it. No other member,
 and not the owner, may learn that it exists, through any route or any error.
@@ -297,9 +307,9 @@ and the readers.
 | `POST /api/team/brains` `{ "name": "…" }` | anyone the store allows | `201` `{ "id": "…" }`. `400` `invalid_name` (1 to 60 characters), `403` `create_not_allowed`, `409` `brains_full` |
 | `GET /api/team/brains/{id}` | member | The brain of §4.1 with `people`, `current_entries`, and for the owner `invites` and each member's `email` |
 | `DELETE /api/team/brains/{id}` | owner | Closes the brain: read-only for 30 days, then deleted |
-| `GET /api/team/brains/{id}/entries` | member | Every entry, with `state`, `replaces`, `changed_at` and `can_change` |
+| `GET /api/team/brains/{id}/entries` | member | Every entry, with `state`, `replaces`, `changed_at`, `can_change`, and with §5.5 `can_erase` |
 | `POST /api/team/brains/{id}/entries/{entry}/retire` | its author, or the owner | The entry stops being current. `403` `not_yours` |
-| `DELETE /api/team/brains/{id}/entries/{entry}` | owner | Erases the entry for good. `403` `owner_only` |
+| `DELETE /api/team/brains/{id}/entries/{entry}` | owner; for an `auto_shared` entry also its author | Erases the entry for good. `403` `owner_only` |
 
 ### 5.4 Members
 
@@ -322,6 +332,65 @@ Invitations:
 - It is valid only for an account whose **verified** email address is the one
   the owner entered. Every other case answers `404` `invite_invalid`: wrong
   account, unverified address, used, withdrawn or expired.
+
+### 5.5 Sharing without review
+
+Optional within this capability. A store that offers it sends `auto_share` with
+every brain (§4.1, §5.1, §5.3). A client treats a missing or unknown value as
+`off`. A store that does not offer it answers the three routes with `404`.
+
+It lets a team trade the reading of each entry for speed, knowing the risk: text
+nobody read reaches every member's AI tools at once. Erasing an entry later
+cannot take it out of a conversation that has used it. So it takes two people's
+word, or the owner's twice, and it ends at the word of either.
+
+| Route | Who | Result |
+|---|---|---|
+| `PUT /api/team/brains/{id}/auto-share` `{ "allowed": true }` | owner | Allows it in this brain. `false` ends it for everyone. `403` `owner_only`, `409` `read_only` |
+| `PUT /api/team/brains/{id}/auto-share/mine` `{ "on": true }` | owner or contributor | Switches it on for the caller's own suggestions in this brain. `403` `reader`, `409` `auto_share_off` while the owner has not allowed it, `409` `read_only` |
+| `POST /api/team/brains/{id}/auto-shared/erase` `{ "since": "<date-time>" }` | member | Erases entries shared without review from that moment on: the caller's own, or everyone's for the owner. `{ "erased": 3 }` |
+
+A value that is not a boolean, or not a date-time, is `400` `invalid_request`.
+
+**Whose choice it is.**
+
+- Both are off until switched on, and both routes need the person credential of
+  §2: a tool cannot give itself this right.
+- The owner's yes switches nobody on, not even the owner. A page MUST say, before
+  a member switches it on, that entries will be shared without asking them and
+  that erasing does not reach conversations.
+- `auto_share` is `off` while the owner has not allowed it or the brain is
+  read-only, `on` when this caller switched it on, and `allowed` otherwise. It is
+  never `on` for a reader.
+- Switching off MUST always work and take effect with the answer: no suggestion
+  is shared without review after it.
+- When the owner ends it, or ownership changes, every member's own choice is
+  cleared. When a member becomes a reader or leaves, theirs is. Nobody is
+  switched on again without saying so again.
+
+**What is shared.** With `auto_share: true` in the body of §4.3, the store shares
+the suggestion as a new entry when all of this holds, and answers `201` with
+`{ "id": "…", "status": "shared", "entry_id": "…" }`:
+
+- `auto_share` is `on` for this caller in this brain,
+- the body carries `warnings` and `similar_to`, and both are empty. An empty
+  list says that the client looked; a missing one says that it did not,
+- there is room for one more entry.
+
+Otherwise the suggestion waits as always, and the answer is
+`{ "id": "…", "status": "pending", "held": "<why>" }` with `off`, `unchecked`,
+`warnings`, `similar` or `full`. A client treats an unknown value as "it waits".
+
+- It never replaces an entry and is never marked as disagreeing with one. Only a
+  person decides that.
+- The text rules, the daily limit, and the answers for text already suggested or
+  shared are the same. It MUST be shared once, however often it is sent.
+- The entry carries `auto_shared: true` for as long as it exists, to agents and
+  to people. A store records it as an act different from a person's share.
+
+A store cannot verify `warnings` and `similar_to`: they are the client's word. A
+person who switches this on trusts the tools they connected to that brain, not
+only the store. §8 says what a client owes them.
 
 ## 6. What happens to entries and brains
 
@@ -354,7 +423,7 @@ A client MUST handle these five, because they need a specific reaction:
 | `entry_changed` | 409 | Reload the similar entries and ask again |
 
 The others can be shown as they are: `not_found`, `person_only`, `owner_only`,
-`not_yours`, `reader`, `read_only`, `create_not_allowed`, `not_offered`,
+`not_yours`, `reader`, `read_only`, `auto_share_off`, `create_not_allowed`, `not_offered`,
 `invite_invalid`, `already_member`, `already_owner`, `already_shared`,
 `owner_role`, `owner_cannot_leave`, `members_full`, `entries_full`,
 `brains_full`, `daily_limit`, `credential`, `empty`, `too_long`,
@@ -379,6 +448,14 @@ This binds clients, not stores.
 - **Separate tools.** A client keeps its personal tools unchanged and adds
   separate ones for shared brains, so that "remember this" can never reach a
   team by mistake.
+- **Without review, more care, not less** (§5.5). A client asks for `auto_share`
+  only for a person whose `auto_share` is `on` for that brain, and tells the AI
+  tool, before it writes, that nobody will read the entry first. It compares the
+  text with the current entries, and puts in `similar_to` each one that says
+  something about the same thing. When it could not read them all, it does not
+  ask. Afterwards it says what was shared, and where to erase it.
+- **Unreviewed entries say so.** A client shows the mark next to the author, to
+  people and to the AI tool.
 
 ## 9. Open questions
 
@@ -400,3 +477,6 @@ Comments on these are especially welcome.
 5. **Export.** A closed brain can be exported for 30 days. The format is not
    defined yet: a member can read every entry through §5.3, and the reference
    store's page saves that answer as a file.
+6. **Sharing without review.** Is the bar in §5.5 right in use: how many
+   suggestions are held that a person would have passed, and how many entries
+   are erased that should have been held?

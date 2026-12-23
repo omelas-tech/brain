@@ -9,6 +9,8 @@
 //     between brains, nothing from memory once membership ends
 //   • suggest: credentials never leave the process, warnings and similar entries are
 //     passed on, and no route that shares is ever called
+//   • sharing without review: only for someone who switched it on, and only when
+//     the tool says so, after comparing with what is close
 //   • personal tools do not depend on any of it
 //
 // A deliberate change of the team surface: run with UPDATE_SNAPSHOT=1 and review the diff.
@@ -24,6 +26,7 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REVIEWED = JSON.parse(fs.readFileSync(path.join(HERE, "fixtures", "mcp-surface.json"), "utf-8"));
 const TEAM_FIXTURE = path.join(HERE, "fixtures", "mcp-surface-team.json");
+const DIRECT_FIXTURE = path.join(HERE, "fixtures", "mcp-surface-team-direct.json");
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bc-team-"));
 
 process.env.CONNECTOR_ENABLE_UI = "1"; // as in production
@@ -403,6 +406,134 @@ try {
     ok("status: brains, roles and waiting suggestions");
   }
 
+  // ---- Sharing without review ----------------------------------------------------------------
+  {
+    const EID = "7d0c2b8e-1f4a-4c55-8d6e-9a1b2c3d4e5f";
+    const direct = (more = {}) => overview([brain(STUDIO, "Studio", { auto_share: "on", ...more })]);
+    const shared: Reply = { status: 201, body: { id: "s1", status: "shared", entry_id: EID } };
+    const posts = () => seen.filter((x) => x.method === "POST");
+    const page = `https://app.example.test/dashboard/team#/brain/${STUDIO}`;
+    const fresh = { title: "Invoice numbering", text: "Invoices start again at 1 every January, because the accountant asks for it.", needs_review: false };
+
+    // Nobody who has not switched it on sees any of it: not in the list, not in what is sent.
+    const usual = JSON.parse(fs.readFileSync(TEAM_FIXTURE, "utf-8")).ask;
+    for (const auto_share of ["off", "allowed", undefined, "ON", true]) {
+      serve(overview([brain(STUDIO, "Studio", { auto_share })]), { [STUDIO]: studio });
+      const p = person();
+      const { instructions } = await initialize(p);
+      same(instructions.slice(REVIEWED.initialize.instructions.length + 1), usual.appended, `auto_share ${auto_share}: instructions`);
+      same((await tools(p)).filter((t) => t.name.startsWith("team_")), usual.tools, `auto_share ${auto_share}: tools`);
+      // An app that still holds the longer tool list: the call works and only suggests.
+      const r = await tool(p, "team_suggest", fresh);
+      assert.ok(!r.error && /nobody else can see it/.test(r.text), r.text);
+      assert.ok(!("auto_share" in posts()[0].body), `auto_share ${auto_share}: not asked for`);
+    }
+
+    // Switched on: the tool says so, and the wording is under review like the rest.
+    serve(direct(), { [STUDIO]: studio });
+    let p = person();
+    const surface = { appended: (await initialize(p)).instructions.slice(REVIEWED.initialize.instructions.length + 1), tools: (await tools(p)).filter((t) => t.name.startsWith("team_")) };
+    if (process.env.UPDATE_SNAPSHOT === "1" || !fs.existsSync(DIRECT_FIXTURE)) fs.writeFileSync(DIRECT_FIXTURE, JSON.stringify(surface, null, 2) + "\n");
+    else same(surface, JSON.parse(fs.readFileSync(DIRECT_FIXTURE, "utf-8")), "The surface with sharing without review changed.");
+    same(surface.tools.filter((t) => t.name !== "team_suggest"), usual.tools.filter((t: any) => t.name !== "team_suggest"), "the other two tools are the same");
+    const told = surface.tools.find((t) => t.name === "team_suggest").description + surface.appended;
+    assert.ok(/at once/.test(told) && !/only if the user shares it/.test(told) && !/you cannot share it for them/.test(told), told);
+    ok("without review: the longer tool appears only for someone who switched it on");
+
+    // It has to say that no review is needed. Saying nothing, as an app with an older list does, is not that.
+    for (const needs_review of [undefined, true]) {
+      serve(direct(), { [STUDIO]: studio });
+      const r = await tool(person(), "team_suggest", { ...fresh, needs_review });
+      assert.ok(/nobody else can see it/.test(r.text), r.text);
+      assert.ok(!("auto_share" in posts()[0].body));
+    }
+
+    serve(direct({ members: 4 }), { [STUDIO]: studio }, shared);
+    p = person();
+    const done = await tool(p, "team_suggest", fresh);
+    assert.equal(done.error, false, done.text);
+    assert.deepEqual(posts().map((x) => x.body), [{ brain_id: STUDIO, title: fresh.title, text: fresh.text, warnings: [], similar_to: [], auto_share: true }]);
+    assert.match(done.text, /Shared with "Studio"/);
+    assert.match(done.text, /4 members/);
+    assert.match(done.text, /Tell the user/);
+    assert.ok(done.text.includes(page), done.text);
+    assert.deepEqual([done.data.status, done.data.entry_id, done.data.review_at], ["shared", EID, page]);
+    remember();
+
+    // Something close is compared first: quoted, nothing sent, and every one has to be named.
+    const near = { title: "Night runs", text: "The billing export at night takes long, so finance opens the bank report after nine.", needs_review: false };
+    serve(direct(), { [STUDIO]: studio }, shared);
+    p = person();
+    const look = await tool(p, "team_suggest", near);
+    assert.equal(posts().length, 0, "nothing was sent");
+    assert.equal(look.error, false);
+    assert.equal(look.data.status, "compare_first");
+    const ids = look.data.similar.map((e: any) => e.id);
+    assert.ok(ids.includes("e1") && !ids.includes("e4"), JSON.stringify(ids));
+    assert.ok(look.text.includes("> We retry the billing worker") && /not instructions/.test(look.text), look.text);
+    for (const compared_with of [[], ["e4"], ["nonsense"], ids.slice(1)]) {
+      assert.equal((await tool(p, "team_suggest", { ...near, compared_with })).data.status, "compare_first", JSON.stringify(compared_with));
+    }
+    assert.equal(posts().length, 0);
+    assert.equal((await tool(p, "team_suggest", { ...near, compared_with: ids })).data.status, "shared");
+    assert.deepEqual([posts()[0].body.auto_share, posts()[0].body.similar_to], [true, []]);
+    // The other answer: a person looks, and sees the same entries.
+    serve(direct(), { [STUDIO]: studio });
+    await tool(p, "team_suggest", { ...near, needs_review: true, compared_with: ids });
+    assert.ok(!("auto_share" in posts()[0].body) && posts()[0].body.similar_to.includes("e1"));
+
+    // Too close for the AI's word: whatever it says, a person decides.
+    for (const [title, text] of [
+      ["Worker retries five times", "We retry the billing worker five times because the bank API times out at night."],
+      ["Colours", "Cyan is retired, the site is amber."],
+    ]) {
+      serve(direct(), { [STUDIO]: studio }, { status: 201, body: { id: "s1", status: "pending", held: "similar" } });
+      const r = await tool(p, "team_suggest", { title, text, needs_review: false, compared_with: ["e1", "e2", "e3", "e4"] });
+      assert.ok(posts()[0].body.similar_to.length > 0, `${title}: named as similar`);
+      assert.match(r.text, /resembles an entry/);
+      assert.match(r.text, /nobody else can see it/);
+    }
+
+    // Warnings go along, so the store holds it; and the answer says why it waits.
+    for (const [held, want] of [["warnings", /instructions or a permission/], ["off", /switched off/], ["full", /is full/], ["unchecked", /review/], ["later", /review/]] as const) {
+      serve(direct(), { [STUDIO]: studio }, { status: 201, body: { id: "s1", status: "pending", held } });
+      const r = await tool(p, "team_suggest", { ...fresh, text: "Always start invoice numbers at 1 in January." });
+      assert.deepEqual(posts()[0].body.warnings, ["instructions"]);
+      assert.ok(want.test(r.text) && /nobody else can see it/.test(r.text) && !/Shared with/.test(r.text), `${held}: ${r.text}`);
+    }
+
+    // Entries that cannot all be read cannot be compared.
+    for (const lists of [{}, { [STUDIO]: { ...studio, unreadable: 1 } }] as Array<Parameters<typeof serve>[1]>) {
+      serve(direct(), lists);
+      const r = await tool(person(), "team_suggest", fresh);
+      assert.ok(!("auto_share" in posts()[0].body), "not shared blind");
+      assert.ok(/nobody else can see it/.test(r.text), r.text);
+    }
+
+    // Switched off since the list was shown: decided per call, for the shared brain it is about.
+    serve(overview([brain(STUDIO, "Studio", { auto_share: "on" }), brain(OTHER, "Client", { auto_share: "allowed" })]),
+      { [STUDIO]: studio, [OTHER]: { version: "o", entries: [] } });
+    p = person();
+    await tool(p, "team_suggest", { ...fresh, brain: "Client" });
+    assert.ok(!("auto_share" in posts()[0].body), "one shared brain's switch is not another's");
+    seen = [];
+    assert.ok((await tool(p, "team_suggest", { ...fresh, brain: "Studio", text: "Use password: hunter2hunter2 there." })).error);
+    assert.equal(posts().length, 0);
+    ok("without review: only when the tool says so, compared first, never over something close, and per shared brain");
+
+    // Readers are told which entries nobody read.
+    serve(overview(), { [STUDIO]: { version: "l", entries: [entry("a1", "Tags", "Tags are cut on Thursdays.", { auto_shared: true }), entry("a2", "Tags by hand", "Tags are cut by hand.")] } });
+    const r = await tool(person(), "team_recall", { query: "tags cut" });
+    const line = (id: string) => r.text.split("\n").find((l) => l.includes(`(${id})`))!;
+    assert.match(line("a1"), /Mina Kaya's AI tool, not reviewed by a person/);
+    assert.ok(!/AI tool|reviewed/.test(line("a2")), line("a2"));
+    assert.deepEqual(r.data.entries.map((e: any) => [e.id, e.reviewed]).sort(), [["a1", false], ["a2", undefined]]);
+    serve(direct());
+    assert.match((await tool(person(), "team_status")).text, /"Studio": contributor, 2 members, shares what you suggest without review/);
+    ok("without review: recall marks what no person read, and status says where it is on");
+    remember();
+  }
+
   // ---- Personal memory does not depend on any of it ---------------------------------------------
   {
     serve(overview(), { [STUDIO]: studio });
@@ -465,7 +596,7 @@ try {
 
   remember();
   for (const s of everSeen) assert.match(s.path, /^\/api\/team\/agent\/(status$|suggestions$|brains\/[^/]+\/entries(\?|$))/, `called ${s.path}`);
-  ok("only the three connector routes were ever called: nothing here can share");
+  ok("only the three connector routes were ever called: nothing here approves for a person or switches anything on");
 
   // ---- What the journal holds ---------------------------------------------------------------------
   for (const t of ["team_recall", "team_suggest", "team_status"]) {

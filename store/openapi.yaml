@@ -303,6 +303,7 @@ paths:
                 text: { type: string, maxLength: 2000 }
                 warnings: { type: array, items: { type: string, enum: [instructions, permission] } }
                 similar_to: { type: array, maxItems: 3, items: { type: string, format: uuid } }
+                auto_share: { type: boolean, description: "Ask to share it without review (SHARED-BRAINS.md §5.5)." }
       responses:
         "200":
           description: Nothing new was stored (`already_suggested` or `already_shared`).
@@ -310,7 +311,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/TeamSuggestionResult" }
         "201":
-          description: Stored (`pending`). Only the caller can see it.
+          description: Stored (`pending`), and only the caller can see it. Or, with `auto_share` and where both the owner and the caller switched it on, an entry (`shared`).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/TeamSuggestionResult" }
@@ -478,7 +479,7 @@ paths:
       summary: Every entry, with its history
       responses:
         "200":
-          description: Entries with `state`, `replaces`, `changed_at` and `can_change`.
+          description: Entries with `state`, `replaces`, `changed_at`, `can_change` and `can_erase`.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/TeamEntryList" }
@@ -501,9 +502,58 @@ paths:
       - $ref: "#/components/parameters/EntryId"
     delete:
       tags: [shared-brains-person]
-      summary: Erase an entry for good (owner)
+      summary: Erase an entry for good (owner; its author, when it was shared without review)
       responses:
         "200": { $ref: "#/components/responses/TeamOk" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/brains/{id}/auto-share:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+    put:
+      tags: [shared-brains-person]
+      summary: Allow sharing without review in this brain, or end it for everyone (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [allowed], properties: { allowed: { type: boolean } } }
+      responses:
+        "200": { $ref: "#/components/responses/TeamOk" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/brains/{id}/auto-share/mine:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+    put:
+      tags: [shared-brains-person]
+      summary: Switch sharing without review on or off for the caller's own suggestions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: ["on"], properties: { "on": { type: boolean } } }
+      responses:
+        "200": { $ref: "#/components/responses/TeamOk" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/brains/{id}/auto-shared/erase:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+    post:
+      tags: [shared-brains-person]
+      summary: Erase what was shared without review from a moment on (the caller's own; everyone's for the owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [since], properties: { since: { type: string, format: date-time } } }
+      responses:
+        "200":
+          description: How many entries were erased.
+          content:
+            application/json:
+              schema: { type: object, required: [erased], properties: { erased: { type: integer } } }
         default: { $ref: "#/components/responses/TeamRefusal" }
 
   /api/team/brains/{id}/invites:
@@ -746,6 +796,7 @@ components:
               name: { type: string }
               role: { type: string, enum: [owner, contributor, reader] }
               state: { type: string, enum: [active, closed, no_owner] }
+              auto_share: { type: string, enum: ["off", allowed, "on"], description: "Sharing without review, for this caller. Absent when the store does not offer it." }
               members: { type: integer }
               delete_after: { type: string, format: date-time, description: Only when closed or without an owner. }
             additionalProperties: true
@@ -772,6 +823,7 @@ components:
               author: { type: string }
               shared_at: { type: string, format: date-time }
               conflicts_with: { type: array, items: { type: string, format: uuid } }
+              auto_shared: { type: boolean, description: No person read it before it was shared. Absent otherwise. }
             additionalProperties: true
       additionalProperties: true
     TeamSuggestionResult:
@@ -779,7 +831,9 @@ components:
       required: [status]
       properties:
         id: { type: string, format: uuid }
-        status: { type: string, enum: [pending, already_suggested, already_shared] }
+        status: { type: string, enum: [pending, shared, already_suggested, already_shared] }
+        entry_id: { type: string, format: uuid, description: With `shared`. }
+        held: { type: string, enum: ["off", unchecked, warnings, similar, full], description: Why it waits although `auto_share` was asked for. }
     TeamRefusal:
       type: object
       required: [error, code]

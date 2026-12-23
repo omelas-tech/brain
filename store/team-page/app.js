@@ -25,7 +25,7 @@
   let collected = false; // asked once per page load whether a new sign-in is waiting
   let flash = null; // the line that says what just happened, part of the view on screen
   let said = null; // what to say on the next view
-  const ui = { history: false, link: null }; // of the shared brain on screen
+  const ui = { history: false, unreviewed: false, link: null }; // of the shared brain on screen
 
   // -- small helpers ---------------------------------------------------------
 
@@ -166,7 +166,8 @@
 
   /**
    * Ask once more before something that cannot be undone. The question appears
-   * in `slot`, in the page, with the consequences spelled out.
+   * in `slot`, in the page, with the consequences spelled out. It may be a
+   * function, when it depends on what is chosen at that moment.
    */
   function ask(trigger, slot, question, label, run) {
     trigger.addEventListener('click', () => {
@@ -175,7 +176,7 @@
       no.addEventListener('click', () => { slot.replaceChildren(); trigger.focus(); });
       yes.addEventListener('click', act(yes, run));
       slot.replaceChildren(h('div', { class: 'notice warn', role: 'group', 'aria-label': 'Confirm' },
-        h('p', {}, question),
+        h('p', {}, typeof question === 'function' ? question() : question),
         h('div', { class: 'team-actions' }, yes, no)));
       no.focus();
     });
@@ -452,7 +453,8 @@
     }));
 
     const state = (b) => (b.state === 'closed' ? `closed, deleted on ${longDate(b.delete_after)}`
-      : b.state === 'no_owner' ? 'no owner, read-only' : 'active');
+      : b.state === 'no_owner' ? 'no owner, read-only'
+        : b.auto_share === 'on' ? 'active, your AI shares without review' : 'active');
 
     return h('section', { 'aria-labelledby': 't-brains' },
       h('div', { class: 'sec-head' }, h('h2', { id: 't-brains' }, 'Shared brains'), mayCreate ? open : null),
@@ -486,7 +488,7 @@
     });
     const form = h('form', { class: 'team-item' },
       h('p', { class: 'team-note' },
-        'The AI tools you connected to this store can search your shared brains and suggest entries. They can never share anything: only you can, on this page.'),
+        'The AI tools you connected to this store can search your shared brains and suggest entries. You share them, on this page. Only where you switch on sharing without review, inside a shared brain, can they share by themselves.'),
       h('fieldset', { class: 'team-similar' }, h('legend', {}, 'When may they suggest an entry?'), radios),
       h('p', { class: 'notice' }, 'A suggestion is sent to this store and kept there, visible only to you, until you share or dismiss it.'),
       h('div', { class: 'team-actions' }, save, enabled ? off : null),
@@ -541,6 +543,70 @@
     ];
   }
 
+  // -- sharing without review ------------------------------------------------------
+
+  /* The spans a person can erase, with how many entries each holds. The oldest
+     entry of a span is sent, not a time from this computer's clock. */
+  function eraseSpans(entries) {
+    const now = Date.now();
+    const seen = new Set();
+    return [['shared in the last hour', 3600e3], ['shared in the last 24 hours', 864e5], ['shared in the last 7 days', 7 * 864e5], ['shared at any time', Infinity]]
+      .map(([label, span]) => ({ label, within: entries.filter((e) => now - Date.parse(e.shared_at) <= span) }))
+      .filter(({ within }) => within.length > 0 && !seen.has(within.length) && seen.add(within.length))
+      .map(({ label, within }) => ({ label, n: within.length, since: within.reduce((a, e) => (Date.parse(e.shared_at) < Date.parse(a) ? e.shared_at : a), within[0].shared_at) }));
+  }
+
+  /* The owner allows it for the shared brain, each member switches it on for
+     themselves, and both can end it at once. Turning it on is asked twice,
+     turning it off never. */
+  function withoutReview({ brain, list, owner, active, run, reload, at }) {
+    const mode = brain.auto_share;
+    const mine = list.entries.filter((e) => e.auto_shared && e.can_erase);
+    const takesPart = active && brain.role !== 'reader';
+    if (!mode || (!takesPart && mine.length === 0)) return null;
+    const row = (text, control) => h('div', { class: 'team-row' }, h('span', { class: 'team-note' }, text), control);
+    const now = (label, path, body) => { const b = button('btn-ghost sm', label); b.addEventListener('click', act(b, run(path, 'PUT', body))); return b; };
+    const parts = [];
+
+    if (takesPart && owner) {
+      const slot = h('div', {});
+      parts.push(mode === 'off'
+        ? row('Not allowed here. Every entry waits until the person it comes from has read it.', ask(button('btn-ghost sm', 'Allow it…'), slot,
+          `Allow members of ${brain.name} to let their AI tools share without review? Each member decides for themselves. Entries shared that way are marked, but nobody reads them first.`,
+          'Allow it', run('/auto-share', 'PUT', { allowed: true })))
+        : row('Allowed here. Each member decides for themselves.', now('End it for everyone', '/auto-share', { allowed: false })), slot);
+    }
+    if (takesPart && mode === 'allowed') {
+      const slot = h('div', {});
+      parts.push(row('Off for you. Your suggestions wait until you have read them.', ask(button('btn-ghost sm', 'Switch on for me…'), slot,
+        `Your AI will share with ${brain.members === 1 ? 'every member' : `all ${brain.members} members`} of ${brain.name} without asking you. You can erase entries later, but not from chats that already used them.`,
+        'Switch on, I accept the risk', run('/auto-share/mine', 'PUT', { on: true }))), slot);
+    }
+    if (takesPart && mode === 'on') parts.push(row('On for you. What your AI suggests here is shared at once, unless it resembles an entry or reads like instructions or a permission.', now('Switch off for me', '/auto-share/mine', { on: false })));
+    if (takesPart && !owner && mode === 'off') parts.push(h('p', { class: 'team-note' }, 'The owner has not allowed this. Your suggestions wait until you have read them.'));
+
+    if (mine.length > 0) {
+      const slot = h('div', {});
+      const spans = eraseSpans(mine);
+      const select = h('select', { class: 'team-select', 'aria-label': 'Which entries to erase' }, spans.map((s, i) => h('option', { value: String(i) }, `${s.label} (${s.n})`)));
+      select.addEventListener('change', () => slot.replaceChildren());
+      const chosen = () => spans[Number(select.value)];
+      const trigger = ask(button('btn-danger sm', 'Erase…'), slot,
+        () => `Erase ${count(chosen().n, 'entry', 'entries')} for everyone, and any shared the same way in the meantime? This cannot be undone. ${STAYS}`, 'Erase for everyone',
+        async () => {
+          const { erased } = await api('POST', at + '/auto-shared/erase', { since: chosen().since });
+          say(`${count(erased, 'entry', 'entries')} erased.`, 'done');
+          await reload();
+        });
+      parts.push(h('div', { class: 'team-row' },
+        h('span', { class: 'team-note' }, owner ? 'Entries nobody reviewed, from every member:' : 'Entries your AI shared without review:'),
+        h('span', { class: 'team-actions' }, select, trigger)), slot);
+    }
+    return h('section', { 'aria-labelledby': 'b-auto' },
+      h('div', { class: 'sec-head' }, h('h2', { id: 'b-auto' }, 'Sharing without review')),
+      h('div', { class: 'team-item' }, parts));
+  }
+
   // -- one shared brain ----------------------------------------------------------
 
   async function brainView(id) {
@@ -556,7 +622,9 @@
     const byId = new Map(list.entries.map((e) => [e.id, e]));
     const replacedBy = new Map(list.entries.filter((e) => e.replaces).map((e) => [e.replaces, e]));
     const old = list.entries.filter((e) => e.state !== 'current').length;
-    const shown = list.entries.filter((e) => ui.history || e.state === 'current').reverse();
+    const current = (e) => ui.history || e.state === 'current';
+    const unreviewed = list.entries.filter((e) => e.auto_shared && current(e)).length;
+    const shown = list.entries.filter((e) => current(e) && (!ui.unreviewed || !unreviewed || e.auto_shared)).reverse();
     const offeredTo = brain.people.find((p) => p.user_id === brain.transfer_to);
 
     const download = button('btn-ghost sm', 'Download entries');
@@ -580,10 +648,11 @@
       const slot = h('div', {});
       const retire = e.can_change && active ? ask(button('btn-ghost sm', 'Retire'), slot,
         `Retire “${e.title}”? AI tools stop finding it. It stays in the history here.`, 'Retire', run(`/entries/${e.id}/retire`)) : null;
-      const erase = owner ? ask(button('btn-danger sm', 'Erase'), slot,
+      const erase = e.can_erase ? ask(button('btn-danger sm', 'Erase'), slot,
         `Erase “${e.title}” for everyone? This cannot be undone. ${STAYS}`, 'Erase for everyone', run(`/entries/${e.id}`, 'DELETE')) : null;
       return h('li', {}, h('article', { class: 'team-item' },
         h('div', { class: 'team-meta' }, `${e.author} · ${longDate(e.shared_at)}`,
+          e.auto_shared ? [' · ', h('span', { class: 'badge badge-warning' }, 'shared by AI, not reviewed')] : null,
           e.state !== 'current' ? [' · ', h('span', { class: 'badge badge-muted' }, e.state)] : null),
         h('h3', {}, e.title),
         h('p', { class: 'team-text' }, e.text),
@@ -594,6 +663,9 @@
     };
     const toggle = old > 0 ? button('btn-ghost sm', ui.history ? 'Hide history' : `Show history (${old})`, { 'aria-pressed': String(ui.history) }) : null;
     if (toggle) toggle.addEventListener('click', () => { ui.history = !ui.history; render(); });
+
+    const only = unreviewed > 0 ? button('btn-ghost sm', ui.unreviewed ? 'Show all' : `Only not reviewed (${unreviewed})`, { 'aria-pressed': String(ui.unreviewed) }) : null;
+    if (only) only.addEventListener('click', () => { ui.unreviewed = !ui.unreviewed; render(); });
 
     // People.
     const peopleSlot = h('div', {});
@@ -669,6 +741,8 @@
         })) : null);
     }
 
+    const autoSection = withoutReview({ brain, list, owner, active, run, reload, at });
+
     // Closing or leaving.
     let end = null;
     if (!(owner && brain.state === 'closed')) {
@@ -708,10 +782,12 @@
         h('div', { class: 'sec-head' },
           h('h2', { id: 'b-entries' }, 'Entries'),
           h('span', { class: 'k' }, `${brain.current_entries} of ${brain.limits.entries.toLocaleString('en-US')}`),
-          toggle),
+          only, toggle),
         shown.length === 0
           ? h('p', { class: 'muted' }, 'No entries yet. Ask your AI tool to suggest one for the team, then share it from the ', h('a', { href: '#/' }, 'Team page'), '.')
           : h('ul', { class: 'ruled ink team-list' }, shown.map(entry))),
+
+      autoSection,
 
       h('section', { 'aria-labelledby': 'b-people' },
         h('div', { class: 'sec-head' }, h('h2', { id: 'b-people' }, 'People'), h('span', { class: 'k' }, `${brain.people.length} of ${brain.limits.members}`)),
@@ -760,7 +836,7 @@
       h('p', { class: 'intro' },
         `${preview.owner_name} invites you to a shared brain with ${count(preview.members, 'member', 'members')}, as a ${preview.role}.`,
         preview.role === 'reader' ? ' You can search and read its entries.' : ' You can read its entries and share your own.'),
-      h('p', { class: 'team-note' }, 'Members see your name. Your own memories stay private: nothing is shared until you share it yourself, one entry at a time.'),
+      h('p', { class: 'team-note' }, 'Members see your name. Your own memories stay private: nothing is shared until you share it yourself, or choose to let your AI tools do it.'),
       newFlash(),
       h('div', { class: 'btn-row' }, join, later));
   }
@@ -801,6 +877,7 @@
   window.addEventListener('hashchange', () => {
     say('');
     ui.history = false;
+    ui.unreviewed = false;
     ui.link = null;
     window.scrollTo(0, 0);
     render();

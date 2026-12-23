@@ -106,12 +106,20 @@ With `CONNECTOR_TEAM_TOOLS=1`, accounts that use team memory in Brain Cloud get 
 | Tool | Kind | Description |
 |------|------|-------------|
 | `team_recall` | read | Search one shared brain. Returns the entries as quoted text with author and date; entries that disagree come together. |
-| `team_suggest` | write | Put a suggestion in the caller's own inbox. Only a person can share it, in the dashboard. |
+| `team_suggest` | write | Put a suggestion in the caller's own inbox. A person shares it, in the dashboard. |
 | `team_status` | read | The caller's shared brains, their role, and how many suggestions wait for them. |
 
 Shared entries are kept in memory only, for 15 idle minutes at most, and never enter the personal brain.
 A connection that sends the header `X-Brain-Tools: team` gets only these three tools: for people whose
 personal memory is the local plugin.
+
+**Sharing without review.** Where the owner of a shared brain allowed it and the user switched it on for
+themselves, both in the dashboard, `team_suggest` gains two parameters and can share at once. It does so
+only when the model passes `needs_review: false`. If up to five entries look related (a quarter of the
+words in common), the model gets them to read first and must name them in `compared_with`. At half the
+words in common, or when the text reads like instructions or a permission, the suggestion waits for the
+user whatever the model says. Nobody else's tool list changes. `team_recall` marks entries that no person
+read.
 
 ## Identity & accounts
 

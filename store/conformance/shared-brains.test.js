@@ -716,6 +716,79 @@ describe('shared brains', () => {
     });
   });
 
+  // -- §5.5: sharing without review ----------------------------------------------------------------
+
+  describe('sharing without review', () => {
+    let own;
+    let offered = false;
+    const modeOf = async (who) => fine(await who.agent.json('GET', '/api/team/agent/status')).brains.find((b) => b.id === own).auto_share;
+    /** Optional: a store without it never mentions `auto_share`. */
+    const may = (name, fn) => when(name, async (t) => (offered ? fn(t) : t.skip('the store does not offer sharing without review')));
+    const ask = (who, title, text, more) => suggest(who, own, `${title} ${run}`, text, { warnings: [], similar_to: [], auto_share: true, ...more });
+
+    when('a new shared brain starts without it, and asking for it only suggests', async () => {
+      own = fine(await people.a.page.json('POST', '/api/team/brains', { name: `Direct ${run}` }), 201).id;
+      brains.push({ id: own, owner: 'a' });
+      await joinAs(people.a, people.b, own, 'contributor');
+      offered = (await modeOf(people.b)) !== undefined;
+      const res = fine(await ask(people.b, 'Too early', 'Nobody has allowed this.'), 201);
+      assert.equal(res.status, 'pending');
+      if (offered) assert.equal(res.held, 'off');
+      assert.deepEqual(fine(await agentEntries(people.a, own)).entries, []);
+      fine(await people.b.page.json('DELETE', `/api/team/suggestions/${res.id}`));
+    });
+
+    may('it takes the owner and the person, on the page', async () => {
+      const at = `/api/team/brains/${own}/auto-share`;
+      assert.equal(await modeOf(people.b), 'off');
+      refused(await people.b.page.json('PUT', `${at}/mine`, { on: true }), 409, 'auto_share_off');
+      refused(await people.b.page.json('PUT', at, { allowed: true }), 403, 'owner_only');
+      refused(await people.a.page.json('PUT', at, {}), 400, 'invalid_request');
+      refused(await people.c.page.json('PUT', `${at}/mine`, { on: true }), 404, 'not_found');
+      if (pageOnly) {
+        refused(await people.a.agent.json('PUT', at, { allowed: true }), 403, 'person_only');
+        refused(await people.b.agent.json('PUT', `${at}/mine`, { on: true }), 403, 'person_only');
+      }
+      fine(await people.a.page.json('PUT', at, { allowed: true }));
+      assert.equal(await modeOf(people.b), 'allowed');
+      fine(await people.b.page.json('PUT', `${at}/mine`, { on: true }));
+      assert.equal(await modeOf(people.b), 'on');
+      assert.equal(await modeOf(people.a), 'allowed');
+    });
+
+    may('then a suggestion is an entry at once, marked for everyone, unless it needs a look', async () => {
+      const res = fine(await ask(people.b, 'Direct', 'Nobody reviewed this.'), 201);
+      assert.equal(res.status, 'shared');
+      const [entry] = fine(await agentEntries(people.a, own)).entries;
+      assert.equal(entry.id, res.entry_id);
+      assert.equal(entry.auto_shared, true);
+      const held = fine(await ask(people.b, 'Held', 'This resembles the other one.', { similar_to: [entry.id] }), 201);
+      assert.deepEqual([held.status, held.held], ['pending', 'similar']);
+      const reviewed = await shareNew(people.b, held.id);
+      const list = fine(await people.a.page.json('GET', `/api/team/brains/${own}/entries`)).entries;
+      assert.equal(list.find((e) => e.id === entry.id).auto_shared, true);
+      assert.ok(!list.find((e) => e.id === reviewed).auto_shared);
+    });
+
+    may('its author can take back what nobody reviewed, and only that', async () => {
+      const mine = fine(await people.b.page.json('GET', `/api/team/brains/${own}/entries`)).entries;
+      const reviewed = mine.find((e) => !e.auto_shared);
+      refused(await people.b.page.json('DELETE', `/api/team/brains/${own}/entries/${reviewed.id}`), 403, 'owner_only');
+      refused(await people.b.page.json('POST', `/api/team/brains/${own}/auto-shared/erase`, { since: 'today' }), 400, 'invalid_request');
+      const wiped = fine(await people.b.page.json('POST', `/api/team/brains/${own}/auto-shared/erase`, { since: '2020-01-01T00:00:00Z' }));
+      assert.deepEqual(wiped, { erased: 1 });
+      assert.deepEqual(fine(await agentEntries(people.a, own)).entries.map((e) => e.id), [reviewed.id]);
+    });
+
+    may('when the owner ends it, it ends for everyone until each says yes again', async () => {
+      const at = `/api/team/brains/${own}/auto-share`;
+      fine(await people.a.page.json('PUT', at, { allowed: false }));
+      assert.equal(await modeOf(people.b), 'off');
+      fine(await people.a.page.json('PUT', at, { allowed: true }));
+      assert.equal(await modeOf(people.b), 'allowed');
+    });
+  });
+
   // -- §3: limits ---------------------------------------------------------------------------------
 
   describe('limits', () => {

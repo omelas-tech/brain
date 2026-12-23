@@ -595,3 +595,259 @@ describe('shared brains: approval, end to end', () => {
     }
   });
 });
+
+describe('shared brains: sharing without review', () => {
+  let s;
+  let off;
+  let brain;
+  const who = {}; // a owns the brain, b contributes, c is not in it unless a test says so
+  const team = () => s.store.team;
+  const at = (p = '') => `/api/team/brains/${brain}${p}`;
+  const ask = (person, title, text, more = {}) => who[person].agent.json('POST', '/api/team/agent/suggestions', {
+    brain_id: brain, title, text, warnings: [], similar_to: [], auto_share: true, ...more,
+  });
+  const inbox = async (person) => (await who[person].page.json('GET', '/api/team/inbox')).data.suggestions;
+  const entries = async (person = 'a') => (await who[person].page.json('GET', at('/entries'))).data.entries;
+  const found = async (person = 'a') => (await who[person].agent.json('GET', `/api/team/agent/brains/${brain}/entries`)).data.entries;
+  const mode = async (person) => (await who[person].agent.json('GET', '/api/team/agent/status')).data.brains.find((b) => b.id === brain).auto_share;
+  const allow = (allowed, person = 'a') => who[person].page.json('PUT', at('/auto-share'), { allowed });
+  const mine = (person, on) => who[person].page.json('PUT', at('/auto-share/mine'), { on });
+  const join = async (person, role) => {
+    const { token } = (await who.a.page.json('POST', at('/invites'), { email: s.people[person].email, role })).data;
+    assert.equal((await who[person].page.json('POST', '/api/team/invites/accept', { token })).status, 200);
+  };
+  const idOf = async (person) => (await who.a.page.json('GET', at())).data.people.find((p) => p.email === s.people[person].email).user_id;
+  const log = () => fs.readFileSync(path.join(s.dataDir, 'team', 'brains', brain, 'activity.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const ok = (res, status = 200) => { assert.equal(res.status, status, JSON.stringify(res.data)); return res.data; };
+  const refused = (res, status, code) => { assert.equal(res.status, status, JSON.stringify(res.data)); assert.equal(res.data.code, code); };
+  const waits = async (person, res, held) => {
+    assert.equal(res.status, 201, JSON.stringify(res.data));
+    assert.deepEqual({ status: res.data.status, held: res.data.held, entry: res.data.entry_id }, { status: 'pending', held, entry: undefined });
+    assert.ok((await inbox(person)).some((x) => x.id === res.data.id), 'it waits in the inbox');
+  };
+  const shared = (res) => {
+    assert.equal(res.status, 201, JSON.stringify(res.data));
+    assert.equal(res.data.status, 'shared');
+    return res.data.entry_id;
+  };
+
+  beforeEach(async () => {
+    off = 0;
+    s = await startSharedBrainsStore({ now: () => Date.now() + off });
+    for (const k of ['a', 'b', 'c']) {
+      who[k] = { page: client(s.url, s.people[k].personToken), agent: client(s.url, s.people[k].agentToken) };
+      await who[k].page.json('PUT', '/api/team/settings', { enabled: true, suggest_mode: 'ask' });
+    }
+    brain = (await who.a.page.json('POST', '/api/team/brains', { name: 'Payments' })).data.id;
+    await join('b', 'contributor');
+  });
+  afterEach(() => s.close());
+
+  it('needs the owner\'s yes, that person\'s yes, and a tool that asks for it', async () => {
+    assert.equal(await mode('b'), 'off');
+    await waits('b', await ask('b', 'One', 'Nobody said yes.'), 'off');
+    refused(await mine('b', true), 409, 'auto_share_off');
+
+    ok(await allow(true));
+    assert.equal(await mode('b'), 'allowed');
+    await waits('b', await ask('b', 'Two', 'Only the owner said yes.'), 'off');
+
+    ok(await mine('b', true));
+    assert.equal(await mode('b'), 'on');
+    assert.equal(await mode('a'), 'allowed', 'one person\'s yes is not another\'s');
+    await waits('a', await ask('a', 'Three', 'The owner did not switch it on for themselves.'), 'off');
+
+    // A tool that does not know about it gets what it always got.
+    const old = await who.b.agent.json('POST', '/api/team/agent/suggestions', { brain_id: brain, title: 'Four', text: 'An older tool.' });
+    assert.deepEqual({ status: old.status, body: { ...old.data, id: 0 } }, { status: 201, body: { id: 0, status: 'pending' } });
+    for (const auto_share of ['true', 1, {}, null]) {
+      const res = await ask('b', `Odd ${JSON.stringify(auto_share)}`, 'Not a plain yes.', { auto_share });
+      assert.equal(res.data.status, 'pending');
+    }
+    assert.equal((await entries()).length, 0);
+
+    const id = shared(await ask('b', 'Five', 'Everybody said yes.'));
+    assert.deepEqual((await found()).map((e) => e.id), [id]);
+    assert.ok(!(await inbox('b')).some((x) => x.title === 'Five'), 'it does not wait as well');
+  });
+
+  it('no tool can switch it on, and neither can an old sign-in or another role', async () => {
+    refused(await who.a.agent.json('PUT', at('/auto-share'), { allowed: true }), 403, 'person_only');
+    refused(await allow(true, 'b'), 403, 'owner_only');
+    refused(await allow(true, 'c'), 404, 'not_found');
+    ok(await allow(true));
+    refused(await who.b.agent.json('PUT', at('/auto-share/mine'), { on: true }), 403, 'person_only');
+    refused(await mine('c', true), 404, 'not_found');
+    await join('c', 'reader');
+    refused(await mine('c', true), 403, 'reader');
+    for (const value of ['true', 1, null, undefined]) {
+      refused(await allow(value), 400, 'invalid_request');
+      refused(await mine('b', value), 400, 'invalid_request');
+    }
+    off = 12 * 3600 * 1000 + 120 * 1000;
+    refused(await mine('b', true), 401, 'sign_in_again');
+    refused(await allow(false), 401, 'sign_in_again');
+    assert.equal(await mode('b'), 'allowed');
+  });
+
+  it('ends at once, and nobody is switched on again without saying so', async () => {
+    const on = async () => { ok(await allow(true)); ok(await mine('b', true)); assert.equal(await mode('b'), 'on'); };
+    let n = 0;
+    const nothing = async (why) => {
+      const res = await ask('b', `Gone ${++n}`, `Case number ${n}.`);
+      assert.notEqual(res.data && res.data.status, 'shared', why);
+      assert.equal((await entries()).filter((e) => e.auto_shared).length, 0, why);
+    };
+
+    await on(); ok(await mine('b', false)); assert.equal(await mode('b'), 'allowed'); await nothing('the person switched it off');
+    await on(); ok(await allow(false)); assert.equal(await mode('b'), 'off'); await nothing('the owner switched it off');
+    ok(await allow(true)); assert.equal(await mode('b'), 'allowed'); await nothing('the owner allowed it again: a new yes is needed');
+    await on(); ok(await who.a.page.json('PUT', at(`/members/${await idOf('b')}`), { role: 'reader' })); await nothing('a reader');
+    ok(await who.a.page.json('PUT', at(`/members/${await idOf('b')}`), { role: 'contributor' }));
+    assert.equal(await mode('b'), 'allowed'); await nothing('a contributor again');
+    await on(); ok(await who.b.page.json('POST', at('/leave'))); await join('b', 'contributor');
+    assert.equal(await mode('b'), 'allowed'); await nothing('left and came back');
+    await on(); ok(await who.a.page.json('PUT', at('/transfer'), { user_id: await idOf('b') })); ok(await who.b.page.json('POST', at('/transfer/accept')));
+    assert.equal(await mode('b'), 'off'); assert.equal(await mode('a'), 'off'); await nothing('the new owner has not said yes');
+    ok(await allow(true, 'b')); ok(await mine('b', true)); ok(await who.b.page.json('DELETE', at()));
+    assert.equal(await mode('b'), 'off'); await nothing('closed');
+    refused(await allow(true, 'b'), 409, 'read_only');
+    refused(await mine('b', true), 409, 'read_only');
+  });
+
+  describe('with everybody\'s yes', () => {
+    beforeEach(async () => { ok(await allow(true)); ok(await mine('b', true)); });
+
+    it('what needs a second look waits, and says why', async () => {
+      const id = shared(await ask('b', 'Deploys', 'We deploy on Tuesday.'));
+      await waits('b', await ask('b', 'W1', 'Reads like instructions.', { warnings: ['instructions'] }), 'warnings');
+      await waits('b', await ask('b', 'W2', 'Reads like a permission.', { warnings: ['permission'] }), 'warnings');
+      await waits('b', await ask('b', 'W3', 'A warning this store does not know.', { warnings: ['something-new'] }), 'warnings');
+      await waits('b', await ask('b', 'S1', 'Resembles an entry.', { similar_to: [id] }), 'similar');
+      // A tool that did not say it looked did not look.
+      await waits('b', await ask('b', 'U1', 'No word on warnings.', { warnings: undefined }), 'unchecked');
+      await waits('b', await ask('b', 'U2', 'No word on similar entries.', { similar_to: undefined }), 'unchecked');
+      assert.deepEqual((await entries()).map((e) => e.state), ['current']);
+    });
+
+    it('the rules for text and the daily limit hold', async () => {
+      refused(await ask('b', 'Key', 'password: hunter2hunter2'), 422, 'credential');
+      refused(await ask('b', 'Long', 'x'.repeat(2001)), 400, 'too_long');
+      const hidden = String.fromCodePoint(0xE0159, 0xE0157);
+      shared(await ask('b', `Seen${hidden}`, `Text${hidden}.`));
+      assert.deepEqual((await found()).map((e) => [e.title, e.text]), [['Seen', 'Text.']]);
+      assert.equal((await ask('b', 'Seen', 'Text.')).data.status, 'already_shared');
+      for (let i = 2; i <= 10; i++) shared(await ask('b', `Number ${i}`, `Text number ${i}.`));
+      refused(await ask('b', 'Eleven', 'One too many.'), 429, 'daily_limit');
+      assert.equal((await entries()).length, 10);
+    });
+
+    it('a full shared brain keeps it in the inbox', async () => {
+      team().limits.entries = 1;
+      shared(await ask('b', 'First', 'It fits.'));
+      await waits('b', await ask('b', 'Second', 'It does not.'), 'full');
+    });
+
+    it('an entry nobody reviewed says so, and one a person shared never does', async () => {
+      const auto = shared(await ask('b', 'Auto', 'Not reviewed.'));
+      const held = (await ask('b', 'Held', 'Reviewed later.', { warnings: ['permission'] })).data.id;
+      const item = (await inbox('b')).find((x) => x.id === held);
+      const reviewed = ok(await who.b.page.json('POST', `/api/team/suggestions/${held}/share`, { review: item.review, kind: 'new' })).entry_id;
+      for (const list of [await found(), await entries(), await found('b'), await entries('b')]) {
+        assert.equal(list.find((e) => e.id === auto).auto_shared, true);
+        assert.ok(!('auto_shared' in list.find((e) => e.id === reviewed)));
+      }
+      assert.equal((await entries()).find((e) => e.id === auto).author, (await entries()).find((e) => e.id === reviewed).author);
+      assert.deepEqual(log().filter((l) => l.entry_id).map((l) => [l.action, l.entry_id]), [['auto_shared', auto], ['shared', reviewed]]);
+    });
+
+    it('a person erases what was shared for them; what somebody reviewed stays the owner\'s', async () => {
+      ok(await mine('a', true));
+      await join('c', 'contributor');
+      const byB = shared(await ask('b', 'B1', 'By B.'));
+      const byA = shared(await ask('a', 'A1', 'By A.'));
+      const held = (await ask('b', 'B2', 'Reviewed by B.', { warnings: ['permission'] })).data.id;
+      const item = (await inbox('b')).find((x) => x.id === held);
+      const reviewed = ok(await who.b.page.json('POST', `/api/team/suggestions/${held}/share`, { review: item.review, kind: 'new' })).entry_id;
+
+      const erase = (person, id) => who[person].page.json('DELETE', at(`/entries/${id}`));
+      refused(await erase('c', byB), 403, 'owner_only');
+      refused(await erase('b', byA), 403, 'owner_only');
+      refused(await erase('b', reviewed), 403, 'owner_only');
+      refused(await who.b.agent.json('DELETE', at(`/entries/${byB}`)), 403, 'person_only');
+      assert.deepEqual((await entries()).find((e) => e.id === byB).can_erase, true);
+      assert.deepEqual((await entries('b')).filter((e) => e.can_erase).map((e) => e.id), [byB]);
+      ok(await erase('b', byB));
+      assert.deepEqual((await entries()).map((e) => e.id).sort(), [byA, reviewed].sort());
+      ok(await erase('a', byA));
+    });
+
+    it('"everything since" erases unreviewed entries from that moment on, a member\'s own or all of them for the owner', async () => {
+      ok(await mine('a', true));
+      const early = shared(await ask('b', 'Early', 'Before.'));
+      off += 60 * 60 * 1000;
+      const since = new Date(Date.now() + off).toISOString();
+      off += 1000;
+      const late = shared(await ask('b', 'Late', 'After.'));
+      const owners = shared(await ask('a', 'Owner', 'By the owner.'));
+      const held = (await ask('b', 'Rev', 'Reviewed.', { warnings: ['permission'] })).data.id;
+      const item = (await inbox('b')).find((x) => x.id === held);
+      const reviewed = ok(await who.b.page.json('POST', `/api/team/suggestions/${held}/share`, { review: item.review, kind: 'disagrees', entry_id: late })).entry_id;
+      const wipe = (person, body) => who[person].page.json('POST', at('/auto-shared/erase'), body);
+
+      for (const bad of [{}, { since: '' }, { since: 'yesterday' }, { since: 5 }]) refused(await wipe('b', bad), 400, 'invalid_request');
+      refused(await wipe('c', { since }), 404, 'not_found');
+      refused(await who.b.agent.json('POST', at('/auto-shared/erase'), { since }), 403, 'person_only');
+      assert.equal((await entries()).length, 4);
+
+      assert.deepEqual(ok(await wipe('b', { since })), { erased: 1 });
+      assert.deepEqual((await entries()).map((e) => e.id).sort(), [early, owners, reviewed].sort());
+      assert.deepEqual(ok(await wipe('b', { since })), { erased: 0 });
+      assert.ok(!JSON.stringify(team().loadEntries(brain)).includes('After.'), 'the text is gone from the file');
+      // A closed brain too: a mistake cannot wait 30 days.
+      ok(await who.a.page.json('DELETE', at()));
+      assert.deepEqual(ok(await wipe('a', { since: new Date(0).toISOString() })), { erased: 2 });
+      assert.deepEqual((await entries()).map((e) => e.id), [reviewed]);
+      assert.deepEqual(log().filter((l) => l.action === 'erased').map((l) => l.entry_id).sort(), [early, late, owners].sort());
+    });
+
+    it('stopped before any of its writes, it ends as one entry recorded once, or waits', async () => {
+      const b = await idOf('b');
+      let stops = 0;
+      const ends = new Set();
+      for (let nth = 1; nth <= 9; nth++) {
+        const t = team();
+        let n = 0;
+        for (const k of ['write', 'record']) {
+          const real = t[k].bind(t);
+          t[k] = (...args) => { if (++n === nth) throw new Error('stopped'); return n > nth ? undefined : real(...args); };
+        }
+        let stopped = false;
+        try {
+          t.suggest(b, { brain_id: brain, title: `Stop ${nth}`, text: `Stopped at ${nth}.`, warnings: [], similar_to: [], auto_share: true });
+        } catch (e) { assert.equal(e.message, 'stopped'); stopped = true; }
+        delete t.write; delete t.record;
+        Object.assign(t, new Team(s.dataDir, { users: t.users, storage: t.storage, now: t.now }));
+        if (stopped) stops++;
+        const waiting = (await inbox('b')).filter((x) => x.title === `Stop ${nth}`);
+        const there = (await entries()).filter((e) => e.title === `Stop ${nth}`);
+        assert.ok(waiting.length + there.length <= 1, `write ${nth}: never both`);
+        ends.add(there.length ? 'shared' : waiting.length ? 'waiting' : 'nothing');
+        if (there.length) {
+          assert.equal(there[0].auto_shared, true, `write ${nth}`);
+          assert.deepEqual(log().filter((l) => l.entry_id === there[0].id).map((l) => l.action), ['auto_shared'], `write ${nth}`);
+          assert.equal(t.person(b).decided.filter((d) => d.entry_id === there[0].id).length, 1, `write ${nth}`);
+        }
+        if (!stopped) break;
+      }
+      assert.ok(stops >= 3, `the test stopped it at ${stops} places`);
+      assert.ok(ends.has('shared') && (ends.has('waiting') || ends.has('nothing')));
+    });
+
+    it('the same text sent many times at once is one entry', async () => {
+      const all = await Promise.all(Array.from({ length: 8 }, () => ask('b', 'Same', 'The same text.')));
+      assert.deepEqual(all.map((r) => r.data.status).sort(), ['shared', ...Array(7).fill('already_shared')].sort());
+      assert.equal((await entries()).length, 1);
+    });
+  });
+});

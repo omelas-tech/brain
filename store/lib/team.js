@@ -106,6 +106,12 @@ function checkRole(role) {
   if (!ROLES.includes(role)) throw fail(400, 'invalid_role', 'the role must be contributor or reader');
 }
 
+/** How the activity log names the share that made an entry. */
+const sharedAs = (entry) => (entry.auto_shared ? 'auto_shared' : 'shared');
+
+/** The owner erases anything; an author, what was shared for them without review. */
+const mayErase = (role, entry, userId) => role === 'owner' || Boolean(entry.auto_shared && entry.author_id === userId);
+
 class Team {
   /**
    * @param {string} dataDir
@@ -226,7 +232,7 @@ class Team {
       if (!this.brains.has(s.brain_id)) continue;
       const entry = this.loadEntries(s.brain_id).entries.find((e) => e.suggestion_id === s.id);
       if (!entry) continue;
-      this.recordShared(s.brain_id, userId, entry.id);
+      this.recordShared(s.brain_id, userId, entry);
       this.settle(p, s, entry);
       changed = true;
     }
@@ -240,14 +246,16 @@ class Team {
   }
 
   /** Record a share, unless the attempt that stopped already did. */
-  recordShared(brainId, userId, entryId) {
+  recordShared(brainId, userId, entry) {
+    const { id: entryId } = entry;
+    const action = sharedAs(entry);
     let log = '';
     try {
       log = fs.readFileSync(path.join(this.brainsDir, brainId, 'activity.log'), 'utf8');
     } catch (err) {
       if (err.code !== 'ENOENT') throw err;
     }
-    if (!log.includes(`"action":"shared","entry_id":"${entryId}"`)) this.record(brainId, userId, 'shared', entryId);
+    if (!log.includes(`"action":"${action}","entry_id":"${entryId}"`)) this.record(brainId, userId, action, entryId);
   }
 
   savePerson(userId, p) {
@@ -319,12 +327,29 @@ class Team {
     if (!this.writable(brain)) throw readOnly();
   }
 
-  summary(brain, role) {
+  /**
+   * Sharing without review, for one member (§5.5): `off` until the owner allows
+   * it, `allowed` until this member switches it on for themselves, then `on`.
+   */
+  autoShare(brain, userId) {
+    if (!brain.auto_share || !this.writable(brain)) return 'off';
+    const me = brain.members.find((m) => m.user_id === userId);
+    return me && me.auto_share && me.role !== 'reader' ? 'on' : 'allowed';
+  }
+
+  /** Nobody's yes outlives the reason it was given: each has to say it again. */
+  endAutoShare(brain) {
+    delete brain.auto_share;
+    for (const m of brain.members) delete m.auto_share;
+  }
+
+  summary(brain, role, userId) {
     return {
       id: brain.id,
       name: brain.name,
       role,
       state: this.state(brain),
+      auto_share: this.autoShare(brain, userId),
       ...(brain.delete_after ? { delete_after: brain.delete_after } : {}),
       members: brain.members.length,
     };
@@ -412,7 +437,7 @@ class Team {
       const me = brain.members.find((m) => m.user_id === userId);
       if (!me) continue;
       if (me.role === 'owner') owned++;
-      brains.push({ created_at: brain.created_at, ...this.summary(brain, me.role) });
+      brains.push({ created_at: brain.created_at, ...this.summary(brain, me.role, userId) });
     }
     brains.sort((a, b) => a.created_at.localeCompare(b.created_at));
     for (const b of brains) delete b.created_at;
@@ -459,6 +484,7 @@ class Team {
       text: e.text,
       author: this.nameOf(e.author_id),
       shared_at: e.shared_at,
+      ...(e.auto_shared ? { auto_shared: true } : {}),
       ...(conflicts.has(e.id) ? { conflicts_with: conflicts.get(e.id) } : {}),
     });
     const forAgents = ordered.filter((e) => e.state === 'current').map(shown);
@@ -478,6 +504,7 @@ class Team {
         ...(e.replaces ? { replaces: e.replaces } : {}),
         changed_at: e.changed_at,
         can_change: writable && e.state === 'current' && (role === 'owner' || e.author_id === userId),
+        can_erase: mayErase(role, e, userId),
       })),
     };
   }
@@ -501,18 +528,77 @@ class Team {
 
   /** Delete an entry's text for good. Works in a closed brain: erasure cannot wait 30 days. */
   erase(userId, brainId, entryId) {
-    const brain = this.owner(brainId, userId);
+    const { brain, role } = this.member(brainId, userId);
     const data = this.loadEntries(brain.id);
     const entry = data.entries.find((e) => e.id === entryId);
+    if (role !== 'owner' && !(entry && mayErase(role, entry, userId))) throw ownerOnly();
     if (!entry) throw notFound('entry');
-    // Reading its author's file finishes a share that stopped halfway. Without
+    this.eraseAll(userId, brain, data, [entry]);
+  }
+
+  /**
+   * Erase what was shared without review from `since` on: the caller's own, or
+   * everybody's for the owner. Entries a person reviewed are never touched.
+   */
+  eraseAutoShared(userId, brainId, since) {
+    const from = typeof since === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(since) ? Date.parse(since) : NaN;
+    const { brain, role } = this.member(brainId, userId);
+    if (Number.isNaN(from)) throw fail(400, 'invalid_request', 'say from which moment on');
+    const data = this.loadEntries(brain.id);
+    const gone = data.entries.filter((e) => e.auto_shared && mayErase(role, e, userId) && Date.parse(e.shared_at) >= from);
+    if (gone.length) this.eraseAll(userId, brain, data, gone);
+    return gone.length;
+  }
+
+  eraseAll(userId, brain, data, gone) {
+    // Reading an author's file finishes a share that stopped halfway. Without
     // the entry nothing would say it was shared, and its text would wait again.
-    this.person(entry.author_id);
-    data.entries = data.entries.filter((e) => e.id !== entryId);
-    for (const e of data.entries) if (e.replaces === entryId) delete e.replaces;
-    data.conflicts = data.conflicts.filter((pair) => !pair.includes(entryId));
+    for (const author of new Set(gone.map((e) => e.author_id))) this.person(author);
+    const ids = new Set(gone.map((e) => e.id));
+    data.entries = data.entries.filter((e) => !ids.has(e.id));
+    for (const e of data.entries) if (ids.has(e.replaces)) delete e.replaces;
+    data.conflicts = data.conflicts.filter((pair) => !pair.some((id) => ids.has(id)));
     this.saveEntries(brain.id, data);
-    this.record(brain.id, userId, 'erased', entryId);
+    for (const id of ids) this.record(brain.id, userId, 'erased', id);
+  }
+
+  // -- sharing without review (§5.5) --------------------------------------------
+
+  /** The owner allows it, or ends it for everyone at once. */
+  allowAutoShare(userId, brainId, allowed) {
+    const brain = this.owner(brainId, userId);
+    if (typeof allowed !== 'boolean') throw fail(400, 'invalid_request', 'say true or false');
+    if (allowed && !this.writable(brain)) throw readOnly();
+    if (Boolean(brain.auto_share) === allowed) return;
+    this.endAutoShare(brain);
+    if (allowed) brain.auto_share = true;
+    this.saveBrain(brain);
+    this.record(brain.id, userId, allowed ? 'allowed_auto_share' : 'ended_auto_share');
+  }
+
+  /** One member switches it on or off for their own suggestions. */
+  setAutoShare(userId, brainId, on) {
+    const { brain, role } = this.member(brainId, userId);
+    if (typeof on !== 'boolean') throw fail(400, 'invalid_request', 'say true or false');
+    if (on) {
+      this.canWrite(brain, role);
+      if (!brain.auto_share) throw fail(409, 'auto_share_off', 'the owner has not allowed sharing without review');
+    }
+    const me = brain.members.find((m) => m.user_id === userId);
+    if (Boolean(me.auto_share) === on) return;
+    if (on) me.auto_share = true; else delete me.auto_share;
+    this.saveBrain(brain);
+    this.record(brain.id, userId, on ? 'auto_share_on' : 'auto_share_off');
+  }
+
+  /** Why a suggestion may not be shared without review, or '' when it may. */
+  heldBecause(userId, brain, current, input) {
+    if (this.autoShare(brain, userId) !== 'on') return 'off';
+    // The tool must say it looked. An empty list is an answer; no list is not.
+    if (!Array.isArray(input.warnings) || !Array.isArray(input.similar_to)) return 'unchecked';
+    if (input.warnings.length) return 'warnings'; // also one this version does not know
+    if (input.similar_to.length) return 'similar';
+    return current.length >= this.limits.entries ? 'full' : '';
   }
 
   // -- suggestions (§4.3, §5.2) -------------------------------------------------
@@ -526,7 +612,8 @@ class Team {
     this.canWrite(brain, role);
 
     const hash = textHash(title, text);
-    const current = this.loadEntries(brain.id).entries.filter((e) => e.state === 'current');
+    const data = this.loadEntries(brain.id);
+    const current = data.entries.filter((e) => e.state === 'current');
     if (current.some((e) => textHash(e.title, e.text) === hash)) return { status: 'already_shared' };
     const same = p.suggestions.find((s) => s.brain_id === brain.id && textHash(s.title, s.text) === hash);
     if (same) return { id: same.id, status: 'already_suggested' };
@@ -549,9 +636,37 @@ class Team {
       created_at: this.iso(),
       expires_at: this.iso(this.limits.suggestionDays * DAY_MS),
     };
+    const held = input.auto_share === true ? this.heldBecause(userId, brain, current, input) : null;
     p.suggestions.push(suggestion);
     this.savePerson(userId, p);
-    return { id: suggestion.id, status: 'pending' };
+    if (held !== '') return { id: suggestion.id, status: 'pending', ...(held ? { held } : {}) };
+    // From here on it is a share like any other, except that nobody read it.
+    const entry = this.newEntry(userId, suggestion);
+    entry.auto_shared = true;
+    this.commit(userId, p, suggestion, brain, data, entry);
+    return { id: suggestion.id, status: 'shared', entry_id: entry.id };
+  }
+
+  newEntry(userId, s) {
+    const now = this.iso();
+    return {
+      id: crypto.randomUUID(), title: s.title, text: s.text, author_id: userId,
+      shared_at: now, state: 'current', changed_at: now, suggestion_id: s.id,
+    };
+  }
+
+  /**
+   * The entry first: it names its suggestion, so a share that stops after it
+   * cannot produce a second entry. finishShares does the rest.
+   */
+  commit(userId, p, s, brain, data, entry) {
+    data.entries.push(entry);
+    this.settled.delete(userId);
+    this.saveEntries(brain.id, data);
+    this.record(brain.id, userId, sharedAs(entry), entry.id);
+    this.settle(p, s, entry);
+    this.savePerson(userId, p);
+    this.settled.add(userId);
   }
 
   /** Stands for exactly what the page shows: the text, the brain and its readers. */
@@ -660,32 +775,14 @@ class Team {
       throw fail(409, 'entries_full',
         `this shared brain is full: it can hold ${this.limits.entries} entries. Retire or replace an entry first`);
     }
-    const now = this.iso();
-    const entry = {
-      id: crypto.randomUUID(),
-      title: s.title,
-      text: s.text,
-      author_id: userId,
-      shared_at: now,
-      state: 'current',
-      changed_at: now,
-      suggestion_id: id,
-    };
+    const entry = this.newEntry(userId, s);
     if (kind === 'replaces') {
       target.state = 'replaced';
-      target.changed_at = now;
+      target.changed_at = entry.shared_at;
       entry.replaces = target.id;
     }
     if (kind === 'disagrees') data.conflicts.push([entry.id, target.id].sort());
-    data.entries.push(entry);
-    // The entry first: it names its suggestion, so a share that stops after it
-    // cannot produce a second entry. finishShares does the rest.
-    this.settled.delete(userId);
-    this.saveEntries(brain.id, data);
-    this.record(brain.id, userId, 'shared', entry.id);
-    this.settle(p, s, entry);
-    this.savePerson(userId, p);
-    this.settled.add(userId);
+    this.commit(userId, p, s, brain, data, entry);
     return entry.id;
   }
 
@@ -729,7 +826,7 @@ class Team {
         };
       });
     return {
-      ...this.summary(brain, role),
+      ...this.summary(brain, role, userId),
       people,
       ...(owner ? { invites: this.liveInvites(brain).map((i) => ({ id: i.id, email: i.email, role: i.role, expires_at: i.expires_at })) } : {}),
       ...(owner && brain.transfer_to ? { transfer_to: brain.transfer_to } : {}),
@@ -848,6 +945,7 @@ class Team {
     const m = this.roleOf(brain, memberId);
     if (m.role === 'owner') throw fail(409, 'owner_role', "transfer ownership to change the owner's role");
     m.role = role;
+    if (role === 'reader') delete m.auto_share;
     this.saveBrain(brain);
     this.record(brain.id, userId, 'changed_role');
   }
@@ -894,6 +992,7 @@ class Team {
     }
     brain.transfer_to = null;
     brain.delete_after = null;
+    this.endAutoShare(brain); // the new owner answers for it now, and has not been asked
     this.saveBrain(brain);
     this.record(brain.id, userId, 'took_ownership');
   }

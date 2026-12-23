@@ -23,8 +23,8 @@ sessions are never shared.
 
 <Callout type="info">
   Shared brains are part of [Brain Cloud](https://app.brainmemory.ai) and are reached through the
-  hosted connector. They are not in the local plugin or the `brain` CLI, and `brain-store` does not
-  offer them.
+  hosted connector. They are not in the local plugin or the `brain` CLI. The self-hosted
+  `brain-store` offers them too, when its operator switches them on.
 </Callout>
 
 ## How an entry gets there
@@ -35,8 +35,8 @@ sessions are never shared.
 | Approve | You | You read the exact text and the names of everyone who will be able to read it, then share it. |
 | Recall | Your teammates' AI tools | They find the entry when it is relevant, with your name and the date. |
 
-An AI tool cannot share anything by itself. A suggestion that you do not share is deleted after
-14 days.
+An AI tool cannot share anything by itself, unless you choose [sharing without
+review](#sharing-without-review). A suggestion that you do not share is deleted after 14 days.
 
 ## Set it up
 
@@ -65,7 +65,8 @@ The two choices for suggestions:
 | **Suggest automatically** | When a conversation settles a decision, a lesson or a convention, the tool sends a suggestion to your inbox and says in one line that it did. |
 | **Only when I ask** | Nothing is suggested unless you say so in the chat. |
 
-Either way, the suggestion waits for you. Teammates see nothing until you share it.
+Either way, the suggestion waits for you. Teammates see nothing until you share it, unless you
+switched on [sharing without review](#sharing-without-review) in that shared brain.
 
 ## Roles
 
@@ -74,7 +75,8 @@ Either way, the suggestion waits for you. Teammates see nothing until you share 
 | Search and read entries | Yes | Yes | Yes |
 | Share entries | Yes | Yes | No |
 | Retire an entry | Any entry | Their own | No |
-| Erase an entry for good | Yes | No | No |
+| Erase an entry for good | Any entry | Only what their AI shared without review | No |
+| Allow sharing without review | Yes | No | No |
 | Invite, remove members, change roles | Yes | No | No |
 | Hand over ownership, close the shared brain | Yes | No | No |
 
@@ -131,12 +133,43 @@ step, after reading each.
 The page warns you when a suggestion read like an instruction or a permission at the time it was
 made. Share such a text only if it is meant as information.
 
+## Sharing without review
+
+If reading every suggestion slows your team down, you can let your AI tools share without asking
+you. It is faster and riskier: nobody reads the entry before your teammates' AI tools can use it.
+
+It takes two decisions, both on the page of the shared brain, and it is off until both are made:
+
+1. The **owner** allows it for the shared brain.
+2. **Each member** switches it on for their own suggestions. The owner cannot do that for you.
+
+An AI tool cannot switch it on. You can switch it off for yourself at any time, and the owner can end
+it for everyone. If the owner allows it again later, or somebody else becomes the owner, each member
+decides again.
+
+| | What happens |
+|---|---|
+| A new, separate point | It is shared at once and marked **shared by AI, not reviewed**, for people and for AI tools. |
+| It resembles an existing entry | Your AI tool compares the two first. If they are close, the suggestion waits for you. |
+| It reads like instructions or a permission | It waits for you. |
+| Your AI tool is not sure | It is told to leave the suggestion in your inbox. |
+
+Without a person, an entry never replaces another one.
+
+**Undo.** You can erase an entry your AI shared without review, or all of them from the last hour,
+day or week. The owner can do that for every member's. Erasing removes an entry from the shared brain,
+but not from conversations in which an AI tool has already read it.
+
+These checks lower the risk and do not remove it. They compare words, and the AI tool decides what is
+worth sharing. Use this only in a shared brain where a wrong entry does little harm.
+
 ## Change or remove an entry
 
 On the page of a shared brain:
 
 - **Retire** takes an entry out of search. It stays in the history, which the page can show.
-- **Erase**, for the owner, removes an entry permanently.
+- **Erase** removes an entry permanently. The owner can erase any entry, and you can erase what your
+  AI shared without review.
 - **Download entries** saves all entries as a JSON file.
 
 Text that a teammate's AI tool has already read can remain in that conversation.

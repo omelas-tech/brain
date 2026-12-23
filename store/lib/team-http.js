@@ -337,9 +337,9 @@ function createTeamHttp(ctx) {
       if (!Array.isArray(similar)) throw refuse(400, 'invalid_request', 'invalid request');
       const result = team.suggest(c.userId, {
         brain_id: uuid(b.brain_id), title: text(b.title), text: text(b.text),
-        warnings: Array.isArray(b.warnings) ? b.warnings : [], similar_to: similar.map(uuid),
+        warnings: b.warnings, similar_to: b.similar_to == null ? null : similar.map(uuid), auto_share: b.auto_share,
       });
-      return { status: result.status === 'pending' ? 201 : 200, data: result };
+      return { status: ['pending', 'shared'].includes(result.status) ? 201 : 200, data: result };
     }],
 
     ['PUT', '/settings', 'person', (c, p, b) => (team.setSettings(c.userId, { enabled: b.enabled, suggest_mode: text(b.suggest_mode) }), ok)],
@@ -361,6 +361,9 @@ function createTeamHttp(ctx) {
     ['GET', `/brains/${U}/entries`, 'person', (c, [id]) => team.entries(c.userId, id)],
     ['POST', `/brains/${U}/entries/${U}/retire`, 'person', (c, [id, entry]) => (team.retire(c.userId, id, entry.toLowerCase()), ok)],
     ['DELETE', `/brains/${U}/entries/${U}`, 'person', (c, [id, entry]) => (team.erase(c.userId, id, entry.toLowerCase()), ok)],
+    ['PUT', `/brains/${U}/auto-share`, 'person', (c, [id], b) => (team.allowAutoShare(c.userId, id, b.allowed), ok)],
+    ['PUT', `/brains/${U}/auto-share/mine`, 'person', (c, [id], b) => (team.setAutoShare(c.userId, id, b.on), ok)],
+    ['POST', `/brains/${U}/auto-shared/erase`, 'person', (c, [id], b) => ({ erased: team.eraseAutoShared(c.userId, id, b.since) })],
     ['POST', `/brains/${U}/invites`, 'person', (c, [id], b) => ({
       status: 201, data: { token: team.invite(c.userId, id, { email: text(b.email), role: text(b.role) }) },
     })],
