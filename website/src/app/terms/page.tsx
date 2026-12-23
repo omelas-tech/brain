@@ -136,7 +136,9 @@ export default function TermsPage() {
             <ul className="list-disc pl-5 space-y-1.5 mt-2">
               <li>
                 <strong className="text-[var(--text-primary)]">What you share.</strong> An entry
-                reaches a shared brain only when you approve it. It is then shown to every
+                reaches a shared brain only when you approve it, or, if you switched on sharing
+                without review for that shared brain, when an AI tool you connected suggests it.
+                Those entries count as shared by you. An entry is shown to every
                 member of that shared brain, with your name, in the dashboard and through the AI
                 tools they connected. You keep ownership of it. The license in section 4 also
                 covers this: we may store the entry and show it to the members of that shared

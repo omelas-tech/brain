@@ -317,12 +317,20 @@ export default function PrivacyPage() {
               <strong className="text-[var(--text-primary)]">Suggestions.</strong> An AI tool you
               connected can suggest an entry. A suggestion is visible only to you. Nobody else, including
               the owner of the shared brain, can see it or learn that it exists. It becomes an entry only
-              when you approve it yourself on the Team page, and it is deleted after 14 days if you do
-              not.
+              when you approve it yourself on the Team page, or as described in the next paragraph if you
+              chose that. It is deleted after 14 days if you do not approve it.
+            </p>
+            <p className="mt-3">
+              <strong className="text-[var(--text-primary)]">Sharing without review.</strong> This is off
+              unless the owner of a shared brain allows it and you also switch it on for yourself, on the
+              page of that shared brain. While it is on, entries your AI tools suggest there can be
+              shared with every member at once, under your name and marked as not reviewed, without you
+              reading them first. You can switch it off at any time and erase entries that were shared
+              this way. We record when it was switched on or off, and by whom.
             </p>
             <p className="mt-3">
               <strong className="text-[var(--text-primary)]">Who can read an entry.</strong> Every member
-              of that shared brain, with your name and the date. Before you approve, the page shows you
+              of that shared brain, with your name and the date. When you approve an entry, the page first shows you
               the exact text and the names of everyone who will be able to read it. Members read entries
               through the Team page and through the AI tools they connected. Once a member&apos;s AI tool
               has shown them an entry, a copy may remain in that conversation, which we do not control.
@@ -361,7 +369,8 @@ export default function PrivacyPage() {
             <p className="mt-3">
               <strong className="text-[var(--text-primary)]">Removing an entry for good.</strong> Retiring
               an entry takes it out of search but keeps it in the shared brain&apos;s history. The owner
-              of a shared brain can erase an entry permanently. If an entry contains personal data about
+              of a shared brain can erase an entry permanently, and you can erase entries that were shared
+              for you without review. If an entry contains personal data about
               you and the owner does not act, write to us (see Contact) and we will erase it. An erased
               entry can remain in our encrypted backups for up to 30 days.
             </p>
@@ -373,7 +382,8 @@ export default function PrivacyPage() {
             <p className="mt-3">
               <strong className="text-[var(--text-primary)]">Other people in an entry.</strong> Do not put
               customer data, passwords or sensitive personal information in an entry; the Team page asks
-              you to confirm this each time. If you share something about another person, you are
+              you to confirm this each time you approve one. With sharing without review, nobody checks this
+              first, and you remain responsible for it. If you share something about another person, you are
               responsible for being allowed to.
             </p>
           </section>
