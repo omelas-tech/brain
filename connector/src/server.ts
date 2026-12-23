@@ -654,7 +654,8 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
         "something decided or said in an earlier conversation, or starts a task where their past " +
         "decisions or preferences would change the answer. Each result carries the memory's " +
         "stored text (long ones are shortened). Results are ranked by relevance, memory " +
-        "strength and links between memories.",
+        "strength and links between memories, not by date: for the last or latest of something, " +
+        "pass all: true and compare `created`, the time each memory was saved.",
       inputSchema: input({
         query: z.string().describe("What to recall — a topic, question, or task description"),
         also: z.array(z.string().min(1).max(500)).max(8).optional().describe(

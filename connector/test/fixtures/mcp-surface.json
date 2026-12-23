@@ -32,7 +32,7 @@
         "readOnlyHint": true,
         "title": "Recall memories"
       },
-      "description": "Search the user's long-term memory and return the stored memories most relevant to a query: past decisions and their reasons, preferences, lessons and facts about their work. Use this when the user asks what you remember or know about them, refers to something decided or said in an earlier conversation, or starts a task where their past decisions or preferences would change the answer. Each result carries the memory's stored text (long ones are shortened). Results are ranked by relevance, memory strength and links between memories.",
+      "description": "Search the user's long-term memory and return the stored memories most relevant to a query: past decisions and their reasons, preferences, lessons and facts about their work. Use this when the user asks what you remember or know about them, refers to something decided or said in an earlier conversation, or starts a task where their past decisions or preferences would change the answer. Each result carries the memory's stored text (long ones are shortened). Results are ranked by relevance, memory strength and links between memories, not by date: for the last or latest of something, pass all: true and compare `created`, the time each memory was saved.",
       "execution": {
         "taskSupport": "forbidden"
       },

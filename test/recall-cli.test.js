@@ -270,6 +270,40 @@ describe('recall CLI: every match (--all)', () => {
   });
 });
 
+describe('recall CLI: every result says when it was saved', () => {
+  beforeEach(() => { setup(); initBrain(); });
+  afterEach(teardown);
+
+  it('carries `created` as the index has it, with and without --all, and keeps the ranking', () => {
+    seed(THREE_MEMORIES);
+    const indexPath = path.join(brainDir, 'index.json');
+    const index = JSON.parse(fs.readFileSync(indexPath, 'utf-8'));
+    const ids = Object.keys(index.memories);
+    ids.forEach((id, i) => { index.memories[id].created = `2026-0${i + 1}-15T10:00:00.000Z`; });
+    fs.writeFileSync(indexPath, JSON.stringify(index));
+
+    const query = 'database jwt flexbox';
+    for (const args of [[query], [query, '--all']]) {
+      const { json } = recall(args);
+      assert.equal(json.length, 3);
+      for (const r of json) assert.equal(r.created, index.memories[r.id].created);
+      // The date is information for the caller; the order stays by score.
+      for (let i = 1; i < json.length; i++) assert.ok(json[i].score <= json[i - 1].score);
+    }
+  });
+
+  it('leaves `created` out when the memory has none', () => {
+    seed(THREE_MEMORIES);
+    const indexPath = path.join(brainDir, 'index.json');
+    const index = JSON.parse(fs.readFileSync(indexPath, 'utf-8'));
+    for (const m of Object.values(index.memories)) delete m.created;
+    fs.writeFileSync(indexPath, JSON.stringify(index));
+    const { json } = recall(['database']);
+    assert.ok(json.length > 0);
+    assert.ok(json.every((r) => !('created' in r)));
+  });
+});
+
 describe('recall CLI: "--" ends the options', () => {
   beforeEach(() => { setup(); initBrain(); seed(THREE_MEMORIES); });
   afterEach(teardown);

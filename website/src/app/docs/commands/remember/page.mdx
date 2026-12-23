@@ -175,7 +175,7 @@ brain recall --reindex
 | `--context` | Session-start mode: no query, ranks by project context. |
 | `--reindex` | Rebuild the search index from all memories. |
 
-Each result carries `id`, `title`, `path`, `type`, `score`, `relevance`, `decayed_strength`, `context_match`, `spreading_bonus`, `confidence`, `origin`, `tags` and a `receipt`. These appear only when they apply:
+Each result carries `id`, `title`, `path`, `type`, `created`, `score`, `relevance`, `decayed_strength`, `context_match`, `spreading_bonus`, `confidence`, `origin`, `tags` and a `receipt`. `created` is when the memory was saved. Results are ordered by score, not date, so for "what did I last do on X" the agent adds `--all` and compares `created`. These appear only when they apply:
 
 | Field | Meaning |
 |---|---|

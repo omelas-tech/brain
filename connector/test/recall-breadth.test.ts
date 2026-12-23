@@ -1,9 +1,10 @@
 // Breadth over the connector: chat hosts write with no project and ask broad
-// questions, so the three features built for that must reach this surface.
+// questions, so the features built for that must reach this surface.
 //   1. A restated fact (new words, new tags, no project) is proposed as a
 //      possible replacement of the old one when it is written.
 //   2. brain_recall `also`: other phrasings find what the question's words miss.
 //   3. brain_recall `all`: every match above the floor, not the top `limit`.
+//   4. Every hit carries `created`, for "what did I last do on X".
 //
 // Run: npx tsx test/recall-breadth.test.ts   (from connector/)
 
@@ -58,6 +59,12 @@ async function main() {
     const every = await recall(brainDir, "bike expenses", { top: 10, all: true });
     assert.equal(every.filter((h) => /Bike expense/.test(String(h.title))).length, 12);
     console.log("  ③ `all` returns every match instead of the top `limit`");
+
+    const saved = JSON.parse(fs.readFileSync(path.join(brainDir, "index.json"), "utf-8")).memories;
+    for (const hits of [every, await recall(brainDir, "bike expenses", { top: 10 })]) {
+      assert.ok(hits.every((h) => h.created && h.created === saved[String(h.id)].created));
+    }
+    console.log("  ④ every hit says when it was saved, so a caller can find the latest one");
 
     console.log("\n✅ RECALL BREADTH: restated facts are proposed, phrasings merge, whole sets come back.");
   } finally {

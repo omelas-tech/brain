@@ -47,6 +47,8 @@ brain recall "doctors I visited" --also "dermatologist" --also "ENT appointment"
 
 **Whole-set questions — don't cut at 10.** For "how many…", "how much in total…", "every decision about…", add `--all`: it returns every memory above the relevance floor (up to 50), with titles and receipts but no score breakdown, and marks the first result `truncated` if there were more. Combine it with `--also`.
 
+**"Last" and "latest" questions — compare `created`.** Results are ordered by score, not date, so the newest memory can sit low in the list or outside the top 10. For "what did I last do on X", add `--all` and pick by `created`, the time each memory was saved. Check that the newest ones are about X: a weak match can be recent too. This finds the last thing *saved*, so say "the last thing I have saved is…".
+
 **Dated questions — travel in time instead of guessing.** When the query is about a past state ("what were we using back in March?", "what did I think before the rewrite?", "when did that change?"), add a bound rather than reasoning over timestamps yourself:
 
 ```bash

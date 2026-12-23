@@ -258,6 +258,9 @@ function computeRecall(args, projectRoot, excerptOf) {
       title,
       path: mem.path,
       type: mem.type,
+      // When it was saved. Results are ordered by score, so a caller asked for
+      // the last or latest of something needs the date to pick it out.
+      ...(mem.created ? { created: mem.created } : {}),
       score: mem.score,
       relevance: mem.relevance,
       decayed_strength: mem.decayed_strength,
