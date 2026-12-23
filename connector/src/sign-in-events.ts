@@ -12,7 +12,7 @@ import crypto from "node:crypto";
 import type { Express, Request, Response } from "express";
 
 import {
-  addSignInEvent, dropSignInEvents, getClient, newestLiveSignIns, pendingSignInEvents,
+  addSignInEvent, dropSignInEvents, getClient, liveGrantsOf, newestLiveSignIns, pendingSignInEvents,
   type RefreshGrant,
 } from "./persist.js";
 import { signupClientOf } from "./store.js";
@@ -33,16 +33,22 @@ export function appOf(grant: Pick<RefreshGrant, "clientId">): string {
   return signupClientOf(client?.redirectUris[0] ?? grant.clientId, client?.name);
 }
 
+const addSignIn = (grant: RefreshGrant) =>
+  addSignInEvent({ id: `in:${grant.familyId}`, kind: "signed-in", user: grant.userId, app: appOf(grant), at: grant.createdAt });
+
 /** An app has just signed in. */
 export function reportSignIn(grant: RefreshGrant): void {
   if (!secret()) return;
-  addSignInEvent({ id: `in:${grant.familyId}`, kind: "signed-in", user: grant.userId, app: appOf(grant), at: grant.createdAt });
+  addSignIn(grant);
   void deliverSignInEvents();
 }
 
 /** The identity provider has ended a sign-in. */
 export function reportEnded(grant: RefreshGrant, code: string): void {
   if (!secret()) return;
+  // The person's other sign-ins first: the store may not know those from before
+  // reports were on, and would call an app gone that works on a second device.
+  for (const g of liveGrantsOf(grant.userId)) if (g.familyId !== grant.familyId) addSignIn(g);
   addSignInEvent({ id: `ended:${grant.familyId}`, kind: "ended", user: grant.userId, app: appOf(grant), at: Date.now(), since: grant.createdAt, code });
   void deliverSignInEvents();
 }

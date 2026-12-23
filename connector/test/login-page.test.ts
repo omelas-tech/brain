@@ -300,6 +300,22 @@ async function main() {
     await sending;
     assert.equal(page.location, "https://client.test/back");
 
+    // An app with an address of its own (cursor://) leaves this page open: it is done, not too old.
+    page = new Page(html);
+    page.answer = { redirect: "cursor://back" };
+    await page.withPassword();
+    page.now += 45 * MIN;
+    page.timers.find((t) => t.ms >= 29 * MIN)!.fn();
+    page.document.onvisibilitychange!();
+    assert.equal(page.panels(), "ask", "a finished sign-in never turns into an error");
+    assert.equal(page.message(), "Connected. Going back to Example…");
+
+    // Google's window was open when the time ran out, and then asks for a code: too late for that.
+    page = new Page(html);
+    page.firstStep = async () => { page.now += 30 * MIN; throw page.secondStep(); };
+    await page.withPassword();
+    over(page, "This page was open too long");
+
     // The server no longer knows the page: used already, or too old.
     page = new Page(html);
     page.answer = { error: "invalid_request" };

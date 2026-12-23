@@ -637,7 +637,8 @@ function expired(title = 'This page was open too long', why = 'For your safety i
 }
 $('reload').addEventListener('click', () => window.location.reload());
 let sending = false; // the sign-in is with the server, which still takes it for a minute
-const lookAtClock = () => { if (tooOld() && !sending && $('over').hidden) expired(); };
+let done = false; // connected: an app with an address of its own (cursor://) leaves this page open
+const lookAtClock = () => { if (tooOld() && !sending && !done && $('over').hidden) expired(); };
 setTimeout(lookAtClock, LIFE_MS + 1000);
 // The clock stands still while a computer sleeps: look again when the page is seen.
 document.onvisibilitychange = () => { if (!document.hidden) lookAtClock(); };
@@ -725,7 +726,7 @@ async function finish(cred) {
     });
     data = await res.json().catch(() => ({}));
   } finally { sending = false; }
-  if (data.redirect) { say('Connected. Going back to ' + client + '…'); window.location = data.redirect; return; }
+  if (data.redirect) { done = true; say('Connected. Going back to ' + client + '…'); window.location = data.redirect; return; }
   showForm();
   if (data.error === 'invalid_request') return expired('This page has expired', 'A sign-in page works once, and for 30 minutes.');
   fail('The connection did not go through. Close this page, go back to ' + client + ' and connect Brain Memory again.');
@@ -737,6 +738,7 @@ let pending = null; // the sign-in that still owes its code
 const otp = $('otp');
 const codeBusy = (on) => { $('codebtn').disabled = on; $('codeback').disabled = on; };
 function askForCode(e) {
+  if (tooOld()) return expired();
   const resolver = getMultiFactorResolver(auth, e);
   const factor = resolver.hints.find((hint) => hint.factorId === TotpMultiFactorGenerator.FACTOR_ID);
   if (!factor) return fail('This account asks for a second step that this page cannot show.');

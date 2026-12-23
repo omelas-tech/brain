@@ -390,6 +390,12 @@ export function dropSignInEvents(ids: string[]): void {
   persistNow();
 }
 
+/** The sign-ins of this user that still work. */
+export function liveGrantsOf(userId: string, now = Date.now()): RefreshGrant[] {
+  ensureLoaded();
+  return [...grants.values()].filter((g) => g.userId === userId && !g.revoked && !g.rotatedTo && g.exp > now);
+}
+
 /** When each user last signed in, over the sign-ins that still work. Users without one are left out. */
 export function newestLiveSignIns(users: string[], now = Date.now()): Record<string, number> {
   ensureLoaded();

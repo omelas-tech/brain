@@ -4,7 +4,8 @@
 //   ③ a sign-in the provider ended is reported once, also when two renewals meet the refusal;
 //   ④ a refusal that did not end the sign-in is not reported;
 //   ⑤ a store that is down costs nothing: the report waits, survives a restart and arrives later;
-//   ⑥ only the store, with the secret, may ask who is signed in, and a sign-in that ended does not count.
+//   ⑥ only the store, with the secret, may ask who is signed in, and a sign-in that ended does not count;
+//   ⑦ what waits is bounded.
 //
 // Run: npm test   (from connector/)
 
@@ -16,7 +17,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { createApp } from "../src/server.js";
-import { createRefreshGrant, initOAuthState, pendingSignInEvents } from "../src/persist.js";
+import { addSignInEvent, createRefreshGrant, initOAuthState, pendingSignInEvents } from "../src/persist.js";
 import { deliverSignInEvents } from "../src/sign-in-events.js";
 
 const SECRET = "s".repeat(40);
@@ -141,6 +142,18 @@ async function main() {
     assert.equal(new Set(ended.map((e) => e.id)).size, 1, "one id, so the store keeps one");
     assert.deepEqual(Object.keys(ended[0]).sort(), ["app", "at", "code", "id", "kind", "since", "user"]);
     assert.deepEqual([ended[0].kind, ended[0].app, ended[0].code, ended[0].user, ended[0].since], ["ended", "claude.ai", "TOKEN_EXPIRED", "brain_ended", since]);
+    // The person has the same app on a second device, signed in before anything was reported:
+    // the store hears of that sign-in too, or it would call the app disconnected.
+    got.length = 0;
+    const old = grantOf("brain_two");
+    createRefreshGrant({
+      familyId: "fam_second", clientId: reg.client_id, userId: "brain_two", scope: "brain.read", aud: `${base}/mcp`, fbRefreshToken: "fb-secret",
+      exp: Date.now() + 60_000, createdAt: since + 5000, lastUsedAt: Date.now(),
+    });
+    await renew([old], "TOKEN_EXPIRED");
+    await later();
+    assert.deepEqual(got.flatMap((g) => g.events).map((e) => [e.id.startsWith("ended:") ? "ended" : e.id, e.kind, e.at === since + 5000]),
+      [["in:fam_second", "signed-in", true], ["ended", "ended", false]]);
     log("③ an ended sign-in is reported under one id");
 
     // ④ a fault of ours is no ending
@@ -172,7 +185,26 @@ async function main() {
     assert.equal(live.status, 200);
     assert.deepEqual(await live.json(), { newest: { brain_live: since }, waiting: 0 });
     for (const bad of [{}, { users: "brain_live" }, { users: [1] }, { users: Array(1001).fill("brain_x") }]) assert.equal((await ask(SECRET, bad)).status, 400);
+    createRefreshGrant({
+      familyId: "fam_over", clientId: reg.client_id, userId: "brain_over", scope: "brain.read", aud: `${base}/mcp`, fbRefreshToken: "fb-secret",
+      exp: Date.now() - 1000, createdAt: since, lastUsedAt: since,
+    });
+    // A report on its own is on disk at once, and the store is told that it does not have it yet.
+    storeStatus = 503;
+    addSignInEvent({ id: "in:fam_alone", kind: "signed-in", user: "brain_alone", app: "claude.ai", at: since });
+    initOAuthState(state);
+    assert.deepEqual(await (await ask(SECRET, { users: ["brain_over"] })).json(), { newest: {}, waiting: 1 }, "an expired sign-in does not count");
     log("⑥ the store can ask who is signed in; nobody else can");
+
+    // ⑦ a store that never answers does not fill the disk: the newest 5000 are kept
+    const quiet = console.error;
+    console.error = () => {};
+    fs.writeFileSync(path.join(work, "file"), "");
+    assert.equal(initOAuthState({ ...state, dir: path.join(work, "file", "no") }).persistent, false); // in memory: 5000 writes take too long here
+    console.error = quiet;
+    for (let i = 0; i <= 5000; i++) addSignInEvent({ id: `in:${i}`, kind: "signed-in", user: "brain_x", app: "", at: since });
+    assert.deepEqual([pendingSignInEvents().length, pendingSignInEvents()[0].id, pendingSignInEvents().at(-1)!.id], [5000, "in:1", "in:5000"]);
+    log("⑦ at most 5000 reports wait, the newest ones");
 
     console.log("\n✅ SIGN-IN EVENTS: reported once, never lost, off by default.");
   } finally {
