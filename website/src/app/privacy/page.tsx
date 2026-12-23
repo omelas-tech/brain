@@ -318,7 +318,8 @@ export default function PrivacyPage() {
               connected can suggest an entry. A suggestion is visible only to you. Nobody else, including
               the owner of the shared brain, can see it or learn that it exists. It becomes an entry only
               when you approve it yourself on the Team page, or as described in the next paragraph if you
-              chose that. It is deleted after 14 days if you do not approve it.
+              chose that. It is deleted after 14 days if you do not approve it. The AI tool can add whether it
+              would share the suggestion, and why. Only you see that, and it is deleted with the suggestion.
             </p>
             <p className="mt-3">
               <strong className="text-[var(--text-primary)]">Sharing without review.</strong> This is off
@@ -327,6 +328,14 @@ export default function PrivacyPage() {
               shared with every member at once, under your name and marked as not reviewed, without you
               reading them first. You can switch it off at any time and erase entries that were shared
               this way. We record when it was switched on or off, and by whom.
+            </p>
+            <p className="mt-3">
+              <strong className="text-[var(--text-primary)]">Trusted sources.</strong> The owner of a
+              shared brain can let a program of their choice add entries to it, under a name the owner
+              gives it and marked as coming from an automatic source. Nobody reads these entries first,
+              except those that read like instructions, which wait for the owner for up to 14 days. We
+              store the name of the source, a hash of its key, when it was last used, and its entries.
+              The owner can stop a source at any time and erase everything it added.
             </p>
             <p className="mt-3">
               <strong className="text-[var(--text-primary)]">Who can read an entry.</strong> Every member

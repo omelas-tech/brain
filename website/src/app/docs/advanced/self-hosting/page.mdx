@@ -159,6 +159,10 @@ Your own store offers [shared brains](/docs/advanced/shared-brains) too: short e
 
 **Sharing without review**, since 0.19.0: the owner of a shared brain can allow members to let their AI tools share at once, without reading each entry first. Each member then decides for themselves, on the same page. There is nothing to set at the server. Read [what it does and what it risks](/docs/advanced/shared-brains#sharing-without-review) first.
 
+**Trusted sources**, since 0.20.0: the owner of a shared brain can give a program a key to keep its own entries there. It works [as in Brain Cloud](/docs/advanced/shared-brains#trusted-sources), with the address of your store.
+
+**Daily limits**, since 0.20.0: `STORE_SHARED_SUGGESTIONS_PER_DAY` sets how many suggestions each person can make in 24 hours (default 10, up to 200), and `STORE_SHARED_SOURCE_WRITES_PER_DAY` how many texts each trusted source can send (default 200, up to 10,000).
+
 ## Updating
 
 - **The store by itself:** stop it, then start it with `npx -p brain-memory@latest brain-store serve`. Without `@latest`, npx can reuse the version it already downloaded.

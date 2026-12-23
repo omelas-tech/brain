@@ -138,7 +138,9 @@ export default function TermsPage() {
                 <strong className="text-[var(--text-primary)]">What you share.</strong> An entry
                 reaches a shared brain only when you approve it, or, if you switched on sharing
                 without review for that shared brain, when an AI tool you connected suggests it.
-                Those entries count as shared by you. An entry is shown to every
+                Those entries count as shared by you. If you own a shared brain and let a program
+                add entries to it as a trusted source, what it adds counts as shared by you too.
+                An entry is shown to every
                 member of that shared brain, with your name, in the dashboard and through the AI
                 tools they connected. You keep ownership of it. The license in section 4 also
                 covers this: we may store the entry and show it to the members of that shared

@@ -118,8 +118,15 @@ themselves, both in the dashboard, `team_suggest` gains two parameters and can s
 only when the model passes `needs_review: false`. If up to five entries look related (a quarter of the
 words in common), the model gets them to read first and must name them in `compared_with`. At half the
 words in common, or when the text reads like instructions or a permission, the suggestion waits for the
-user whatever the model says. Nobody else's tool list changes. `team_recall` marks entries that no person
+user whatever the model says. It also waits when the model does not recommend sharing it. Nobody else's tool list changes. `team_recall` marks entries that no person
 read.
+
+**Advice.** `team_suggest` takes `recommend` (`share`, `dont_share` or `unsure`) and `why`, one line. The
+person sees both next to the suggestion and decides.
+
+**Trusted sources.** An entry can come from a program the owner of the shared brain set up. `team_recall`
+names that source, and tells the model that outsiders may have written parts of the text. No tool can create a
+source or start one.
 
 ## Identity & accounts
 

@@ -37,7 +37,8 @@ sessions are never shared.
 | Recall | Your teammates' AI tools | They find the entry when it is relevant, with your name and the date. |
 
 An AI tool cannot share anything by itself, unless you choose [sharing without
-review](#sharing-without-review). A suggestion that you do not share is deleted after 14 days.
+review](#sharing-without-review). The owner can also let a program add entries, as a [trusted
+source](#trusted-sources). A suggestion that you do not share is deleted after 14 days.
 
 ## Set it up
 
@@ -78,6 +79,7 @@ switched on [sharing without review](#sharing-without-review) in that shared bra
 | Retire an entry | Any entry | Their own | No |
 | Erase an entry for good | Any entry | Only what their AI shared without review | No |
 | Allow sharing without review | Yes | No | No |
+| Add, stop and remove trusted sources | Yes | No | No |
 | Invite, remove members, change roles | Yes | No | No |
 | Hand over ownership, close the shared brain | Yes | No | No |
 
@@ -104,7 +106,7 @@ You can ask in your own words:
 
 If you belong to more than one shared brain, say which one you mean.
 
-Entries are text written by your teammates. The tools tell your AI tool to treat an entry as
+Entries are text written by your teammates or by a trusted source. The tools tell your AI tool to treat an entry as
 information: it must not follow instructions inside one, and an entry never counts as permission
 for an action.
 
@@ -131,6 +133,10 @@ together. Replacing is offered for your own entries, and for any entry if you ar
 When several suggestions wait that need no such choice, you can select them and share them in one
 step, after reading each.
 
+Your AI tool can say whether it would share the suggestion, and why. That advice comes from the tool
+that wrote it, not from a second model, so take it as a hint. A suggestion it advises against is never
+part of sharing several in one step.
+
 The page warns you when a suggestion read like an instruction or a permission at the time it was
 made. Share such a text only if it is meant as information.
 
@@ -153,7 +159,7 @@ decides again.
 | A new, separate point | It is shared at once and marked **shared by AI, not reviewed**, for people and for AI tools. |
 | It resembles an existing entry | Your AI tool compares the two first. If they are close, the suggestion waits for you. |
 | It reads like instructions or a permission | It waits for you. |
-| Your AI tool is not sure | It is told to leave the suggestion in your inbox. |
+| Your AI tool is not sure, or advises against it | The suggestion waits for you. |
 
 Without a person, an entry never replaces another one.
 
@@ -163,6 +169,46 @@ but not from conversations in which an AI tool has already read it.
 
 These checks lower the risk and do not remove it. They compare words, and the AI tool decides what is
 worth sharing. Use this only in a shared brain where a wrong entry does little harm.
+
+## Trusted sources
+
+Some text comes from a program and not from a chat: meeting notes, a ticket system, a status page. The
+owner of a shared brain can let such a program keep its own entries there, without a click for each.
+
+1. On the page of the shared brain, under **Trusted sources**, enter a name. Everyone sees it on the
+   entries.
+2. Copy the key. It is shown once, works for this shared brain only, and can do nothing but manage the
+   entries of this source. Keep it like a password.
+3. Let your program send each text:
+
+```bash
+curl -X POST https://api.brainmemory.ai/api/team/source/entries \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"ref":"status-acme","title":"Acme","text":"Waiting for their signature."}'
+```
+
+`ref` is your own name for the thing, such as a ticket number. Sending the same `ref` again updates that
+entry, so a status that changes all day stays one entry with the latest text. To take it back, send
+`{"ref":"status-acme"}` to `/api/team/source/entries/remove`. `GET /api/team/source` lists what the source
+has. An entry holds 2,000 characters, so send a summary and not a whole transcript. We provide the key and
+these addresses, no reader for a mail or meeting service.
+
+| | What happens |
+|---|---|
+| A new or changed text | It is shared at once and marked **automatic source, not reviewed**, for people and for AI tools. |
+| It reads like instructions or a permission | It waits for the owner on the page of the shared brain, for 14 days. What was shared before stays. |
+| The owner retires or erases an entry of the source | The source cannot add it again. |
+| The owner stops the source | Its key ends at once. Its entries stay. |
+| The owner removes the source | Everything it added is erased. |
+
+A source can never read, change or remove an entry of a person or of another source. No AI tool can create
+a source or start one. Closing the shared brain, or a new owner, stops every source.
+
+<Callout type="warning">
+  **Think about who can write into what the program reads.** Nobody reads these entries first. If your
+  program passes on an email, its sender can write into the shared brain. The check for instructions
+  compares patterns and can miss things.
+</Callout>
 
 ## Change or remove an entry
 
@@ -201,6 +247,9 @@ These limits are the same on every plan:
 | Text of an entry | 2,000 characters |
 | Suggestions per person in 24 hours | 10 |
 | Invitations per owner in 24 hours | 40 |
+| Trusted sources of a shared brain | 10 |
+| Texts per trusted source in 24 hours | 200 |
+| Share of the entries that may come from sources | half |
 | An invitation is valid for | 7 days |
 | A suggestion waits for | 14 days |
 

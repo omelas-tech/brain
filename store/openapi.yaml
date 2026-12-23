@@ -304,6 +304,8 @@ paths:
                 warnings: { type: array, items: { type: string, enum: [instructions, permission] } }
                 similar_to: { type: array, maxItems: 3, items: { type: string, format: uuid } }
                 auto_share: { type: boolean, description: "Ask to share it without review (SHARED-BRAINS.md §5.5)." }
+                advice: { type: string, examples: [share, dont_share, unsure], description: What the AI tool thinks of it. An unknown value is not an error. }
+                advice_reason: { type: string, description: Why, in one line. Cut to 300 characters. }
       responses:
         "200":
           description: Nothing new was stored (`already_suggested` or `already_shared`).
@@ -556,6 +558,179 @@ paths:
               schema: { type: object, required: [erased], properties: { erased: { type: integer } } }
         default: { $ref: "#/components/responses/TeamRefusal" }
 
+  /api/team/brains/{id}/sources:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+    get:
+      tags: [shared-brains-person]
+      summary: Trusted sources of this brain, and their texts that wait (owner; SHARED-BRAINS.md §5.6)
+      responses:
+        "200":
+          description: The sources, never their keys.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamSourceList" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+    post:
+      tags: [shared-brains-person]
+      summary: Add a trusted source (owner)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [name], properties: { name: { type: string, minLength: 1, maxLength: 60 } } }
+      responses:
+        "201":
+          description: Its key, shown this once.
+          content:
+            application/json:
+              schema: { type: object, required: [id, key], properties: { id: { type: string, format: uuid }, key: { type: string } } }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/brains/{id}/sources/{source}:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+      - $ref: "#/components/parameters/SourceId"
+    delete:
+      tags: [shared-brains-person]
+      summary: Remove a source and erase everything it added (owner)
+      responses:
+        "200":
+          description: How many entries were erased.
+          content:
+            application/json:
+              schema: { type: object, required: [erased], properties: { erased: { type: integer } } }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/brains/{id}/sources/{source}/key:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+      - $ref: "#/components/parameters/SourceId"
+    post:
+      tags: [shared-brains-person]
+      summary: Make a new key; the old one stops at once (owner)
+      responses:
+        "200":
+          description: The new key, shown this once.
+          content:
+            application/json:
+              schema: { type: object, required: [key], properties: { key: { type: string } } }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+    delete:
+      tags: [shared-brains-person]
+      summary: Stop a source; its entries stay (owner)
+      responses:
+        "200": { $ref: "#/components/responses/TeamOk" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/brains/{id}/sources/waiting/{item}/share:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+      - $ref: "#/components/parameters/WaitingId"
+    post:
+      tags: [shared-brains-person]
+      summary: Share a source's text that waits (owner)
+      responses:
+        "200":
+          description: The entry it became.
+          content:
+            application/json:
+              schema: { type: object, required: [entry_id], properties: { entry_id: { type: string, format: uuid } } }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/brains/{id}/sources/waiting/{item}:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+      - $ref: "#/components/parameters/WaitingId"
+    delete:
+      tags: [shared-brains-person]
+      summary: Discard a source's text that waits (owner)
+      responses:
+        "200": { $ref: "#/components/responses/TeamOk" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/source:
+    get:
+      tags: [shared-brains-source]
+      summary: What the calling source has. Only its own key opens this.
+      security: [{ sourceKey: [] }]
+      responses:
+        "200":
+          description: Its limits and its entries, without text.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name, brain_name, limits, written_today, entries]
+                properties:
+                  name: { type: string }
+                  brain_name: { type: string }
+                  limits: { $ref: "#/components/schemas/TeamSourceLimits" }
+                  written_today: { type: integer }
+                  entries:
+                    type: array
+                    items:
+                      type: object
+                      required: [ref, entry_id, state, updated_at]
+                      properties:
+                        ref: { type: string }
+                        entry_id: { type: string, format: uuid }
+                        state: { type: string, enum: [current, retired] }
+                        updated_at: { type: string, format: date-time }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/source/entries:
+    post:
+      tags: [shared-brains-source]
+      summary: Add the entry under `ref`, or update it
+      security: [{ sourceKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ref, title, text]
+              properties:
+                ref: { type: string, minLength: 1, maxLength: 200, description: The source's own name for the thing. }
+                title: { type: string, maxLength: 200 }
+                text: { type: string, maxLength: 2000 }
+      responses:
+        "200":
+          description: "`updated`, `unchanged` or `discarded`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamSourceResult" }
+        "201":
+          description: "`added`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamSourceResult" }
+        "202":
+          description: "`waiting`: the owner looks at it first."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeamSourceResult" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
+  /api/team/source/entries/remove:
+    post:
+      tags: [shared-brains-source]
+      summary: Erase the entry under `ref`
+      security: [{ sourceKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [ref], properties: { ref: { type: string } } }
+      responses:
+        "200":
+          description: Whether there was one.
+          content:
+            application/json:
+              schema: { type: object, required: [removed], properties: { removed: { type: boolean } } }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
   /api/team/brains/{id}/invites:
     parameters:
       - $ref: "#/components/parameters/BrainId"
@@ -703,6 +878,10 @@ components:
     bearer:
       type: http
       scheme: bearer
+    sourceKey:
+      type: http
+      scheme: bearer
+      description: The key of one trusted source (SHARED-BRAINS.md §5.6).
 
   parameters:
     BrainId:
@@ -717,6 +896,17 @@ components:
       schema: { type: string, format: uuid }
     EntryId:
       name: entry
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+    SourceId:
+      name: source
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    WaitingId:
+      name: item
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -799,6 +989,7 @@ components:
               auto_share: { type: string, enum: ["off", allowed, "on"], description: "Sharing without review, for this caller. Absent when the store does not offer it." }
               members: { type: integer }
               delete_after: { type: string, format: date-time, description: Only when closed or without an owner. }
+              sources_waiting: { type: integer, description: Texts of trusted sources that wait for the caller. Only for the owner, and never on the agent route. }
             additionalProperties: true
         pending_suggestions: { type: integer, description: The caller's own. }
         can_create: { type: boolean, description: Always false on the agent route. }
@@ -824,6 +1015,7 @@ components:
               shared_at: { type: string, format: date-time }
               conflicts_with: { type: array, items: { type: string, format: uuid } }
               auto_shared: { type: boolean, description: No person read it before it was shared. Absent otherwise. }
+              source: { type: string, description: The trusted source it came from. Absent for an entry of a person. }
             additionalProperties: true
       additionalProperties: true
     TeamSuggestionResult:
@@ -833,7 +1025,56 @@ components:
         id: { type: string, format: uuid }
         status: { type: string, enum: [pending, shared, already_suggested, already_shared] }
         entry_id: { type: string, format: uuid, description: With `shared`. }
-        held: { type: string, enum: ["off", unchecked, warnings, similar, full], description: Why it waits although `auto_share` was asked for. }
+        held: { type: string, enum: ["off", unchecked, warnings, similar, advice, full], description: Why it waits although `auto_share` was asked for. }
+    TeamSourceLimits:
+      type: object
+      required: [sources, writes_per_day, entries, waiting]
+      properties:
+        sources: { type: integer }
+        writes_per_day: { type: integer }
+        entries: { type: integer }
+        waiting: { type: integer }
+    TeamSourceList:
+      type: object
+      required: [sources, waiting, limits]
+      properties:
+        sources:
+          type: array
+          items:
+            type: object
+            required: [id, name, running, created_at, entries]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              running: { type: boolean }
+              created_at: { type: string, format: date-time }
+              last_seen_at: { type: string, format: date-time }
+              entries: { type: integer }
+            additionalProperties: true
+        waiting:
+          type: array
+          items:
+            type: object
+            required: [id, source_id, source, title, text, warnings, created_at, expires_at]
+            properties:
+              id: { type: string, format: uuid, description: Stands for exactly this text. }
+              source_id: { type: string, format: uuid }
+              source: { type: string }
+              title: { type: string }
+              text: { type: string }
+              warnings: { type: array, items: { type: string } }
+              entry_id: { type: string, format: uuid, description: The current entry it would change. }
+              created_at: { type: string, format: date-time }
+              expires_at: { type: string, format: date-time }
+            additionalProperties: true
+        limits: { $ref: "#/components/schemas/TeamSourceLimits" }
+    TeamSourceResult:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [added, updated, unchanged, waiting, discarded] }
+        entry_id: { type: string, format: uuid }
+        warnings: { type: array, items: { type: string } }
     TeamRefusal:
       type: object
       required: [error, code]

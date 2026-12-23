@@ -472,7 +472,8 @@ source's routes: `401` `source_key`.
 | `GET /api/team/source` | What this source has: `{ "name", "brain_name", "limits", "written_today", "entries": [ { "ref", "entry_id", "state", "updated_at" } ] }`. No text |
 
 `ref` is the source's own name for a thing: a file path, a ticket number. 1 to
-200 characters, without control or invisible characters: `400` `invalid_ref`. The
+200 characters, without control or invisible characters, or U+FFFD, which broken text turns into:
+`400` `invalid_ref`. The
 answer to the first route is one of:
 
 | Status | Body | Meaning |

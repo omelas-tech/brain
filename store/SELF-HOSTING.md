@@ -245,6 +245,44 @@ already read stays in that chat.
 There is nothing to set at the server. The store and the connector must both be
 0.19.0 or newer: with an older connector, every suggestion waits as before.
 
+**Your AI tool's advice** (since 0.20.0). With each suggestion the AI tool can say
+whether it would share it, and why. The page shows that next to the text. It
+comes from the tool that wrote the suggestion, not from a second model, and you
+decide.
+
+**Trusted sources** (since 0.20.0). The owner of a shared brain can let a program
+keep its own entries there, for example your meeting notes or a status page. On
+the page of the shared brain, under **Trusted sources**, give it a name and copy
+its key. The program then sends one request per text:
+
+```bash
+curl -X POST https://store.example.com/api/team/source/entries \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"ref":"status-acme","title":"Acme","text":"Waiting for their signature."}'
+```
+
+- `ref` is your own name for the thing. The same `ref` again updates that entry,
+  so a status that changes every half hour stays one entry.
+- To take one back, send `{"ref":"status-acme"}` to `/api/team/source/entries/remove`.
+  `GET /api/team/source` lists what the source has.
+- An entry holds 2,000 characters, so send a summary and not a whole transcript.
+- A source reaches only its own entries. The owner can stop it at once, or remove
+  it together with everything it added.
+- **What it reads may come from outsiders.** Nobody reads these entries first, and
+  the sender of an email can write what your mail program passes on. Text that
+  reads like instructions or a permission waits for the owner, but that check
+  compares patterns and can miss things. Entries are marked with the name of the
+  source, for people and for AI tools.
+
+We provide the key and these routes, no reader for a mail or meeting service.
+
+**Daily limits.** Set these at the store if the defaults do not fit:
+
+| Variable | Default | |
+|---|---|---|
+| `STORE_SHARED_SUGGESTIONS_PER_DAY` | 10 | Suggestions per person in 24 hours, 1 to 200 |
+| `STORE_SHARED_SOURCE_WRITES_PER_DAY` | 200 | Texts per trusted source in 24 hours, 1 to 10,000. Unchanged texts do not count |
+
 ## Updating
 
 - **The store by itself:** stop it, then start it with

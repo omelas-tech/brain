@@ -15,13 +15,14 @@ configured, because approval needs a sign-in the store can date (contract §2).
 It also needs `STORE_PUBLIC_URL`, the address people open in a browser, to
 build the sign-in redirect.
 
-## 2. Three kinds of bearer token
+## 2. Four kinds of bearer token
 
 | Token | What it is | Agent routes (§4) | Person routes (§5) |
 |---|---|---|---|
 | `bst_…` | A static token from `brain-store user add` or `rotate` | `403 person_only` | `403 person_only` |
 | An ID token | What the connector forwards after an OIDC sign-in | yes | `403 person_only` |
 | `bsp_…` | A page session, issued by the store after a sign-in on its Team page | yes | yes, for 12 hours after the sign-in |
+| `bss_…` | The key of a trusted source, shown to the owner once (contract §5.6) | no | no: only the three routes of a source |
 
 The contract allows a store to accept on the person routes only what its own
 page was issued. This store does that. An ID token held by a connector cannot
@@ -93,8 +94,10 @@ with an issuer that belongs to one organisation.
 ```
 <data>/team/
   brains/<brain id>/
-    brain.json      name, state, members, open invitations (token hashes), offer of ownership
-    entries.bin     every entry with its text, and which entries disagree
+    brain.json      name, state, members, open invitations (token hashes), offer of ownership,
+                    trusted sources (key hashes), how many texts wait and until when
+    entries.bin     every entry with its text, and which entries disagree; texts of
+                    sources that wait for the owner; refs a person closed, as hashes
     activity.log    who did what to which entry, one JSON line each, never text
   people/<user id>.bin   that person's switch, and their own suggestions
   sessions.json     page sessions, as hashes
@@ -132,6 +135,19 @@ record says `auto_shared` where a person's share says `shared`.
 The owner's yes is a field of `brain.json`, a member's yes a field of their
 membership there. Ending it removes all of them in one write.
 
+**Trusted sources** (contract §5.6, `lib/team-sources.js`). A source's request
+answers before a person's sign-in is looked at, so its key means nothing on any
+other route. A text writes the entry first and the count of the day after it: a
+stop in between can let one text go uncounted, never lose or double one. Removing
+a source ends its key first and erases its entries after that, so a stop in
+between leaves no way in, and the owner presses Remove again. When a source was
+last seen is written at most every 5 minutes, so one that only looks does not
+write a file each time.
+
+The instruction and permission checks are a copy of the client's patterns in
+`lib/instructions.js`, because the store ships without the client. A test holds
+both to the same list of texts.
+
 ## 7. Removing an account
 
 `brain-store user remove` leaves a marker and touches no team file. The running
@@ -153,7 +169,12 @@ entries they shared with a team: the owner erases those, one by one.
 
 Those of the contract: 20 members (open invitations count), 1,000 current
 entries, 5 shared brains per owner, 10 suggestions per person in 24 hours, 14
-days for a suggestion, 7 for an invitation, 30 for a closed brain. Team data
+days for a suggestion, 7 for an invitation, 30 for a closed brain, 10 trusted
+sources with 200 texts each in 24 hours. The operator can change two of them:
+`STORE_SHARED_SUGGESTIONS_PER_DAY` (1 to 200) and
+`STORE_SHARED_SOURCE_WRITES_PER_DAY` (1 to 10,000). The store does not start with
+a value it cannot read. A shared brain is one file that is written whole at each
+change, which is why the second one has a ceiling. Team data
 does not count against `STORE_MAX_USER_MB`.
 
 ## 9. Not built
@@ -161,4 +182,6 @@ does not count against `STORE_MAX_USER_MB`.
 - Sending email. The owner passes the invitation link on.
 - Mapping an identity provider's groups to shared brains (contract §9).
 - A fallback for providers that cannot return `auth_time`.
+- Connectors that read mail or meetings for a source. The key and three routes are
+  what a program needs.
 - Restricting who may create a shared brain: everyone who can sign in can.
