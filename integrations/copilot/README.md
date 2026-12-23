@@ -15,9 +15,9 @@ npm install -g brain-memory
 
 ### 1. Copilot CLI plugin — recommended
 
-Install from the brain marketplace (this repo ships a
-`.github/plugin/marketplace.json`) — the full ambient loop, skills plus
-lifecycle hooks:
+Brain isn't in Copilot's built-in `awesome-copilot` marketplace, so add the
+brain marketplace first (this repo ships a `.github/plugin/marketplace.json`).
+The plugin gives you the full ambient loop, skills plus lifecycle hooks:
 
 ```bash
 copilot plugin marketplace add omelas-tech/brain
@@ -103,7 +103,7 @@ different things, so they work side by side:
 |---|---|---|
 | What it holds | Facts about a repository that Copilot notices while it works, and your preferences | Decisions, preferences, lessons and facts you chose to keep, from every project |
 | Who reads it | Copilot's own surfaces (CLI, VS Code, code review, cloud agent and others) | Copilot and your other tools: Claude Code, Codex, ChatGPT, Grok Build, OpenClaw and more |
-| How it is written | By Copilot, on its own | When you ask, or when you agree to an offer |
+| How it is written | By Copilot as it works, when you ask it to remember something, or from a file you import with Copilot CLI | When you ask, or when you agree to an offer |
 | How long it lasts | Expires after a period without use (90 days by default) | Fades in ranking over time. Maintenance, which you start, archives weak memories; archived ones can be restored |
 | Where it lives | In GitHub | Markdown files in `~/.brain` that you can read and edit; optional sync |
 
