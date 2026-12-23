@@ -703,6 +703,11 @@ describe('shared brains: sharing without review', () => {
     await on(); ok(await allow(false)); assert.equal(await mode('b'), 'off'); await nothing('the owner switched it off');
     ok(await allow(true)); assert.equal(await mode('b'), 'allowed'); await nothing('the owner allowed it again: a new yes is needed');
     await on(); ok(await who.a.page.json('PUT', at(`/members/${await idOf('b')}`), { role: 'reader' })); await nothing('a reader');
+    // Even if a reader's yes were still on disk, it would not count.
+    const kept = team().brains.get(brain).members.find((m) => m.role === 'reader');
+    kept.auto_share = true;
+    assert.equal(await mode('b'), 'allowed');
+    delete kept.auto_share;
     ok(await who.a.page.json('PUT', at(`/members/${await idOf('b')}`), { role: 'contributor' }));
     assert.equal(await mode('b'), 'allowed'); await nothing('a contributor again');
     await on(); ok(await who.b.page.json('POST', at('/leave'))); await join('b', 'contributor');

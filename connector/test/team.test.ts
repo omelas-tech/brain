@@ -477,6 +477,15 @@ try {
     assert.equal(posts().length, 0);
     assert.equal((await tool(p, "team_suggest", { ...near, compared_with: ids })).data.status, "shared");
     assert.deepEqual([posts()[0].body.auto_share, posts()[0].body.similar_to], [true, []]);
+    // Two are close: naming one of them is not enough.
+    const both = { title: "Worker outage", text: "The billing worker was down on Sunday; support told each customer by mail before the bank opened again.", needs_review: false };
+    serve(direct(), { [STUDIO]: { version: "two", entries: [studio.entries[0], entry("e5", "Customer mail", "Support answers each customer mail within a day, also on Sunday, except in holidays and strikes.")] } }, shared);
+    p = person();
+    const pair = (await tool(p, "team_suggest", both)).data.similar.map((e: any) => e.id).sort();
+    assert.deepEqual(pair, ["e1", "e5"]);
+    for (const one of pair) assert.equal((await tool(p, "team_suggest", { ...both, compared_with: [one] })).data.status, "compare_first", one);
+    assert.equal(posts().length, 0);
+    assert.equal((await tool(p, "team_suggest", { ...both, compared_with: pair })).data.status, "shared");
     // The other answer: a person looks, and sees the same entries.
     serve(direct(), { [STUDIO]: studio });
     await tool(p, "team_suggest", { ...near, needs_review: true, compared_with: ids });
