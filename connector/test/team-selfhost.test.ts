@@ -13,6 +13,8 @@
 //   ⑥ a removed member's tools get nothing more
 //   ⑦ sharing without review: on by the page only, marked, held on a
 //     contradiction, and erased for everyone's tools
+//   ⑧ the tool's advice reaches the person's inbox, and an entry of a trusted
+//     source reaches a teammate's tools with where it came from
 //
 // Run: npm test   (from connector/)
 
@@ -149,6 +151,24 @@ try {
   assert.deepEqual(fine(await mina.page.json("POST", `/api/team/brains/${brainId}/auto-shared/erase`, { since: "2020-01-01T00:00:00Z" })), { erased: 1 });
   assert.ok(!(await tool(leo.tools, "team_recall", { query: "meeting rooms" })).text.includes("calendar"));
   ok("⑦ without review: shared at once and marked, a contradiction still waits, and erasing reaches a teammate's tools");
+
+  // ⑧ advice for the person, and a source the owner added on the page
+  const advised = await tool(mina.tools, "team_suggest", { title: "Lamp", text: "The lamp in the hall is broken.", needs_review: false, recommend: "dont_share", why: "Nobody has to know." });
+  assert.match(advised.text, /you did not advise sharing it/);
+  const waiting = fine(await mina.page.json("GET", "/api/team/inbox")).suggestions.find((x: any) => x.title === "Lamp");
+  assert.deepEqual([waiting.advice, waiting.advice_reason], ["dont_share", "Nobody has to know."]);
+  assert.equal((await mina.agent.json("POST", `/api/team/brains/${brainId}/sources`, { name: "Status page" })).data.code, "person_only");
+  const { key } = fine(await mina.page.json("POST", `/api/team/brains/${brainId}/sources`, { name: "Status page" }));
+  const status2 = storeClient(s.url, key);
+  fine(await status2.json("POST", "/api/team/source/entries", { ref: "acme", title: "Acme", text: "Waiting for a signature." }));
+  fine(await status2.json("POST", "/api/team/source/entries", { ref: "acme", title: "Acme", text: "Signed on Monday." }));
+  const acme = (await tool(leo.tools, "team_recall", { query: "Acme" })).text;
+  assert.match(acme, /from Status page, an automatic source, not reviewed by a person/);
+  assert.ok(acme.includes("> Signed on Monday.") && !acme.includes("Waiting for"), acme);
+  fine(await status2.json("POST", "/api/team/source/entries/remove", { ref: "acme" }));
+  assert.ok(!(await tool(leo.tools, "team_recall", { query: "Acme" })).text.includes("Signed"));
+  assert.ok((await raw(connection("source", key), "tools/list", {})).result.tools.every((t: any) => !t.name.startsWith("team_")), "a source's key opens no team tool");
+  ok("⑧ advice reaches the inbox; a source's latest text reaches a teammate's tools, marked, until it is removed");
 
   // ⑥ membership ends → nothing more, not even from the copy the connector held
   const leoId = fine(await mina.page.json("GET", `/api/team/brains/${brainId}`)).people.find((p: any) => p.name === "Leo").user_id;

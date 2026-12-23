@@ -7,10 +7,11 @@
  * into a page session, and the Team page itself (`/team`). Everything here is
  * reached only when the operator switched shared brains on.
  *
- * Three bearer tokens arrive here (SHARED-BRAINS-DESIGN.md §2):
+ * Four bearer tokens arrive here (SHARED-BRAINS-DESIGN.md §2):
  *   bst_…        a static token: refused everywhere, `person_only`
  *   an ID token  what a connector forwards: the agent routes only
  *   bsp_…        a page session from the sign-in below: everything, for 12 hours
+ *   bss_…        the key of a trusted source: its own three routes, nothing else
  */
 
 const crypto = require('crypto');
@@ -338,6 +339,7 @@ function createTeamHttp(ctx) {
       const result = team.suggest(c.userId, {
         brain_id: uuid(b.brain_id), title: text(b.title), text: text(b.text),
         warnings: b.warnings, similar_to: b.similar_to == null ? null : similar.map(uuid), auto_share: b.auto_share,
+        advice: b.advice, advice_reason: b.advice_reason,
       });
       return { status: ['pending', 'shared'].includes(result.status) ? 201 : 200, data: result };
     }],
@@ -364,6 +366,13 @@ function createTeamHttp(ctx) {
     ['PUT', `/brains/${U}/auto-share`, 'person', (c, [id], b) => (team.allowAutoShare(c.userId, id, b.allowed), ok)],
     ['PUT', `/brains/${U}/auto-share/mine`, 'person', (c, [id], b) => (team.setAutoShare(c.userId, id, b.on), ok)],
     ['POST', `/brains/${U}/auto-shared/erase`, 'person', (c, [id], b) => ({ erased: team.eraseAutoShared(c.userId, id, b.since) })],
+    ['GET', `/brains/${U}/sources`, 'person', (c, [id]) => team.sources.list(c.userId, id)],
+    ['POST', `/brains/${U}/sources`, 'person', (c, [id], b) => ({ status: 201, data: team.sources.create(c.userId, id, text(b.name)) })],
+    ['DELETE', `/brains/${U}/sources/${U}`, 'person', (c, [id, src]) => ({ erased: team.sources.remove(c.userId, id, src.toLowerCase()) })],
+    ['POST', `/brains/${U}/sources/${U}/key`, 'person', (c, [id, src]) => ({ key: team.sources.newKey(c.userId, id, src.toLowerCase()) })],
+    ['DELETE', `/brains/${U}/sources/${U}/key`, 'person', (c, [id, src]) => (team.sources.stop(c.userId, id, src.toLowerCase()), ok)],
+    ['POST', `/brains/${U}/sources/waiting/${U}/share`, 'person', (c, [id, item]) => ({ entry_id: team.sources.approve(c.userId, id, item.toLowerCase()) })],
+    ['DELETE', `/brains/${U}/sources/waiting/${U}`, 'person', (c, [id, item]) => (team.sources.discard(c.userId, id, item.toLowerCase()), ok)],
     ['POST', `/brains/${U}/invites`, 'person', (c, [id], b) => ({
       status: 201, data: { token: team.invite(c.userId, id, { email: text(b.email), role: text(b.role) }) },
     })],
@@ -380,8 +389,43 @@ function createTeamHttp(ctx) {
     ['POST', `/brains/${U}/transfer/accept`, 'person', (c, [id]) => (team.takeOwnership(c.userId, id), ok)],
   ].map(([method, pattern, who, run]) => ({ method, re: new RegExp(`^${pattern}$`), who, run }));
 
+  // §5.6: what a trusted source may do. Only its key opens these, and they are the
+  // only ones it opens: elsewhere it is a token this store never issued.
+  const ADDED = { added: 201, waiting: 202 };
+  const sourceRoutes = {
+    '/source': ['GET', (from) => team.sources.status(from)],
+    '/source/entries': ['POST', (from, b) => {
+      const data = team.sources.put(from, { ref: b.ref, title: text(b.title), text: text(b.text) });
+      return { status: ADDED[data.status] || 200, data };
+    }],
+    '/source/entries/remove': ['POST', (from, b) => ({ removed: team.sources.take(from, { ref: b.ref }) })],
+  };
+
+  async function sourceApi(req, res, [method, run]) {
+    const key = ctx.bearer(req);
+    if (!team.sources.find(key)) {
+      try {
+        ctx.unauthorized(req); // counts the attempt
+      } catch (err) {
+        if (err.status !== 401) throw err;
+        throw refuse(401, 'source_key', 'this needs the key of a source that is running');
+      }
+    }
+    if (req.method !== method) throw refuse(405, 'invalid_request', 'method not allowed');
+    const input = method === 'POST' ? await body(req) : {};
+    team.sweep();
+    // Looked up again: the owner may have stopped it while the body arrived.
+    const from = team.sources.find(key);
+    if (!from) throw refuse(401, 'source_key', 'this needs the key of a source that is running');
+    req.storeUserId = 'source:' + from.source.id; // for the request log only
+    ctx.countRequest(req.storeUserId);
+    const result = run(from, input);
+    return result.data ? send(res, result.status, result.data) : send(res, 200, result);
+  }
+
   async function api(req, res, url) {
     const rest = url.pathname.slice('/api/team'.length).replace(/\/$/, '');
+    if (Object.prototype.hasOwnProperty.call(sourceRoutes, rest)) return sourceApi(req, res, sourceRoutes[rest]);
     const who = await caller(req);
     const matching = routes.filter((r) => r.re.test(rest));
     const route = matching.find((r) => r.method === req.method);

@@ -47,6 +47,12 @@ Environment (flags win over environment):
                          OpenID Connect settings above and STORE_PUBLIC_URL.
   STORE_PUBLIC_URL       Where people open this store in a browser, e.g.
                          https://brain.example.com. Its Team page is at /team.
+  STORE_SHARED_SUGGESTIONS_PER_DAY
+                         Suggestions one person's AI tools may make in 24 hours,
+                         1 to 200 (default: 10)
+  STORE_SHARED_SOURCE_WRITES_PER_DAY
+                         Texts one trusted source may send to a shared brain in
+                         24 hours, 1 to 10000 (default: 200)
   STORE_OIDC_CLIENT_SECRET
                          Only if the issuer requires one for the sign-in on the Team page.
   STORE_OIDC_EMAIL_TRUSTED
@@ -80,6 +86,16 @@ function dataDir(args) {
   );
 }
 
+/** A whole number from the environment, or undefined when it is not set. A wrong one stops the start. */
+function wholeNumber(name, most) {
+  const value = (process.env[name] || '').trim();
+  if (!value) return undefined;
+  if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > most) {
+    throw new Error(`${name} must be a whole number from 1 to ${most}`);
+  }
+  return Number(value);
+}
+
 async function serve(args) {
   const dir = dataDir(args);
   const port = Number(flag(args, '--port') || process.env.STORE_PORT || 8787);
@@ -106,12 +122,18 @@ async function serve(args) {
     throw new Error('STORE_SHARED_BRAINS needs STORE_PUBLIC_URL, the address people open this store at, e.g. https://brain.example.com');
   }
 
+  const teamLimits = {
+    suggestionsPerDay: wholeNumber('STORE_SHARED_SUGGESTIONS_PER_DAY', 200),
+    sourceWritesPerDay: wholeNumber('STORE_SHARED_SOURCE_WRITES_PER_DAY', 10000),
+  };
+
   const store = createStore({
     dataDir: dir,
     encryptionKey,
     oidc,
     sharedBrains,
     publicUrl: process.env.STORE_PUBLIC_URL,
+    teamLimits,
     maxUploadBytes: Number(process.env.STORE_MAX_UPLOAD_MB || 50) * 1024 * 1024,
     maxUserBytes: Number(process.env.STORE_MAX_USER_MB || 0) * 1024 * 1024,
     trustProxy: process.env.STORE_TRUST_PROXY === '1',
@@ -128,6 +150,7 @@ async function serve(args) {
   if (store.team) {
     const publicUrl = process.env.STORE_PUBLIC_URL.replace(/\/+$/, '');
     console.error(`  shared brains: on. Team page: ${publicUrl}/team`);
+    console.error(`  in 24 hours: ${store.team.limits.suggestionsPerDay} suggestions per person, ${store.team.limits.sourceWritesPerDay} texts per trusted source`);
     console.error(`  register this redirect URI with your identity provider: ${publicUrl}/team/callback`);
     // Expiry dates pass whether or not anyone is using the store.
     setInterval(() => {

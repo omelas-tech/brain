@@ -28,6 +28,8 @@ true. A **shared brain** is a different thing:
 - An entry starts as a **suggestion**. An AI tool may create a suggestion. Only
   its author can see it, and only that person can turn it into an entry, unless
   they switched on sharing without review for that brain (§5.5).
+- Where a store offers it, the owner can also let a program of their own, a
+  **trusted source**, keep entries in the brain (§5.6).
 
 The store keeps entries and suggestions as individual records. A shared brain
 is never an archive:
@@ -42,17 +44,20 @@ There is no ranking, decay or reinforcement on the store. A client searches the
 entries it is given. One member's searches MUST NOT change what another member
 receives.
 
-## 2. Two kinds of caller
+## 2. Kinds of caller
 
 The design rests on one rule: **an AI tool can suggest, and only a person can
-share.** There is one exception, and only a person can make it: with *sharing
-without review* (§5.5), an owner and a member decide together that this member's
-suggestions need no reading first. The store therefore has to tell the two apart.
+share.** There are two exceptions, and only a person can make either: with
+*sharing without review* (§5.5), an owner and a member decide together that this
+member's suggestions need no reading first, and with a *trusted source* (§5.6),
+the owner gives one program a key that adds entries to one shared brain. The
+store therefore has to tell the callers apart.
 
 | Caller | May call | Credential |
 |---|---|---|
 | **Agent** (an MCP connector acting for a signed-in person) | §4 | Any bearer token the store accepts that is not excluded below |
 | **Person** (a web page the person opened and signed in to) | §4 and §5 | A token from an interactive sign-in no older than 12 hours |
+| **Source** (a program the owner runs) | the source routes of §5.6, nothing else | The key the owner was given for it |
 
 Rules for the person routes (§5):
 
@@ -125,11 +130,17 @@ them, because a person can edit the text on the page.
 | Members of one shared brain | 20 | `409` `members_full` |
 | Current entries in one shared brain | 1,000 | `409` `entries_full` |
 | Shared brains one person owns | 5 | `409` `brains_full` |
-| Suggestions one person creates in 24 hours | 10 | `429` `daily_limit` |
+| Suggestions one person creates in 24 hours | 10, or what the operator chose | `429` `daily_limit` |
 | Life of an undecided suggestion | 14 days | it disappears |
 | Life of an invitation | 7 days | `404` `invite_invalid` |
+| Trusted sources of one shared brain (§5.6) | 10 | `409` `sources_full` |
+| Texts one source sends in 24 hours | 200, or what the operator chose | `429` `daily_limit` |
+| Current entries that came from sources | half of the brain's limit | `409` `entries_full` |
+| Texts of one source that wait for the owner | 20 | `409` `waiting_full` |
+| Life of a source's text that waits for the owner | 14 days | it disappears |
 
-A store MAY set lower limits. The codes stay the same. An open invitation
+A store MAY set lower limits, and MAY let its operator choose the two daily ones,
+also higher. The codes stay the same. An open invitation
 counts as a member, and a closed brain counts as owned until it is deleted.
 
 ## 4. Agent routes
@@ -227,6 +238,18 @@ found to be close.
 suggested or shared the same text in that brain, `200` with
 `{ "status": "already_suggested" }` or `{ "status": "already_shared" }`.
 
+A client MAY add what the AI tool thinks of its own suggestion: `advice`, one of
+`share`, `dont_share` and `unsure`, and `advice_reason`, one line of up to 300
+characters. It is help for the person who decides (§5.2) and decides nothing.
+
+- A store that does not know the fields ignores them. One that does ignores an
+  `advice` it does not know, and MUST NOT refuse a suggestion because of either.
+- It cleans the reason like a title and cuts it to 300 characters. It leaves out
+  a reason that matches a credential pattern.
+- Both are kept with the suggestion, under the same rules: only its author sees
+  them, and they are deleted with it. They never become part of an entry or of
+  the activity record, and they are dropped when the person edits the text.
+
 Refusals: `403` `team_off`; `403` `reader` for a reader; `409` `read_only` for
 a brain that is closed or has no owner; `429` `daily_limit`; the text rules.
 
@@ -245,7 +268,8 @@ All of these need the person credential of §2.
 `GET /api/team` returns the object of §4.1, for the page's menu. It is the one
 route here that works without a recent sign-in, so the page can show the
 "sign in again" prompt. `can_create` says whether the caller may create a
-shared brain.
+shared brain. With §5.6, a brain the caller owns carries `sources_waiting`, the
+number of texts that wait for them there, when there are any.
 
 `PUT /api/team/settings` with `{ "enabled": true, "suggest_mode": "ask" }`.
 `suggest_mode` is `ask` (the AI tool suggests only when the person asks) or
@@ -268,6 +292,8 @@ suggestions:
   "readers": ["Mina", "Leo", "Sam"],
   "similar": [ { "id": "…", "title": "…", "text": "…", "author": "Leo", "can_replace": true } ],
   "can_share": true,
+  "advice": "dont_share",
+  "advice_reason": "The customer is named in it.",
   "review": "…",
   "created_at": "…",
   "expires_at": "…"
@@ -277,6 +303,10 @@ suggestions:
 `readers` names everyone who will be able to read the entry. `review` is an
 opaque value that stands for exactly what the page shows: the text, the brain
 and the readers.
+
+`advice` and `advice_reason` are there when the AI tool sent them (§4.3). A page
+says whose advice it is, chooses nothing because of it, and keeps a suggestion
+that was not advised `share` out of any way to share several at once.
 
 `PUT /api/team/suggestions/{id}` with `{ "title": "…", "text": "…" }` edits it.
 
@@ -379,7 +409,8 @@ the suggestion as a new entry when all of this holds, and answers `201` with
 
 Otherwise the suggestion waits as always, and the answer is
 `{ "id": "…", "status": "pending", "held": "<why>" }` with `off`, `unchecked`,
-`warnings`, `similar` or `full`. A client treats an unknown value as "it waits".
+`warnings`, `similar`, `advice` or `full`. A client treats an unknown value as
+"it waits". `advice` means that the tool sent an `advice` other than `share`.
 
 - It never replaces an entry and is never marked as disagreeing with one. Only a
   person decides that.
@@ -391,6 +422,93 @@ Otherwise the suggestion waits as always, and the answer is
 A store cannot verify `warnings` and `similar_to`: they are the client's word. A
 person who switches this on trusts the tools they connected to that brain, not
 only the store. §8 says what a client owes them.
+
+### 5.6 Trusted sources
+
+Optional within this capability. A client finds out by asking: a store that does
+not offer it answers the owner's routes below with `404`.
+
+Meeting notes, a ticket system or a status page produce text all day, and nobody
+wants to press a button for each. A **source** is a program that the owner of a
+shared brain trusts to keep its own entries there. The owner answers for it. What
+it reads may have been written by outsiders, so its entries say where they came
+from, and text that reads like instructions still waits for the owner.
+
+**The owner's routes.** They need the person credential of §2. No agent route,
+and no source, can create a source or start one.
+
+| Route | Result |
+|---|---|
+| `GET /api/team/brains/{id}/sources` | `{ "sources": [ … ], "waiting": [ … ], "limits": { … } }` |
+| `POST /api/team/brains/{id}/sources` `{ "name": "Meeting notes" }` | `201` `{ "id": "…", "key": "…" }`. `400` `invalid_name`, `409` `name_taken`, `409` `sources_full` |
+| `POST /api/team/brains/{id}/sources/{source}/key` | `{ "key": "…" }`: a new key. The old one stops working at once. Also starts a stopped source |
+| `DELETE /api/team/brains/{id}/sources/{source}/key` | Stops the source: its key works no more. Its entries stay |
+| `DELETE /api/team/brains/{id}/sources/{source}` | Removes the source and erases everything it added. `{ "erased": 12 }` |
+| `POST /api/team/brains/{id}/sources/waiting/{item}/share` | Shares a text that waits. `{ "entry_id": "…" }` |
+| `DELETE /api/team/brains/{id}/sources/waiting/{item}` | Discards it. The same text for the same `ref` does not wait again |
+
+All of them are for the owner: `403` `owner_only`. Creating, a new key and
+sharing need a writable brain: `409` `read_only`. Stopping, removing and
+discarding MUST always work and take effect with the answer.
+
+A source is `{ "id", "name", "running", "created_at", "last_seen_at", "entries" }`.
+`running` says that it has a key that works. Its name is fixed. A waiting item is
+`{ "id", "source_id", "source", "title", "text", "warnings", "entry_id",
+"created_at", "expires_at" }`; `entry_id` names the current entry it would change.
+Its `id` stands for exactly this text: a newer text gets a new one, and the old one
+answers `404`, so the owner never shares what they did not read. `limits` holds `sources`, `writes_per_day`, `entries` and `waiting`.
+
+**The key.** At least 256 random bits. The store keeps a hash and shows the key
+once. It is sent as `Authorization: Bearer <key>`, works for one shared brain, and
+is refused on every other route of the store. No other credential works on the
+source's routes: `401` `source_key`.
+
+**The source's routes.**
+
+| Route | Result |
+|---|---|
+| `POST /api/team/source/entries` `{ "ref": "…", "title": "…", "text": "…" }` | Adds the entry, or updates the one this source has under `ref` |
+| `POST /api/team/source/entries/remove` `{ "ref": "…" }` | Erases that entry for good. `{ "removed": true }`, or `false` when there was none |
+| `GET /api/team/source` | What this source has: `{ "name", "brain_name", "limits", "written_today", "entries": [ { "ref", "entry_id", "state", "updated_at" } ] }`. No text |
+
+`ref` is the source's own name for a thing: a file path, a ticket number. 1 to
+200 characters, without control or invisible characters: `400` `invalid_ref`. The
+answer to the first route is one of:
+
+| Status | Body | Meaning |
+|---|---|---|
+| `201` | `{ "status": "added", "entry_id": "…" }` | A new entry |
+| `200` | `{ "status": "updated", "entry_id": "…" }` | The entry holds the new text now |
+| `200` | `{ "status": "unchanged", "entry_id": "…" }` | It already did |
+| `202` | `{ "status": "waiting", "warnings": [ … ] }` | It waits for the owner. What was shared before stays |
+| `200` | `{ "status": "discarded" }` | The owner has already discarded this text |
+
+- An update keeps the entry's identifier and its links to entries that disagree,
+  sets `shared_at` to now, and keeps no history. So a status that changes every
+  half hour is one entry.
+- A source reaches its own entries only. It can never read, change or remove an
+  entry of a person or of another source, and no answer tells it about one.
+- **A person's decision stands.** Once the owner retires or erases a source's
+  entry, that `ref` is closed for the source: `409` `source_blocked`. It stays
+  closed when the source removes the retired entry. Nobody replaces a source's entry through §5.2
+  (`403` `not_yours`), because the source would go on updating the old one.
+- The text rules of §3 apply. The store runs the instruction and permission checks
+  of the reference client itself (`src/content-lint.js`), because here no client
+  did. Text that one of them finds waits for the owner. The checks are patterns:
+  they miss things.
+- For one `ref` the latest text counts. It takes the place of one that waits, and
+  a text that needs no wait removes it.
+- Added, updated and waiting texts count towards the daily limit. Unchanged ones
+  and removals do not.
+- Closing a brain, and a change of owner, stop every source. While a brain has no
+  owner, a source can only remove: `409` `read_only`.
+- Removing a source also deletes what waits. So does closing the brain.
+
+**What everybody sees.** An entry of a source carries `source: "<name>"`, to
+agents and to people. Its `author` is that name too. It carries
+`auto_shared: true` unless the owner approved exactly this text, so a client that
+does not know `source` still shows it as not reviewed. `POST …/auto-shared/erase`
+(§5.5) leaves these entries alone.
 
 ## 6. What happens to entries and brains
 
@@ -428,7 +546,9 @@ The others can be shown as they are: `not_found`, `person_only`, `owner_only`,
 `owner_role`, `owner_cannot_leave`, `members_full`, `entries_full`,
 `brains_full`, `daily_limit`, `credential`, `empty`, `too_long`,
 `invalid_text`, `invalid_name`, `invalid_email`, `invalid_role`,
-`invalid_kind`, `invalid_mode`, `choose_mode`, `invalid_request`.
+`invalid_kind`, `invalid_mode`, `choose_mode`, `invalid_request`,
+`source_key`, `source_blocked`, `sources_full`, `waiting_full`, `name_taken`,
+`invalid_ref`.
 
 ## 8. What a client does
 
@@ -456,6 +576,12 @@ This binds clients, not stores.
   ask. Afterwards it says what was shared, and where to erase it.
 - **Unreviewed entries say so.** A client shows the mark next to the author, to
   people and to the AI tool.
+- **Automatic entries say so too** (§5.6). A client names the source, never as if
+  it were a person, and tells the AI tool that outsiders may have written parts of
+  such text.
+- **Advice is advice** (§4.3). A client asks the AI tool for its honest opinion,
+  against the same reasons that call for a review (§5.5), and never drops a
+  suggestion because of it.
 
 ## 9. Open questions
 
@@ -480,3 +606,6 @@ Comments on these are especially welcome.
 6. **Sharing without review.** Is the bar in §5.5 right in use: how many
    suggestions are held that a person would have passed, and how many entries
    are erased that should have been held?
+7. **Advice.** How often do people follow it, and is it right when it says no?
+8. **Trusted sources.** Is one entry per `ref`, with the latest text and no
+   history, the right shape for what people connect? Is the daily limit?

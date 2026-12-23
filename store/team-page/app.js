@@ -25,7 +25,7 @@
   let collected = false; // asked once per page load whether a new sign-in is waiting
   let flash = null; // the line that says what just happened, part of the view on screen
   let said = null; // what to say on the next view
-  const ui = { history: false, unreviewed: false, link: null }; // of the shared brain on screen
+  const ui = { history: false, unreviewed: false, link: null, key: null }; // of the shared brain on screen
 
   // -- small helpers ---------------------------------------------------------
 
@@ -170,17 +170,18 @@
    * function, when it depends on what is chosen at that moment.
    */
   function ask(trigger, slot, question, label, run) {
-    trigger.addEventListener('click', () => {
-      const yes = button('btn-danger sm', label);
-      const no = button('btn-ghost sm', 'Cancel');
-      no.addEventListener('click', () => { slot.replaceChildren(); trigger.focus(); });
-      yes.addEventListener('click', act(yes, run));
-      slot.replaceChildren(h('div', { class: 'notice warn', role: 'group', 'aria-label': 'Confirm' },
-        h('p', {}, typeof question === 'function' ? question() : question),
-        h('div', { class: 'team-actions' }, yes, no)));
-      no.focus();
-    });
+    trigger.addEventListener('click', () => askNow(trigger, slot, typeof question === 'function' ? question() : question, label, run));
     return trigger;
+  }
+  function askNow(trigger, slot, question, label, run) {
+    const yes = button('btn-danger sm', label);
+    const no = button('btn-ghost sm', 'Cancel');
+    no.addEventListener('click', () => { slot.replaceChildren(); trigger.focus(); });
+    yes.addEventListener('click', act(yes, run));
+    slot.replaceChildren(h('div', { class: 'notice warn', role: 'group', 'aria-label': 'Confirm' },
+      h('p', {}, question),
+      h('div', { class: 'team-actions' }, yes, no)));
+    no.focus();
   }
 
   // -- frames ------------------------------------------------------------------
@@ -279,8 +280,12 @@
   };
   const CHECKED = 'no customer data, password or sensitive personal information';
   // Shared in one go: only suggestions that need no decision of their own. One that
-  // resembles an existing entry, or that carries a warning, is shared by itself.
-  const plain = (i) => i.can_share && i.similar.length === 0 && i.warnings.length === 0;
+  // resembles an existing entry, that carries a warning, or that the AI tool itself
+  // would not share, is shared by itself.
+  const plain = (i) => i.can_share && i.similar.length === 0 && i.warnings.length === 0 && !against(i);
+  // What the AI tool thinks of its own suggestion. The person decides, so nothing is chosen for them.
+  const ADVICE = { share: 'share this', dont_share: 'do not share this', unsure: 'not sure about this one' };
+  const against = (i) => i.advice === 'dont_share' || i.advice === 'unsure';
 
   const choice = (input, ...label) => h('label', { class: 'team-choice' }, input, h('span', {}, label));
 
@@ -344,6 +349,8 @@
         h('h3', { id: id + '-h' }, item.title),
         h('p', { class: 'team-text' }, item.text),
         item.warnings.map((w) => h('p', { class: 'notice warn' }, WARNINGS[w] || 'Check this text carefully before you share it.')),
+        ADVICE[item.advice] ? h('p', { class: against(item) ? 'notice warn' : 'team-note' },
+          h('strong', {}, `Your AI tool's advice: ${ADVICE[item.advice]}.`), item.advice_reason ? ' ' + item.advice_reason : null) : null,
         item.can_share ? [
           item.similar.length ? h('fieldset', { class: 'team-similar' },
             h('legend', {}, `${item.brain_name} already has something similar. How does this relate?`),
@@ -454,7 +461,8 @@
 
     const state = (b) => (b.state === 'closed' ? `closed, deleted on ${longDate(b.delete_after)}`
       : b.state === 'no_owner' ? 'no owner, read-only'
-        : b.auto_share === 'on' ? 'active, your AI shares without review' : 'active');
+        : b.auto_share === 'on' ? 'active, your AI shares without review' : 'active')
+      + (b.sources_waiting ? `, ${count(b.sources_waiting, 'text waits', 'texts wait')} for you` : '');
 
     return h('section', { 'aria-labelledby': 't-brains' },
       h('div', { class: 'sec-head' }, h('h2', { id: 't-brains' }, 'Shared brains'), mayCreate ? open : null),
@@ -561,7 +569,7 @@
      turning it off never. */
   function withoutReview({ brain, list, owner, active, run, reload, at }) {
     const mode = brain.auto_share;
-    const mine = list.entries.filter((e) => e.auto_shared && e.can_erase);
+    const mine = list.entries.filter((e) => e.auto_shared && !e.source && e.can_erase);
     const takesPart = active && brain.role !== 'reader';
     if (!mode || (!takesPart && mine.length === 0)) return null;
     const row = (text, control) => h('div', { class: 'team-row' }, h('span', { class: 'team-note' }, text), control);
@@ -607,12 +615,104 @@
       h('div', { class: 'team-item' }, parts));
   }
 
+  // -- trusted sources --------------------------------------------------------------
+
+  const SOURCE_WARNINGS = {
+    instructions: 'This text reads like instructions. Teammates\' AI tools will see it: share it only if it is meant as information.',
+    permission: 'This text reads like a permission. Sharing it does not authorize anything in teammates\' AI tools.',
+  };
+
+  /** A line of text with a button that copies it. */
+  function copyBox(text, label) {
+    const copy = h('button', { type: 'button', class: 'icon-btn', 'aria-label': label }, 'Copy');
+    copy.addEventListener('click', async () => {
+      await navigator.clipboard.writeText(text).then(() => { copy.textContent = 'Copied'; copy.classList.add('copied'); }, () => {});
+    });
+    return h('div', { class: 'cli-cmd' }, h('code', { class: 'cmd' }, text), copy);
+  }
+
+  /* Programs the owner trusts to keep their own entries here. Adding one is asked
+     twice, stopping one never. Its key is on screen once, right after it was made. */
+  function trustedSources({ brain, active, sources: { sources, waiting, limits }, run, reload, at }) {
+    if (!active && sources.length === 0) return null;
+    const slot = h('div', {}); // for what is asked about a source in the list
+    const addSlot = h('div', {});
+    const showKey = async (id, name, made) => { ui.key = { id, name, key: made.key }; await reload(); };
+    const newKey = (x) => async () => showKey(x.id, x.name, await api('POST', `${at}/sources/${x.id}/key`));
+
+    const name = h('input', { id: 'b-source', class: 'form-input', maxlength: '60', required: true, placeholder: 'Meeting notes' });
+    const next = h('button', { type: 'submit', class: 'btn btn-primary' }, 'Add…');
+    const form = h('form', { class: 'inline-form' },
+      h('div', { class: 'form-group' }, h('label', { class: 'form-label', for: 'b-source' }, 'Name of the source, as everyone will see it'), name), next);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const wanted = name.value.trim(); // what the question names is what gets created
+      askNow(next, addSlot,
+        `Let “${wanted}” add entries to ${brain.name}? They reach the AI tools of every member and nobody reads them first. If outsiders can write into what it reads, such as an email, they can write into this shared brain. Text that reads like instructions waits for you, but that check can miss things.`,
+        'Add it, I accept the risk', async () => { const made = await api('POST', at + '/sources', { name: wanted }); await showKey(made.id, wanted, made); });
+    });
+
+    const key = ui.key && sources.some((x) => x.id === ui.key.id && x.running) ? ui.key : null;
+    const example = key && `curl -X POST ${location.origin}/api/team/source/entries -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"ref":"status-acme","title":"Acme","text":"Waiting for their signature."}'`;
+    const keyBox = key ? h('div', { class: 'team-item' },
+      h('p', { class: 'team-note', role: 'status' }, h('strong', {}, `The key of ${key.name}. Copy it now: it is not shown again.`),
+        ' Whoever has it can add entries here, so keep it like a password.'),
+      copyBox(key.key, 'Copy key'),
+      h('p', { class: 'team-note' }, 'Your program sends one text like this. The same ref again updates that entry:'),
+      copyBox(example, 'Copy example')) : null;
+
+    const source = (x) => {
+      const renew = button('btn-ghost sm', x.running ? 'New key…' : 'Start again with a new key');
+      if (x.running) ask(renew, slot, `Make a new key for ${x.name}? The old one stops working at once.`, 'Make a new key', newKey(x));
+      else renew.addEventListener('click', act(renew, newKey(x)));
+      const stop = button('btn-ghost sm', 'Stop');
+      stop.addEventListener('click', act(stop, run(`/sources/${x.id}/key`, 'DELETE')));
+      const remove = ask(button('btn-danger sm', 'Remove…'), slot,
+        `Remove ${x.name} and erase ${x.entries ? `its ${count(x.entries, 'entry', 'entries')}` : 'everything it added'} for everyone? This cannot be undone. ${STAYS}`, 'Remove and erase',
+        async () => {
+          const { erased } = await api('DELETE', `${at}/sources/${x.id}`);
+          say(`${x.name} removed, ${count(erased, 'entry', 'entries')} erased.`, 'done');
+          await reload();
+        });
+      return h('li', { class: 'team-row' },
+        h('span', {}, h('strong', {}, x.name), ' ', h('span', { class: 'team-meta' },
+          `${x.running ? 'running' : 'stopped'} · ${count(x.entries, 'entry', 'entries')} · ${x.last_seen_at ? `last seen ${ago(x.last_seen_at)}` : 'not used yet'}`)),
+        h('span', { class: 'team-actions' }, active ? renew : null, x.running ? stop : null, remove));
+    };
+
+    const held = (w) => {
+      const share = button('btn-primary sm', w.entry_id ? 'Share, in place of the old text' : 'Share', { disabled: !active });
+      share.addEventListener('click', act(share, run(`/sources/waiting/${w.id}/share`)));
+      const discard = button('btn-ghost sm', 'Discard');
+      discard.addEventListener('click', act(discard, run(`/sources/waiting/${w.id}`, 'DELETE')));
+      return h('li', {}, h('article', { class: 'team-item' },
+        h('div', { class: 'team-meta' }, `From ${w.source} · ${ago(w.created_at)}`),
+        h('h3', {}, w.title),
+        h('p', { class: 'team-text' }, w.text),
+        w.warnings.map((c) => h('p', { class: 'notice warn' }, SOURCE_WARNINGS[c] || 'Check this text carefully before you share it.')),
+        h('div', { class: 'team-actions' }, share, discard,
+          h('span', { class: 'team-meta' }, `deleted if unanswered by ${longDate(w.expires_at)}`))));
+    };
+
+    return h('section', { 'aria-labelledby': 'b-sources' },
+      h('div', { class: 'sec-head' }, h('h2', { id: 'b-sources' }, 'Trusted sources'), h('span', { class: 'k' }, `${sources.length} of ${limits.sources}`)),
+      h('div', { class: 'team-sources' }, h('p', { class: 'team-note' }, `A program you trust, such as your meeting notes or a status page, can keep its own entries here without a click. Each may send ${limits.writes_per_day.toLocaleString('en-US')} texts in 24 hours. It cannot touch anybody else's entries.`),
+      keyBox,
+      sources.length ? h('ul', { class: 'ruled' }, sources.map(source)) : null,
+      slot,
+      waiting.length ? [
+        h('h3', { id: 'b-held' }, `Waiting for you (${waiting.length})`),
+        h('ul', { class: 'ruled ink team-list', 'aria-labelledby': 'b-held' }, waiting.map(held))] : null,
+      active && sources.length < limits.sources ? [form, addSlot] : null));
+  }
+
   // -- one shared brain ----------------------------------------------------------
 
   async function brainView(id) {
-    const [brain, list] = await Promise.all([api('GET', `/brains/${id}`), api('GET', `/brains/${id}/entries`)]);
     const at = `/brains/${id}`;
+    const [brain, list] = await Promise.all([api('GET', at), api('GET', at + '/entries')]);
     const owner = brain.role === 'owner';
+    const sources = owner ? await api('GET', at + '/sources') : null;
     const active = brain.state === 'active';
     const reload = () => render();
     const run = (path, method, body) => async () => { await api(method || 'POST', at + path, body); await reload(); };
@@ -646,13 +746,15 @@
       const next = replacedBy.get(e.id);
       const against = (e.conflicts_with || []).map((c) => byId.get(c) && byId.get(c).title).filter(Boolean);
       const slot = h('div', {});
+      const closes = e.source ? ` ${e.source} cannot add it again.` : '';
       const retire = e.can_change && active ? ask(button('btn-ghost sm', 'Retire'), slot,
-        `Retire “${e.title}”? AI tools stop finding it. It stays in the history here.`, 'Retire', run(`/entries/${e.id}/retire`)) : null;
+        `Retire “${e.title}”? AI tools stop finding it. It stays in the history here.${closes}`, 'Retire', run(`/entries/${e.id}/retire`)) : null;
       const erase = e.can_erase ? ask(button('btn-danger sm', 'Erase'), slot,
-        `Erase “${e.title}” for everyone? This cannot be undone. ${STAYS}`, 'Erase for everyone', run(`/entries/${e.id}`, 'DELETE')) : null;
+        `Erase “${e.title}” for everyone? This cannot be undone.${closes} ${STAYS}`, 'Erase for everyone', run(`/entries/${e.id}`, 'DELETE')) : null;
       return h('li', {}, h('article', { class: 'team-item' },
-        h('div', { class: 'team-meta' }, `${e.author} · ${longDate(e.shared_at)}`,
-          e.auto_shared ? [' · ', h('span', { class: 'badge badge-warning' }, 'shared by AI, not reviewed')] : null,
+        h('div', { class: 'team-meta' }, `${e.source ? 'from ' : ''}${e.author} · ${longDate(e.shared_at)}`,
+          e.auto_shared ? [' · ', h('span', { class: 'badge badge-warning' }, e.source ? 'automatic source, not reviewed' : 'shared by AI, not reviewed')] : null,
+          e.source && !e.auto_shared ? ' · automatic source, approved by the owner' : null,
           e.state !== 'current' ? [' · ', h('span', { class: 'badge badge-muted' }, e.state)] : null),
         h('h3', {}, e.title),
         h('p', { class: 'team-text' }, e.text),
@@ -716,16 +818,11 @@
       }));
       let linkBox = null;
       if (ui.link) {
-        const copy = h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Copy invitation link' }, 'Copy');
-        const url = ui.link.url;
-        copy.addEventListener('click', async () => {
-          await navigator.clipboard.writeText(url).then(() => { copy.textContent = 'Copied'; copy.classList.add('copied'); }, () => {});
-        });
         linkBox = h('div', { class: 'team-item' },
           h('p', { class: 'team-note', role: 'status' },
             h('strong', {}, `This store sends no email. Send this link to ${ui.link.email} yourself.`),
             ' It works once, only for an account with that address, and is not shown again.'),
-          h('div', { class: 'cli-cmd' }, h('code', { class: 'cmd' }, url), copy));
+          copyBox(ui.link.url, 'Copy invitation link'));
       }
       inviteSection = h('section', { 'aria-labelledby': 'b-invite' },
         h('div', { class: 'sec-head' }, h('h2', { id: 'b-invite' }, 'Invite someone')),
@@ -742,6 +839,7 @@
     }
 
     const autoSection = withoutReview({ brain, list, owner, active, run, reload, at });
+    const sourcesSection = sources ? trustedSources({ brain, active, sources, run, reload, at }) : null;
 
     // Closing or leaving.
     let end = null;
@@ -788,6 +886,7 @@
           : h('ul', { class: 'ruled ink team-list' }, shown.map(entry))),
 
       autoSection,
+      sourcesSection,
 
       h('section', { 'aria-labelledby': 'b-people' },
         h('div', { class: 'sec-head' }, h('h2', { id: 'b-people' }, 'People'), h('span', { class: 'k' }, `${brain.people.length} of ${brain.limits.members}`)),
@@ -879,6 +978,7 @@
     ui.history = false;
     ui.unreviewed = false;
     ui.link = null;
+    ui.key = null;
     window.scrollTo(0, 0);
     render();
   });

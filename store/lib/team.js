@@ -22,13 +22,14 @@ const path = require('path');
 const { UUID_RE } = require('./storage');
 const { hasCredential } = require('./credentials');
 const { stripInvisible } = require('./invisible');
+const { TeamError, fail, notFound, ownerOnly, readOnly, sha256, textHash, chars, cleanText, cleanName, LONE_SURROGATE } = require('./team-rules');
+const { Sources } = require('./team-sources');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const MAX_TITLE = 200;
-const MAX_TEXT = 2000;
-const MAX_NAME = 60;
 const MAX_SIMILAR = 3;
+const MAX_REASON = 300;
 const WARNINGS = ['instructions', 'permission'];
+const ADVICE = ['share', 'dont_share', 'unsure'];
 const ROLES = ['contributor', 'reader'];
 const USER_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -40,58 +41,23 @@ const DEFAULT_LIMITS = {
   suggestionDays: 14,
   inviteDays: 7,
   closedDays: 30,
+  sources: 10, // trusted sources of one shared brain
+  sourceWritesPerDay: 200, // texts one source sends
+  sourceWaiting: 20, // of one source, waiting for the owner
 };
 
-/** A refusal meant for the person: safe to show, with a stable code. */
-class TeamError extends Error {
-  constructor(status, code, message) {
-    super(message);
-    this.name = 'TeamError';
-    this.status = status;
-    this.code = code;
-  }
-}
-
-const fail = (status, code, message) => new TeamError(status, code, message);
-// One answer for "does not exist" and "not yours", so neither can be probed.
-const notFound = (what) => fail(404, 'not_found', `${what} not found`);
 const noInvite = () => fail(404, 'invite_invalid', 'this invitation is not valid for this account');
-const ownerOnly = () => fail(403, 'owner_only', 'only the owner can do this');
-const readOnly = () => fail(409, 'read_only', 'this shared brain is read-only');
 
-const sha256 = (text) => crypto.createHash('sha256').update(text, 'utf8').digest('hex');
-const textHash = (title, text) => sha256(title + '\0' + text);
-
-const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
-
-const chars = (s) => [...s].length;
-
-/** Validate what a person or an AI tool submitted, and return it cleaned. */
-function cleanText(title, text) {
-  title = title == null ? '' : title;
-  text = text == null ? '' : text;
-  if (typeof title !== 'string' || typeof text !== 'string') throw fail(400, 'invalid_request', 'invalid request');
-  if (LONE_SURROGATE.test(title) || LONE_SURROGATE.test(text)) {
-    throw fail(400, 'invalid_text', 'the text is not valid UTF-8');
-  }
-  // A person approves what they see, so nothing invisible may travel with it.
-  title = stripInvisible(title.replace(/[\p{Cc}\u2028\u2029]/gu, ' ')).trim();
-  text = stripInvisible(text.replace(/[\u2028\u2029]/g, '\n').replace(/[^\P{Cc}\n\t]/gu, '')).trim();
-  if (!title || !text) throw fail(400, 'empty', 'a title and a text are required');
-  if (chars(title) > MAX_TITLE) throw fail(400, 'too_long', 'the title is longer than 200 characters');
-  if (chars(text) > MAX_TEXT) throw fail(400, 'too_long', 'the text is longer than 2,000 characters');
-  if (hasCredential(title + '\n' + text)) {
-    throw fail(422, 'credential',
-      'this looks like it contains a password, key or token, so it was not stored. Remove it and try again');
-  }
-  return { title, text };
-}
-
-function cleanName(name) {
-  if (typeof name !== 'string' || LONE_SURROGATE.test(name)) throw fail(400, 'invalid_name', 'use a name of 1 to 60 characters');
-  const clean = stripInvisible(name.replace(/\p{Cc}/gu, ' ')).replace(/\s+/g, ' ').trim();
-  if (!clean || chars(clean) > MAX_NAME) throw fail(400, 'invalid_name', 'use a name of 1 to 60 characters');
-  return clean;
+/**
+ * What the AI tool thinks of its own suggestion (§4.3). Only a help for the person,
+ * so whatever is wrong with it is left out and never a reason to refuse.
+ */
+function cleanAdvice({ advice, advice_reason: reason }) {
+  if (!ADVICE.includes(advice)) return {};
+  if (typeof reason !== 'string' || LONE_SURROGATE.test(reason) || hasCredential(reason)) return { advice };
+  const line = stripInvisible(reason.replace(/[\p{Cc}\u2028\u2029]/gu, ' ')).trim();
+  const kept = chars(line) > MAX_REASON ? [...line].slice(0, MAX_REASON).join('') : line;
+  return { advice, ...(kept ? { advice_reason: kept } : {}) };
 }
 
 function cleanEmail(email) {
@@ -119,7 +85,7 @@ class Team {
    * @param {import('./auth').UserStore} opts.users
    * @param {import('./storage').Storage} opts.storage   for sealing at rest
    * @param {boolean} [opts.trustEmail]  treat every address from the issuer as verified
-   * @param {Object} [opts.limits]       lower limits than the contract's
+   * @param {Object} [opts.limits]       other limits than DEFAULT_LIMITS (contract §3)
    * @param {() => number} [opts.now]
    */
   constructor(dataDir, opts) {
@@ -129,8 +95,10 @@ class Team {
     this.users = opts.users;
     this.storage = opts.storage;
     this.trustEmail = Boolean(opts.trustEmail);
-    this.limits = { ...DEFAULT_LIMITS, ...(opts.limits || {}) };
+    // An undefined limit is one the operator did not set.
+    this.limits = { ...DEFAULT_LIMITS, ...Object.fromEntries(Object.entries(opts.limits || {}).filter(([, v]) => v !== undefined)) };
     this.now = opts.now || Date.now;
+    this.sources = new Sources(this);
     this.brains = new Map();
     this.cleared = new Set(); // removed accounts whose own file is already gone
     this.settled = new Set(); // people whose file is known to agree with the entries
@@ -274,8 +242,10 @@ class Team {
   }
 
   /** Who did what, and to which entry. Never text. */
-  record(brainId, actorId, action, entryId) {
-    const line = JSON.stringify({ at: this.iso(), actor: actorId, action, ...(entryId ? { entry_id: entryId } : {}) });
+  record(brainId, actorId, action, entryId, sourceId) {
+    const line = JSON.stringify({
+      at: this.iso(), actor: actorId, action, ...(entryId ? { entry_id: entryId } : {}), ...(sourceId ? { source_id: sourceId } : {}),
+    });
     fs.appendFileSync(path.join(this.brainsDir, brainId, 'activity.log'), line + '\n', { mode: 0o600 });
   }
 
@@ -343,7 +313,7 @@ class Team {
     for (const m of brain.members) delete m.auto_share;
   }
 
-  summary(brain, role, userId) {
+  summary(brain, role, userId, agent) {
     return {
       id: brain.id,
       name: brain.name,
@@ -352,6 +322,7 @@ class Team {
       auto_share: this.autoShare(brain, userId),
       ...(brain.delete_after ? { delete_after: brain.delete_after } : {}),
       members: brain.members.length,
+      ...(role === 'owner' && !agent && brain.waiting && brain.waiting.n ? { sources_waiting: brain.waiting.n } : {}),
     };
   }
 
@@ -419,6 +390,7 @@ class Team {
         changed = true;
       }
       if (changed) this.saveBrain(brain);
+      this.sources.sweep(brain);
     }
   }
 
@@ -437,7 +409,7 @@ class Team {
       const me = brain.members.find((m) => m.user_id === userId);
       if (!me) continue;
       if (me.role === 'owner') owned++;
-      brains.push({ created_at: brain.created_at, ...this.summary(brain, me.role, userId) });
+      brains.push({ created_at: brain.created_at, ...this.summary(brain, me.role, userId, agent) });
     }
     brains.sort((a, b) => a.created_at.localeCompare(b.created_at));
     for (const b of brains) delete b.created_at;
@@ -482,8 +454,9 @@ class Team {
       id: e.id,
       title: e.title,
       text: e.text,
-      author: this.nameOf(e.author_id),
+      author: e.source_id ? this.sources.nameOf(brain, e.source_id) : this.nameOf(e.author_id),
       shared_at: e.shared_at,
+      ...(e.source_id ? { source: this.sources.nameOf(brain, e.source_id) } : {}),
       ...(e.auto_shared ? { auto_shared: true } : {}),
       ...(conflicts.has(e.id) ? { conflicts_with: conflicts.get(e.id) } : {}),
     });
@@ -522,7 +495,12 @@ class Team {
     if (entry.state !== 'current') throw fail(409, 'entry_changed', 'this entry is no longer current');
     entry.state = 'retired';
     entry.changed_at = this.iso();
-    this.saveEntries(brain.id, data);
+    if (entry.source_id) {
+      this.sources.close(data, entry);
+      this.sources.save(brain, data);
+    } else {
+      this.saveEntries(brain.id, data);
+    }
     this.record(brain.id, userId, 'retired', entry.id);
   }
 
@@ -538,14 +516,15 @@ class Team {
 
   /**
    * Erase what was shared without review from `since` on: the caller's own, or
-   * everybody's for the owner. Entries a person reviewed are never touched.
+   * everybody's for the owner. Entries a person reviewed are never touched, nor are
+   * those of a trusted source: removing the source erases them.
    */
   eraseAutoShared(userId, brainId, since) {
     const from = typeof since === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(since) ? Date.parse(since) : NaN;
     const { brain, role } = this.member(brainId, userId);
     if (Number.isNaN(from)) throw fail(400, 'invalid_request', 'say from which moment on');
     const data = this.loadEntries(brain.id);
-    const gone = data.entries.filter((e) => e.auto_shared && mayErase(role, e, userId) && Date.parse(e.shared_at) >= from);
+    const gone = data.entries.filter((e) => e.auto_shared && !e.source_id && mayErase(role, e, userId) && Date.parse(e.shared_at) >= from);
     if (gone.length) this.eraseAll(userId, brain, data, gone);
     return gone.length;
   }
@@ -553,13 +532,20 @@ class Team {
   eraseAll(userId, brain, data, gone) {
     // Reading an author's file finishes a share that stopped halfway. Without
     // the entry nothing would say it was shared, and its text would wait again.
-    for (const author of new Set(gone.map((e) => e.author_id))) this.person(author);
+    for (const author of new Set(gone.filter((e) => !e.source_id).map((e) => e.author_id))) this.person(author);
+    this.forget(data, gone);
+    const automatic = gone.filter((e) => e.source_id);
+    for (const e of automatic) this.sources.close(data, e);
+    if (automatic.length) this.sources.save(brain, data); else this.saveEntries(brain.id, data);
+    for (const e of gone) this.record(brain.id, userId, 'erased', e.id);
+  }
+
+  /** Take entries out, and every link to them. The caller saves. */
+  forget(data, gone) {
     const ids = new Set(gone.map((e) => e.id));
     data.entries = data.entries.filter((e) => !ids.has(e.id));
     for (const e of data.entries) if (ids.has(e.replaces)) delete e.replaces;
     data.conflicts = data.conflicts.filter((pair) => !pair.some((id) => ids.has(id)));
-    this.saveEntries(brain.id, data);
-    for (const id of ids) this.record(brain.id, userId, 'erased', id);
   }
 
   // -- sharing without review (§5.5) --------------------------------------------
@@ -598,6 +584,7 @@ class Team {
     if (!Array.isArray(input.warnings) || !Array.isArray(input.similar_to)) return 'unchecked';
     if (input.warnings.length) return 'warnings'; // also one this version does not know
     if (input.similar_to.length) return 'similar';
+    if (input.advice != null && input.advice !== 'share') return 'advice'; // the tool itself would not
     return current.length >= this.limits.entries ? 'full' : '';
   }
 
@@ -633,6 +620,7 @@ class Team {
       text,
       warnings,
       similar_to: similar,
+      ...cleanAdvice(input),
       created_at: this.iso(),
       expires_at: this.iso(this.limits.suggestionDays * DAY_MS),
     };
@@ -688,8 +676,9 @@ class Team {
         const e = data.entries.find((x) => x.id === id && x.state === 'current');
         if (!e) continue;
         similar.push({
-          id: e.id, title: e.title, text: e.text, author: this.nameOf(e.author_id),
-          can_replace: me.role === 'owner' || e.author_id === userId,
+          id: e.id, title: e.title, text: e.text,
+          author: e.source_id ? this.sources.nameOf(brain, e.source_id) : this.nameOf(e.author_id),
+          can_replace: !e.source_id && (me.role === 'owner' || e.author_id === userId),
         });
       }
       items.push({
@@ -702,6 +691,8 @@ class Team {
         readers: [...brain.members].sort((a, b) => a.user_id.localeCompare(b.user_id)).map((m) => this.nameOf(m.user_id)),
         similar,
         can_share: me.role !== 'reader' && this.writable(brain),
+        ...(s.advice ? { advice: s.advice } : {}),
+        ...(s.advice_reason ? { advice_reason: s.advice_reason } : {}),
         review: this.reviewOf(s, brain),
         created_at: s.created_at,
         expires_at: s.expires_at,
@@ -715,6 +706,10 @@ class Team {
     const p = this.person(userId);
     const s = p.suggestions.find((x) => x.id === id);
     if (!s) throw notFound('suggestion');
+    if (s.title !== title || s.text !== text) {
+      delete s.advice; // it was about another text
+      delete s.advice_reason;
+    }
     s.title = title;
     s.text = text;
     this.savePerson(userId, p);
@@ -767,6 +762,9 @@ class Team {
     if (about) {
       target = data.entries.find((e) => e.id === about && e.state === 'current');
       if (!target) throw fail(409, 'entry_changed', 'the entry you chose is no longer current. Please choose again');
+      if (kind === 'replaces' && target.source_id) {
+        throw fail(403, 'not_yours', 'an automatic source keeps this entry up to date, so it cannot be replaced. Retire it instead');
+      }
       if (kind === 'replaces' && role !== 'owner' && target.author_id !== userId) {
         throw fail(403, 'not_yours', 'only its author or the owner can change this entry');
       }
@@ -844,6 +842,7 @@ class Team {
     brain.delete_after = this.iso(this.limits.closedDays * DAY_MS);
     brain.transfer_to = null;
     brain.invites = [];
+    this.sources.stopAll(brain);
     this.saveBrain(brain);
     this.everyPerson((id, p) => {
       const left = p.suggestions.filter((s) => s.brain_id !== brain.id);
@@ -993,6 +992,7 @@ class Team {
     brain.transfer_to = null;
     brain.delete_after = null;
     this.endAutoShare(brain); // the new owner answers for it now, and has not been asked
+    this.sources.stopAll(brain);
     this.saveBrain(brain);
     this.record(brain.id, userId, 'took_ownership');
   }

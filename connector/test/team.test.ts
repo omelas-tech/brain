@@ -543,6 +543,55 @@ try {
     remember();
   }
 
+  // ---- The tool's own advice, and entries of automatic sources --------------------------------
+  {
+    const posts = () => seen.filter((x) => x.method === "POST");
+    const fresh = { title: "Invoice numbering", text: "Invoices start again at 1 every January, because the accountant asks for it." };
+    const send = async (o: any, args: object, reply?: Reply) => {
+      serve(o, { [STUDIO]: studio }, reply);
+      const r = await tool(person(), "team_suggest", { ...fresh, ...args });
+      return { r, body: posts()[0]?.body };
+    };
+    const advice = (b: any) => [b.advice, b.advice_reason];
+    assert.deepEqual(advice((await send(overview(), { recommend: "share", why: "It is settled." })).body), ["share", "It is settled."]);
+    assert.deepEqual(advice((await send(overview(), { recommend: "unsure" })).body), ["unsure", undefined]);
+    assert.deepEqual(advice((await send(overview(), { why: "No advice given" })).body), [undefined, undefined]);
+    assert.deepEqual(advice((await send(overview(), {})).body), [undefined, undefined], "an app with an older tool list");
+    const leak = await send(overview(), { recommend: "dont_share", why: "The password: hunter2hunter2 is in it." });
+    assert.deepEqual(advice(leak.body), ["dont_share", undefined], "a credential in the reason never leaves");
+    assert.ok((await send(overview(), { recommend: "maybe" })).r.error);
+    assert.equal(posts().length, 0);
+
+    // Where sharing without review is on, only a yes, or no advice, goes that way.
+    const direct = overview([brain(STUDIO, "Studio", { auto_share: "on" })]);
+    const yes = await send(direct, { needs_review: false, recommend: "share" }, { status: 201, body: { id: "s1", status: "shared", entry_id: "e9" } });
+    assert.deepEqual([yes.body.auto_share, yes.r.data.status], [true, "shared"]);
+    for (const recommend of ["dont_share", "unsure"]) {
+      const { r, body } = await send(direct, { needs_review: false, recommend });
+      assert.ok(!("auto_share" in body), `${recommend}: not asked for, whatever the store would do`);
+      assert.match(r.text, /nobody else can see it. It was not shared without review: you did not advise sharing it/);
+    }
+    const held = await send(direct, { needs_review: false, recommend: "share" }, { status: 201, body: { id: "s1", status: "pending", held: "advice" } });
+    assert.match(held.r.text, /you did not advise sharing it/);
+    ok("advice: passed on, no credential in it, and a no is never shared without review");
+
+    serve(overview(), { [STUDIO]: { version: "src", entries: [
+      entry("b1", "Acme status", "Acme waits for a signature.", { author: "Status\u2028page", source: "Status\u2028page", auto_shared: true }),
+      entry("b2", "Acme contract", "Acme signs contracts in person.", { author: "Meeting notes", source: "Meeting notes" }),
+      entry("b3", "Tags", "Tags are cut on Thursdays."),
+    ] } });
+    const got = await tool(person(), "team_recall", { query: "Acme" });
+    const line = (id: string) => got.text.split("\n").find((l) => l.includes(`(${id})`))!;
+    assert.match(line("b1"), /— from Status page, an automatic source, not reviewed by a person, 17 December 2026/);
+    assert.match(line("b2"), /— from Meeting notes, an automatic source, approved by the owner, 17 December 2026/);
+    assert.match(got.text, /An automatic source may pass on text that people outside the team wrote/);
+    assert.match(got.data.note, /An automatic source/);
+    assert.deepEqual(got.data.entries.map((e: any) => [e.id, e.source, e.reviewed]).sort(), [["b1", "Status\u2028page", false], ["b2", "Meeting notes", undefined]]);
+    assert.ok(!/automatic source/.test((await tool(person(), "team_recall", { query: "tags" })).text), "said only where it applies");
+    ok("sources: recall says where an entry came from and whether anybody read it");
+    remember();
+  }
+
   // ---- Personal memory does not depend on any of it ---------------------------------------------
   {
     serve(overview(), { [STUDIO]: studio });

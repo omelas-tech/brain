@@ -159,7 +159,7 @@ function publicBrain(meta) {
  *                                             For shared brains also { clientSecret?, scopes?, authParams?, emailTrusted? }
  * @param {boolean} [opts.sharedBrains=false]  offer shared brains (SHARED-BRAINS.md). Needs `oidc` and `publicUrl`.
  * @param {string} [opts.publicUrl]            where people open this store in a browser, for the Team page's sign-in
- * @param {Object} [opts.teamLimits]           lower limits than the contract's, see lib/team.js
+ * @param {Object} [opts.teamLimits]           other limits than the defaults, see lib/team.js
  * @param {() => number} [opts.now]            the clock for shared brains; tests move it
  * @param {(entry: Object) => void} [opts.log] one call per request; never receives a token
  */
