@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-23
+
 ### Added
 - **Shared brains: trusted sources.** The owner of a shared brain can let a program, such as meeting notes or a status page, keep its own entries there without a click. On the page of the shared brain it gets a name and a key; the program sends one HTTP request per text, and sending the same `ref` again updates that entry. A source can never touch an entry of a person or of another source, every entry says where it came from, and the owner can stop it at once or remove it with everything it added. Text that reads like instructions or a permission waits for the owner. That check compares patterns and can miss things, and nobody reads the rest first, so think about who can write into what the program reads.
 - **Shared brains: your AI tool says whether it would share a suggestion, and why.** The advice stands next to the text in your inbox. It comes from the tool that wrote the suggestion, and you decide. With sharing without review on, a suggestion the tool does not recommend waits for you.
