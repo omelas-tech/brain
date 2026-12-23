@@ -21,7 +21,6 @@ import type { Express, Request, Response } from "express";
 import { issueToken } from "./auth.js";
 import { activeProvider, RenewError, type VerifiedLogin } from "./identity.js";
 import { ensureUserBrain, signupClientOf } from "./store.js";
-import { appOf, reportEnded, reportSignIn } from "./sign-in-events.js";
 import {
   ClientError,
   ASSERTION_ALGS,
@@ -470,7 +469,7 @@ export function registerOAuthRoutes(app: Express): void {
       clientId: entry.clientId, familyId,
     });
     const now = Date.now();
-    const grant: RefreshGrant = {
+    const refresh_token = createRefreshGrant({
       familyId,
       clientId: entry.clientId, userId: entry.userId, scope: entry.scope, aud: entry.resource,
       brainId: entry.brainId, identityNote: entry.identityNote, fbRefreshToken: entry.fbRefreshToken,
@@ -478,9 +477,7 @@ export function registerOAuthRoutes(app: Express): void {
       // Google keeps one refresh token per link and does not take a new one back
       // ("Persistent Linking"): rotating would log Gemini users out at the next refresh.
       ...(profile ? { profile, persistent: true } : {}),
-    };
-    const refresh_token = createRefreshGrant(grant);
-    reportSignIn(grant);
+    });
     res.json({ access_token, token_type: "Bearer", expires_in: ACCESS_TOKEN_TTL_S, refresh_token, scope: entry.scope });
   });
 
@@ -571,7 +568,9 @@ async function handleRefreshGrant(b: Record<string, string>, res: Response): Pro
 
 /** One line per renewal: shows whether an app stays connected after its first hour. */
 function logRenewed(grant: RefreshGrant): void {
-  console.log(`[connector] renewed ${grant.userId} client=${appOf(grant) || "unknown"}`);
+  const client = getClient(grant.clientId);
+  const host = signupClientOf(client?.redirectUris[0] ?? grant.clientId, client?.name);
+  console.log(`[connector] renewed ${grant.userId} client=${host || "unknown"}`);
 }
 
 /** Steps ②+③ of the refresh grant: renew identity, re-provision, mint tokens. */
@@ -608,7 +607,6 @@ async function renewSession(
       }
       // The provider refused the credential (account revoked/disabled, or the
       // store token rotated) → the login is over.
-      reportEnded(grant, reason);
       revokeFamily(grant.familyId);
       console.log(`[connector] refresh for ${grant.userId} refused by identity provider — family revoked reason=${reason}`);
       return invalid("login expired — please reconnect");

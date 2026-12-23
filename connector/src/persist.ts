@@ -95,17 +95,6 @@ export interface PendingLogin {
   carry?: Record<string, string>; // redirect-style providers: PKCE verifier + nonce, server-side only; encrypted at rest
 }
 
-/** A fact about a sign-in that the store has not confirmed yet (sign-in-events.ts). */
-export interface SignInEvent {
-  id: string; // the same fact always has the same id
-  kind: "signed-in" | "ended";
-  user: string;
-  app: string;
-  at: number;
-  since?: number; // ended only: when this sign-in was made
-  code?: string; // ended only: the provider's code
-}
-
 const STATE_FILE = "oauth-state.json";
 const KEY_FILE = "state.key";
 
@@ -139,8 +128,6 @@ interface StoredSwitch extends Omit<BrainSwitch, "fromName"> { pending: Record<s
 const brainSwitches = new Map<string, StoredSwitch>();
 const sessions = new Map<string, AccessSession>(); // key: hashToken(access token)
 const pendingLogins = new Map<string, PendingLogin>(); // key: login id (the page carries it)
-const signInEvents = new Map<string, SignInEvent>(); // key: event id, oldest first
-const SIGN_IN_EVENTS_MAX = 5000; // a store that never answers must not fill the state file
 
 export const hashToken = (token: string) =>
   crypto.createHash("sha256").update(token).digest("base64url");
@@ -202,7 +189,6 @@ export function initOAuthState(opts?: { dir?: string | null; key?: string | null
   brainSwitches.clear();
   sessions.clear();
   pendingLogins.clear();
-  signInEvents.clear();
   ended.clear();
   loaded = true;
   stateDir = opts?.dir !== undefined ? opts.dir : process.env.CONNECTOR_STATE_DIR || null;
@@ -278,9 +264,6 @@ export function initOAuthState(opts?: { dir?: string | null; key?: string | null
         }
         pendingLogins.set(id, login);
       }
-      for (const e of Array.isArray(raw.signInEvents) ? raw.signInEvents : []) {
-        if (str(e?.id) && str(e.kind) && str(e.user) && str(e.app) && typeof e.at === "number") signInEvents.set(e.id, e as SignInEvent);
-      }
       if (dropped) console.error(`[connector] dropped ${dropped} refresh grant(s) that no longer decrypt (state key changed?) — those users must reconnect`);
     }
     return { persistent: true, dir: stateDir };
@@ -329,7 +312,6 @@ function persistNow(): void {
           return [id, carry && stateKey ? { ...rest, carryEnc: encryptSecret(JSON.stringify(carry), stateKey) } : rest];
         }).filter(([, l]) => l !== null),
       ),
-      signInEvents: [...signInEvents.values()],
     };
     const file = path.join(stateDir, STATE_FILE);
     const tmp = `${file}.tmp`;
@@ -366,46 +348,6 @@ export function takePendingLogin(id: unknown): PendingLogin | undefined {
 /** Drop the sign-ins whose page has expired. */
 export function sweepPendingLogins(now = Date.now()): void {
   for (const [id, l] of pendingLogins) if (l.exp < now) pendingLogins.delete(id);
-}
-
-// ---- reports about sign-ins ----------------------------------------------------
-
-/** Keep a report until the store has it. A second one with the same id changes nothing. */
-export function addSignInEvent(event: SignInEvent): void {
-  ensureLoaded();
-  if (signInEvents.has(event.id)) return;
-  signInEvents.set(event.id, event);
-  if (signInEvents.size > SIGN_IN_EVENTS_MAX) signInEvents.delete(signInEvents.keys().next().value!);
-  persistNow();
-}
-
-export function pendingSignInEvents(): SignInEvent[] {
-  ensureLoaded();
-  return [...signInEvents.values()];
-}
-
-/** The store has these. */
-export function dropSignInEvents(ids: string[]): void {
-  for (const id of ids) signInEvents.delete(id);
-  persistNow();
-}
-
-/** The sign-ins of this user that still work. */
-export function liveGrantsOf(userId: string, now = Date.now()): RefreshGrant[] {
-  ensureLoaded();
-  return [...grants.values()].filter((g) => g.userId === userId && !g.revoked && !g.rotatedTo && g.exp > now);
-}
-
-/** When each user last signed in, over the sign-ins that still work. Users without one are left out. */
-export function newestLiveSignIns(users: string[], now = Date.now()): Record<string, number> {
-  ensureLoaded();
-  const asked = new Set(users);
-  const newest = new Map<string, number>();
-  for (const g of grants.values()) {
-    if (!asked.has(g.userId) || g.revoked || g.rotatedTo || g.exp <= now) continue;
-    newest.set(g.userId, Math.max(newest.get(g.userId) ?? 0, g.createdAt));
-  }
-  return Object.fromEntries(newest);
 }
 
 // ---- client registry ---------------------------------------------------------
