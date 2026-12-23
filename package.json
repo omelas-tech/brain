@@ -81,6 +81,7 @@
     "release:major": "npm version major && npm publish",
     "version": "node scripts/sync-plugin-version.mjs && git add .claude-plugin/plugin.json .claude-plugin/marketplace.json .codex-plugin/plugin.json integrations/cursor/.cursor-plugin/plugin.json integrations/antigravity/plugin/plugin.json server.json",
     "test:store": "node --test store/test/store.test.js store/test/oidc.test.js store/test/team.test.js store/conformance/conformance.test.js store/conformance/shared-brains.test.js",
+    "test:page": "node --test store/test/team-page.test.js",
     "test:conformance": "node --test store/conformance/conformance.test.js"
   },
   "license": "MIT",

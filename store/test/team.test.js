@@ -143,6 +143,62 @@ describe('shared brains: the sign-in on the Team page', () => {
     assert.equal((await client(s.url, token).json('GET', '/api/team')).status, 401);
   });
 
+  it('says so when the identity provider cannot be reached, refuses, or sends nonsense, and gives no session', async () => {
+    const answers = { discovery: null, token: null };
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-store-idp-'));
+    const idpFetch = async (url, opts) => {
+      const which = String(url).includes('openid-configuration') ? 'discovery' : 'token';
+      if (answers[which] === 'down') throw new Error('no route to host');
+      if (answers[which]) return { ok: true, status: 200, headers: { get: () => null }, json: async () => answers[which] };
+      const res = await rawRequest((opts && opts.method) || 'GET', String(url), { headers: opts && opts.headers, body: opts && opts.body });
+      return { ok: res.status < 300, status: res.status, headers: res.headers, json: async () => JSON.parse(res.body.toString()) };
+    };
+    const store = createStore({
+      dataDir, sharedBrains: true, publicUrl: 'http://store.test',
+      oidc: { issuer: s.idp.issuer, audience: s.idp.clientId, fetch: idpFetch },
+    });
+    const server = await store.listen(0, '127.0.0.1');
+    const at = `http://127.0.0.1:${server.address().port}`;
+    try {
+      answers.discovery = 'down';
+      const none = await rawRequest('GET', at + '/team/sign-in');
+      assert.equal(none.status, 502);
+      assert.match(none.body.toString(), /Sign-in is not available/);
+
+      for (const token of ['down', { id_token: 'not.a.token' }]) {
+        answers.discovery = null;
+        answers.token = null;
+        s.idp.state.person = mina;
+        const start = await rawRequest('GET', at + '/team/sign-in');
+        assert.equal(start.status, 302);
+        const consent = await rawRequest('GET', start.headers.get('location'));
+        answers.token = token;
+        const back = await rawRequest('GET', consent.headers.get('location').replace('http://store.test', at), {
+          headers: { Cookie: /bs_team_flow=[^;]+/.exec(start.headers.get('set-cookie'))[0] },
+        });
+        assert.equal(back.status, 400);
+        assert.match(back.body.toString(), /could not be checked with your identity provider/);
+        assert.ok(!/bs_team_handoff=[^;]/.test(back.headers.get('set-cookie')));
+      }
+    } finally {
+      await new Promise((r) => { server.close(r); server.closeAllConnections(); });
+      fs.rmSync(dataDir, { recursive: true, force: true });
+    }
+  });
+
+  it('a body that is not a JSON object is refused, and so is one that is too large', async () => {
+    const send = (body) => rawRequest('POST', s.url + '/api/team/brains', { headers: { Authorization: `Bearer ${s.people.a.personToken}` }, body });
+    for (const body of ['{', '[]', '"x"', 'null', Buffer.from([0x7b, 0xff, 0x7d])]) {
+      const res = await send(body);
+      assert.equal(res.status, 400, String(body));
+      assert.equal(JSON.parse(res.body.toString()).code, 'invalid_request');
+    }
+    assert.equal((await send(JSON.stringify({ name: 'x'.repeat(70 * 1024) }))).status, 413);
+    assert.equal((await send('')).status, 400, 'nothing at all is an empty object: no name');
+    const res = await client(s.url, s.people.a.personToken).json('POST', '/api/team/brains', { name: 7 });
+    assert.deepEqual([res.status, res.data.code], [400, 'invalid_request']);
+  });
+
   it('a page session reaches no personal route', async () => {
     const page = client(s.url, s.people.a.personToken);
     assert.equal((await page.json('GET', '/api/brains')).status, 401);
@@ -268,6 +324,49 @@ describe('shared brains: on disk, over time, and when an account is removed', ()
     assert.throws(() => team.createBrain(id.b, 'Third'), { code: 'brains_full' });
     team.limits.owned = 50;
     for (const b of team.overview(id.b).brains.filter((x) => x.role === 'owner')) team.closeBrain(id.b, b.id);
+    team.closeBrain(id.a, brain);
+  });
+
+  it('an invitation accepted when the last place is gone is refused, and stays open', () => {
+    const brain = team.createBrain(id.a, 'Last place');
+    const token = team.invite(id.a, brain, { email: s.people.b.email, role: 'reader' });
+    const stored = team.brains.get(brain);
+    for (const extra of ['x1', 'x2']) stored.members.push({ user_id: extra, role: 'reader', joined_at: team.iso() });
+    assert.throws(() => team.acceptInvite(id.b, token), { status: 409, code: 'members_full' });
+    stored.members = stored.members.filter((m) => m.role === 'owner');
+    assert.equal(team.acceptInvite(id.b, token), brain);
+  });
+
+  it('text that is not text is refused', () => {
+    for (const [title, text] of [[1, 'x'], ['x', {}], [['x'], 'x']]) {
+      assert.throws(() => cleanText(title, text), { status: 400, code: 'invalid_request' });
+    }
+    assert.throws(() => cleanText(undefined, null), { status: 400, code: 'empty' });
+    for (const [title, text] of [['x\ud800', 'x'], ['x', '\udc00x']]) {
+      assert.throws(() => cleanText(title, text), { status: 400, code: 'invalid_text' });
+    }
+  });
+
+  it('a file it cannot read stops the store or the request, instead of passing for an empty one', () => {
+    const brain = team.createBrain(id.a, 'Damaged');
+    const dir = path.join(s.dataDir, 'team', 'brains', brain);
+    const good = fs.readFileSync(path.join(dir, 'brain.json'));
+    fs.writeFileSync(path.join(dir, 'brain.json'), '{ half');
+    const again = () => new Team(s.dataDir, { users: s.store.users, storage: team.storage });
+    assert.throws(again, SyntaxError);
+    fs.writeFileSync(path.join(dir, 'brain.json'), good);
+    assert.ok(again().brains.has(brain));
+    fs.writeFileSync(path.join(dir, 'entries.bin'), 'not sealed with this key');
+    assert.throws(() => team.entries(id.a, brain));
+    fs.rmSync(path.join(dir, 'entries.bin'));
+    fs.mkdirSync(path.join(dir, 'entries.bin'));
+    assert.throws(() => team.entries(id.a, brain), { code: 'EISDIR' });
+    fs.rmdirSync(path.join(dir, 'entries.bin'));
+    // A directory where the record should be: not "nobody recorded it yet".
+    fs.rmSync(path.join(dir, 'activity.log'), { force: true });
+    fs.mkdirSync(path.join(dir, 'activity.log'));
+    assert.throws(() => team.recordShared(brain, id.a, { id: 'e' }), { code: 'EISDIR' });
+    fs.rmdirSync(path.join(dir, 'activity.log'));
     team.closeBrain(id.a, brain);
   });
 

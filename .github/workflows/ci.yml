@@ -52,6 +52,19 @@ jobs:
       - run: npm test
         working-directory: connector
 
+  # ─── The self-hosted Team page, in a real Chrome ────────────────
+  # Its own job, and not one the website deploy waits for: a browser that will not
+  # start on a runner says nothing about the website.
+  team-page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm run test:page
+
   # ─── Host-agent integrations (OpenClaw plugin, Hermes provider) ───
   # Separate job: the OpenClaw TS plugin targets the Gateway's Node 22+
   # runtime and the Hermes provider is Python — neither belongs in the
