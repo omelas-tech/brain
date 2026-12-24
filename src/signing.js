@@ -96,6 +96,15 @@ function keyPath(brainDir) {
   return env ? path.resolve(env) : path.join(brainDir, LOCAL_DIR, KEY_FILE);
 }
 
+/** What is wrong with the key file, and what to do. Never what is in it. */
+function unusableKey(file, err) {
+  // Set by whoever runs a server: its callers do not get to see where the key is.
+  if (process.env.BRAIN_SIGNING_KEY && process.env.BRAIN_SIGNING_KEY.trim()) return 'The signing key that BRAIN_SIGNING_KEY points to cannot be used. Nothing was stored';
+  if (/^(EACCES|EPERM|EISDIR|EIO|EBUSY|EMFILE)$/.test(err.code)) return `The signing key cannot be read (${err.code}): ${file}. Nothing was stored`;
+  return `The signing key is damaged: ${file}. Nothing was stored. Put the file back from a backup, or move it away: ` +
+    'the next memory then makes a new key, and `brain keys sign-existing` signs your existing memories with it';
+}
+
 /**
  * This writer's key pair, created on first use.
  * @returns {{ privateKey, publicKey, keyId: string, publicKeyB64: string }}
@@ -106,7 +115,7 @@ function loadOrCreateKey(brainDir) {
   try {
     privateKey = crypto.createPrivateKey(fs.readFileSync(file, 'utf-8'));
   } catch (err) {
-    if (err.code !== 'ENOENT') throw err;
+    if (err.code !== 'ENOENT') throw new Error(unusableKey(file, err));
     const pair = crypto.generateKeyPairSync('ed25519');
     privateKey = pair.privateKey;
     fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });

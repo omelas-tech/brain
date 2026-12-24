@@ -83,7 +83,7 @@ function loadExportable(brainDir) {
       continue;
     }
     memories.push({
-      id, title: entry.title, type: entry.type, content, tags: entry.tags || [], created: entry.created, origin: entry.origin,
+      id, title: entry.title, type: entry.type, content, tags: Array.isArray(entry.tags) ? entry.tags : [], created: entry.created, origin: entry.origin,
       supersedes: entry.supersedes, valid_from: entry.valid_from, valid_until: entry.valid_until,
     });
   }

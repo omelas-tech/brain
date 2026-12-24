@@ -227,7 +227,17 @@ export async function runHook(hookEventName, handler) {
   process.exitCode = 0;
 }
 
-/** True when this file is the process entry point (so tests can import it). */
+/**
+ * True when this file is the process entry point (so tests can import it). Node
+ * resolves links in the file's own address but not in the path it was started
+ * with, so a plugin folder reached through a link needs both resolved.
+ */
 export function isMain(metaUrl) {
-  return Boolean(process.argv[1]) && path.resolve(process.argv[1]) === fileURLToPath(metaUrl);
+  if (!process.argv[1]) return false;
+  const [started, self] = [path.resolve(process.argv[1]), fileURLToPath(metaUrl)];
+  try {
+    return started === self || fs.realpathSync(started) === fs.realpathSync(self);
+  } catch {
+    return false;
+  }
 }

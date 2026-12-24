@@ -1106,12 +1106,13 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       const staleDerived = stored?.stale_derivatives?.length
         ? ` — built from what was replaced and may still state the old fact: ${stored.stale_derivatives.map((s: any) => `"${s.title}" (${s.id})`).join(", ")}. Tell the user and offer to correct them`
         : "";
+      const credential = stored?.credential_warning ? ` — ${stored.credential_warning}` : "";
       // A repeat of a write that just landed (a retried or replayed call) is
       // answered with the memory already stored — say so, so it is not read as
       // a second memory.
       const verb = stored?.duplicate ? "Already stored" : "Stored";
       return memoryResult(
-        `${verb} "${stored.title ?? title ?? "memory"}" (${stored.id ?? "ok"})${syncMsg}${pending}${replaced}${heldBack}${staleDerived}`,
+        `${verb} "${stored.title ?? title ?? "memory"}" (${stored.id ?? "ok"})${syncMsg}${pending}${replaced}${heldBack}${staleDerived}${credential}`,
         { stored, synced: sync.pushed },
       );
     },

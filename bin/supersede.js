@@ -31,6 +31,7 @@ const {
 const { lockBrain } = require('../src/brain-lock');
 const { applySupersession, supersessionInstant, parseInstant } = require('../src/temporal');
 const { setFrontmatterFields } = require('../src/pinning');
+const { headerList } = require('../src/file-header');
 const { appendAudit } = require('../src/audit');
 const { staleDerivatives } = require('../src/derived');
 
@@ -97,7 +98,7 @@ function main() {
     const list = [...new Set([...(successor.supersedes || []), ...applied.map((a) => a.id)])];
     successor.supersedes = list;
     setFrontmatterFields(brainDir, successor.path, {
-      supersedes: `[${list.map((s) => `"${s}"`).join(', ')}]`,
+      supersedes: headerList(list),
     }, { raw: ['supersedes'] });
     writeIndex(index);
 

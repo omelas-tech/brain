@@ -90,7 +90,7 @@ function proposeSupersessions(index, newMem, overlapIds, opts = {}) {
       title: entry.title,
       type: entry.type,
       authority,
-      shared_tags: (entry.tags || []).filter((t) => newTags.has(t)),
+      shared_tags: (Array.isArray(entry.tags) ? entry.tags : []).filter((t) => newTags.has(t)),
       // What `brain memorize --supersedes <id>` would stamp if confirmed.
       proposed_valid_until: boundary,
     });

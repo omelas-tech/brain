@@ -22,6 +22,7 @@ const {
   validateBrainPath,
 } = require('./index-manager');
 const { withBrainLock } = require('./brain-lock');
+const { headerText, headerSpan } = require('./file-header');
 
 /** chars/4 token estimate; falls back to the title line for older entries. */
 function estimateTokens(entry) {
@@ -46,12 +47,11 @@ function setFrontmatterFields(brainDir, memPath, fields, opts = {}) {
   try { validateBrainPath(fullPath, brainDir); } catch (_) { return; }
   try { content = fs.readFileSync(fullPath, 'utf-8'); } catch (_) { return; }
 
-  const first = content.indexOf('---');
-  const second = content.indexOf('---', first + 3);
-  if (first === -1 || second === -1) return;
+  const span = headerSpan(content);
+  if (!span) return;
 
   const raw = new Set(opts.raw || []);
-  let fm = content.slice(first + 3, second);
+  let fm = content.slice(...span);
   const inserts = [];
   for (const [key, value] of Object.entries(fields)) {
     const re = new RegExp(`^(${key}:\\s*).*$`, 'm');
@@ -59,13 +59,13 @@ function setFrontmatterFields(brainDir, memPath, fields, opts = {}) {
       fm = fm.replace(new RegExp(`^${key}:.*\\n?`, 'm'), '');
       continue;
     }
-    const formatted = raw.has(key) || typeof value !== 'string' ? String(value) : `"${value}"`;
-    if (re.test(fm)) fm = fm.replace(re, `$1${formatted}`);
+    const formatted = raw.has(key) || typeof value !== 'string' ? String(value) : headerText(value);
+    if (re.test(fm)) fm = fm.replace(re, (_, name) => name + formatted);
     else inserts.push(`${key}: ${formatted}\n`);
   }
   if (inserts.length) fm = fm.replace(/\s*$/, '\n') + inserts.join('');
 
-  content = content.slice(0, first + 3) + fm + content.slice(second);
+  content = content.slice(0, span[0]) + fm + content.slice(span[1]);
   fs.writeFileSync(fullPath, content);
 }
 

@@ -100,6 +100,7 @@ const COGNITIVE_ADJUSTMENTS = {
 const { ORIGIN_POLICY, DEFAULT_ORIGIN } = require('../src/provenance');
 const { cleanSources, staleDerivatives } = require('../src/derived');
 const { sensitivityDecision, SENSITIVE_OPT_OUT_REASON } = require('../src/sensitivity');
+const { headerText, headerList } = require('../src/file-header');
 
 // --- Args ---
 
@@ -124,7 +125,7 @@ function parseArgs(argv) {
  */
 function applyOriginPolicy(mem) {
   const origin = mem.origin || DEFAULT_ORIGIN;
-  const policy = ORIGIN_POLICY[origin];
+  const policy = Object.hasOwn(ORIGIN_POLICY, origin) && ORIGIN_POLICY[origin];
   if (!policy) {
     return { error: `Unknown origin "${origin}" (expected one of: ${Object.keys(ORIGIN_POLICY).join(', ')})` };
   }
@@ -199,7 +200,7 @@ function buildMemoryFileContent(mem, id, now, origin, originDecayMultiplier, qua
     '---',
     `id: ${id}`,
     `type: ${mem.type}`,
-    `cognitive_type: ${mem.cognitive_type || 'semantic'}`,
+    `cognitive_type: ${/^[a-z]+$/i.test(mem.cognitive_type || 'semantic') ? mem.cognitive_type || 'semantic' : headerText(mem.cognitive_type)}`,
     `created: "${now}"`,
     `last_accessed: "${now}"`,
     `access_count: 0`,
@@ -213,7 +214,7 @@ function buildMemoryFileContent(mem, id, now, origin, originDecayMultiplier, qua
   // only when set, so ordinary memories keep their existing frontmatter shape.
   if (mem.pinned) {
     fmLines.push('pinned: true');
-    fmLines.push(`pin_scope: "${mem.pin_scope || 'global'}"`);
+    fmLines.push(`pin_scope: ${headerText(mem.pin_scope || 'global')}`);
     fmLines.push(`pin_priority: ${mem.pin_priority || 0}`);
   }
   if (mem.stable) fmLines.push('stable: true');
@@ -222,7 +223,7 @@ function buildMemoryFileContent(mem, id, now, origin, originDecayMultiplier, qua
   // with the file and syncs via the index entry.
   if (quarantine && quarantine.quarantined) {
     fmLines.push('quarantined: true');
-    fmLines.push(`quarantine_reasons: [${quarantine.reasons.map((r) => `"${r}"`).join(', ')}]`);
+    fmLines.push(`quarantine_reasons: ${headerList(quarantine.reasons)}`);
     fmLines.push(`quarantine_flagged: "${now}"`);
   }
   // Authorization claim (src/content-lint.js): the memory says the agent may
@@ -230,38 +231,38 @@ function buildMemoryFileContent(mem, id, now, origin, originDecayMultiplier, qua
   // the user's own words alongside when the caller supplied them.
   if (mem.authorization) {
     fmLines.push('authorization: true');
-    if (mem.authorized_by) fmLines.push(`authorized_by: ${JSON.stringify(JSON.stringify(mem.authorized_by))}`);
+    if (mem.authorized_by) fmLines.push(`authorized_by: ${headerText(JSON.stringify(mem.authorized_by))}`);
   }
   // Temporal invalidation: record which memories this one replaces. The
   // reciprocal `superseded_by` is stamped on those targets in main().
   if (mem.supersedes && mem.supersedes.length) {
-    fmLines.push(`supersedes: [${mem.supersedes.map((s) => `"${s}"`).join(', ')}]`);
+    fmLines.push(`supersedes: ${headerList(mem.supersedes)}`);
   }
   // Bitemporal valid time — when the fact was true, as opposed to `created`
   // (when it was recorded). Emitted only when the author bounded it.
   // Memories this one was built from (src/derived.js), so it can be flagged when
   // one of them is later replaced.
   if (mem.derived_from && mem.derived_from.length) {
-    fmLines.push(`derived_from: [${mem.derived_from.map((s) => `"${s}"`).join(', ')}]`);
+    fmLines.push(`derived_from: ${headerList(mem.derived_from)}`);
   }
-  if (mem.valid_from) fmLines.push(`valid_from: "${mem.valid_from}"`);
-  if (mem.valid_until) fmLines.push(`valid_until: "${mem.valid_until}"`);
+  if (mem.valid_from) fmLines.push(`valid_from: ${headerText(mem.valid_from)}`);
+  if (mem.valid_until) fmLines.push(`valid_until: ${headerText(mem.valid_until)}`);
   // Consent tier (src/sensitivity.js) — only non-standard levels are written.
   if (mem.sensitivity && mem.sensitivity !== 'standard') fmLines.push(`sensitivity: "${mem.sensitivity}"`);
   // Signed provenance (src/signing.js): binds origin, title and body to the
   // writer's key. Lives in the file too, so a rebuilt index keeps it.
   if (mem.sig) fmLines.push(`sig: "${mem.sig}"`);
   fmLines.push(
-    `tags: [${(mem.tags || []).map(t => `"${t}"`).join(', ')}]`,
-    ...((mem.cues || []).length ? [`cues: [${mem.cues.map(c => `"${c}"`).join(', ')}]`] : []),
-    `related: [${(mem.related || []).map(r => `"${r}"`).join(', ')}]`,
+    `tags: ${headerList(mem.tags || [])}`,
+    ...((mem.cues || []).length ? [`cues: ${headerList(mem.cues)}`] : []),
+    `related: ${headerList(mem.related || [])}`,
     `origin: "${origin}"`,
-    `source: "${mem.source || ''}"`,
+    `source: ${headerText(mem.source || '')}`,
     `encoding_context:`,
-    `  project: "${(mem.encoding_context && mem.encoding_context.project) || ''}"`,
-    `  topics: [${((mem.encoding_context && mem.encoding_context.topics) || []).map(t => `"${t}"`).join(', ')}]`,
-    `  task_type: "${(mem.encoding_context && mem.encoding_context.task_type) || ''}"`,
-    `  agent: "${HOST_AGENT}"`,
+    `  project: ${headerText((mem.encoding_context && mem.encoding_context.project) || '')}`,
+    `  topics: ${headerList((mem.encoding_context && mem.encoding_context.topics) || [])}`,
+    `  task_type: ${headerText((mem.encoding_context && mem.encoding_context.task_type) || '')}`,
+    `  agent: ${headerText(HOST_AGENT)}`,
     '---',
     '',
   );
@@ -269,6 +270,9 @@ function buildMemoryFileContent(mem, id, now, origin, originDecayMultiplier, qua
 
   return { fileContent: frontmatter + mem.content + '\n', strength, decay_rate };
 }
+
+const CREDENTIAL_WARNING = 'This looks like it holds a password or a key. It was stored as written, and it goes along with every sync. ' +
+  'Tell the user. To take it out, erase this memory for good and store it again without the value.';
 
 // Cues: anticipatory search phrases. Bounded so a write cannot stuff the index
 // (a memory with hundreds of cues would surface for almost any query).
@@ -379,7 +383,7 @@ function findTagOverlaps(index, newTags, newId, minOverlap = 2) {
   const newTagSet = new Set(newTags);
   for (const [id, entry] of Object.entries(index.memories)) {
     if (id === newId) continue;
-    const entryTags = entry.tags || [];
+    const entryTags = Array.isArray(entry.tags) ? entry.tags : [];
     const shared = entryTags.filter(t => newTagSet.has(t));
     if (shared.length >= minOverlap) {
       overlaps.push(id);
@@ -608,7 +612,7 @@ async function memorizeMain(inputText) {
       process.exit(1);
     }
 
-    if (!TYPE_DEFAULTS[rawMem.type]) {
+    if (!Object.hasOwn(TYPE_DEFAULTS, rawMem.type)) {
       console.error(JSON.stringify({ error: `Unknown memory type: ${rawMem.type}` }));
       process.exit(1);
     }
@@ -698,6 +702,7 @@ async function memorizeMain(inputText) {
     // refused, so the memory itself is kept — the result says why.
     const pinDropped = Boolean(mem.pinned && quarantine.quarantined);
     if (pinDropped) mem.pinned = false;
+    mem.pin_priority = Number.isFinite(Number(mem.pin_priority)) ? Number(mem.pin_priority) : 0;
 
     // Replay protection: an identical write that just landed is answered with
     // the memory already stored, not stored again.
@@ -896,6 +901,7 @@ async function memorizeMain(inputText) {
         ? { quarantine_pending: true, quarantine_reasons: quarantine.reasons }
         : {}),
       ...(lint.flags.length ? { lint_flags: lint.flags.map((f) => f.rule) } : {}),
+      ...(lint.flags.some((f) => f.rule === 'credential') ? { credential_warning: CREDENTIAL_WARNING } : {}),
       // Consent tier. `sensitive_opt_out` means the memory is stored but hidden
       // until the user opts in (config) or approves it (`brain verify approve`).
       ...(mem.sensitivity !== 'standard' ? { sensitivity: mem.sensitivity } : {}),

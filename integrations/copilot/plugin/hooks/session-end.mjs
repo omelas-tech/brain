@@ -23,10 +23,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import process from "node:process";
-import { fileURLToPath } from "node:url";
 
 import { appendContextEntryToFile, buildContextEntry, resolveBrainDir } from "./lib/contexts.mjs";
-import { parseHookInput, projectFromInput, readStdin } from "./session-start.mjs";
+import { isMain, parseHookInput, projectFromInput, readStdin } from "./session-start.mjs";
 
 /**
  * Core hook logic, fully injectable for tests. Never throws.
@@ -79,7 +78,7 @@ async function main() {
   process.stdout.write(JSON.stringify(output));
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main().catch(() => {
     process.stdout.write("{}");
     process.exitCode = 0;

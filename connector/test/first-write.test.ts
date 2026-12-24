@@ -111,6 +111,15 @@ async function main() {
     });
     assert.equal(mem.structuredContent.synced, true);
     assert.match(mem.content[0].text, /— synced/);
+    assert.doesNotMatch(mem.content[0].text, /password or a key/);
+    // Text that looks like a credential is stored, and the model is told to say so.
+    const key = `AKIA${"IOSFODNN7EXAMPLE"}`;
+    const leaked: any = await client.callTool({
+      name: "brain_memorize",
+      arguments: { content: `The deploy account uses ${key}.`, title: "Deploy account", origin: "user" },
+    });
+    assert.match(leaked.content[0].text, /^Stored "Deploy account".* — This looks like it holds a password or a key\..*Tell the user/);
+    assert.ok(!leaked.content[0].text.includes(key), "the answer does not repeat it");
     const st2: any = await client.callTool({ name: "brain_status", arguments: {} });
     assert.equal(st2.structuredContent.next_step, undefined);
     const miss: any = await client.callTool({ name: "brain_recall", arguments: { query: "zebra quartz xylophone" } });

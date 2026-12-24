@@ -133,13 +133,24 @@ export function parseHookInput(raw) {
   }
 }
 
+/** True when this file was started itself, also through a linked folder. */
+export function isMain(metaUrl) {
+  if (!process.argv[1]) return false;
+  const [started, self] = [path.resolve(process.argv[1]), fileURLToPath(metaUrl)];
+  try {
+    return started === self || fs.realpathSync(started) === fs.realpathSync(self);
+  } catch {
+    return false;
+  }
+}
+
 async function main() {
   const input = parseHookInput(await readStdin());
   const output = await handleSessionStart(input);
   process.stdout.write(JSON.stringify(output));
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   main().catch(() => {
     // Last-ditch fail-soft: emit an empty decision object and exit cleanly.
     process.stdout.write("{}");

@@ -112,7 +112,7 @@ function computeReview(brainDir, index, config = {}) {
   // by a decision, and a project is often renamed.
   const byTag = new Map();
   for (const [id, e] of live) {
-    for (const t of e.tags || []) {
+    for (const t of Array.isArray(e.tags) ? e.tags : []) {
       const list = byTag.get(t) || [];
       list.push(id);
       byTag.set(t, list);
@@ -123,7 +123,7 @@ function computeReview(brainDir, index, config = {}) {
     if (e.superseded_by) continue;
     const created = String(e.created || '');
     const shared = new Map();
-    for (const t of e.tags || []) {
+    for (const t of Array.isArray(e.tags) ? e.tags : []) {
       for (const other of byTag.get(t) || []) {
         if (other === id) continue;
         const list = shared.get(other) || [];

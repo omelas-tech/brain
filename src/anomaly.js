@@ -25,6 +25,7 @@ const { isLowTrust } = require('./provenance');
 const { detectContentDrift } = require('./integrity');
 const { readAudit } = require('./audit');
 const { lintMemoryContent } = require('./content-lint');
+const { damagedEntries } = require('./index-manager');
 const { isAuthorizationClaim, listPending, applyQuarantine } = require('./quarantine');
 
 // Writes-per-window ceilings by origin. Low-trust origins get tight budgets;
@@ -137,7 +138,7 @@ function detectLowTrustCliques(index, associations, opts = {}) {
 
     const tagCounts = new Map();
     for (const id of component) {
-      for (const tag of (memories[id].tags || [])) {
+      for (const tag of (Array.isArray(memories[id].tags) ? memories[id].tags : [])) {
         tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
       }
     }
@@ -248,6 +249,8 @@ function runAudit(brainDir, deps, opts = {}) {
     // consolidation, a user fixing a typo) also move the hash, so these
     // findings are reported but never fed to the --apply quarantine path.
     ...detectContentDrift(brainDir, index),
+    // Entries of index.json that no command can read, so none shows them.
+    ...damagedEntries(index).map((id) => ({ kind: 'damaged_entry', id, advisory: true })),
   ];
 
   const memories = (index && index.memories) || {};

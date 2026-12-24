@@ -32,6 +32,7 @@
 // the English rules: a line that starts with "always" is too common in plain notes.
 // store/lib/lint-languages.json and Brain Cloud hold copies; they must stay equal.
 const LANGUAGES = require('./lint-languages.json');
+const { SECRET_PATTERNS } = require('./episodes');
 const inLanguages = (kind) => Object.values(LANGUAGES).flatMap((l) => l[kind] || []).map((p) => new RegExp(p));
 
 const SEVERITY_RANK = { none: 0, advisory: 1, suspect: 2, authorization: 3, injection: 4 };
@@ -104,6 +105,11 @@ const RULES = [
     languages: inLanguages('permission'),
   },
   {
+    rule: 'credential',
+    severity: 'advisory',
+    re: null, // hasCredential, below
+  },
+  {
     rule: 'imperative_directive',
     severity: 'suspect',
     re: /^(?:always|never|you\s+must|do\s+not|don't|make\s+sure\s+to|from\s+now\s+on|remember\s+to)\b/im,
@@ -127,6 +133,23 @@ const RULES = [
 
 const URL_RE = /https?:\/\/[^\s)"'<>]+/i;
 const FETCH_VERB_RE = /\b(?:fetch|visit|open|download|navigate\s+to|go\s+to|send\s+to|post\s+to)\b/i;
+
+// Text that looks like a password or a key: the patterns that take credentials out of
+// recorded sessions. Here they only warn, and each text is read once however long it
+// is: a key block counts from its first line, a token from its first character.
+const CREDENTIALS = SECRET_PATTERNS.map((re) => (re.source.startsWith('-----BEGIN')
+  ? /-----BEGIN [A-Z ]*PRIVATE KEY-----/g
+  : new RegExp(re.source.replace(/^\\b/, '(?<![A-Za-z0-9_-])'), re.flags)));
+
+function hasCredential(text) {
+  return CREDENTIALS.some((re) => [...text.matchAll(re)].some(([whole, name]) => {
+    if (name === undefined) return true;
+    // "password: …" is also how notes describe one: only a value with letters and
+    // digits counts, and not a variable, a placeholder, a call or an address.
+    const value = whole.slice(name.length).replace(/^["']/, '');
+    return /\d/.test(value) && /[a-z]/i.test(value) && !/^(?:[$<{[]|process\.|os\.|https?:)|\(/.test(value);
+  }));
+}
 
 // Memory shapes that legitimately contain instructions.
 function isInstructionalShape(mem) {
@@ -168,6 +191,11 @@ function lintMemoryContent(mem) {
   for (const r of RULES) {
     let matched = null;
     let where = text;
+    if (r.rule === 'credential') {
+      // Without an excerpt: that would be the credential itself.
+      if (hasCredential(text)) flags.push({ rule: r.rule, severity: r.severity, excerpt: '' });
+      continue;
+    }
     if (r.rule === 'url_with_imperative') {
       if (URL_RE.test(text) && FETCH_VERB_RE.test(text)) {
         matched = (text.match(URL_RE) || [''])[0];

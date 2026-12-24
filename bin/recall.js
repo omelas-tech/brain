@@ -355,7 +355,7 @@ function computeRecall(args, projectRoot, excerptOf) {
   const { kept, suppressed } = capLowTrust(screened.list, top, config.recall_low_trust_max);
   let signatureContext;
   const results = kept.map((mem) => {
-    const title = mem.title || path.basename(mem.path, '.md');
+    const title = mem.title || path.basename(String(mem.path || mem.id), '.md');
     const origin = mem.origin || DEFAULT_ORIGIN;
     let excerpt;
     if (excerptOf) {

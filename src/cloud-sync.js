@@ -1068,7 +1068,7 @@ async function purgeRestorePoints(brainDir, config, token) {
 
 function rebuildSearchIndex(brainDir) {
   try {
-    const index = JSON.parse(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf-8'));
+    const index = require('./index-manager').setAsideDamaged(JSON.parse(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf-8')));
     const tfidf = require('./tfidf');
     const file = path.join(brainDir, tfidf.SEARCH_INDEX_FILE);
     const tmp = `${file}.tmp.${require('crypto').randomBytes(4).toString('hex')}`;

@@ -30,6 +30,7 @@
 
 const { isLowTrust } = require('./provenance');
 const { setFrontmatterFields } = require('./pinning');
+const { headerList } = require('./file-header');
 const { SENSITIVE_OPT_OUT_REASON } = require('./sensitivity');
 
 const QUARANTINE_MODES = new Set(['off', 'flag', 'enforce']);
@@ -122,7 +123,7 @@ function applyQuarantine(brainDir, index, id, reasons, now) {
   entry.quarantine_flagged = now;
   setFrontmatterFields(brainDir, entry.path, {
     quarantined: true,
-    quarantine_reasons: `[${reasons.map((r) => `"${r}"`).join(', ')}]`,
+    quarantine_reasons: headerList(reasons),
     quarantine_flagged: now,
   }, { raw: ['quarantine_reasons'] });
   return { id, quarantined: true, reasons };

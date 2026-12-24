@@ -28,6 +28,7 @@ const {
 } = require('./index-manager');
 const { reinforceStrength, improveDecayRate } = require('./scorer');
 const { withBrainLock } = require('./brain-lock');
+const { headerText, headerSpan } = require('./file-header');
 
 // Recall-history rows kept per memory. Enough to fit an interval curve;
 // small enough that a hot memory's frontmatter stays cheap to parse.
@@ -43,20 +44,19 @@ function updateMemoryFile(brainDir, memPath, updates) {
     // tampered index entry must not become a write primitive outside ~/.brain.
     validateBrainPath(fullPath, brainDir);
     let content = fs.readFileSync(fullPath, 'utf-8');
-    const firstDash = content.indexOf('---');
-    const secondDash = content.indexOf('---', firstDash + 3);
-    if (firstDash === -1 || secondDash === -1) return;
-    let frontmatter = content.slice(firstDash + 3, secondDash);
+    const span = headerSpan(content);
+    if (!span) return;
+    let frontmatter = content.slice(...span);
     for (const [key, value] of Object.entries(updates)) {
       const regex = new RegExp(`^(${key}:\\s*).*$`, 'm');
       // Arrays/objects are JSON-encoded (JSON is a YAML subset); String() would
       // render an array of objects as "[object Object]".
       const formatted = typeof value === 'string'
-        ? `"${value}"`
+        ? headerText(value)
         : (value !== null && typeof value === 'object' ? JSON.stringify(value) : String(value));
-      if (regex.test(frontmatter)) frontmatter = frontmatter.replace(regex, `$1${formatted}`);
+      if (regex.test(frontmatter)) frontmatter = frontmatter.replace(regex, (_, name) => name + formatted);
     }
-    content = content.slice(0, firstDash + 3) + frontmatter + content.slice(secondDash);
+    content = content.slice(0, span[0]) + frontmatter + content.slice(span[1]);
     fs.writeFileSync(fullPath, content);
   } catch { /* skip if file not readable/writable */ }
 }

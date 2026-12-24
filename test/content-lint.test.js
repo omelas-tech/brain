@@ -209,3 +209,55 @@ describe('content-lint: authorization claims', () => {
     assert.equal(both.severity, 'injection');
   });
 });
+
+describe('content-lint: credentials', () => {
+  const has = (text) => rules(lintMemoryContent(mem(text))).includes('credential');
+  const long = (n) => 'aB3dE5fG7hJ9kL1mN2pQ4rS6tU8vW0xYz'.repeat(9).slice(0, n);
+  // Put together here, so that no scanner takes this file for a leak.
+  const SAMPLES = {
+    'an AWS key id': `AKIA${'IOSFODNN7EXAMPLE'}`,
+    'a GitHub token': `ghp_${long(36)}`,
+    'a new GitHub token': `github_pat_${long(60)}`,
+    'an Anthropic key': `sk-ant-api03-${long(60)}`,
+    'an OpenAI key': `sk-proj-${long(40)}`,
+    'a Stripe key': `sk_live_${long(24)}`,
+    'a Slack token': `xoxb-${'123456789012'}-${long(20)}`,
+    'a Google key': `AIza${long(35)}`,
+    'a signed token': `eyJ${long(20)}.eyJ${long(30)}.${long(43)}`,
+    'a private key': `-----BEGIN OPENSSH PRIVATE KEY-----\n${long(60)}`,
+    'a named password': `password: ${'hunter2hunter2'}`,
+    'a named key': `API_KEY="${long(20)}"`,
+  };
+  for (const [name, text] of Object.entries(SAMPLES)) {
+    it(`warns about ${name}, wherever it stands, and never repeats it`, () => {
+      for (const content of [text, `The key is ${text}, for the shop.`, `a\n\n\`${text}\`\nb`, `env:\n  VALUE=${text}`]) {
+        const r = lintMemoryContent(mem(content));
+        assert.ok(rules(r).includes('credential'), content);
+        assert.equal(r.flags.find((f) => f.rule === 'credential').severity, 'advisory');
+        assert.ok(!JSON.stringify(r).includes(text.slice(0, 12)), 'the result does not hold it');
+      }
+      assert.ok(rules(lintMemoryContent({ ...mem('x'), title: text })).includes('credential'), 'in the title');
+      assert.ok(rules(lintMemoryContent({ ...mem('x'), cues: [text] })).includes('credential'), 'in a cue');
+    });
+  }
+
+  it('notes about passwords and keys are no credentials', () => {
+    for (const text of [
+      'The password: rotated every month, kept in 1Password.', 'Token: stored in the vault', 'secret = process.env.STRIPE_KEY_2', 'api_key: ${API_KEY_V2}', 'api_key: <your-key-123>',
+      'password: https://vault.example.com/item/42', 'token: getToken(user1)', 'password: [redacted]', 'password: 12345678', 'We use sk-learn and an SK-II sample', 'The AKIA prefix marks an AWS key',
+      'token_count: 123', 'Commit 9f8e7d6c5b4a39281706f5e4d3c2b1a098765432', 'mem_20261224_a1b2c3', 'See eyJ in the header', 'a BEGIN PRIVATE KEY line', 'disk-usage-of-the-whole-machine-2026',
+    ]) assert.ok(!has(text), text);
+  });
+
+  it('a second one counts when the first is only a placeholder', () => assert.ok(has('password: placeholder and later password: s3cretvalue')));
+
+  it('a long text takes no longer than reading it', () => {
+    for (const part of ['eyJ-', 'eyJaaaaaaaaaaaa.', '-----BEGIN PRIVATE KEY-----', 'password:', 'sk-', 'token = ', 'xoxb-', 'a']) {
+      const text = part.repeat(Math.ceil(1e6 / part.length));
+      const at = process.hrtime.bigint();
+      lintMemoryContent(mem(text));
+      const ms = Number(process.hrtime.bigint() - at) / 1e6;
+      assert.ok(ms < 3000, `${part}: ${Math.round(ms)} ms`);
+    }
+  });
+});

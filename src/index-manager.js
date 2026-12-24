@@ -138,8 +138,33 @@ function getBrainDir(overrideBase) {
   return DEFAULT_BRAIN_DIR;
 }
 
+// Entries of an index that no command can use, by index object: see setAsideDamaged.
+const damagedOf = new WeakMap();
+
 /**
- * Read and parse the brain index.
+ * Take the entries out of an index that would stop every command: one that is not
+ * an object, and one whose id every JavaScript object already has ("constructor").
+ * writeIndex puts them back, so nothing the user has is thrown away.
+ */
+function setAsideDamaged(index) {
+  const memories = index && index.memories;
+  if (!memories || typeof memories !== 'object' || Array.isArray(memories)) return index;
+  const usable = (id) => !(id in Object.prototype) && memories[id] !== null && typeof memories[id] === 'object' && !Array.isArray(memories[id]);
+  const ids = Object.keys(memories);
+  if (ids.every(usable)) return index;
+  const pick = (keep) => Object.fromEntries(ids.filter((id) => usable(id) === keep).map((id) => [id, memories[id]]));
+  index.memories = pick(true);
+  damagedOf.set(index, pick(false));
+  return index;
+}
+
+/** The ids that readIndex left out of `index.memories`. `brain audit` names them. */
+function damagedEntries(index) {
+  return Object.keys((index && damagedOf.get(index)) || {});
+}
+
+/**
+ * Read and parse the brain index. Damaged entries are left out (setAsideDamaged).
  *
  * @param {string} [projectRoot] - Project root directory
  * @returns {Object|null} Parsed index or null if not found
@@ -151,7 +176,7 @@ function readIndex(projectRoot) {
     if (err.code === 'ENOENT') return null;
     throw err;
   }
-  return JSON.parse(text);
+  return setAsideDamaged(JSON.parse(text));
 }
 
 /**
@@ -163,7 +188,9 @@ function readIndex(projectRoot) {
 function writeIndex(index, projectRoot) {
   const indexPath = path.join(getBrainDir(projectRoot), INDEX_FILE);
   index.last_updated = new Date().toISOString();
-  atomicWriteSync(indexPath, JSON.stringify(index, null, 2) + '\n');
+  const damaged = damagedOf.get(index);
+  const whole = damaged ? { ...index, memories: { ...damaged, ...index.memories } } : index;
+  atomicWriteSync(indexPath, JSON.stringify(whole, null, 2) + '\n');
 }
 
 /**
@@ -687,6 +714,8 @@ module.exports = {
   readSkillsIndex,
   writeSkillsIndex,
   readIndex,
+  setAsideDamaged,
+  damagedEntries,
   writeIndex,
   addMemory,
   removeMemory,

@@ -47,7 +47,14 @@ function statusCounts(brainDir, index) {
 }
 
 function main(argv) {
-  const args = argv || process.argv.slice(2);
+  try {
+    return runKeys(argv || process.argv.slice(2));
+  } catch (err) {
+    return fail({ error: err.message });
+  }
+}
+
+function runKeys(args) {
   const action = args[0];
   const brainDir = getBrainDir();
 
@@ -100,7 +107,8 @@ function main(argv) {
         if (s === 'invalid' && entry.sig) { skipped.push({ id, title: entry.title, reason: 'invalid-signature' }); continue; }
         if (!fs.existsSync(path.join(brainDir, entry.path || ''))) { skipped.push({ id, title: entry.title, reason: 'missing-file' }); continue; }
         if (!dryRun) {
-          const sig = signExisting(brainDir, id, entry, key);
+          let sig;
+          try { sig = signExisting(brainDir, id, entry, key); } catch { skipped.push({ id, title: entry.title, reason: 'unusable-file' }); continue; }
           entry.sig = sig;
           setFrontmatterFields(brainDir, entry.path, { sig });
         }

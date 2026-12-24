@@ -112,7 +112,7 @@ function detectContentDrift(brainDir, index) {
         origin: entry.origin || 'agent-inferred',
         pinned: Boolean(entry.pinned),
         vetted: Boolean(entry.vetted),
-        expected: entry.content_hash.slice(0, 12),
+        expected: String(entry.content_hash).slice(0, 12),
         actual: actual.slice(0, 12),
         advisory: true,
       });

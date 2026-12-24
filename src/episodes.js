@@ -362,6 +362,7 @@ module.exports = {
   readEpisode,
   episodeStats,
   redact,
+  SECRET_PATTERNS,
   renderClaudeCode,
   renderCodex,
   EPISODES_DIR,
