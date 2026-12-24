@@ -53,6 +53,8 @@ Environment (flags win over environment):
   STORE_SHARED_SOURCE_WRITES_PER_DAY
                          Texts one trusted source may send to a shared brain in
                          24 hours, 1 to 10000 (default: 200)
+  STORE_SHARED_ENTRIES   Entries one shared brain can hold, 1 to 10000 (default: 1000).
+                         Trusted sources can fill half of them.
   STORE_OIDC_CLIENT_SECRET
                          Only if the issuer requires one for the sign-in on the Team page.
   STORE_OIDC_EMAIL_TRUSTED
@@ -125,6 +127,7 @@ async function serve(args) {
   const teamLimits = {
     suggestionsPerDay: wholeNumber('STORE_SHARED_SUGGESTIONS_PER_DAY', 200),
     sourceWritesPerDay: wholeNumber('STORE_SHARED_SOURCE_WRITES_PER_DAY', 10000),
+    entries: wholeNumber('STORE_SHARED_ENTRIES', 10000),
   };
 
   const store = createStore({
@@ -151,6 +154,7 @@ async function serve(args) {
     const publicUrl = process.env.STORE_PUBLIC_URL.replace(/\/+$/, '');
     console.error(`  shared brains: on. Team page: ${publicUrl}/team`);
     console.error(`  in 24 hours: ${store.team.limits.suggestionsPerDay} suggestions per person, ${store.team.limits.sourceWritesPerDay} texts per trusted source`);
+    console.error(`  each shared brain: up to ${store.team.limits.entries} entries, ${store.team.sources.limits().entries} of them from trusted sources`);
     console.error(`  register this redirect URI with your identity provider: ${publicUrl}/team/callback`);
     // Expiry dates pass whether or not anyone is using the store.
     setInterval(() => {

@@ -276,12 +276,20 @@ curl -X POST https://store.example.com/api/team/source/entries \
 
 We provide the key and these routes, no reader for a mail or meeting service.
 
-**Daily limits.** Set these at the store if the defaults do not fit:
+**Limits.** Set these at the store if the defaults do not fit:
 
 | Variable | Default | |
 |---|---|---|
 | `STORE_SHARED_SUGGESTIONS_PER_DAY` | 10 | Suggestions per person in 24 hours, 1 to 200 |
 | `STORE_SHARED_SOURCE_WRITES_PER_DAY` | 200 | Texts per trusted source in 24 hours, 1 to 10,000. Unchanged texts do not count |
+| `STORE_SHARED_ENTRIES` | 1,000 | Current entries in one shared brain, 1 to 10,000 (not in 0.20.1 and older). Trusted sources can fill half of them |
+
+An update to an entry does not count as a new one. A large shared brain costs time
+at each change, because the connector then builds its search index again and
+answers nobody while it does. On a laptop that took about 0.2 seconds with 1,000
+entries, 1 with 5,000 and 2 with 10,000; a small server needs longer. If you lower
+the number later, nothing is removed: a shared brain above it takes no new entries
+until it is below it again.
 
 ## Updating
 

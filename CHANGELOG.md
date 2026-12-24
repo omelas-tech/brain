@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added
+- **Self-hosted store: the size of a shared brain can be set.** `STORE_SHARED_ENTRIES` is the number of entries one shared brain can hold: 1,000 unless you set it, up to 10,000. Trusted sources can fill half of them. Above a few thousand entries, each change can keep the connector busy for a few seconds, because it builds its search index again.
+
 ## [0.20.1] - 2026-12-24
 
 ### Fixed

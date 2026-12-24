@@ -377,7 +377,7 @@ describe('advice of the AI tool', () => {
   });
 });
 
-describe('the daily limits an operator chooses', () => {
+describe('the limits an operator chooses', () => {
   const start = (env) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-store-limits-'));
     // The issuer is not asked at the start. A port that is taken ends the process after the checks.
@@ -403,10 +403,52 @@ describe('the daily limits an operator chooses', () => {
     assert.match(start({ STORE_SHARED_SUGGESTIONS_PER_DAY: '50', STORE_SHARED_SOURCE_WRITES_PER_DAY: '3000' }).stderr, /50 suggestions per person, 3000 texts per trusted source/);
   });
 
+  it('the size of a shared brain is 1,000 entries unless the operator chooses another', () => {
+    const size = (value) => /each shared brain: up to (\d+) entries, (\d+) of them from trusted sources/.exec(start({ STORE_SHARED_ENTRIES: value }).stderr)?.slice(1).map(Number);
+    assert.deepEqual(size(''), [1000, 500]);
+    assert.deepEqual(size('10000'), [10000, 5000]);
+    assert.deepEqual(size('300'), [300, 150]);
+  });
+
+  it('a larger size holds more than 1,000, a smaller one later removes nothing', async () => {
+    const s = await startSharedBrainsStore({ teamLimits: { entries: 3000, sourceWritesPerDay: 10000 } });
+    try {
+      const page = client(s.url, s.people.a.personToken);
+      const id = (await page.json('POST', '/api/team/brains', { name: 'Large' })).data.id;
+      const made = (await page.json('POST', `/api/team/brains/${id}/sources`, { name: 'Documents' })).data;
+      const { team } = s.store;
+      // All but the last few are written straight to the file: 1,500 requests would only take time.
+      const at = new Date().toISOString();
+      const entries = Array.from({ length: 1498 }, (_, n) => ({
+        id: crypto.randomUUID(), source_id: made.id, ref: `doc-${n}`, state: 'current', title: `Document ${n}`, text: `Text ${n}`, shared_at: at, changed_at: at,
+      }));
+      team.saveEntries(id, { entries, conflicts: [] });
+      const api = client(s.url, made.key);
+      const put = (ref, text) => api.json('POST', '/api/team/source/entries', { ref, title: 'Document', text });
+      assert.equal((await put('new-1', 'One')).status, 201);
+      assert.equal((await put('new-2', 'Two')).status, 201);
+      const over = await put('new-3', 'Three');
+      assert.equal(over.status, 409);
+      assert.match(over.data.message || over.data.error, /sources can keep 1500 entries/);
+      const read = async () => (await page.json('GET', `/api/team/brains/${id}/entries`)).data.entries.length;
+      assert.equal(await read(), 1500);
+      assert.equal((await page.json('GET', `/api/team/brains/${id}`)).data.limits.entries, 3000);
+
+      team.limits.entries = 1000; // the operator lowers it
+      assert.equal(await read(), 1500);
+      assert.equal((await put('new-3', 'Three')).data.code, 'entries_full');
+      assert.equal((await put('doc-7', 'Changed')).status, 200, 'what is there can still be updated');
+      assert.equal(await read(), 1500);
+    } finally {
+      await s.close();
+    }
+  });
+
   it('a wrong one stops the start and names itself', () => {
     for (const [name, value] of [
       ['STORE_SHARED_SUGGESTIONS_PER_DAY', '0'], ['STORE_SHARED_SUGGESTIONS_PER_DAY', '201'], ['STORE_SHARED_SUGGESTIONS_PER_DAY', 'many'],
       ['STORE_SHARED_SOURCE_WRITES_PER_DAY', '-5'], ['STORE_SHARED_SOURCE_WRITES_PER_DAY', '1.5'], ['STORE_SHARED_SOURCE_WRITES_PER_DAY', '10001'],
+      ['STORE_SHARED_ENTRIES', '0'], ['STORE_SHARED_ENTRIES', '10001'], ['STORE_SHARED_ENTRIES', '5,000'],
     ]) {
       const res = start({ [name]: value });
       assert.notEqual(res.status, 0, `${name}=${value}`);

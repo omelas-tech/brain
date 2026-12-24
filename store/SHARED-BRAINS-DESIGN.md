@@ -170,11 +170,12 @@ entries they shared with a team: the owner erases those, one by one.
 Those of the contract: 20 members (open invitations count), 1,000 current
 entries, 5 shared brains per owner, 10 suggestions per person in 24 hours, 14
 days for a suggestion, 7 for an invitation, 30 for a closed brain, 10 trusted
-sources with 200 texts each in 24 hours. The operator can change two of them:
-`STORE_SHARED_SUGGESTIONS_PER_DAY` (1 to 200) and
-`STORE_SHARED_SOURCE_WRITES_PER_DAY` (1 to 10,000). The store does not start with
-a value it cannot read. A shared brain is one file that is written whole at each
-change, which is why the second one has a ceiling. Team data
+sources with 200 texts each in 24 hours. The operator can change three of them:
+`STORE_SHARED_SUGGESTIONS_PER_DAY` (1 to 200),
+`STORE_SHARED_SOURCE_WRITES_PER_DAY` (1 to 10,000) and `STORE_SHARED_ENTRIES`
+(1 to 10,000). The store does not start with a value it cannot read. A shared brain
+is one file that is written whole at each change, and the connector then loads it
+and builds its search index again, which is why the last two have a ceiling. Team data
 does not count against `STORE_MAX_USER_MB`.
 
 ## 9. Not built

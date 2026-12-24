@@ -128,7 +128,7 @@ them, because a person can edit the text on the page.
 | Limit | Value | Refusal |
 |---|---|---|
 | Members of one shared brain | 20 | `409` `members_full` |
-| Current entries in one shared brain | 1,000 | `409` `entries_full` |
+| Current entries in one shared brain | 1,000, or what the operator chose | `409` `entries_full` |
 | Shared brains one person owns | 5 | `409` `brains_full` |
 | Suggestions one person creates in 24 hours | 10, or what the operator chose | `429` `daily_limit` |
 | Life of an undecided suggestion | 14 days | it disappears |
@@ -139,8 +139,8 @@ them, because a person can edit the text on the page.
 | Texts of one source that wait for the owner | 20 | `409` `waiting_full` |
 | Life of a source's text that waits for the owner | 14 days | it disappears |
 
-A store MAY set lower limits, and MAY let its operator choose the two daily ones,
-also higher. The codes stay the same. An open invitation
+A store MAY set lower limits, and MAY let its operator choose the two daily ones
+and the number of current entries, also higher. The codes stay the same. An open invitation
 counts as a member, and a closed brain counts as owned until it is deleted.
 
 ## 4. Agent routes
@@ -599,7 +599,8 @@ Comments on these are especially welcome.
    group to a shared brain, and what should happen to entries when someone
    drops out of the group?
 3. **Limits.** Are 20 members and 1,000 current entries enough for a first
-   version? Search in the client stops working well beyond that.
+   version? An operator can choose up to 10,000 entries in the reference store. The
+   client builds its search index again at each change, which gets slow beyond that.
 4. **Suggestion mode.** Is `ask` or `auto` the right default for a team?
 5. **Export.** A closed brain can be exported for 30 days. The format is not
    defined yet: a member can read every entry through §5.3, and the reference
