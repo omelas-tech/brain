@@ -330,6 +330,25 @@ async function main() {
     log("⑤ the page speaks to people who connected before, and to new ones");
   }
 
+  // 5. Who has to confirm their address can ask for the email again only when Firebase
+  //    would send another: it makes about one link a minute for an account.
+  {
+    const page = new Page(loginPageHtml({ action: "/authorize/complete", loginId: "login-1", title: "Connect", clientName: "Example" }));
+    const { user } = page.signedIn("token-1");
+    page.firstStep = async () => ({ user: { ...user, emailVerified: false, reload: async () => {} } });
+    await page.withPassword();
+    try {
+      assert.equal(page.panels(), "wait");
+      assert.equal(page.message(), "Email sent. Waiting for you to confirm…");
+      assert.equal(page.el("resend").disabled, true, "not straight after the first email");
+      const waits = page.timers.filter((t) => { page.el("resend").disabled = true; if (t.ms < 29 * 60_000) t.fn(); return !page.el("resend").disabled; });
+      assert.deepEqual(waits.map((t) => t.ms), [60_000], "the button comes back after a minute, not before");
+    } finally {
+      await page.el("other").fire("click"); // stops the page's check for the confirmation
+    }
+    log("⑥ the email can be asked for again after a minute");
+  }
+
   // 2. Through the app: a hostile self-registered name reaches /authorize inert,
   //    and the page is served frame-protected.
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "bc-login-page-"));

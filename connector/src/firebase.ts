@@ -660,7 +660,8 @@ const stopWaiting = () => { clearInterval(polling); polling = null; };
 
 async function sendConfirmation(user) {
   $('resend').disabled = true;
-  setTimeout(() => { $('resend').disabled = false; }, 30000);
+  // Firebase makes about one link a minute for an account: asked sooner, it refuses.
+  setTimeout(() => { $('resend').disabled = false; }, 60000);
   try {
     say('Sending the email…');
     const token = await user.getIdToken();
