@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-25
+
 ### Added
 - **Reminders.** Ask your agent to "remind me on Monday to renew the certificate", or type `brain remind "Renew the certificate" --at 2027-01-04`. From that date on, the reminder is shown at the start of a session, and again at every new session until you say that it is handled. Without a date, it comes back at the next session in the same project. `brain remind list`, `done`, `snooze`, `cancel` and `reopen` manage them, and so does your agent when you ask. A reminder is a memory of its own type: it syncs like the others, does not fade, and the sleep cycle leaves it alone. How it works: https://brainmemory.ai/docs/commands/remind/
 - **Where reminders show up.** Claude Code, Codex, Gemini CLI, Qwen Code, Factory Droid, Devin CLI, Pi, OpenCode and Antigravity. Copilot, Grok Build (Cursor), Kilo, OpenClaw, Hermes and the chat apps do not show them yet. Nothing appears while no AI tool is open, and there is no notification. Update every computer that uses the same brain: an older version keeps and syncs reminders, but does not show them. If you have no reminders, nothing changes. To hide them on one computer, set `"reminders_show": false` in `~/.brain/config.json`.
