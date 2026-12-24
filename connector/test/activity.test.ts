@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
-import { clientApp, clientLabel, failureKind, observed, refusedBecause } from "../src/activity.js";
+import { clientApp, clientLabel, failureKind, observed, refusedBecause, saveRefused } from "../src/activity.js";
 import { EngineBusyError } from "../src/limits.js";
 import { createApp } from "../src/server.js";
 import { issueToken, sweepExpiredTokens, TOKEN_TTL_MS } from "../src/auth.js";
@@ -91,6 +91,12 @@ async function main() {
   assert.equal(failureKind(new Error("Memory is pending verification — approve it first: brain verify approve mem_1")), "pending-verification");
   assert.equal(failureKind(new Error("Memory grants the agent a permission and is not backed by the user — only ...: mem_1")), "unbacked-permission");
   assert.equal(failureKind(new Error("pin.js exited 1: Memory not found: x")), "engine", "only at the start of the engine's own message");
+  // A save turned down on purpose, told from a fault by how the engine's message starts.
+  assert.ok(saveRefused(new Error('Refused: content classified "blocked" (declared by caller) — ... — memory: "x"')));
+  assert.ok(saveRefused(new Error('Invalid valid_until: "soon" — expected an ISO date or timestamp — memory: "x"')));
+  assert.ok(!saveRefused(new Error('memorize.js exited 1: Invalid valid_until: "soon"')), "only at the start of the engine's own message");
+  assert.ok(!saveRefused(new Error("Corrupt index.json in ~/.brain/ — Unexpected token")), "a brain that cannot be read is a fault");
+  assert.ok(!saveRefused(undefined));
   // A tool can say why it refuses, in fixed words; without that, plain "refused".
   const marked = observed("t", async () => refusedBecause({ isError: true }, "zebra-reason"), (tool, outcome) => { seen.push(`${tool} ${outcome}`); });
   const plain = observed("t", async () => ({ isError: true }), (tool, outcome) => { seen.push(`${tool} ${outcome}`); });

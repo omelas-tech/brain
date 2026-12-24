@@ -37,7 +37,7 @@ import { memorize, pin, unpin, forget, verifyList, verifyApprove, verifyReject, 
 import { rateLimit } from "./ratelimit.js";
 import { securityHeaders, checkOrigin } from "./http-guard.js";
 import { memoryResult } from "./result.js";
-import { clientApp, clientLabel, engineRefusal, observed, refusedBecause, rejectionReason, timeParts, type ClientApp, type EngineRefusal, type OnToolDone } from "./activity.js";
+import { clientApp, clientLabel, engineRefusal, observed, refusedBecause, rejectionReason, saveRefused, timeParts, type ClientApp, type EngineRefusal, type OnToolDone } from "./activity.js";
 import { adjustmentNote, lenientSchema, type Adjustment } from "./lenient.js";
 import { registerTeamTools, sharedBrainHint, teamInstructions, teamSurface, teamToolsEnabled, TOOLS_HEADER, type TeamSurface } from "./team.js";
 
@@ -1073,10 +1073,17 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     async ({ content, title, type, tags, cues, origin, sensitivity, valid_from, valid_until, supersedes, authorized_by }) => {
       if (!hasScope(session, "brain.write")) return scopeError("brain_memorize");
       await ensureFresh();
-      const { result: stored, sync } = await writeThenSync(() => memorize(session.brainDir, {
-        content, title, type, tags, cues, origin, sensitivity, valid_from, valid_until, supersedes, authorized_by,
-        agent: opts.app,
-      }));
+      let written;
+      try {
+        written = await writeThenSync(() => memorize(session.brainDir, {
+          content, title, type, tags, cues, origin, sensitivity, valid_from, valid_until, supersedes, authorized_by,
+          agent: opts.app,
+        }));
+      } catch (e) {
+        if (!saveRefused(e)) throw e;
+        return refusedBecause({ ...memoryResult(e.message), isError: true as const }, "not-accepted");
+      }
+      const { result: stored, sync } = written;
       // A low-trust or lint-flagged write lands pending verification — say so,
       // so the user knows it won't be treated as established fact yet.
       const pending = stored?.quarantine_pending

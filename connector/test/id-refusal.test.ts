@@ -173,7 +173,40 @@ async function main() {
     assert.doesNotMatch(notHeld.text, /cannot be pinned/, "an ordinary write says nothing about pinning");
     log("⑧ a held write says it cannot be pinned until the user has approved it");
 
-    // ⑨ A call the engine turned down wrote nothing, so it does not use up the day's
+    // ⑨ A save the engine turns down on purpose. The app is told the engine's reason;
+    // the journal has one word, the same for every reason, so that no line says
+    // anything about what the person tried to keep. A real fault keeps its own word.
+    const before = Object.keys(index()).length, from = logged.length;
+    const errors: string[] = [];
+    const realError = console.error;
+    console.error = (...a: unknown[]) => { errors.push(a.join(" ")); };
+    try {
+      for (const [why, args, says] of [
+        ["declared as never stored", { content: "Quokka note.", title: "Quokka timed out", sensitivity: "blocked" }, /never stored/],
+        ["found to be never stored", { content: "My social security number is 123-45-6789.", title: "Quokka number" }, /never stored/],
+        ["a date it cannot read", { content: "Quokka fact.", title: "Quokka date", valid_from: "timed out in March" }, /expected an ISO date/],
+        ["an end before the start", { content: "Quokka fact.", title: "Quokka window", valid_from: "2026-05-01", valid_until: "2026-04-01" }, /must be after valid_from/],
+        ["an empty quote", { content: "Quokka fact.", title: "Quokka quote", authorized_by: { quote: "  " } }, /user's own words/],
+      ] as const) {
+        const r = await call("brain_memorize", args);
+        assert.equal(r.isError, true, `${why}: refused`);
+        assert.match(r.text, says, `${why}: the app is told the reason`);
+        assert.equal(r.outcome, "refused:not-accepted", `${why}: the journal has the one word`);
+      }
+    } finally { console.error = realError; }
+    assert.equal(Object.keys(index()).length, before, "nothing was stored");
+    const lines = [...logged.slice(from), ...errors];
+    assert.equal(lines.filter((l) => l.startsWith("[connector] result ")).length, 5);
+    for (const l of lines) assert.doesNotMatch(l, /quokka|123-45|security|blocked|sensitiv|government|valid_|2026-0|march|quote/i, "no reason, no value and no title in the journal");
+    assert.equal(new Set(lines.filter((l) => l.startsWith("[connector] result ")).map((l) => l.replace(/\b(ms|wait|engine|rest)=\d+/g, ""))).size, 1, "the five lines differ in nothing but the times");
+    const good = fs.readFileSync(path.join(brainDir, "index.json"), "utf-8");
+    fs.writeFileSync(path.join(brainDir, "index.json"), "{ not json");
+    const fault = await call("brain_memorize", { content: "Quokka fact.", title: "Quokka fault" });
+    fs.writeFileSync(path.join(brainDir, "index.json"), good);
+    assert.deepEqual([fault.isError, fault.outcome], [true, "error:engine"], "a brain that cannot be read is still a fault");
+    log("⑨ a save turned down on purpose: refused:not-accepted whatever the reason, nothing about it in the journal; a real fault stays error:engine");
+
+    // ⑩ A call the engine turned down wrote nothing, so it does not use up the day's
     // writes. A second account, with room for two writes: after six refusals both fit.
     process.env.CONNECTOR_DAILY_WRITE_CAP = "2";
     const other = "brain_idrefusal_cap";
@@ -197,7 +230,7 @@ async function main() {
     assert.match(over.text, /Daily limit of 2 memory writes reached/, "the cap still holds for writes that happen");
     delete process.env.CONNECTOR_DAILY_WRITE_CAP;
     await capped.close();
-    log("⑨ refused calls use none of the day's writes, and the cap still stops the third real write");
+    log("⑩ refused calls use none of the day's writes, and the cap still stops the third real write");
 
     await client.close();
     realLog("\n✅ ID REFUSALS: the app is told why in the connector's words, the journal names the refusal, and a non-id never reaches the engine.");

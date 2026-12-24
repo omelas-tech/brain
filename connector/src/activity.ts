@@ -66,6 +66,19 @@ export function engineRefusal(e: unknown): EngineRefusal | undefined {
 }
 
 /**
+ * Whether the engine turned a save down on purpose, so no memory was stored:
+ * content it never stores, a date it cannot read, an empty quote. The journal has
+ * one word for all of them (`refused:not-accepted`). A word for each would stand
+ * next to an account number and say something about what the person tried to keep.
+ * The app gets the engine's reason. Read from how the message starts (bin/memorize.js,
+ * src/temporal.js), never from the title or value it quotes; test/id-refusal.test.ts
+ * runs the real engine, so a reworded message fails there.
+ */
+export function saveRefused(e: unknown): e is Error {
+  return e instanceof Error && /^(Refused: content classified "blocked" \(|Invalid valid_(from|until): |valid_until \(|authorized_by[. ])/.test(e.message);
+}
+
+/**
  * Why a tool threw, as one fixed word. "engine" is what is left when nothing
  * else fits. `input.<argument>` is the engine turning the call down for a value
  * it was given (a date it cannot read): the caller's mistake, not a fault here.
