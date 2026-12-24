@@ -406,6 +406,49 @@ function compareFirst(id: string, name: string, similar: Entry[]): ToolResult {
 
 const listBrains = (brains: TeamBrain[]) => brains.map((b) => `"${oneLine(b.name)}" (${b.id})`).join(", ");
 
+const namedBrains = (brains: TeamBrain[], wanted: string) =>
+  brains.filter((b) => b.id === wanted.trim() || oneLine(b.name).toLowerCase() === oneLine(wanted).toLowerCase());
+
+/**
+ * For brain_use, when none of the person's own brains has the name: what to say
+ * about shared brains, which it never selects. An app that connected before shared
+ * brains were switched on has no team tools in its list, so its model reaches for
+ * brain_use, and this is the only place to tell it. Undefined when there is nothing
+ * to add; never throws, never takes over a second.
+ */
+export async function sharedBrainHint(session: Session, wanted: string): Promise<{ named: boolean; text: string } | undefined> {
+  if (session.profile === "gemini" || !teamToolsEnabled()) return undefined;
+  const reconnect = "disconnect Brain in this app and connect it again";
+  const off = {
+    named: false,
+    text: "If the user means a shared brain, it is not switched to, and this account does not let AI tools use shared " +
+      `brains yet. The user can switch that on at ${teamPage()}, then ${reconnect}.`,
+  };
+  let o: Overview;
+  try {
+    o = await call<Overview>(session, "/agent/status", { timeoutMs: ACCESS_TIMEOUT_MS });
+  } catch (e) {
+    return (e as TeamError).kind === "off" ? off : undefined;
+  }
+  if (!o.settings?.enabled) return off;
+  const brains = o.brains ?? [];
+  if (brains.length === 0) return undefined;
+  const matches = namedBrains(brains, wanted);
+  const meant = matches.length ? matches : brains;
+  const suggest = meant.some((b) => b.role !== "reader" && b.state === "active");
+  const how =
+    `Shared brains are not switched to. Search one with team_recall${suggest ? ", add to it with team_suggest" : ""}, and pass ` +
+    `${matches.length === 1 ? `brain: ${JSON.stringify(matches[0].id)}` : "its id as brain"}. Personal memory stays in the brain in use. ` +
+    `If you do not have team_recall, this app loaded its tools before shared brains were switched on: tell the user to ${reconnect}.`;
+  if (matches.length === 0) return { named: false, text: `The user also belongs to shared brains: ${listBrains(brains)}. ${how}` };
+  return {
+    named: true,
+    text: matches.length === 1
+      ? `Nothing was switched: "${oneLine(matches[0].name)}" is a shared brain. ${how}`
+      : `Nothing was switched: more than one shared brain has that name: ${listBrains(matches)}. ${how}`,
+  };
+}
+
 /** The shared brain meant by a call. Never a guess: several brains and no clear name is a question back. */
 async function chooseBrain(session: Session, wanted: string | undefined): Promise<TeamBrain> {
   const o = await call<Overview>(session, "/agent/status");
@@ -418,7 +461,7 @@ async function chooseBrain(session: Session, wanted: string | undefined): Promis
     if (o.brains.length === 1) return o.brains[0];
     throw new TeamError(`The user belongs to several shared brains. Pass brain with one of: ${listBrains(o.brains)}. If it is not clear which, ask.`, "refused");
   }
-  const matches = o.brains.filter((b) => b.id === w || oneLine(b.name).toLowerCase() === oneLine(w).toLowerCase());
+  const matches = namedBrains(o.brains, w);
   if (matches.length === 1) return matches[0];
   throw new TeamError(
     matches.length > 1

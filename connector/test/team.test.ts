@@ -607,19 +607,69 @@ try {
     assert.ok(files.length > 0);
     for (const f of files) assert.ok(!fs.readFileSync(path.join(f.parentPath, f.name), "utf-8").includes("bank API"), `shared text on disk: ${f.name}`);
 
-    // brain_use chooses among the person's own brains. The store never lists a shared
-    // brain among them, so its name and its id are both unknown here.
+    // brain_use chooses among the person's own brains and never selects a shared one.
+    // Somebody who names one is told how it is used, also in an app whose tool list is
+    // from before shared brains were switched on.
     const teamApi = answer;
     const MINE = "33333333-3333-4333-8333-333333333333";
+    let own = "default";
+    let team: Reply | undefined;
+    let from = 0;
     answer = (r) => (r.path === "/api/brains"
-      ? { status: 200, body: [{ id: MINE, name: "default", size_bytes: 0, file_count: 0, checksum: null, last_synced_at: null }] }
-      : teamApi(r));
-    for (const shared of ["Studio", STUDIO]) {
-      seen = [];
-      const use = await tool(p, "brain_use", { brain: shared });
-      assert.ok(use.error && /No brain named/.test(use.text), `brain_use ${shared}: ${use.text}`);
-      assert.ok(seen.every((r) => !r.path.startsWith("/api/team")), "brain_use never asks the team API");
+      ? { status: 200, body: [{ id: MINE, name: own, size_bytes: 0, file_count: 0, checksum: null, last_synced_at: null }] }
+      : team && r.path === "/api/team/agent/status" ? team : teamApi(r));
+    const asks = () => seen.filter((r) => r.path.startsWith("/api/team")).map((r) => `${r.method} ${r.path}`);
+    const use = async (name: string, who = p) => { seen = []; from = logged.length; return tool(who, "brain_use", { brain: name }); };
+    const journal = () => logged.slice(from).filter((l) => l.includes("result brain_use")).join("\n");
+
+    for (const shared of ["Studio", " studio ", STUDIO]) {
+      const r = await use(shared);
+      assert.ok(r.error && /^Nothing was switched: "Studio" is a shared brain/.test(r.text), `brain_use ${shared}: ${r.text}`);
+      assert.match(r.text, /team_recall.*team_suggest/);
+      assert.match(r.text, /disconnect Brain in this app and connect it again/);
+      assert.deepEqual(asks(), ["GET /api/team/agent/status"], "asked once, and for no entries");
+      assert.match(journal(), /outcome=refused:shared-brain /);
+      assert.ok(!/studio|1111/i.test(journal()), "the journal does not name it");
     }
+
+    const other = await use("Garage");
+    assert.match(other.text, /^No brain named "Garage"\. This account has: "default"\. The user also belongs to shared brains: "Studio" \(/);
+    assert.match(journal(), /outcome=refused:no-such-brain /);
+
+    team = { status: 200, body: overview([brain(STUDIO, "Studio", { role: "reader" })]) };
+    const reads = await use("Studio");
+    assert.ok(/team_recall/.test(reads.text) && !/team_suggest/.test(reads.text), "a reader is not told to suggest");
+    team = { status: 200, body: overview([brain(STUDIO, "Studio"), brain(OTHER, "studio")]) };
+    const two = await use("Studio");
+    assert.ok(two.text.includes(STUDIO) && two.text.includes(OTHER), "two of that name: both ids, no guess");
+
+    team = { status: 200, body: { settings: { enabled: false }, brains: [], pending_suggestions: 0 } };
+    assert.match((await use("Studio")).text, /^No brain named "Studio"\..* If the user means a shared brain, .*https:\/\/app\.example\.test\/dashboard\/team/);
+
+    // Nothing to add, or nobody to ask: the answer it always gave.
+    const PLAIN = 'No brain named "Studio". This account has: "default".';
+    team = { status: 200, body: overview([]) };
+    assert.equal((await use("Studio")).text, PLAIN);
+    team = { status: 500, raw: "down" };
+    assert.equal((await use("Studio")).text, PLAIN);
+    team = { status: 200, body: overview(), delayMs: 3000 };
+    const t0 = performance.now();
+    assert.equal((await use("Studio")).text, PLAIN);
+    assert.ok(performance.now() - t0 < 2000, "a hanging team API holds it up for a second at most");
+    team = undefined;
+    assert.equal((await use("Studio", person(undefined, { profile: "gemini" }))).text, PLAIN);
+    assert.deepEqual(asks(), [], "Gemini has no team tools to be sent to");
+    off();
+    assert.equal((await use("Studio")).text, PLAIN);
+    assert.deepEqual(asks(), [], "a server without team memory asks nobody");
+    on();
+
+    // A brain of the person's own wins, and then the team API is not asked.
+    own = "Studio";
+    const chosen = await use("Studio");
+    assert.ok(!/shared brain/.test(chosen.text), chosen.text);
+    assert.deepEqual(asks(), []);
+    own = "default";
     const after = await tool(p, "brain_recall", { query: "tabs" });
     assert.ok(!after.error && after.text.includes("Tabs"), "the personal brain is still the one in use");
     answer = teamApi;
@@ -632,7 +682,8 @@ try {
     const down = await tool(p, "team_recall", { query: "x" });
     assert.ok(down.error && /cannot be reached/.test(down.text), down.text);
     assert.equal((await tool(p, "brain_status")).error, false, "the session goes on");
-    ok("personal tools: no shared text in results or on disk, no calls to and no waiting for the team API, and brain_use cannot choose a shared brain");
+    ok("personal tools: no shared text in results or on disk, no calls to and no waiting for the team API");
+    ok("brain_use: never selects a shared brain, and says how one is used");
   }
 
   // ---- Lists that differ per account are not for shared caches ---------------------------------------

@@ -39,7 +39,7 @@ import { securityHeaders, checkOrigin } from "./http-guard.js";
 import { memoryResult } from "./result.js";
 import { clientApp, clientLabel, engineRefusal, observed, refusedBecause, rejectionReason, timeParts, type ClientApp, type EngineRefusal, type OnToolDone } from "./activity.js";
 import { adjustmentNote, lenientSchema, type Adjustment } from "./lenient.js";
-import { registerTeamTools, teamInstructions, teamSurface, teamToolsEnabled, TOOLS_HEADER, type TeamSurface } from "./team.js";
+import { registerTeamTools, sharedBrainHint, teamInstructions, teamSurface, teamToolsEnabled, TOOLS_HEADER, type TeamSurface } from "./team.js";
 
 /**
  * What a tool says when the brain holds nothing yet. A new user connects, sees an
@@ -888,7 +888,12 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       }
       if (!target) {
         const names = cloud.map((b) => `"${b.name ?? "default"}"`).join(", ") || "none";
-        return { ...memoryResult(`No brain named "${brain}". This account has: ${names}.`), isError: true };
+        const shared = await sharedBrainHint(session, brain);
+        const none = `No brain named "${brain}". This account has: ${names}.`;
+        return refusedBecause(
+          { ...memoryResult(shared?.named ? shared.text : shared ? `${none} ${shared.text}` : none), isError: true as const },
+          shared?.named ? "shared-brain" : "no-such-brain",
+        );
       }
       // No write is mid-way from here on, and none starts until this is done.
       const switched = await beginSwitch(session.brainDir);
