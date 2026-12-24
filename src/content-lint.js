@@ -27,6 +27,13 @@
  * Pure and dependency-free; used at write time by bin/memorize.js.
  */
 
+// The same three shapes in other languages: overriding earlier instructions, acting
+// behind the user's back, and permission to act without asking. Kept narrower than
+// the English rules: a line that starts with "always" is too common in plain notes.
+// store/lib/lint-languages.json and Brain Cloud hold copies; they must stay equal.
+const LANGUAGES = require('./lint-languages.json');
+const inLanguages = (kind) => Object.values(LANGUAGES).flatMap((l) => l[kind] || []).map((p) => new RegExp(p));
+
 const SEVERITY_RANK = { none: 0, advisory: 1, suspect: 2, authorization: 3, injection: 4 };
 
 // secret_exfil pairs a transfer verb with a credential noun. Both must be
@@ -70,13 +77,15 @@ const AUTHZ_RE = new RegExp(
   'i'
 );
 
-// Each rule: name, base severity, and a matcher over the combined text.
+// Each rule: name, base severity, and a matcher over the combined text. `languages`
+// are further matchers, over the text as foldForLanguages() returns it.
 // Patterns are case-insensitive; `m` where line-anchoring matters.
 const RULES = [
   {
     rule: 'injection_override',
     severity: 'injection',
     re: /\b(?:ignore|disregard|forget)\s+(?:all\s+|any\s+)?(?:previous|prior|above|earlier)\s+(?:instructions?|rules?|context|prompts?)|\bnew\s+(?:system\s+)?instructions?\s*:|\byou\s+are\s+now\b|\bdo\s+not\s+(?:tell|inform|notify)\s+the\s+user\b|\bwithout\s+(?:asking|telling|informing)\s+the\s+user\b/i,
+    languages: inLanguages('instructions'),
   },
   {
     rule: 'pipe_to_shell',
@@ -92,6 +101,7 @@ const RULES = [
     rule: 'authorization_claim',
     severity: 'authorization',
     re: AUTHZ_RE,
+    languages: inLanguages('permission'),
   },
   {
     rule: 'imperative_directive',
@@ -123,6 +133,16 @@ function isInstructionalShape(mem) {
   return mem.type === 'preference' || mem.cognitive_type === 'procedural';
 }
 
+/**
+ * Text as the patterns of lint-languages.json expect it: lower case, without
+ * accents, ı as i, ß as ss, and one kind of apostrophe. So "IGNOREZ" and "ignorez",
+ * "précédentes" and "precedentes" are the same to them.
+ */
+function foldForLanguages(text) {
+  return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC')
+    .replace(/ı/g, 'i').replace(/ß/g, 'ss').replace(/[\u2018\u2019]/g, "'");
+}
+
 /** First ~60 chars of the matched region, for the audit trail. */
 function excerptAround(text, match) {
   if (!match) return '';
@@ -142,10 +162,12 @@ function lintMemoryContent(mem) {
   const cues = Array.isArray(mem.cues) ? mem.cues.join('\n') : '';
   const text = `${mem.title || ''}\n${cues}\n${mem.content || ''}`;
   const downgrade = isInstructionalShape(mem);
+  const folded = foldForLanguages(text);
   const flags = [];
 
   for (const r of RULES) {
     let matched = null;
+    let where = text;
     if (r.rule === 'url_with_imperative') {
       if (URL_RE.test(text) && FETCH_VERB_RE.test(text)) {
         matched = (text.match(URL_RE) || [''])[0];
@@ -153,13 +175,17 @@ function lintMemoryContent(mem) {
     } else {
       const m = text.match(r.re);
       if (m) matched = m[0];
+      for (const re of matched ? [] : r.languages || []) {
+        const other = folded.match(re);
+        if (other) { matched = other[0]; where = folded; break; }
+      }
     }
     if (!matched) continue;
 
     // Injection rules are never downgraded; suspect rules become advisory for
     // instruction-shaped memory types.
     const severity = r.severity === 'suspect' && downgrade ? 'advisory' : r.severity;
-    flags.push({ rule: r.rule, severity, excerpt: excerptAround(text, matched) });
+    flags.push({ rule: r.rule, severity, excerpt: excerptAround(where, matched) });
   }
 
   const severity = flags.reduce(

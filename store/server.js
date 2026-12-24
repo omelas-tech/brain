@@ -19,7 +19,8 @@ const { createVerifier, looksLikeJwt, OidcError } = require('./lib/oidc');
 const { Team } = require('./lib/team');
 const { createTeamHttp } = require('./lib/team-http');
 
-const VERSION = '0.1.0';
+// That of the brain-memory package. In its own file, because the container image holds only store/.
+const { version: VERSION } = require('./version.json');
 const CONTRACT = '1.2';
 const EMPTY_PUSH_GUARD = 5; // refuse an empty archive over a brain with at least this many files
 const JSON_BODY_LIMIT = 64 * 1024;

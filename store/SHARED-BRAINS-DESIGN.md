@@ -145,8 +145,9 @@ last seen is written at most every 5 minutes, so one that only looks does not
 write a file each time.
 
 The instruction and permission checks are a copy of the client's patterns in
-`lib/instructions.js`, because the store ships without the client. A test holds
-both to the same list of texts.
+`lib/instructions.js`, because the store ships without the client. The phrasings in
+other languages are data, in `lib/lint-languages.json`, a copy of the client's file.
+Tests hold both to the same list of texts and the same file.
 
 ## 7. Removing an account
 

@@ -26,3 +26,4 @@ rewrite(".claude-plugin/marketplace.json", (d) => {
 rewrite("integrations/cursor/.cursor-plugin/plugin.json", (d) => { d.version = version; });
 rewrite("integrations/antigravity/plugin/plugin.json", (d) => { d.version = version; });
 rewrite("server.json", (d) => { d.version = version; });
+rewrite("store/version.json", (d) => { d.version = version; });

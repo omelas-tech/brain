@@ -40,6 +40,7 @@ describe('root plugin manifests', () => {
     assert.equal(entry.version, pkg.version);
     assert.equal(read('integrations/cursor/.cursor-plugin/plugin.json').version, pkg.version);
     assert.equal(read('server.json').version, pkg.version);
+    assert.equal(read('store/version.json').version, pkg.version, 'what brain-store says it is');
   });
 
   it('points at existing commands, hooks, skills and icon assets', () => {

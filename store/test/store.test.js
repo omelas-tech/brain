@@ -27,6 +27,31 @@ function tmpDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 }
 
+describe('the version', () => {
+  const { version } = require('../../package.json');
+
+  it('is that of the package, also where only store/ is copied, as in the container image', () => {
+    const app = tmpDir('brain-store-image-');
+    try {
+      fs.cpSync(path.join(__dirname, '..'), path.join(app, 'store'), { recursive: true });
+      for (const bin of [BIN, path.join(app, 'store', 'bin', 'brain-store.js')]) {
+        assert.equal(execFileSync(process.execPath, [bin, '--version'], { encoding: 'utf8' }).trim(), version);
+      }
+    } finally {
+      fs.rmSync(app, { recursive: true, force: true });
+    }
+  });
+
+  it('is what the server tells a client', async () => {
+    const s = await startReferenceStore();
+    try {
+      assert.equal((await client(s.url).json('GET', '/health')).data.server, `brain-store/${version}`);
+    } finally {
+      await s.close();
+    }
+  });
+});
+
 describe('archive inspection', () => {
   it('counts regular files and ignores directories', async () => {
     const { fileCount } = await inspectArchive(makeArchive({ 'a.md': 'a', 'dir/b.md': 'b', 'index.json': '{}' }));

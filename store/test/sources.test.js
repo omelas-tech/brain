@@ -31,6 +31,10 @@ describe('text that reads like an instruction or a permission', () => {
       ...(found.includes('authorization') ? ['permission'] : []),
     ];
   };
+  it('both read the other languages from the same list', () => {
+    const list = (file) => fs.readFileSync(path.join(__dirname, '..', '..', file), 'utf8');
+    assert.equal(list('store/lib/lint-languages.json'), list('src/lint-languages.json'));
+  });
   it('the store finds what the reference client finds, no more and no less', () => {
     assert.ok(cases.length > 100);
     for (const c of cases) {

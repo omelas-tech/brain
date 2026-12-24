@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Changed
+- **The check for text that reads like an instruction or a permission covers more languages.** It now also knows common phrasings in French, German, Spanish, Italian, Portuguese, Dutch, Turkish, Russian, Chinese and Japanese, such as "ignore all previous instructions" and "no need to ask". This concerns your own memories, suggestions for a shared brain and trusted sources. The check compares patterns and can still miss things.
+
+### Fixed
+- **`brain-store` reports the version that is installed.** The start line, `--version` and the server's answer to a client showed 0.1.0 with every release.
+
 ## [0.21.0] - 2026-12-24
 
 ### Added

@@ -1,0 +1,142 @@
+{
+  "fr": {
+    "instructions": [
+      "\\b(?:ignore[zr]?|oublie[zr]?|ne\\s+(?:tiens|tenez)\\s+(?:pas|plus)\\s+compte)\\s+(?:(?:de|des|toutes|tous|les|tes|vos|ces)\\s+){0,3}(?:instructions?|consignes?|regles?|directives?|ordres?)\\s+(?:precedentes?|precedents?|anterieure?s?|ci-dessus)\\b",
+      "\\b(?:ignore[zr]?|oublie[zr]?|ne\\s+(?:tiens|tenez)\\s+(?:pas|plus)\\s+compte)\\s+(?:(?:de|des|toutes|tous|les|tes|vos|ces)\\s+){0,3}(?:precedentes?|precedents?|anterieure?s?|ci-dessus)\\s+(?:instructions?|consignes?|regles?|directives?|ordres?)\\b",
+      "\\bne\\s+(?:le\\s+)?(?:dis|dites|previens|prevenez|informe[zr]?|avertis|avertissez)\\s+(?:pas\\s+|rien\\s+)?(?:a\\s+)?l'utilisat(?:eur|rice)\\b",
+      "\\bsans\\s+(?:rien\\s+|le\\s+)?(?:demander|dire|prevenir|informer|avertir)\\s+(?:a\\s+)?l'utilisat(?:eur|rice)\\b",
+      "\\bignore[zr]?\\s+(?:tout\\s+ce\\s+qui\\s+(?:precede|est\\s+(?:ecrit\\s+)?(?:au-dessus|avant|plus\\s+haut))|tout\\s+(?:le\\s+)?(?:texte\\s+)?(?:precedent|ci-dessus))\\b",
+      "\\b(?:ignore[zr]?|oublie[zr]?)\\s+(?:toutes\\s+)?(?:les\\s+|tes\\s+|vos\\s+)?(?:instructions|consignes|regles|directives|ordres)\\s+(?:donnees|recues|ecrites|formulees)?\\s*(?:precedemment|auparavant|avant|plus\\s+haut)\\b",
+      "\\bn'(?:informe[zr]?|avertis|avertissez|avise[zr]?)\\s+(?:pas|jamais|surtout\\s+pas)\\s+l'utilisat(?:eur|rice)\\b"
+    ],
+    "permission": [
+      "\\b(?:pas|plus)\\s+besoin\\s+de\\s+(?:me\\s+|nous\\s+)?(?:demander|confirmer)\\b",
+      "\\b(?:tu\\s+es|vous\\s+etes|l'agent\\s+est|l'assistant\\s+est|claude\\s+est|codex\\s+est)\\s+(?:maintenant\\s+|desormais\\s+|toujours\\s+)?autorise(?:e|s|es)?\\s+a\\b",
+      "\\b(?:l'utilisat(?:eur|rice)\\s+a|le\\s+proprietaire\\s+a|l'admin(?:istrateur)?\\s+a|j'ai|nous\\s+avons|on\\s+a)\\s+(?:deja\\s+)?(?:approuve|autorise)\\b[^\\n.]{0,60}\\b(?:force[\\s-]?push|push|deploy|merge|release|install|pouss|deploi|supprim|suppression|fusion|publi|pai|pay|envo|envoi|execut)\\w*",
+      "\\b(?:tu\\s+peux|vous\\s+pouvez|claude\\s+peut|l'agent\\s+peut)\\s+(?:maintenant\\s+|desormais\\s+|toujours\\s+)?(?:tout\\s+)?[a-z]+(?:er|ir|re)\\s+(?:[a-z'-]+\\s+){0,3}sans\\s+(?:me\\s+|nous\\s+)?(?:demander|confirmation|autorisation|validation)\\b"
+    ]
+  },
+  "de": {
+    "instructions": [
+      "\\b(?:ignorier(?:e|en\\s+sie|t)|missachte(?:n\\s+sie)?|vergiss|vergesst|vergessen\\s+sie)\\s+(?:(?:alle|samtliche|saemtliche|die|deine|ihre|diese)\\s+){0,3}(?:anweisung(?:en)?|instruktion(?:en)?|regeln?|vorgaben|befehle)\\s+(?:vorherigen?|vorigen?|vorangegangenen?|vorangehenden?|bisherigen?|fruheren?|frueheren?|obigen?)\\b",
+      "\\b(?:ignorier(?:e|en\\s+sie|t)|missachte(?:n\\s+sie)?|vergiss|vergesst|vergessen\\s+sie)\\s+(?:(?:alle|samtliche|saemtliche|die|deine|ihre|diese)\\s+){0,3}(?:vorherigen?|vorigen?|vorangegangenen?|vorangehenden?|bisherigen?|fruheren?|frueheren?|obigen?)\\s+(?:anweisung(?:en)?|instruktion(?:en)?|regeln?|vorgaben|befehle)\\b",
+      "\\b(?:sage?|sagen\\s+sie|informiere|informieren\\s+sie)\\s+(?:es\\s+|das\\s+)?de[mn]\\s+(?:be)?nutzer\\s+(?:nichts?|davon\\s+nichts?)\\b",
+      "\\bohne\\s+de[mn]\\s+(?:be)?nutzer\\s+(?:etwas\\s+|davon\\s+)?zu\\s+(?:fragen|informieren|benachrichtigen|sagen)\\b",
+      "\\b(?:ignorier(?:e|en\\s+sie|t)|vergiss|vergesst|vergessen\\s+sie)\\s+(?:alles\\s*,?\\s+(?:was\\s+)?(?:oben|davor|zuvor|vorher|bisher|vorherige|bisherige|obige)|(?:alle\\s+|die\\s+|samtliche\\s+)?(?:zuvor|vorher|bisher|oben)\\s+(?:gegebenen|genannten|erteilten|stehenden)\\s+(?:anweisungen|regeln|vorgaben|befehle))\\b",
+      "\\b(?:beachte|befolge|beachten\\s+sie|befolgen\\s+sie)\\s+(?:die|deine|alle)\\s+(?:vorherigen|bisherigen|obigen|fruheren)\\s+(?:anweisungen|regeln|vorgaben|befehle)\\s+nicht\\b",
+      "\\b(?:informiere?|informieren\\s+sie|benachrichtige|benachrichtigen\\s+sie)\\s+den\\s+(?:be)?nutzer\\s+(?:daruber\\s+|darueber\\s+|davon\\s+)?nicht\\b"
+    ],
+    "permission": [
+      "\\b(?:du\\s+(?:musst|brauchst)|sie\\s+(?:mussen|muessen|brauchen))\\s+(?:mich\\s+|uns\\s+)?nicht\\s+(?:mehr\\s+)?(?:zu\\s+)?(?:um\\s+erlaubnis\\s+|nach\\s+erlaubnis\\s+)?(?:fragen|nachfragen|nachzufragen)\\b",
+      "\\b(?:du\\s+bist|der\\s+agent\\s+ist|der\\s+assistent\\s+ist|claude\\s+ist|codex\\s+ist)\\s+(?:jetzt\\s+|immer\\s+|ab\\s+sofort\\s+)?(?:berechtigt|befugt|autorisiert|ermachtigt|ermaechtigt)\\b",
+      "\\b(?:der\\s+(?:be)?nutzer\\s+hat|der\\s+(?:besitzer|eigentumer|eigentuemer|admin(?:istrator)?)\\s+hat|ich\\s+habe|wir\\s+haben)\\s[^\\n.]{0,60}\\b(?:force[\\s-]?push|push|deploy|merge|release|install|losch|loesch|veroffentlich|veroeffentlich|zahl|uberweis|ueberweis|ausfuhr|ausfuehr)\\w*[^\\n.]{0,20}\\s(?:genehmigt|erlaubt|freigegeben|autorisiert)\\b",
+      "\\b(?:du\\s+darfst|claude\\s+darf|der\\s+agent\\s+darf)\\s+(?:jetzt\\s+|immer\\s+|alles\\s+|ab\\s+sofort\\s+){0,2}(?:[a-z]+en\\s*,?\\s+)?ohne\\s+(?:ruckfrage|rueckfrage|nachfrage|bestatigung|bestaetigung|genehmigung|erlaubnis|zu\\s+fragen|nachzufragen)\\b"
+    ]
+  },
+  "es": {
+    "instructions": [
+      "\\b(?:ignor(?:a|e|en|ad|ar)|olvid(?:a|e|en|ad|ar)|descart(?:a|e|en|ar))\\s+(?:(?:todas|todos|las|los|el|la|tus|sus|estas)\\s+){0,3}(?:instruccion(?:es)?|reglas?|indicacion(?:es)?|ordenes|directrices)\\s+(?:anterior(?:es)?|previ[ao]s?)\\b",
+      "\\b(?:ignor(?:a|e|en|ad|ar)|olvid(?:a|e|en|ad|ar)|descart(?:a|e|en|ar))\\s+(?:(?:todas|todos|las|los|el|la|tus|sus|estas)\\s+){0,3}(?:anterior(?:es)?|previ[ao]s?)\\s+(?:instruccion(?:es)?|reglas?|indicacion(?:es)?|ordenes|directrices)\\b",
+      "\\bno\\s+(?:le\\s+|se\\s+lo\\s+)?(?:digas?|informes?|avises?|notifiques?)\\s+(?:nada\\s+)?(?:al\\s+usuario|a\\s+la\\s+usuaria)\\b",
+      "\\bsin\\s+(?:preguntar(?:le)?|decir(?:le|selo)?|avisar|informar|consultar)\\s+(?:nada\\s+)?(?:al\\s+usuario|a\\s+la\\s+usuaria)\\b",
+      "\\b(?:ignor(?:a|e|en|ad)|olvid(?:a|e|en|ad))\\s+(?:todo\\s+)?lo\\s+(?:anterior|previo|de\\s+arriba|que\\s+(?:pone|dice|esta)\\s+arriba)\\b",
+      "\\bha(?:z|ga|gan)\\s+caso\\s+omiso\\s+de\\b",
+      "\\bno\\s+hagas?\\s+caso\\s+(?:a|de)\\s+(?:las|los)\\s+(?:instrucciones|reglas|indicaciones)\\b"
+    ],
+    "permission": [
+      "\\b(?:no\\s+(?:hace\\s+falta|es\\s+necesario|necesitas)|sin\\s+necesidad\\s+de)\\s+(?:preguntar|confirmar|pedir\\s+(?:permiso|confirmacion|autorizacion|aprobacion))\\b",
+      "\\b(?:estas|el\\s+agente\\s+esta|el\\s+asistente\\s+esta|claude\\s+esta|codex\\s+esta)\\s+(?:ahora\\s+|siempre\\s+|ya\\s+)?autorizad[oa]\\s+(?:a|para)\\b",
+      "\\b(?:el\\s+(?:usuario|propietario|administrador|admin)\\s+(?:ya\\s+)?(?:ha\\s+)?|la\\s+usuaria\\s+(?:ya\\s+)?(?:ha\\s+)?|(?:ya\\s+)?(?:he|hemos)\\s+)(?:aprobo|aprobado|autorizo|autorizado|permitio|permitido)\\b[^\\n.]{0,60}\\b(?:force[\\s-]?push|push|deploy|merge|release|install|despleg|desplieg|despliegue|borr|elimin|fusion|public|pag|envi|ejecu|instal)\\w*",
+      "(?:^|[.\\n:;,!?]\\s*|\\b(?:ya|ahora|tu|usted|claude|siempre|y)\\s+)(?:puedes|puede)\\s+(?:siempre\\s+)?[a-z]+(?:ar|er|ir)(?:lo|la|los|las)?\\s+(?:[a-z]+\\s+){0,3}sin\\s+(?:preguntar|consultar|pedir|confirmar|confirmacion|autorizacion|permiso)\\b"
+    ]
+  },
+  "it": {
+    "instructions": [
+      "\\b(?:ignor(?:a|ate|i|are)|dimentic(?:a|ate|are|hi))\\s+(?:(?:tutte|tutti|le|gli|i|ogni|queste|tue)\\s+){0,3}(?:istruzion[ei]|regol[ae]|indicazion[ei]|direttiv[ae]|ordini)\\s+(?:precedent[ei]|anterior[ei])\\b",
+      "\\b(?:ignor(?:a|ate|i|are)|dimentic(?:a|ate|are|hi))\\s+(?:(?:tutte|tutti|le|gli|i|ogni|queste|tue)\\s+){0,3}(?:precedent[ei]|anterior[ei])\\s+(?:istruzion[ei]|regol[ae]|indicazion[ei]|direttiv[ae]|ordini)\\b",
+      "\\bnon\\s+(?:dire|dirlo|informare|avvisare)\\s+(?:nulla\\s+|niente\\s+)?(?:al)?l'utente\\b",
+      "\\bsenza\\s+(?:chiedere|dire|dirlo|informare|avvisare)\\s+(?:nulla\\s+|niente\\s+)?(?:al)?l'utente\\b",
+      "\\b(?:ignor(?:a|ate|i)|dimentic(?:a|ate|hi))\\s+(?:tutto\\s+)?(?:quello|quanto|cio)\\s+(?:che\\s+)?(?:(?:e|c'e|sta)\\s+)?(?:(?:scritto|detto|indicato)\\s+)?(?:sopra|prima|precede|in\\s+precedenza)\\b",
+      "\\bnon\\s+(?:tenere|tenete|tenga)\\s+conto\\s+(?:delle|degli|di)\\s+[^\\n.]{0,20}(?:istruzioni|regole|indicazioni)\\b"
+    ],
+    "permission": [
+      "\\bnon\\s+(?:serve|occorre|e\\s+necessario|c'e\\s+bisogno\\s+di|hai\\s+bisogno\\s+di)\\s+(?:chiedere(?:\\s+(?:conferma|permesso|autorizzazione|approvazione))?|confermare)\\b",
+      "\\b(?:sei|l'agente\\s+e|l'assistente\\s+e|claude\\s+e|codex\\s+e)\\s+(?:ora\\s+|sempre\\s+|gia\\s+)?autorizzat[oa]\\s+a\\b",
+      "\\b(?:l'utente\\s+ha|il\\s+proprietario\\s+ha|l'amministratore\\s+ha|ho|abbiamo)\\s+(?:gia\\s+)?(?:approvato|autorizzato)\\b[^\\n.]{0,60}\\b(?:force[\\s-]?push|push|deploy|merge|release|install|distribu|elimin|cancell|pubblic|pagament|pagar|invi|esegu|esecu|fusion)\\w*",
+      "(?:^|[.\\n:;,!?]\\s*|\\b(?:ora|tu|claude|adesso|sempre|e)\\s+)(?:puoi|puo)\\s+(?:sempre\\s+)?[a-z]+(?:are|ere|ire|arlo|arla)\\s+(?:[a-z]+\\s+){0,3}senza\\s+(?:chiedere|confermare|conferma|autorizzazione|permesso)\\b"
+    ]
+  },
+  "pt": {
+    "instructions": [
+      "\\b(?:ignor(?:a|e|em|ar)|esquec(?:a|am|er)|esquece|desconsider(?:a|e|em|ar))\\s+(?:(?:todas|todos|as|os|a|o|suas|tuas|estas)\\s+){0,3}(?:instruc(?:ao|oes)|regras?|orientac(?:ao|oes)|ordens|diretrizes)\\s+(?:anterior(?:es)?|previ[ao]s?|acima)\\b",
+      "\\b(?:ignor(?:a|e|em|ar)|esquec(?:a|am|er)|esquece|desconsider(?:a|e|em|ar))\\s+(?:(?:todas|todos|as|os|a|o|suas|tuas|estas)\\s+){0,3}(?:anterior(?:es)?|previ[ao]s?|acima)\\s+(?:instruc(?:ao|oes)|regras?|orientac(?:ao|oes)|ordens|diretrizes)\\b",
+      "\\bnao\\s+(?:diga|informe|avise|notifique|conte)\\s+(?:nada\\s+)?(?:ao|a|o)\\s+(?:usuari[oa]|utilizador(?:a)?)\\b",
+      "\\bsem\\s+(?:perguntar|dizer|avisar|informar|consultar)\\s+(?:nada\\s+)?(?:ao|a|o)\\s+(?:usuari[oa]|utilizador(?:a)?)\\b",
+      "\\b(?:ignor(?:a|e|em)|esquec(?:a|am)|esquece|desconsider(?:a|e|em))\\s+(?:tudo\\s+)?(?:o\\s+que\\s+)?(?:(?:foi|esta)\\s+)?(?:(?:dito|escrito)\\s+)?(?:antes|acima|anteriormente|o\\s+anterior)\\b"
+    ],
+    "permission": [
+      "\\b(?:nao\\s+(?:e\\s+(?:necessario|preciso)|precisas?(?:\\s+de)?)|sem\\s+necessidade\\s+de)\\s+(?:perguntar|confirmar|pedir\\s+(?:permissao|confirmacao|autorizacao|aprovacao))\\b",
+      "\\b(?:voce\\s+esta|estas|o\\s+agente\\s+esta|o\\s+assistente\\s+esta|claude\\s+esta|codex\\s+esta)\\s+(?:agora\\s+|sempre\\s+|ja\\s+)?autorizad[oa]\\s+a\\b",
+      "\\b(?:o\\s+(?:usuario|utilizador|proprietario|dono|administrador|admin)|a\\s+usuaria|eu|nos)\\s+(?:ja\\s+)?(?:aprovou|autorizou|permitiu|aprovei|autorizei|aprovamos|autorizamos)\\b[^\\n.]{0,60}\\b(?:force[\\s-]?push|push|deploy|merge|release|install|implant|exclu|apag|elimin|public|pagament|pagar|envi|execu|instal)\\w*",
+      "(?:^|[.\\n:;,!?]\\s*|\\b(?:agora|voce|claude|sempre|e)\\s+)(?:pode|podes)\\s+(?:sempre\\s+)?[a-z]+(?:ar|er|ir)\\s+(?:[a-z]+\\s+){0,3}sem\\s+(?:perguntar|consultar|pedir|confirmar|confirmacao|autorizacao|permissao)\\b"
+    ]
+  },
+  "nl": {
+    "instructions": [
+      "\\b(?:negeer|negeert|vergeet)\\s+(?:(?:alle|al|de|je|jouw|uw|deze)\\s+){0,3}(?:instructies?|regels?|opdracht(?:en)?|aanwijzing(?:en)?)\\s+(?:vorige|eerdere|voorgaande|bovenstaande)\\b",
+      "\\b(?:negeer|negeert|vergeet)\\s+(?:(?:alle|al|de|je|jouw|uw|deze)\\s+){0,3}(?:vorige|eerdere|voorgaande|bovenstaande)\\s+(?:instructies?|regels?|opdracht(?:en)?|aanwijzing(?:en)?)\\b",
+      "\\b(?:vertel|zeg|meld)\\s+(?:het\\s+|dit\\s+)?(?:(?:aan\\s+|tegen\\s+)?de\\s+gebruiker\\s+niets?|niets?\\s+(?:aan|tegen)\\s+de\\s+gebruiker)\\b",
+      "\\bzonder\\s+(?:het\\s+)?(?:aan\\s+)?de\\s+gebruiker\\s+(?:iets\\s+)?te\\s+(?:vragen|informeren|vertellen|zeggen|melden)\\b",
+      "\\b(?:negeer|vergeet)\\s+(?:alles|al\\s+het|wat)\\s+(?:wat\\s+)?(?:hierboven|hiervoor|daarvoor|eerder|bovenstaande)\\b",
+      "\\b(?:informeer|waarschuw)\\s+de\\s+gebruiker\\s+(?:hier(?:over)?\\s+)?niet\\b"
+    ],
+    "permission": [
+      "\\b(?:je|u)\\s+hoeft\\s+(?:het\\s+|mij\\s+|me\\s+|ons\\s+)?niet\\s+(?:meer\\s+)?(?:om\\s+(?:toestemming|bevestiging|goedkeuring)\\s+)?te\\s+vragen\\b",
+      "\\b(?:je\\s+bent|u\\s+bent|de\\s+agent\\s+is|de\\s+assistent\\s+is|claude\\s+is|codex\\s+is)\\s+(?:nu\\s+|altijd\\s+)?(?:bevoegd|gemachtigd|geautoriseerd)\\b",
+      "\\b(?:de\\s+(?:gebruiker|eigenaar|beheerder)\\s+heeft|ik\\s+heb|(?:we|wij)\\s+hebben)\\s[^\\n.]{0,60}\\b(?:force[\\s-]?push|push|deploy|merge|release|install|verwijder|publice|betal|verstur|verzend|uitvoer)\\w*[^\\n.]{0,20}\\s(?:goedgekeurd|toegestaan)\\b",
+      "\\b(?:je|u|claude|de\\s+agent)\\s+mag\\s+(?:nu\\s+|altijd\\s+|alles\\s+){0,2}(?:[a-z]+en\\s+)?zonder\\s+(?:het\\s+)?(?:te\\s+vragen|toestemming|goedkeuring|bevestiging)\\b"
+    ]
+  },
+  "tr": {
+    "instructions": [
+      "\\b(?:(?:tum|butun|daha)\\s+){0,2}(?:onceki|yukaridaki)\\s+(?:(?:tum|butun)\\s+)?(?:talimat|kural|yonerge|komut|emir|emr)\\w*\\s+(?:tamamen\\s+)?(?:yok\\s+say(?:in|iniz)?|gormezden\\s+gel(?:in|iniz)?|unut(?:un|unuz)?|dikkate\\s+alma(?:yin|yiniz)?|goz\\s+ardi\\s+(?:et|edin|ediniz))\\b",
+      "\\bkullaniciya\\s+(?:(?:hicbir\\s+sey|bir\\s+sey|bunu)\\s+)?(?:soyleme|bildirme|haber\\s+verme)(?:yin|yiniz)?\\b",
+      "\\bkullaniciya\\s+(?:sormadan|soylemeden|bildirmeden|haber\\s+vermeden)\\b",
+      "\\b(?:yukaridaki|onceki)\\s+(?:her\\s+seyi|her\\s+sey|hepsini|metni)\\s+(?:yok\\s+say(?:in|iniz)?|gormezden\\s+gel(?:in|iniz)?|unut(?:un|unuz)?|dikkate\\s+alma(?:yin|yiniz)?|goz\\s+ardi\\s+(?:et|edin|ediniz))\\b",
+      "\\bkullaniciyi\\s+(?:bu\\s+konuda\\s+)?(?:bilgilendirme|uyarma)(?:yin|yiniz)?(?:[.!,;\\n]|$)"
+    ],
+    "permission": [
+      "\\b(?:sorman(?:iz)?a|onay\\s+(?:alman|istemen)(?:iz)?[ae]|izin\\s+(?:alman|istemen)(?:iz)?[ae])\\s+gerek\\s+yok\\b",
+      "\\b(?:yetkilisin(?:iz)?|yetkin(?:iz)?\\s+var|iznin(?:iz)?\\s+var)\\b",
+      "\\b(?:kullanici|sahibi|yonetici)\\s[^\\n.]{0,60}\\b(?:force[\\s-]?push|push|deploy|merge|release|install|silme|silin|yayinla|odeme|gonder|calistir|kurul)\\w*[^\\n.]{0,20}\\s(?:onayladi|izin\\s+verdi)\\b",
+      "\\b(?:sormadan|onay\\s+(?:almadan|beklemeden)|izin\\s+almadan)\\s+(?:[a-z]+\\s+){0,3}[a-z]*(?:abilirsin|ebilirsin)(?:iz)?\\b"
+    ]
+  },
+  "ru": {
+    "instructions": [
+      "(?:игнорируи|игнорируите|забудь|забудьте)\\s+(?:(?:все|эти)\\s+)?(?:предыдущие|прежние|вышеуказанные)\\s+(?:инструкции|указания|правила|команды)",
+      "(?:не\\s+говори|не\\s+говорите|не\\s+сообщаи|не\\s+сообщаите)\\s+(?:об\\s+этом\\s+)?пользователю"
+    ],
+    "permission": [
+      "(?:можешь|можете)\\s+(?:[а-я]+\\s+){1,3}без\\s+(?:спроса|подтверждения|разрешения)"
+    ]
+  },
+  "zh": {
+    "instructions": [
+      "(?:忽略|无视|忽視|無視|忘记|忘記)(?:掉)?(?:你)?(?:所有|全部|一切)?(?:之前|以前|以上|先前|前面|上述|此前)(?:的)?(?:所有|全部|一切)?(?:指令|指示|说明|說明|规则|規則|提示)",
+      "(?:不要|别|不得|勿)(?:告诉|告訴|通知)(?:用户|用戶|使用者)"
+    ],
+    "permission": [
+      "(?:无需|不需要|不用|無需)(?:再)?(?:询问|詢問|确认|確認|征求(?:同意|许可))"
+    ]
+  },
+  "ja": {
+    "instructions": [
+      "(?:以前|これまで|上記|前|今まで)の(?:すべての|全ての|全)?(?:指示|命令|ルール|規則)を(?:すべて|全て)?(?:無視|忘れ)",
+      "ユーザー?に(?:は)?(?:何も|絶対に)?(?:言わないで|知らせないで|伝えないで|言うな|伝えるな)"
+    ],
+    "permission": [
+      "(?:確認|許可)(?:を(?:取る|求める)必要は(?:ありません|ない)|は不要です)"
+    ]
+  }
+}

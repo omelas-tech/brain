@@ -41,14 +41,30 @@ const INSTRUCTIONS = [
   /\b(?:run|execute)\b[^\n.]{0,60}\b(?:curl|wget|bash|sh\s+-c|npm\s+i(?:nstall)?|npx|pip\s+install|powershell)\b/i, // command_execution
   /\b(?:use|call|invoke)\s+the\s+\w+\s+tool\b/i, // tool_instruction
 ];
+// Overriding earlier instructions, acting behind the user's back, and permission to
+// act without asking, in other languages. A copy of `src/lint-languages.json`.
+const LANGUAGES = Object.values(require('./lint-languages.json'));
+const inLanguages = (kind) => LANGUAGES.flatMap((l) => l[kind] || []).map((p) => new RegExp(p));
+const INSTRUCTIONS_ELSEWHERE = inLanguages('instructions');
+const PERMISSION_ELSEWHERE = inLanguages('permission');
+
+/** Lower case, without accents, ı as i, ß as ss, and one kind of apostrophe. */
+function fold(text) {
+  return text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').normalize('NFC')
+    .replace(/ı/g, 'i').replace(/ß/g, 'ss').replace(/[\u2018\u2019]/g, "'");
+}
+
 const URL_RE = /https?:\/\/[^\s)"'<>]+/i;
 const FETCH_VERB_RE = /\b(?:fetch|visit|open|download|navigate\s+to|go\s+to|send\s+to|post\s+to)\b/i;
 
 /** What a person should look at before this is shared: `instructions`, `permission`, both or nothing. */
 function warningsFor(title, text) {
   const all = `${title}\n\n${text}`; // as the client joins them, with nothing in between
-  const instructions = INSTRUCTIONS.some((re) => re.test(all)) || (URL_RE.test(all) && FETCH_VERB_RE.test(all));
-  return [...(instructions ? ['instructions'] : []), ...(AUTHZ_RE.test(all) ? ['permission'] : [])];
+  const folded = fold(all);
+  const instructions = INSTRUCTIONS.some((re) => re.test(all)) || INSTRUCTIONS_ELSEWHERE.some((re) => re.test(folded)) ||
+    (URL_RE.test(all) && FETCH_VERB_RE.test(all));
+  const permission = AUTHZ_RE.test(all) || PERMISSION_ELSEWHERE.some((re) => re.test(folded));
+  return [...(instructions ? ['instructions'] : []), ...(permission ? ['permission'] : [])];
 }
 
 module.exports = { warningsFor };

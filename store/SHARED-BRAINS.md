@@ -495,8 +495,9 @@ answer to the first route is one of:
   (`403` `not_yours`), because the source would go on updating the old one.
 - The text rules of §3 apply. The store runs the instruction and permission checks
   of the reference client itself (`src/content-lint.js`), because here no client
-  did. Text that one of them finds waits for the owner. The checks are patterns:
-  they miss things.
+  did. Text that one of them finds waits for the owner. The checks are patterns,
+  most of them for English, with the most common phrasings in other languages
+  (`src/lint-languages.json`): they miss things.
 - For one `ref` the latest text counts. It takes the place of one that waits, and
   a text that needs no wait removes it.
 - Added, updated and waiting texts count towards the daily limit. Unchanged ones
