@@ -333,7 +333,7 @@ export const docPages = [
     order: 9,
   },
   {
-    title: "Two-Factor Sign-In",
+    title: "Two-Factor Sign-In (2FA)",
     description:
       "Add a second step to your Brain Cloud sign-in: a six-digit code from an authenticator app. How to turn it on, recovery codes, and what to do when the phone is lost.",
     href: "/docs/advanced/two-factor-sign-in",

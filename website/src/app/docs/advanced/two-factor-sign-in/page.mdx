@@ -4,16 +4,16 @@ import Steps, { Step } from "@/app/components/docs/Steps";
 import { docMeta } from "@/lib/docs";
 
 export const metadata = docMeta("/docs/advanced/two-factor-sign-in", {
-  title: "Two-Factor Sign-In for Brain Cloud - Brain Memory",
+  title: "Two-Factor Sign-In (2FA) for Brain Cloud - Brain Memory",
   description:
     "Add a second step to your Brain Cloud sign-in: a six-digit code from an authenticator app. How to turn it on, what gets signed out, recovery codes, and what to do when the phone is lost.",
   category: "Advanced",
   order: 10,
 });
 
-# Two-Factor Sign-In
+# Two-Factor Sign-In (2FA)
 
-With two-factor sign-in on, signing in to your Brain Cloud account takes two steps: your password
+With two-factor sign-in (2FA) on, signing in to your Brain Cloud account takes two steps: your password
 or Google, then a six-digit code from an authenticator app on your phone. A stolen password alone
 no longer opens the account.
 
@@ -128,6 +128,10 @@ new key and new codes.
 We send an email to the account's address when two-factor sign-in is turned on, when it is turned
 off, when a recovery link is asked for with a right code, and when recovery is paused after wrong
 codes. If you get one that you did not expect, change your password and make new recovery codes.
+
+**If someone else turned it on,** use the link in the email that says it was turned on. It removes
+two-factor sign-in from your account. Then [choose a new password](https://app.brainmemory.ai/forgot-password)
+straight away. If you sign in with Google, check the security of your Google account.
 
 If two-factor sign-in is ever removed from your account in another way than the ones on this page,
 we finish the job when you next open **Settings** in the dashboard or do something there that needs

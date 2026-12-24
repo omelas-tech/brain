@@ -153,7 +153,7 @@ export default function SecurityPage() {
                 Login is Google OAuth via Firebase; account-linking requires a verified email.
               </li>
               <li>
-                <strong className="text-[var(--text-primary)]">Two-factor sign-in (optional).</strong>{" "}
+                <strong className="text-[var(--text-primary)]">Two-factor sign-in (2FA, optional).</strong>{" "}
                 An account can ask for a six-digit code from an authenticator app at every sign-in,
                 on the dashboard and on the connector&apos;s sign-in page. Turning it on or off
                 signs out every other session. Recovery codes are stored only as keyed hashes, and
