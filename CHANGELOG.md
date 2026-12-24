@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added
+- **Reminders.** Ask your agent to "remind me on Monday to renew the certificate", or type `brain remind "Renew the certificate" --at 2027-01-04`. From that date on, the reminder is shown at the start of a session, and again at every new session until you say that it is handled. Without a date, it comes back at the next session in the same project. `brain remind list`, `done`, `snooze`, `cancel` and `reopen` manage them, and so does your agent when you ask. A reminder is a memory of its own type: it syncs like the others, does not fade, and the sleep cycle leaves it alone. How it works: https://brainmemory.ai/docs/commands/remind/
+- **Where reminders show up.** Claude Code, Codex, Gemini CLI, Qwen Code, Factory Droid, Devin CLI, Pi, OpenCode and Antigravity. Copilot, Grok Build (Cursor), Kilo, OpenClaw, Hermes and the chat apps do not show them yet. Nothing appears while no AI tool is open, and there is no notification. Update every computer that uses the same brain: an older version keeps and syncs reminders, but does not show them. If you have no reminders, nothing changes. To hide them on one computer, set `"reminders_show": false` in `~/.brain/config.json`.
+
 ### Fixed
 - **Shared brains: an AI tool no longer suggests entries for someone who has no shared brain yet.** With shared brains switched on, the MCP server for chat apps told the AI tool that the person belongs to shared brains, and with automatic suggestions to send entries without asking, even before they had created or joined one. Every such call was refused. The tool now learns that there is none yet and waits until the person asks. Nothing changes for people who are in a shared brain.
 

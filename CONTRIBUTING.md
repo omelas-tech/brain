@@ -26,11 +26,12 @@ Tests use Node.js built-in test runner (`node --test`) with no external test fra
 brain/
 ├── bin/                        # The `brain` CLI: one entry point (brain.js) plus a
 │                               #   script per subcommand (recall, memorize, reinforce,
-│                               #   pin, forget, verify, audit, restore, import, …)
+│                               #   pin, remind, forget, verify, audit, restore, import, …)
 │                               #   and the interactive installer (install.js)
 ├── commands/brain/             # Slash command prompts (/brain:remember, /brain:memorize,
-│                               #   /brain:status, /brain:pin, /brain:forget, /brain:import,
-│                               #   /brain:sync, /brain:skills, /brain:sleep, /brain:verify)
+│                               #   /brain:status, /brain:pin, /brain:remind, /brain:forget,
+│                               #   /brain:import, /brain:sync, /brain:skills, /brain:sleep,
+│                               #   /brain:verify)
 ├── prompts/                    # Instruction files the installer injects, one per agent
 ├── hooks/                      # Session lifecycle hooks (session start/end, prompt recall)
 ├── integrations/               # Native integrations for individual agents

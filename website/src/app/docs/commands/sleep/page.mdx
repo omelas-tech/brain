@@ -96,7 +96,7 @@ Decay retires memories that fade. This step looks for memories that are still st
 
 Archives memories that have faded below 0.1 strength by moving them to `_archived/`. Their index entries are transferred to `_archived/index.json` and they remain searchable as a fallback.
 
-Memories with salience >= 0.7 are exempt from pruning — they must be explicitly forgotten via `/brain:forget`. Pinned and stable memories are never pruned either.
+Memories with salience >= 0.7 are exempt from pruning — they must be explicitly forgotten via `/brain:forget`. Pinned and stable memories are never pruned either. [Reminders](/docs/commands/remind/) take no part in the sleep cycle: they stay until you finish them.
 
 ### After the last phase
 

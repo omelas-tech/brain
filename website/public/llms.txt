@@ -18,7 +18,7 @@ Brain Memory stores every memory as a human-readable Markdown file with YAML fro
 ## Concepts
 
 - [What Is AI Agent Memory?](https://brainmemory.ai/docs/concepts/ai-agent-memory): What agent memory is, the four types, five ways to build it, what goes wrong, and how to choose.
-- [Memory Types](https://brainmemory.ai/docs/concepts/memory-types): Learn about the 8 memory types: decision, insight, goal, experience, learning, relationship, preference, and observation.
+- [Memory Types](https://brainmemory.ai/docs/concepts/memory-types): Learn about the 8 memory types: decision, insight, goal, experience, learning, relationship, preference, and observation. Plus reminders, which do not fade.
 - [Cognitive Types](https://brainmemory.ai/docs/concepts/cognitive-types): Understand episodic, semantic, and procedural memory — modeled after human cognition.
 - [Strength & Decay](https://brainmemory.ai/docs/concepts/strength-decay): How memories strengthen through recall and weaken over time via exponential decay.
 - [Associative Network](https://brainmemory.ai/docs/concepts/associative-network): Memories connect via weighted edges with spreading activation and Hebbian learning.
@@ -35,6 +35,7 @@ Brain Memory stores every memory as a human-readable Markdown file with YAML fro
 - [memorize](https://brainmemory.ai/docs/commands/memorize): Store new memories from the current session context with automatic categorization.
 - [status](https://brainmemory.ai/docs/commands/status): Dashboard with brain health overview, memory counts, and strength distribution.
 - [pin](https://brainmemory.ai/docs/commands/pin): Pin a memory to the always-present tier — loaded every session, never decaying. Toggles: also unpins.
+- [remind](https://brainmemory.ai/docs/commands/remind): Set a reminder: shown at the start of a session, from its date on, until you finish it.
 - [forget](https://brainmemory.ai/docs/commands/forget): Decay or archive memories. With --deep, performs forensic erasure — traces and removes every reference.
 - [import](https://brainmemory.ai/docs/commands/import): Cold-start a brain from transcripts your agents already wrote. Incremental — safe to re-run.
 - [sync](https://brainmemory.ai/docs/commands/sync): Sync via Brain Cloud, Git remote, or export/import (auto-initializes the brain on first run).
@@ -54,7 +55,7 @@ Brain Memory stores every memory as a human-readable Markdown file with YAML fro
 - [Self-Hosting a Store](https://brainmemory.ai/docs/advanced/self-hosting): Run brain-store, an open reference server for the Brain store contract, and your own MCP connector in front of it.
 - [Moving Memory In and Out](https://brainmemory.ai/docs/advanced/moving-memory): Export brain memories to Claude Code memory files, a pasteable text list, AWS AgentCore, or the draft shared agent-memory record, and import them back.
 - [Shared Brains](https://brainmemory.ai/docs/advanced/shared-brains): A shared brain holds short entries that teammates chose to share. An AI tool suggests an entry, a person approves it, and every member's AI tools can find it.
-- [Two-Factor Sign-In](https://brainmemory.ai/docs/advanced/two-factor-sign-in): Add a second step to your Brain Cloud sign-in: a six-digit code from an authenticator app. How to turn it on, recovery codes, and what to do when the phone is lost.
+- [Two-Factor Sign-In (2FA)](https://brainmemory.ai/docs/advanced/two-factor-sign-in): Add a second step to your Brain Cloud sign-in: a six-digit code from an authenticator app. How to turn it on, recovery codes, and what to do when the phone is lost.
 
 ## Reference
 

@@ -52,6 +52,7 @@ Fields that appear only when they have something to report:
 | `faded_excluded` | Memories left out of `context_recall` because their decayed strength is under `ambient_min_strength` |
 | `signature_held` | Results held back by [signature checks](/docs/concepts/provenance-trust/#signed-provenance) |
 | `low_trust_suppressed` | Low-trust memories held out by `recall_low_trust_max` |
+| `reminders` | Due [reminders](/docs/commands/remind/): up to three lines to show the user, and how many more there are |
 | `sleep_due` | Maintenance is overdue: 7 days since the last sleep with at least 10 new memories, or 40 new memories at any age |
 | `unsaved_notables` | Items recent sessions listed in `notable_unsaved` that no later write picked up |
 
@@ -99,7 +100,7 @@ Token counts use a dependency-free heuristic computed once per memory at write t
 
 ### Selection and overflow
 
-The aggregator fills the budget in priority order: applicable pins first (by [priority](/docs/concepts/pinned-memory/) then strength), then the skills index, then top-ranked context recall (5 memories unless `--top` says otherwise). When a section exceeds its sub-budget, the overflow is **reported** in the payload rather than silently dropped, so you always know what didn't make it in.
+The aggregator fills the budget in priority order: due [reminders](/docs/commands/remind/) first, up to 400 tokens and only when there are any, then applicable pins (by [priority](/docs/concepts/pinned-memory/) then strength), then the skills index, then top-ranked context recall (5 memories unless `--top` says otherwise). When a section exceeds its sub-budget, the overflow is **reported** in the payload rather than silently dropped, so you always know what didn't make it in.
 
 Context recall leaves out what is no longer worth offering unasked:
 

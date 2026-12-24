@@ -98,7 +98,7 @@ export const docPages = [
   {
     title: "Memory Types",
     description:
-      "Learn about the 8 memory types: decision, insight, goal, experience, learning, relationship, preference, and observation.",
+      "Learn about the 8 memory types: decision, insight, goal, experience, learning, relationship, preference, and observation. Plus reminders, which do not fade.",
     href: "/docs/concepts/memory-types",
     category: "Concepts",
     order: 0,
@@ -203,12 +203,20 @@ export const docPages = [
     order: 3,
   },
   {
+    title: "remind",
+    description:
+      "Set a reminder: shown at the start of a session, from its date on, until you finish it.",
+    href: "/docs/commands/remind",
+    category: "Commands",
+    order: 4,
+  },
+  {
     title: "forget",
     description:
       "Decay or archive memories. With --deep, performs forensic erasure — traces and removes every reference.",
     href: "/docs/commands/forget",
     category: "Commands",
-    order: 4,
+    order: 5,
   },
   {
     title: "import",
@@ -216,7 +224,7 @@ export const docPages = [
       "Cold-start a brain from transcripts your agents already wrote. Incremental — safe to re-run.",
     href: "/docs/commands/import",
     category: "Commands",
-    order: 5,
+    order: 6,
   },
   {
     title: "sync",
@@ -224,7 +232,7 @@ export const docPages = [
       "Sync via Brain Cloud, Git remote, or export/import (auto-initializes the brain on first run).",
     href: "/docs/commands/sync",
     category: "Commands",
-    order: 6,
+    order: 7,
   },
   {
     title: "skill",
@@ -232,7 +240,7 @@ export const docPages = [
       "Manage procedural skills — reusable how-to workflows with progressive disclosure.",
     href: "/docs/commands/skill",
     category: "Commands",
-    order: 7,
+    order: 8,
   },
   {
     title: "verify",
@@ -240,7 +248,7 @@ export const docPages = [
       "Review and resolve memories pending verification — writes from untrusted sources held in quarantine.",
     href: "/docs/commands/verify",
     category: "Commands",
-    order: 8,
+    order: 9,
   },
   {
     title: "sleep",
@@ -248,7 +256,7 @@ export const docPages = [
       "Full maintenance cycle: replay, homeostasis, consolidation, review reinforcement, pruning, and REM dreaming. Usually runs in the background.",
     href: "/docs/commands/sleep",
     category: "Commands",
-    order: 9,
+    order: 10,
   },
 
   // Advanced

@@ -109,6 +109,10 @@ Observations are casual facts or notices that may or may not prove useful. They 
   Memory types interact with [cognitive types](/docs/concepts/cognitive-types/). An episodic decision (the story of making the decision) decays faster than a semantic decision (the abstracted rule). During [sleep](/docs/advanced/sleep-cycle/), episodic memories can crystallize into semantic ones.
 </Callout>
 
+## Reminders
+
+There is one more type, `reminder`, and it works differently. A reminder does not fade: it stays until you finish it, and it comes back by itself at the start of a session. The agent never assigns this type to a memory it stores. You get one only by asking for it, with [`/brain:remind`](/docs/commands/remind/).
+
 ## How Types Are Assigned
 
 When you run `/brain:memorize`, the agent analyzes the content and automatically assigns the most appropriate type based on the nature of the information:

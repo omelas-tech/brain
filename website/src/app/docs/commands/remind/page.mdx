@@ -1,0 +1,150 @@
+import Callout from "@/app/components/docs/Callout";
+
+import { docMeta } from "@/lib/docs";
+
+export const metadata = docMeta("/docs/commands/remind", {
+  title: "/brain:remind: Reminders in Your AI Agent - Brain Memory",
+  description:
+    "Ask your coding agent to remind you of something. Brain shows it at the start of a session, from its date on, until you finish it. Usage, limits and settings.",
+  category: "Commands",
+  order: 4,
+});
+
+# /brain:remind
+
+Set a **reminder**: a memory that comes back by itself. Your agent shows it at the start of a session, from its date on, and again at every new session until you say that it is handled. Without a date, it comes back at the next session in the same project.
+
+<Callout type="warning">
+  A reminder appears only when you start a session in an AI tool that shows them. Brain sends no notification and no email, and nothing appears while no tool is open. The line is passed on by an AI model, which can leave it out. Don't rely on it for something you must not miss, such as a medicine or a legal deadline.
+</Callout>
+
+## Usage
+
+Ask in your own words, in a coding agent that has Brain Memory installed:
+
+```
+Remind me on Monday to renew the certificate.
+Bring up the new logo next time we work on this project.
+What reminders do I have?
+The certificate is done.
+Move the logo to next week.
+```
+
+Or use the command:
+
+```
+/brain:remind [what] [when] | list | done <id> | snooze <id>
+```
+
+The agent sets a reminder only when you ask for one. It writes a note for the later session, such as where to look and why, and tells you the exact date, so that you can correct it at once.
+
+## What You See
+
+At the start of a session, before the answer to your first message:
+
+```
+⏰ Due 4 Jan (2 days ago): Renew the certificate · mem_20261224_423e81
+⏰ Reminder from 24 Dec: Ask for the new logo · mem_20261224_bfe87a
+```
+
+- **At most three at a time**, those with a date first, the oldest first. A last line counts the others.
+- **Reminders of this project, and those without a project.** One from another project is shown as well once it is 48 hours overdue, with the project's name. A reminder without a date waits for its own project.
+- **They are notes, not tasks for the agent.** It shows the line and answers what you asked. It starts the work only when you say so.
+- **Not in the middle of a session.** One that comes due while you work is shown at the next start. Scripted runs, such as `claude -p`, show none.
+
+## Which Tools Show Them
+
+| Tool | At session start |
+|---|---|
+| Claude Code, Codex, Gemini CLI, Qwen Code, Factory Droid, Devin CLI, Pi | Yes |
+| OpenCode, Antigravity, and Claude Code installed without the plugin | Yes, when the agent follows its instruction to load Brain first |
+| GitHub Copilot, Grok Build (Cursor), Kilo, OpenClaw, Hermes | Not yet. `brain remind` works in the terminal |
+| Claude, ChatGPT and other chat apps | Not yet, and you can't set or finish one there. A search finds a reminder like any other memory |
+
+## Command Line
+
+```bash
+brain remind "<title>" [--at <date> | --in <duration>] [--note <text>|-] [--project <name> | --global] [--sensitive]
+brain remind list [--due] [--all] [--project <name>]
+brain remind show <id>
+brain remind done <id> [<id>...]
+brain remind cancel <id>
+brain remind snooze <id> --at <date> | --in <duration>
+brain remind reopen <id>
+```
+
+| Command | Description |
+|---|---|
+| `brain remind "<title>"` | Set a reminder. The title is what you will see. |
+| `list` | The open ones. `--due` shows only what is due now, `--all` adds the finished ones. |
+| `show` | One reminder with its note and its changes. |
+| `done` | Handled. It is not shown again. |
+| `cancel` | No longer wanted. |
+| `snooze` | Move it to another time, later or earlier. This also gives a date to one that had none. |
+| `reopen` | Bring back one that was finished by mistake. |
+
+| Option | Description |
+|---|---|
+| `--at <date>` | `2027-01-04` (09:00 that day), `2027-01-04T15:30` (this computer's time) or an exact moment such as `2027-01-04T14:30:00Z`. |
+| `--in <duration>` | `30m`, `4h`, `3d` or `2w` from now. `m` is minutes. |
+| `--note <text>` | What a later session needs to know. `-` reads it from standard input. |
+| `--project <name>` | The project it belongs to. Without it, the name of the current folder. |
+| `--global` | It belongs to no project and is shown in all of them. |
+| `--sensitive` | It is about [a sensitive topic](/docs/reference/configuration/#runtime-config-brainconfigjson), such as health. Refused unless you allowed those. |
+
+For example:
+
+```bash
+brain remind "Renew the certificate" --at 2027-01-04 --note "The old one runs out on the 7th."
+```
+
+```json
+{
+  "id": "mem_20261224_423e81",
+  "title": "Renew the certificate",
+  "due": "2027-01-04T08:00:00.000Z",
+  "due_local": "Mon 4 Jan 2027, 09:00",
+  "project": "shop",
+  "status": "open",
+  "is_due": false
+}
+```
+
+The moment is stored in UTC. If you travel to another time zone, the reminder comes at the same moment, not at the same time on the clock.
+
+## Limits
+
+- The title is one line of at most 160 characters, the note at most 4,000.
+- A brain holds at most 200 open reminders, and a date can be at most ten years ahead.
+- The text can't be edited. Cancel the reminder and set a new one.
+- There are no repeating reminders.
+- Brain can't see events. "When the budget renews" needs a date.
+- Text that reads like an instruction to override the agent, or that pipes a download into a shell, is refused, because it would be read out at the start of a session. Don't put passwords or keys in a note.
+
+## Several Computers
+
+A reminder is a memory, so it travels with [every kind of sync](/docs/commands/sync/). One you set or finish on one computer is known on the other after both have synced. [Automatic sync](/docs/commands/sync/#automatic-sync) does that by itself.
+
+**Update every computer that uses the same brain.** An older version keeps reminders and syncs them, but it does not show them when they are due.
+
+The [dashboard](https://app.brainmemory.ai) of Brain Cloud lists your reminders for all projects or one, as they were at the last sync. You can't set or change them there.
+
+## Turn the Display Off
+
+In `~/.brain/config.json`, on each computer where you want it:
+
+```json
+{
+  "reminders_show": false
+}
+```
+
+Sessions on that computer then start without reminders. The commands still work. `reminders_default_time` sets the time of day for a reminder with only a date (see [Configuration](/docs/reference/configuration/#runtime-config-brainconfigjson)).
+
+## How It Differs From Other Memories
+
+A reminder has the type `reminder`. It does not [fade](/docs/concepts/strength-decay/), the [sleep cycle](/docs/commands/sleep/) leaves it alone, and it can't be [pinned](/docs/commands/pin/). `brain recall` finds it like any memory, and marks a finished one as expired. Finishing it does not delete it. To remove it, use [`/brain:forget`](/docs/commands/forget/).
+
+<Callout type="tip">
+  For something the agent should know in every session, [pin a memory](/docs/commands/pin/) instead. A reminder is for something that ends.
+</Callout>

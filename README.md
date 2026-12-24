@@ -102,6 +102,7 @@ new ones at the end. The following commands are also available in the agent:
 | `/brain:memorize [topic]` | Store memories from the current session. |
 | `/brain:status` | Show the state of the memory store. |
 | `/brain:pin [id]` | Load a memory in every session. |
+| `/brain:remind [what] [when]` | Set a reminder, shown at the start of a session until it is finished. |
 | `/brain:forget [target]` | Archive or erase memories. |
 | `/brain:import` | Create initial memories from past agent sessions. |
 | `/brain:verify` | Review memories that are waiting for approval. |

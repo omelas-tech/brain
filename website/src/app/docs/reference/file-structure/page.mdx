@@ -71,6 +71,15 @@ The complete `~/.brain/` directory tree with descriptions of every file and dire
 │       ├── SKILL.md        # Description + full instructions
 │       └── resources/      # Optional templates or scripts
 │
+├── reminders/              # Reminders, one folder per project
+│   ├── general/            # Those that belong to no project
+│   │   └── *.md
+│   └── <project>/
+│       └── *.md
+│
+├── _reminders/             # What happened to each reminder: done, moved, reopened
+│   └── <id>.<change>.<code>.json
+│
 ├── _consolidated/          # Merged memories from consolidation
 │   └── _meta.json
 │
@@ -102,7 +111,7 @@ The complete `~/.brain/` directory tree with descriptions of every file and dire
 
 | Path | Uploaded | Taken from the cloud |
 |---|:---:|:---:|
-| Memory files, `index.json`, `associations.json`, `contexts.json`, `review-queue.json`, `pinned.json`, `skills-index.json`, `audit.log`, `_skills/` | yes | yes |
+| Memory files, `index.json`, `associations.json`, `contexts.json`, `review-queue.json`, `pinned.json`, `skills-index.json`, `audit.log`, `_skills/`, `_reminders/` | yes | yes |
 | `_archived/` | yes | yes, merged entry by entry |
 | `search-index.json` | yes | no, rebuilt on this device |
 | `config.json` | yes | never: not by a merge, `pull --overwrite` or `restore --from cloud` |
@@ -223,6 +232,10 @@ Memories archived by `/brain:forget`, and memories that have decayed below 0.1 s
 - Archived memory files retain their original frontmatter
 
 Archived memories can be recovered by recalling them via `/brain:remember`, which moves them back to an active location with a strength boost.
+
+### reminders/ and _reminders/
+
+Written by [`brain remind`](/docs/commands/remind/). `reminders/` holds the reminders themselves, as ordinary memory files. `_reminders/` holds one small file for each change to one: done, cancelled, moved or reopened, and when. The files hold no text of the reminder and are never rewritten, so two computers can each change a reminder and both changes survive a sync. Leave this folder as it is: without its files, a finished reminder is open again.
 
 ### _skills/
 
