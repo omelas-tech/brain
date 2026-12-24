@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-24
+
 ### Fixed
 - **Git sync: a pull no longer drops memories you had not pushed.** It copied the repository's files over the local ones, index included. A memory made since your last push fell out of the index, so recall could not find it. Its file stayed on disk, and the next push sent the shortened index on. This happened even when the remote had nothing new, and it also undid marks such as "replaced by". A pull now merges both sides memory by memory, the way Brain Cloud sync does, and makes a backup in `.sync/backups/` first. Update every computer that uses the same repository, since an older version still loses its own unpushed memories.
 - **Git sync: two computers that both made changes can sync again.** The second push was refused, and the pull then ended in a conflict in `index.json` that only hand work in the hidden repository could solve. A computer that already had memories could not join at all. Both now work. When a memory was rewritten on both sides, the newer text wins and the other is kept in `.sync/conflicts/`.

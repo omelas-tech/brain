@@ -1,5 +1,39 @@
 [
   {
+    "version": "0.22.0",
+    "date": "2026-12-24",
+    "sections": [
+      {
+        "category": "Fixed",
+        "items": [
+          "**Git sync: a pull no longer drops memories you had not pushed.** It copied the repository's files over the local ones, index included. A memory made since your last push fell out of the index, so recall could not find it. Its file stayed on disk, and the next push sent the shortened index on. This happened even when the remote had nothing new, and it also undid marks such as \"replaced by\". A pull now merges both sides memory by memory, the way Brain Cloud sync does, and makes a backup in `.sync/backups/` first. Update every computer that uses the same repository, since an older version still loses its own unpushed memories.",
+          "**Git sync: two computers that both made changes can sync again.** The second push was refused, and the pull then ended in a conflict in `index.json` that only hand work in the hidden repository could solve. A computer that already had memories could not join at all. Both now work. When a memory was rewritten on both sides, the newer text wins and the other is kept in `.sync/conflicts/`.",
+          "**Git sync: a memory you erase for good now leaves the history too.** `/brain:forget --deep` removed it from the brain, but earlier commits kept it, here and on the remote. The next push now replaces the history of the repository with one new commit, so you can't go back to older states after an erasure. `/brain:forget --deep` says so before you confirm. It never replaces what another computer pushed in the meantime, and the other computers erase the memory at their next pull. A remote that does not allow force pushes still gets your memories, and the push tells you that the old history is still there. For a memory you erased before this version, run `brain audit --erase <id>` once more, then push.",
+          "**A memory you erased for good could come back as a file through a chat app.** The MCP server for chat apps kept the files of its earlier copy when it loaded a newer brain, and its next write uploaded them again. Recall did not find the memory, but its text was back in the store and reached your computers at their next sync. The server now removes what the brain no longer has. A sync, with Brain Cloud, a self-hosted store or Git, no longer takes such a file, removes it where it finds one, and deletes the earlier copies that hold it.",
+          "**`brain memorize --sync` with a Git remote reports what happened.** It said the sync had failed even when the push went through. Now it reports success, or the reason it failed.",
+          "**One damaged entry in `index.json` no longer stops the whole brain.** An entry that was empty, or had an id such as `constructor`, made session start, recall and most other commands end in an error. The same happened in a few commands when one field held a value of the wrong kind. The commands now go on without that entry and leave it in the file, and `brain audit` lists it as `damaged_entry`.",
+          "**Quotes and line breaks in a memory's tags, source, project or topics no longer break its file.** `brain memorize` wrote them into the header as they were. The header then could not be read by YAML readers, and a line break could add a second `id:` line, after which recall no longer showed the text of the memory. The commands that change a header later (pin, verify, reinforce, supersede, keys) had the same fault, and also took a `---` inside a value for the end of the header.",
+          "**Hooks work when the plugin folder is reached through a link.** Started through a linked folder, for example a `~/.claude` that is a link to a dotfiles folder, they ended without an answer and without an error, so nothing was shown at session start. This covers the hooks of the Claude Code and Codex plugin and those for Copilot CLI and Cursor.",
+          "**A damaged signing key gives an answer you can use.** `brain memorize` and `brain keys` ended with an error from the crypto library. They now name the file and say how to go on. Nothing is stored until then. `brain keys sign-existing` also skips a memory whose file cannot be used and signs the others, instead of stopping halfway.",
+          "**`brain memorize` refuses a type or an origin such as `constructor`.** Both passed the check for unknown names."
+        ]
+      },
+      {
+        "category": "Added",
+        "items": [
+          "**A warning when a memory looks like it holds a password or a key.** `brain memorize` stores it as before and adds `credential_warning` to the result, so your agent can tell you and offer to erase it. It knows the common key formats, such as those of AWS, GitHub, Stripe and Slack, private key blocks, and `password: …` with a value that looks like one. It can miss others."
+        ]
+      },
+      {
+        "category": "Changed",
+        "items": [
+          "**Git sync: what a pull brings from the other computer.** A memory forgotten there moves to the archive here. `config.json` arrives only when this computer has none or did not change its own. A pull that would remove more than a fifth of your memories stops and asks first. With encryption, a pull takes about twice as long, because it also reads the last state both sides shared."
+        ]
+      }
+    ],
+    "note": null
+  },
+  {
     "version": "0.21.1",
     "date": "2026-12-24",
     "sections": [
