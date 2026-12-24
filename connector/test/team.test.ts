@@ -218,6 +218,40 @@ try {
     ok("with access: personal tools unchanged, three tools and one paragraph added");
   }
 
+  // Switched on, but in no shared brain yet: the tools are there, and nothing tells
+  // the model to use them unasked.
+  for (const mode of ["ask", "auto"]) {
+    serve(overview([], mode));
+    const p = person();
+    const list = await tools(p);
+    same(list.filter((t) => !t.name.startsWith("team_")), REVIEWED.tools, "no shared brain: personal tools unchanged");
+    const team = list.filter((t) => t.name.startsWith("team_"));
+    assert.deepEqual(names(team).sort(), ["team_recall", "team_status", "team_suggest"], "the tools stay, so joining one needs no reconnect");
+    const { instructions } = await initialize(p);
+    assert.ok(instructions.startsWith(REVIEWED.initialize.instructions + " "));
+    const appended = instructions.slice(REVIEWED.initialize.instructions.length + 1);
+    const alone = (await initialize(p, TEAM_ONLY)).instructions;
+    assert.ok(!alone.includes("brain_"), "no mention of tools that are not there");
+    for (const [where, text] of [["instructions", appended], ["team only", alone], ...team.map((t) => [t.name, t.description])]) {
+      assert.ok(!/also belongs to shared brains|without asking first|chosen automatic suggestions/.test(text), `${mode}, ${where}: ${text}`);
+    }
+    for (const text of [appended, alone, ...team.filter((t) => t.name !== "team_status").map((t) => t.description)]) {
+      assert.match(text, /had no shared brain when/, `${mode}: ${text}`);
+    }
+    for (const [name, args] of [["team_suggest", { title: "t", text: "some text" }], ["team_recall", { query: "x" }]] as const) {
+      const r = await tool(p, name, args);
+      assert.ok(r.error && /does not belong to a shared brain yet/.test(r.text) && /Do not try again/.test(r.text), `${name}: ${r.text}`);
+    }
+    assert.ok(!seen.some((x) => x.method === "POST"), "nothing is sent");
+
+    // The first shared brain brings back the usual words.
+    serve(overview(undefined, mode));
+    const joined = { appended: (await initialize(p)).instructions.slice(REVIEWED.initialize.instructions.length + 1), tools: (await tools(p)).filter((t) => t.name.startsWith("team_")) };
+    same(joined, surfaces[mode], `${mode}: after joining one`);
+    remember();
+  }
+  ok("no shared brain yet: the tools are there, and the model is told to wait until the user asks");
+
   {
     serve(overview());
     const p = person();

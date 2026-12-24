@@ -113,6 +113,10 @@ Shared entries are kept in memory only, for 15 idle minutes at most, and never e
 A connection that sends the header `X-Brain-Tools: team` gets only these three tools: for people whose
 personal memory is the local plugin.
 
+Someone who switched shared brains on but is in none yet sees the three tools too, so an app need not
+reconnect later. The model is then told to use them only when the person asks, whatever they chose for
+suggestions. That choice counts from the first time the app loads its tools after they have one.
+
 **Sharing without review.** Where the owner of a shared brain allowed it and the user switched it on for
 themselves, both in the dashboard, `team_suggest` gains two parameters and can share at once. It does so
 only when the model passes `needs_review: false`. If up to five entries look related (a quarter of the

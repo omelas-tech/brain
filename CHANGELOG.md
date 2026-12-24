@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed
+- **Shared brains: an AI tool no longer suggests entries for someone who has no shared brain yet.** With shared brains switched on, the MCP server for chat apps told the AI tool that the person belongs to shared brains, and with automatic suggestions to send entries without asking, even before they had created or joined one. Every such call was refused. The tool now learns that there is none yet and waits until the person asks. Nothing changes for people who are in a shared brain.
+
 ## [0.22.0] - 2026-12-24
 
 ### Fixed
