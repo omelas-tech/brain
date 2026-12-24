@@ -61,6 +61,7 @@ const { envSession, recordSurfaced } = require('../src/surfaced');
 const { parseInstant } = require('../src/temporal');
 const { isSensitiveHidden } = require('../src/sensitivity');
 const { hidesPending } = require('../src/quarantine');
+const { isReminder, readStateFiles, stateOf, forRecall } = require('../src/reminders');
 const { excerptOf: defaultExcerpt } = require('../src/excerpt');
 
 // Minimum relevance (or spreading bonus) for a memory to appear in explicit-
@@ -243,7 +244,8 @@ function main() {
  * in-process (plugin hooks, tests) with byte-identical scoring to the CLI.
  * Throws when index.json is corrupt; returns [] for an empty brain.
  *
- * @param {Object} args - { query, also, all, order, from, to, project, task, topics, top, context, asOf, asKnownOf }
+ * @param {Object} args - { query, also, all, order, from, to, project, task, topics, top, context, asOf, asKnownOf,
+ *   ambient: nobody asked, so reminders are left out }
  * @param {string} [projectRoot] - Filesystem root whose .brain/ to read
  * @param {Function} [excerptOf] - format a validated memory file for a prompt hook
  * @returns {Object[]} scored results, best first
@@ -291,13 +293,17 @@ function computeRecall(args, projectRoot, excerptOf) {
   // missing/corrupt config.json (falls back to the 'enforce' default).
   const config = readConfig(projectRoot);
   const hidePending = hidesPending(config);
+  let reminderFiles = null; // read once, and only when there is a reminder
+  const stateFiles = () => (reminderFiles = reminderFiles || readStateFiles(brainDir, config).byId);
   // Sensitive-topic memories are hidden until the user opts in (config) or
   // approves them individually — consent is evaluated at read time too.
   const memories = Object.entries(index.memories)
     .filter(([, entry]) => !hidePending || !entry.quarantined)
     .filter(([, entry]) => !isSensitiveHidden(entry, config))
     .filter(([id, entry]) => !scope || scope.qualifies(id, entry))
-    .map(([id, entry]) => ({ ...entry, id }));
+    // Reminders come back by themselves: only a question of the user finds them.
+    .filter(([, entry]) => !(args.context || args.ambient) || !isReminder(entry))
+    .map(([id, entry]) => ({ ...(isReminder(entry) ? forRecall(entry, stateOf(entry, stateFiles().get(id) || [])) : entry), id }));
 
   // Load associations for spreading activation
   let associations;
@@ -372,6 +378,7 @@ function computeRecall(args, projectRoot, excerptOf) {
       title,
       path: mem.path,
       type: mem.type,
+      ...(mem.reminder ? { reminder: mem.reminder } : {}),
       // When it was saved. Results are ordered by score, so a caller asked for
       // the last or latest of something needs the date to pick it out.
       ...(mem.created ? { created: mem.created } : {}),

@@ -48,6 +48,11 @@ const DEFAULT_CONFIG = {
   // Most low-trust (tool-output / external) memories one recall result set
   // may hold, approved or not. See capLowTrust in src/provenance.js.
   recall_low_trust_max: 1,
+  // Reminders (src/reminders.js). `reminders_show: false` keeps due ones out of
+  // this device's sessions; the commands still work.
+  reminders_show: true,
+  // The time of day meant by a date without one, in this device's time zone.
+  reminders_default_time: '09:00',
 };
 
 /**

@@ -148,8 +148,9 @@ describe('automatic sync: what starts it', () => {
   it('knows which commands change a brain', () => {
     const is = (kind, ...cases) => { for (const c of cases) { const [cmd, ...a] = c.split(' '); assert.equal(auto.kindOf(cmd, a), kind, c); } };
     is('write', 'memorize', 'memorize --sync', 'supersede a --by b', 'pin x', 'unpin x', 'forget x --force', 'skill add s', 'skill remove s',
-      'verify approve x', 'verify reject x', 'verify requeue x', 'audit --erase x', 'audit --window 7d --apply', 'port import --from markdown f');
-    is('read', 'recall q', 'reinforce x', 'read-memory --id x', 'session-start', 'review', 'skill list', 'skill', 'verify list', 'verify', 'audit', 'port export', 'episodes search x');
+      'verify approve x', 'verify reject x', 'verify requeue x', 'audit --erase x', 'audit --window 7d --apply', 'port import --from markdown f',
+      'remind Call --at 2027-01-04', 'remind add list', 'remind done x', 'remind cancel x', 'remind snooze x --in 3d', 'remind reopen x');
+    is('read', 'recall q', 'reinforce x', 'read-memory --id x', 'session-start', 'review', 'skill list', 'skill', 'verify list', 'verify', 'audit', 'port export', 'episodes search x', 'remind list', 'remind list --due', 'remind show x');
     is(null, 'cloud sync', 'restore --list', 'install', 'import', 'keys show', 'nonsense', '--help');
   });
 

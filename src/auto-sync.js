@@ -364,6 +364,7 @@ function kindOf(command, args = []) {
     case 'verify': return ['approve', 'reject', 'requeue'].includes(sub) ? 'write' : 'read';
     case 'audit': return args.includes('--erase') || args.includes('--apply') ? 'write' : 'read';
     case 'port': return sub === 'import' ? 'write' : 'read';
+    case 'remind': return ['list', 'show'].includes(args[0]) ? 'read' : 'write';
     default: return null; // cloud, restore, install…: handled where they happen, or irrelevant
   }
 }

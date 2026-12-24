@@ -21,6 +21,7 @@ const path = require('path');
 
 const { appendAudit } = require('./audit');
 const { withBrainLock } = require('./brain-lock');
+const { holdReminders, keepReminders } = require('./reminders');
 
 const BACKUP_DIR = path.join('.local', 'sleep-backups');
 const RUN_FILE = path.join('.local', 'sleep-run.json');
@@ -174,6 +175,7 @@ function undo(brainDir, opts = {}) {
   return withBrainLock(brainDir, () => {
     // What the audit log has seen since the backup must survive going back.
     const auditNow = (() => { try { return fs.readFileSync(path.join(brainDir, 'audit.log')); } catch (_) { return null; } })();
+    const reminders = holdReminders(brainDir);
     const aside = path.join(brainDir, BACKUP_DIR, `${stamp(now)}-before-undo`);
     fs.mkdirSync(aside, { recursive: true });
     for (const entry of brainEntries(brainDir)) fs.renameSync(path.join(brainDir, entry), path.join(aside, entry));
@@ -181,6 +183,7 @@ function undo(brainDir, opts = {}) {
       fs.cpSync(path.join(chosen.path, entry), path.join(brainDir, entry), { recursive: true, preserveTimestamps: true });
     }
     if (auditNow) fs.writeFileSync(path.join(brainDir, 'audit.log'), auditNow, { mode: 0o600 });
+    keepReminders(reminders, brainDir);
     fs.rmSync(path.join(brainDir, RUN_FILE), { force: true });
     appendAudit(brainDir, { ts: now.toISOString(), event: 'sleep_undo', backup: chosen.name, moved_aside: path.basename(aside) });
     return { ...plan, restored: true, moved_aside: aside };

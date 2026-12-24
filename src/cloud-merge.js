@@ -23,6 +23,9 @@
  *     are never followed or written through, and .cloud/.sync/.local/_archived
  *     and config.json are never taken from it.
  *   - A merge that would remove an implausible share of the brain stops.
+ *   - A reminder, or a file with its state, that is missing on one side was not
+ *     removed there. Only a record that it was forgotten or erased removes it:
+ *     an older copy put back into the store must not lose one or reopen one.
  *
  * Zero external dependencies.
  */
@@ -32,6 +35,7 @@ const path = require('path');
 const { retryBusy } = require('./fs-retry');
 const crypto = require('crypto');
 const { erasedIdsIn, redactText } = require('./audit');
+const { isReminder, stateFileId } = require('./reminders');
 
 // Top-level entries that never travel (mirrors TAR_EXCLUDES in cloud-sync.js).
 const LOCAL_ONLY_TOP = new Set(['.sync', '.cloud', '.local']);
@@ -613,6 +617,8 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
   const baseFiles = hasBase ? base.files : {};
   const inBase = (obj, k) => (Object.prototype.hasOwnProperty.call(obj, k) ? obj[k] : null);
   const forgotten = archivedIds(localDir);
+  let forgottenThere = null;
+  const removedThere = (id) => (forgottenThere = forgottenThere || archivedIds(remoteDir)).has(id);
 
   const report = {
     three_way: hasBase,
@@ -659,7 +665,8 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
     const r = remote.memories.get(id);
     const b = inBase(baseMem, id);
     if (!r) {
-      if ((b || (opts.erased && opts.erased.has(id))) && !remote.invalidIds.has(id)) {
+      const gone = b && (!isReminder(l.entry) || removedThere(id));
+      if ((gone || (opts.erased && opts.erased.has(id))) && !remote.invalidIds.has(id)) {
         // Removed elsewhere: archive it here. Recoverable, and whatever was
         // edited here in the meantime is in the archived file.
         archives.push({ id, entry: l.entry });
@@ -717,7 +724,7 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
   for (const [id, r] of remote.memories) {
     if (local.memories.has(id) || local.opaque.has(id)) continue;
     const b = inBase(baseMem, id);
-    if (b || forgotten.has(id)) { report.removed_in_cloud++; continue; } // removed here: stays removed
+    if ((b && !isReminder(r.entry)) || forgotten.has(id)) { report.removed_in_cloud++; continue; } // removed here: stays removed
     let entry = r.entry;
     const here = local.files.get(entry.path);
     const occupied = pathOwner.has(fold(entry.path)) || (here !== undefined && here !== r.f) || (here === undefined && local.folded.has(fold(entry.path)));
@@ -787,6 +794,8 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
     }
     return out;
   };
+  // What happened to a reminder goes with the reminder only when that is erased.
+  const stateOfErased = (id) => id !== null && erased.has(id) && !merged.has(id);
   const leftHere = leftoversOf(local);
   const leftThere = leftoversOf(remote);
 
@@ -814,7 +823,9 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
   const matched = new Set(); // files of the other side that are one here under another spelling
   for (const [rel, lh] of local.files) {
     if (!generic(rel)) continue;
-    if (leftHere.has(rel)) { deletes.push(rel); report.files_removed_here++; continue; }
+    const stateId = stateFileId(rel);
+    if (leftHere.has(rel) || stateOfErased(stateId)) { deletes.push(rel); report.files_removed_here++; continue; }
+    if (stateId !== null && !remote.files.has(rel)) continue; // missing there is not removed there
     let theirs = rel;
     let bh = inBase(baseFiles, rel);
     if (only(localNames, rel)) {
@@ -856,9 +867,10 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
   }
   for (const [rel, rh] of remote.files) {
     if (!generic(rel) || local.files.has(rel) || matched.has(rel) || leftThere.has(rel)) continue;
-    if (inBase(baseFiles, rel)) continue; // removed here
+    const stateId = stateFileId(rel);
+    if (stateId !== null ? stateOfErased(stateId) : inBase(baseFiles, rel)) continue; // removed here
     // Removed here under another spelling. With another text it may be a new file: taken.
-    if (!inArchive(rel) && !local.folded.has(fold(rel)) && only(baseNames, rel) && baseFiles[only(baseNames, rel)] === rh) continue;
+    if (stateId === null && !inArchive(rel) && !local.folded.has(fold(rel)) && only(baseNames, rel) && baseFiles[only(baseNames, rel)] === rh) continue;
     if (arch.skipFiles.has(rel)) continue; // an archived copy this device does not take
     if (inArchive(rel) && !wantedArchiveFiles.has(rel)) continue; // an archived file no entry accounts for
     // Another spelling of a file that exists here would overwrite it on a

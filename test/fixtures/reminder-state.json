@@ -1,0 +1,843 @@
+{
+ "about": "The state of a reminder, worked out from its files. Every implementation must pass these cases, with the files in any order. `skipped` holds files that must not count.",
+ "cases": [
+  {
+   "name": "no files: open, due on its own date",
+   "entry": {
+    "due": "2027-01-04T08:00:00.000Z"
+   },
+   "files": [],
+   "expect": {
+    "status": "open",
+    "due": "2027-01-04T08:00:00.000Z",
+    "closed": null
+   }
+  },
+  {
+   "name": "no date: open, no due",
+   "entry": {},
+   "files": [],
+   "expect": {
+    "status": "open",
+    "due": null,
+    "closed": null
+   }
+  },
+  {
+   "name": "an unreadable date counts as no date",
+   "entry": {
+    "due": "next Tuesday"
+   },
+   "files": [],
+   "expect": {
+    "status": "open",
+    "due": null,
+    "closed": null
+   }
+  },
+  {
+   "name": "a date that does not exist counts as no date",
+   "entry": {
+    "due": "2027-02-31T08:00:00.000Z"
+   },
+   "files": [],
+   "expect": {
+    "status": "open",
+    "due": null,
+    "closed": null
+   }
+  },
+  {
+   "name": "a date without milliseconds counts as no date",
+   "entry": {
+    "due": "2027-01-04T08:00:00Z"
+   },
+   "files": [],
+   "expect": {
+    "status": "open",
+    "due": null,
+    "closed": null
+   }
+  },
+  {
+   "name": "a snooze moves the date",
+   "entry": {
+    "due": "2027-01-04T08:00:00.000Z"
+   },
+   "files": [
+    {
+     "name": "mem_20261224_cba2c2.snooze.a81kd02x.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "snooze",
+      "at": "2027-01-04T10:00:00.000Z",
+      "until": "2027-01-06T10:00:00.000Z",
+      "by": "cli"
+     }
+    }
+   ],
+   "expect": {
+    "status": "open",
+    "due": "2027-01-06T10:00:00.000Z",
+    "closed": null
+   }
+  },
+  {
+   "name": "a snooze gives a date to one without",
+   "entry": {},
+   "files": [
+    {
+     "name": "mem_20261224_cba2c2.snooze.a81kd02x.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "snooze",
+      "at": "2027-01-04T10:00:00.000Z",
+      "until": "2027-01-06T10:00:00.000Z",
+      "by": "cli"
+     }
+    }
+   ],
+   "expect": {
+    "status": "open",
+    "due": "2027-01-06T10:00:00.000Z",
+    "closed": null
+   }
+  },
+  {
+   "name": "the latest snooze wins, whatever the order",
+   "entry": {
+    "due": "2027-01-04T08:00:00.000Z"
+   },
+   "files": [
+    {
+     "name": "mem_20261224_cba2c2.snooze.b81kd02x.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "snooze",
+      "at": "2027-01-06T10:00:00.000Z",
+      "until": "2027-01-09T10:00:00.000Z",
+      "by": "cli"
+     }
+    },
+    {
+     "name": "mem_20261224_cba2c2.snooze.a81kd02x.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "snooze",
+      "at": "2027-01-04T10:00:00.000Z",
+      "until": "2027-01-06T10:00:00.000Z",
+      "by": "cli"
+     }
+    }
+   ],
+   "expect": {
+    "status": "open",
+    "due": "2027-01-09T10:00:00.000Z",
+    "closed": null
+   }
+  },
+  {
+   "name": "two snoozes at one moment: the higher file name wins",
+   "entry": {
+    "due": "2027-01-04T08:00:00.000Z"
+   },
+   "files": [
+    {
+     "name": "mem_20261224_cba2c2.snooze.c81kd02x.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "snooze",
+      "at": "2027-01-06T10:00:00.000Z",
+      "until": "2027-01-08T10:00:00.000Z",
+      "by": "cli"
+     }
+    },
+    {
+     "name": "mem_20261224_cba2c2.snooze.b81kd02x.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "snooze",
+      "at": "2027-01-06T10:00:00.000Z",
+      "until": "2027-01-09T10:00:00.000Z",
+      "by": "cli"
+     }
+    }
+   ],
+   "expect": {
+    "status": "open",
+    "due": "2027-01-08T10:00:00.000Z",
+    "closed": null
+   }
+  },
+  {
+   "name": "done",
+   "entry": {
+    "due": "2027-01-04T08:00:00.000Z"
+   },
+   "files": [
+    {
+     "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "done",
+      "at": "2027-01-05T10:00:00.000Z",
+      "by": "cli"
+     }
+    }
+   ],
+   "expect": {
+    "status": "done",
+    "due": "2027-01-04T08:00:00.000Z",
+    "closed": "2027-01-05T10:00:00.000Z"
+   }
+  },
+  {
+   "name": "done beats a snooze with a later time",
+   "entry": {
+    "due": "2027-01-04T08:00:00.000Z"
+   },
+   "files": [
+    {
+     "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "done",
+      "at": "2027-01-05T10:00:00.000Z",
+      "by": "cli"
+     }
+    },
+    {
+     "name": "mem_20261224_cba2c2.snooze.b81kd02x.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "snooze",
+      "at": "2027-01-06T10:00:00.000Z",
+      "until": "2027-01-09T10:00:00.000Z",
+      "by": "cli"
+     }
+    }
+   ],
+   "expect": {
+    "status": "done",
+    "due": "2027-01-09T10:00:00.000Z",
+    "closed": "2027-01-05T10:00:00.000Z"
+   }
+  },
+  {
+   "name": "done twice: closed at the first",
+   "entry": {
+    "due": "2027-01-04T08:00:00.000Z"
+   },
+   "files": [
+    {
+     "name": "mem_20261224_cba2c2.done.8f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "done",
+      "at": "2027-01-07T10:00:00.000Z",
+      "by": "cli"
+     }
+    },
+    {
+     "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "done",
+      "at": "2027-01-05T10:00:00.000Z",
+      "by": "cli"
+     }
+    }
+   ],
+   "expect": {
+    "status": "done",
+    "due": "2027-01-04T08:00:00.000Z",
+    "closed": "2027-01-05T10:00:00.000Z"
+   }
+  },
+  {
+   "name": "cancelled",
+   "entry": {
+    "due": "2027-01-04T08:00:00.000Z"
+   },
+   "files": [
+    {
+     "name": "mem_20261224_cba2c2.cancel.1f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "cancel",
+      "at": "2027-01-03T10:00:00.000Z",
+      "by": "cli"
+     }
+    }
+   ],
+   "expect": {
+    "status": "cancelled",
+    "due": "2027-01-04T08:00:00.000Z",
+    "closed": "2027-01-03T10:00:00.000Z"
+   }
+  },
+  {
+   "name": "done and cancelled is done, closed when it was done",
+   "entry": {
+    "due": "2027-01-04T08:00:00.000Z"
+   },
+   "files": [
+    {
+     "name": "mem_20261224_cba2c2.cancel.1f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "cancel",
+      "at": "2027-01-03T10:00:00.000Z",
+      "by": "cli"
+     }
+    },
+    {
+     "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "done",
+      "at": "2027-01-05T10:00:00.000Z",
+      "by": "cli"
+     }
+    }
+   ],
+   "expect": {
+    "status": "done",
+    "due": "2027-01-04T08:00:00.000Z",
+    "closed": "2027-01-05T10:00:00.000Z"
+   }
+  },
+  {
+   "name": "reopened",
+   "entry": {
+    "due": "2027-01-04T08:00:00.000Z"
+   },
+   "files": [
+    {
+     "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "done",
+      "at": "2027-01-05T10:00:00.000Z",
+      "by": "cli"
+     }
+    },
+    {
+     "name": "mem_20261224_cba2c2.reopen.0a0a0a0a.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "reopen",
+      "at": "2027-01-06T10:00:00.000Z",
+      "withdraws": [
+       "mem_20261224_cba2c2.done.7f2a9c1b.json"
+      ],
+      "by": "cli"
+     }
+    }
+   ],
+   "expect": {
+    "status": "open",
+    "due": "2027-01-04T08:00:00.000Z",
+    "closed": null
+   }
+  },
+  {
+   "name": "reopened, and the snooze before it still holds",
+   "entry": {
+    "due": "2027-01-04T08:00:00.000Z"
+   },
+   "files": [
+    {
+     "name": "mem_20261224_cba2c2.snooze.a81kd02x.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "snooze",
+      "at": "2027-01-04T10:00:00.000Z",
+      "until": "2027-01-06T10:00:00.000Z",
+      "by": "cli"
+     }
+    },
+    {
+     "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "done",
+      "at": "2027-01-05T10:00:00.000Z",
+      "by": "cli"
+     }
+    },
+    {
+     "name": "mem_20261224_cba2c2.reopen.0a0a0a0a.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "reopen",
+      "at": "2027-01-06T10:00:00.000Z",
+      "withdraws": [
+       "mem_20261224_cba2c2.done.7f2a9c1b.json"
+      ],
+      "by": "cli"
+     }
+    }
+   ],
+   "expect": {
+    "status": "open",
+    "due": "2027-01-06T10:00:00.000Z",
+    "closed": null
+   }
+  },
+  {
+   "name": "a reopen does not undo a done it did not name",
+   "entry": {
+    "due": "2027-01-04T08:00:00.000Z"
+   },
+   "files": [
+    {
+     "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "done",
+      "at": "2027-01-05T10:00:00.000Z",
+      "by": "cli"
+     }
+    },
+    {
+     "name": "mem_20261224_cba2c2.reopen.0a0a0a0a.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "reopen",
+      "at": "2027-01-06T10:00:00.000Z",
+      "withdraws": [
+       "mem_20261224_cba2c2.done.7f2a9c1b.json"
+      ],
+      "by": "cli"
+     }
+    },
+    {
+     "name": "mem_20261224_cba2c2.done.8f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "done",
+      "at": "2027-01-07T10:00:00.000Z",
+      "by": "cli"
+     }
+    }
+   ],
+   "expect": {
+    "status": "done",
+    "due": "2027-01-04T08:00:00.000Z",
+    "closed": "2027-01-07T10:00:00.000Z"
+   }
+  },
+  {
+   "name": "a reopen that names both",
+   "entry": {
+    "due": "2027-01-04T08:00:00.000Z"
+   },
+   "files": [
+    {
+     "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "done",
+      "at": "2027-01-05T10:00:00.000Z",
+      "by": "cli"
+     }
+    },
+    {
+     "name": "mem_20261224_cba2c2.done.8f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "done",
+      "at": "2027-01-07T10:00:00.000Z",
+      "by": "cli"
+     }
+    },
+    {
+     "name": "mem_20261224_cba2c2.reopen.0c0c0c0c.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "reopen",
+      "at": "2027-01-08T10:00:00.000Z",
+      "withdraws": [
+       "mem_20261224_cba2c2.done.7f2a9c1b.json",
+       "mem_20261224_cba2c2.done.8f2a9c1b.json"
+      ],
+      "by": "cli"
+     }
+    }
+   ],
+   "expect": {
+    "status": "open",
+    "due": "2027-01-04T08:00:00.000Z",
+    "closed": null
+   }
+  },
+  {
+   "name": "only the cancel is withdrawn",
+   "entry": {
+    "due": "2027-01-04T08:00:00.000Z"
+   },
+   "files": [
+    {
+     "name": "mem_20261224_cba2c2.cancel.1f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "cancel",
+      "at": "2027-01-03T10:00:00.000Z",
+      "by": "cli"
+     }
+    },
+    {
+     "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "done",
+      "at": "2027-01-05T10:00:00.000Z",
+      "by": "cli"
+     }
+    },
+    {
+     "name": "mem_20261224_cba2c2.reopen.0b0b0b0b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "reopen",
+      "at": "2027-01-06T10:00:00.000Z",
+      "withdraws": [
+       "mem_20261224_cba2c2.cancel.1f2a9c1b.json"
+      ],
+      "by": "cli"
+     }
+    }
+   ],
+   "expect": {
+    "status": "done",
+    "due": "2027-01-04T08:00:00.000Z",
+    "closed": "2027-01-05T10:00:00.000Z"
+   }
+  },
+  {
+   "name": "only the done is withdrawn",
+   "entry": {
+    "due": "2027-01-04T08:00:00.000Z"
+   },
+   "files": [
+    {
+     "name": "mem_20261224_cba2c2.cancel.1f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "cancel",
+      "at": "2027-01-03T10:00:00.000Z",
+      "by": "cli"
+     }
+    },
+    {
+     "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "done",
+      "at": "2027-01-05T10:00:00.000Z",
+      "by": "cli"
+     }
+    },
+    {
+     "name": "mem_20261224_cba2c2.reopen.0a0a0a0a.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "reopen",
+      "at": "2027-01-06T10:00:00.000Z",
+      "withdraws": [
+       "mem_20261224_cba2c2.done.7f2a9c1b.json"
+      ],
+      "by": "cli"
+     }
+    }
+   ],
+   "expect": {
+    "status": "cancelled",
+    "due": "2027-01-04T08:00:00.000Z",
+    "closed": "2027-01-03T10:00:00.000Z"
+   }
+  },
+  {
+   "name": "a reopen that names nothing changes nothing",
+   "entry": {
+    "due": "2027-01-04T08:00:00.000Z"
+   },
+   "files": [
+    {
+     "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "done",
+      "at": "2027-01-05T10:00:00.000Z",
+      "by": "cli"
+     }
+    },
+    {
+     "name": "mem_20261224_cba2c2.reopen.0d0d0d0d.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "reopen",
+      "at": "2027-01-08T10:00:00.000Z",
+      "withdraws": [],
+      "by": "cli"
+     }
+    }
+   ],
+   "expect": {
+    "status": "done",
+    "due": "2027-01-04T08:00:00.000Z",
+    "closed": "2027-01-05T10:00:00.000Z"
+   }
+  },
+  {
+   "name": "a reopen that names another memory's file changes nothing",
+   "entry": {
+    "due": "2027-01-04T08:00:00.000Z"
+   },
+   "files": [
+    {
+     "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "done",
+      "at": "2027-01-05T10:00:00.000Z",
+      "by": "cli"
+     }
+    },
+    {
+     "name": "mem_20261224_cba2c2.reopen.0e0e0e0e.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "reopen",
+      "at": "2027-01-08T10:00:00.000Z",
+      "withdraws": [
+       "mem_20261224_ffffff.done.7f2a9c1b.json"
+      ],
+      "by": "cli"
+     }
+    }
+   ],
+   "expect": {
+    "status": "done",
+    "due": "2027-01-04T08:00:00.000Z",
+    "closed": "2027-01-05T10:00:00.000Z"
+   }
+  },
+  {
+   "name": "a reopen without its done file: open",
+   "entry": {
+    "due": "2027-01-04T08:00:00.000Z"
+   },
+   "files": [
+    {
+     "name": "mem_20261224_cba2c2.reopen.0a0a0a0a.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "reopen",
+      "at": "2027-01-06T10:00:00.000Z",
+      "withdraws": [
+       "mem_20261224_cba2c2.done.7f2a9c1b.json"
+      ],
+      "by": "cli"
+     }
+    }
+   ],
+   "expect": {
+    "status": "open",
+    "due": "2027-01-04T08:00:00.000Z",
+    "closed": null
+   }
+  },
+  {
+   "name": "replaced by another memory",
+   "entry": {
+    "due": "2027-01-04T08:00:00.000Z",
+    "superseded_by": "mem_20261225_aaaaaa"
+   },
+   "files": [
+    {
+     "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "done",
+      "at": "2027-01-05T10:00:00.000Z",
+      "by": "cli"
+     }
+    }
+   ],
+   "expect": {
+    "status": "replaced",
+    "due": "2027-01-04T08:00:00.000Z",
+    "closed": null
+   }
+  },
+  {
+   "name": "a change from the dashboard",
+   "entry": {
+    "due": "2027-01-04T08:00:00.000Z"
+   },
+   "files": [
+    {
+     "name": "mem_20261224_cba2c2.done.9f2a9c1b.json",
+     "record": {
+      "v": 1,
+      "id": "mem_20261224_cba2c2",
+      "event": "done",
+      "at": "2027-01-05T10:00:00.000Z",
+      "by": "dashboard"
+     }
+    }
+   ],
+   "expect": {
+    "status": "done",
+    "due": "2027-01-04T08:00:00.000Z",
+    "closed": "2027-01-05T10:00:00.000Z"
+   }
+  }
+ ],
+ "skipped": [
+  {
+   "why": "not JSON",
+   "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+   "text": "{"
+  },
+  {
+   "why": "empty",
+   "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+   "text": ""
+  },
+  {
+   "why": "not an object",
+   "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+   "text": "[1]"
+  },
+  {
+   "why": "null",
+   "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+   "text": "null"
+  },
+  {
+   "why": "another version",
+   "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+   "text": "{\"v\": 2, \"id\": \"mem_20261224_cba2c2\", \"event\": \"done\", \"at\": \"2027-01-05T10:00:00.000Z\", \"by\": \"cli\"}"
+  },
+  {
+   "why": "another id than the name",
+   "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+   "text": "{\"v\": 1, \"id\": \"mem_20261224_ffffff\", \"event\": \"done\", \"at\": \"2027-01-05T10:00:00.000Z\", \"by\": \"cli\"}"
+  },
+  {
+   "why": "another event than the name",
+   "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+   "text": "{\"v\": 1, \"id\": \"mem_20261224_cba2c2\", \"event\": \"cancel\", \"at\": \"2027-01-05T10:00:00.000Z\", \"by\": \"cli\"}"
+  },
+  {
+   "why": "no time",
+   "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+   "text": "{\"v\": 1, \"id\": \"mem_20261224_cba2c2\", \"event\": \"done\", \"by\": \"cli\"}"
+  },
+  {
+   "why": "a time that does not exist",
+   "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+   "text": "{\"v\": 1, \"id\": \"mem_20261224_cba2c2\", \"event\": \"done\", \"at\": \"2027-02-31T08:00:00.000Z\", \"by\": \"cli\"}"
+  },
+  {
+   "why": "a time without milliseconds",
+   "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+   "text": "{\"v\": 1, \"id\": \"mem_20261224_cba2c2\", \"event\": \"done\", \"at\": \"2027-01-05T10:00:00Z\", \"by\": \"cli\"}"
+  },
+  {
+   "why": "a time with an offset",
+   "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+   "text": "{\"v\": 1, \"id\": \"mem_20261224_cba2c2\", \"event\": \"done\", \"at\": \"2027-01-05T10:00:00.000+01:00\", \"by\": \"cli\"}"
+  },
+  {
+   "why": "a snooze without a date",
+   "name": "mem_20261224_cba2c2.snooze.a81kd02x.json",
+   "text": "{\"v\": 1, \"id\": \"mem_20261224_cba2c2\", \"event\": \"snooze\", \"at\": \"2027-01-04T10:00:00.000Z\", \"by\": \"cli\"}"
+  },
+  {
+   "why": "a snooze to an unreadable date",
+   "name": "mem_20261224_cba2c2.snooze.a81kd02x.json",
+   "text": "{\"v\": 1, \"id\": \"mem_20261224_cba2c2\", \"event\": \"snooze\", \"at\": \"2027-01-04T10:00:00.000Z\", \"until\": \"tomorrow\", \"by\": \"cli\"}"
+  },
+  {
+   "why": "a reopen without a list",
+   "name": "mem_20261224_cba2c2.reopen.0a0a0a0a.json",
+   "text": "{\"v\": 1, \"id\": \"mem_20261224_cba2c2\", \"event\": \"reopen\", \"at\": \"2027-01-06T10:00:00.000Z\", \"by\": \"cli\"}"
+  },
+  {
+   "why": "a reopen with something else in the list",
+   "name": "mem_20261224_cba2c2.reopen.0a0a0a0a.json",
+   "text": "{\"v\": 1, \"id\": \"mem_20261224_cba2c2\", \"event\": \"reopen\", \"at\": \"2027-01-06T10:00:00.000Z\", \"withdraws\": [1], \"by\": \"cli\"}"
+  },
+  {
+   "why": "over 4 KB",
+   "name": "mem_20261224_cba2c2.done.7f2a9c1b.json",
+   "text": "{\"v\": 1, \"id\": \"mem_20261224_cba2c2\", \"event\": \"done\", \"at\": \"2027-01-05T10:00:00.000Z\", \"by\": \"cli\", \"pad\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}"
+  },
+  {
+   "why": "capitals in the name",
+   "name": "MEM_20261224_cba2c2.done.7f2a9c1b.json",
+   "text": "{\"v\": 1, \"id\": \"mem_20261224_cba2c2\", \"event\": \"done\", \"at\": \"2027-01-05T10:00:00.000Z\", \"by\": \"cli\"}"
+  },
+  {
+   "why": "capitals in the last part",
+   "name": "mem_20261224_cba2c2.done.7F2A9C1B.json",
+   "text": "{\"v\": 1, \"id\": \"mem_20261224_cba2c2\", \"event\": \"done\", \"at\": \"2027-01-05T10:00:00.000Z\", \"by\": \"cli\"}"
+  },
+  {
+   "why": "an unknown event in the name",
+   "name": "mem_20261224_cba2c2.delete.7f2a9c1b.json",
+   "text": "{\"v\": 1, \"id\": \"mem_20261224_cba2c2\", \"event\": \"delete\", \"at\": \"2027-01-05T10:00:00.000Z\", \"by\": \"cli\"}"
+  },
+  {
+   "why": "a last part that is too short",
+   "name": "mem_20261224_cba2c2.done.7f2a.json",
+   "text": "{\"v\": 1, \"id\": \"mem_20261224_cba2c2\", \"event\": \"done\", \"at\": \"2027-01-05T10:00:00.000Z\", \"by\": \"cli\"}"
+  },
+  {
+   "why": "another ending",
+   "name": "mem_20261224_cba2c2.done.7f2a9c1b.txt",
+   "text": "{\"v\": 1, \"id\": \"mem_20261224_cba2c2\", \"event\": \"done\", \"at\": \"2027-01-05T10:00:00.000Z\", \"by\": \"cli\"}"
+  }
+ ]
+}

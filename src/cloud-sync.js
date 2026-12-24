@@ -22,6 +22,7 @@ const { waitLock } = require('./process-lock');
 const { retryBusy, readReplaced } = require('./fs-retry');
 const { planRetention } = require('../store/lib/retention');
 const { lockBrain, withBrainLock } = require('./brain-lock');
+const { holdReminders, keepReminders } = require('./reminders');
 
 const CLOUD_DIR = '.cloud';
 const CONFIG_FILE = 'config.json';
@@ -1225,7 +1226,11 @@ async function pullLocked(brainDir, opts) {
     // The next sync merges the two archives.
     // Device settings (config.json: quarantine and consent choices) are this
     // device's own and never come from the store, as in a merge.
-    withBrainLock(brainDir, () => unpackBrain(tmpFile, brainDir, { skipTop: ['_archived', 'config.json'] }));
+    withBrainLock(brainDir, () => {
+      const reminders = holdReminders(brainDir);
+      unpackBrain(tmpFile, brainDir, { skipTop: ['_archived', 'config.json'] });
+      keepReminders(reminders, brainDir);
+    });
 
     // Update config, and remember which archive this brain is now based on.
     saveLinked(brainDir, config, (c) => {
@@ -1449,12 +1454,14 @@ async function restoreVersionLocked(brainDir, version) {
     try { auditTrail = fs.readFileSync(auditPath); } catch { auditTrail = null; }
 
     withBrainLock(brainDir, () => {
+      const reminders = holdReminders(brainDir);
       for (const entry of fs.readdirSync(brainDir)) {
         if (RESTORE_PRESERVE.has(entry)) continue;
         fs.rmSync(path.join(brainDir, entry), { recursive: true, force: true });
       }
       unpackBrain(tmpFile, brainDir, { skipTop: ['_archived', 'config.json'] });
       if (auditTrail !== null) fs.writeFileSync(auditPath, auditTrail, { mode: 0o600 });
+      keepReminders(reminders, brainDir);
     });
 
     saveLinked(brainDir, config, (c) => { c.last_pull = new Date().toISOString(); });

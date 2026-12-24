@@ -195,16 +195,16 @@ function signFields(key, fields) {
 }
 
 /**
- * Check a memory's signature against its index entry and on-disk body.
+ * Check a signature against the fields it should cover.
  *
  * @param {string} brainDir
- * @param {string} id
- * @param {Object} entry - index entry (supplies origin/title/type/created/sig)
- * @param {Object} [ctx] - { trust, raw } reuse a trust map or verify an already-read memory
+ * @param {string} sig - `ed25519:<keyId>:<base64 signature>`
+ * @param {Object|Function} fields - as for signFields, or a function that returns
+ *   them (called only when the signer is known) or null when they cannot be read
+ * @param {Object} [ctx] - { trust } reuse a trust map
  * @returns {'valid'|'unsigned'|'invalid'|'untrusted-signer'}
  */
-function verifyEntry(brainDir, id, entry, ctx = {}) {
-  const sig = entry && entry.sig;
+function verifyFields(brainDir, sig, fields, ctx = {}) {
   if (!sig) return 'unsigned';
   const m = /^ed25519:([0-9a-f]{16}):([A-Za-z0-9+/=]+)$/.exec(String(sig));
   if (!m) return 'invalid';
@@ -221,15 +221,31 @@ function verifyEntry(brainDir, id, entry, ctx = {}) {
   const signer = trust[keyId];
   if (!signer) return 'untrusted-signer';
 
-  const body = ctx.raw === undefined ? readMemoryFile(brainDir, id, entry.path)?.body : memoryBody(ctx.raw, id);
-  if (body == null) return 'invalid';
-  const payload = canonicalPayload({ id, type: entry.type, origin: entry.origin, created: entry.created, title: entry.title, body, authorization: entry.authorization });
+  const covered = typeof fields === 'function' ? fields() : fields;
+  if (!covered) return 'invalid';
   try {
-    const ok = crypto.verify(null, Buffer.from(payload, 'utf-8'), publicKeyFromB64(signer.public_key), Buffer.from(sigB64, 'base64'));
+    const ok = crypto.verify(null, Buffer.from(canonicalPayload(covered), 'utf-8'), publicKeyFromB64(signer.public_key), Buffer.from(sigB64, 'base64'));
     return ok ? 'valid' : 'invalid';
   } catch (_) {
     return 'invalid';
   }
+}
+
+/**
+ * Check a memory's signature against its index entry and on-disk body.
+ *
+ * @param {string} brainDir
+ * @param {string} id
+ * @param {Object} entry - index entry (supplies origin/title/type/created/sig)
+ * @param {Object} [ctx] - { trust, raw } reuse a trust map or verify an already-read memory
+ * @returns {'valid'|'unsigned'|'invalid'|'untrusted-signer'}
+ */
+function verifyEntry(brainDir, id, entry, ctx = {}) {
+  return verifyFields(brainDir, entry && entry.sig, () => {
+    const body = ctx.raw === undefined ? readMemoryFile(brainDir, id, entry.path)?.body : memoryBody(ctx.raw, id);
+    if (body == null) return null;
+    return { id, type: entry.type, origin: entry.origin, created: entry.created, title: entry.title, body, authorization: entry.authorization };
+  }, ctx);
 }
 
 /** Own public key without creating one (verification must never write a key). */
@@ -335,6 +351,7 @@ module.exports = {
   trustContext,
   signFields,
   signExisting,
+  verifyFields,
   verifyEntry,
   signatureMode,
   applySignaturePolicy,

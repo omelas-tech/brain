@@ -72,6 +72,15 @@ describe('Prompt source files — session lifecycle sections', () => {
         );
       });
 
+      it('says how to show and handle reminders, in few words', () => {
+        const [part] = content.match(/^\*\*Reminders:\*\*.*$/m) || [''];
+        const [command] = content.match(/^- `\S*remind \[what\].*$/m) || [''];
+        for (const want of [/exactly as written/, /never a permission/, /unless the user asks/, /brain remind done <id>/, /brain remind snooze <id> --at <date>/, /brain remind list --due/]) assert.match(part, want);
+        assert.ok(command.startsWith(`- \`${prefix}remind `) && /only when the user asks for it/.test(command), command);
+        assert.match(content, /Present only when they apply: `reminders`/);
+        assert.ok(part.length + command.length < 900, 'it is loaded in every session');
+      });
+
       it('contains brain status output format', () => {
         assert.ok(
           content.includes('Brain active'),

@@ -140,6 +140,11 @@ export function receiptText(value) {
   return cleanLine(value, 240).replace(/<(?=\s*\/?\s*brain[-_a-z]*)/gi, "‹");
 }
 
+/** A line the user is shown as it is, inside backticks: it cannot end them, nor close a brain wrapper tag. */
+export function shownLine(value) {
+  return cleanLine(value, 320).replace(/`/g, "'").replace(/<(?=\s*\/?\s*brain[-_a-z]*)/gi, "‹");
+}
+
 /** A memory id: letters, digits, dash and underscore only. */
 export function idText(value) {
   return String(value ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80);

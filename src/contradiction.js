@@ -68,13 +68,15 @@ const AUTHORITY_RANK = { pinned: 3, stable: 2, 'same-type': 1 };
  */
 function proposeSupersessions(index, newMem, overlapIds, opts = {}) {
   const memories = (index && index.memories) || {};
+  // A reminder is not a fact: it neither replaces a memory nor is replaced by one.
+  if (newMem.type === 'reminder') return [];
   const newTags = new Set(newMem.tags || []);
   const boundary = supersessionInstant(newMem) || opts.now || null;
 
   const proposals = [];
   for (const id of overlapIds || []) {
     const entry = memories[id];
-    if (!entry) continue;
+    if (!entry || entry.type === 'reminder') continue;
 
     // Already resolved, or the author drew their own window — leave both alone.
     if (entry.superseded_by) continue;

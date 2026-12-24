@@ -48,6 +48,7 @@ const DELEGATED = {
   episodes: 'episodes.js',
   review: 'review.js',
   sleep: 'sleep.js',
+  remind: 'remind.js',
 };
 
 // install.js finds its positional subcommand from process.argv itself, so it is
@@ -87,6 +88,17 @@ Memory
                               Manage procedural skills (progressive disclosure)
   session-start [--project P] [--task T] [--top N] [--model ID]
                               Budget-bounded startup payload (agent-invoked)
+
+Reminders
+  remind "<title>" [--at <date> | --in <30m|4h|3d|2w>] [--note <text>|-] [--project P | --global] [--sensitive]
+                              Shown when a session starts, from that date or from the next
+                              session in the project, until it is handled
+  remind list [--due] [--all] [--project P]
+                              Open reminders; --all adds the finished ones
+  remind show <id>            One reminder with its note and changes
+  remind done <id> [<id>...]  Finish; also: cancel <id>, reopen <id>
+  remind snooze <id> --at <date> | --in <duration>
+                              Move it to another time
 
 Trust
   verify <list|show|approve|reject|requeue>

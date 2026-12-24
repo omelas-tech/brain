@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { encrypt, decrypt } = require('./crypto');
 const { withBrainLock } = require('./brain-lock');
+const { holdReminders, keepReminders } = require('./reminders');
 
 // Top-level entries that never leave this device in an export: the Git sync
 // state, the Brain Cloud session (tokens, backups) and the signing key.
@@ -168,6 +169,7 @@ function importBrain(inputPath, brainDir, passphrase, options = {}) {
   let skipped = 0;
 
   withBrainLock(brainDir, () => {
+    const reminders = holdReminders(brainDir);
     for (const { ignored, destPath, content } of planImport(payload.files, brainDir)) {
       if (ignored) {
         skipped++;
@@ -189,6 +191,7 @@ function importBrain(inputPath, brainDir, passphrase, options = {}) {
       fs.writeFileSync(destPath, content, 'utf8');
       imported++;
     }
+    keepReminders(reminders, brainDir);
   });
 
   return { fileCount: imported, skipped };

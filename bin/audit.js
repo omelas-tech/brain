@@ -80,6 +80,7 @@ function main(argv) {
       process.exit(1);
     }
     const { redacted } = recordErasure(brainDir, args.erase);
+    require('../src/reminders').dropState(brainDir, args.erase); // done, snoozed…: only a reminder has these
     const { history } = require('../src/git-sync').dropErased(brainDir, [args.erase]);
     console.log(JSON.stringify({
       erased: args.erase, redacted_records: redacted,

@@ -37,6 +37,13 @@ brain to `~/.brain/.local/sleep-backups/<timestamp>/`, which stays on this devic
 way back if a merge or an archive in this cycle turns out wrong. Tell the user the backup name it
 returns. Do not make a backup of your own anywhere else in `~/.brain/`: that copy would sync.
 
+## Reminders are left alone
+
+Memories of type `reminder`, the folder `reminders/` and the folder `_reminders/` (what happened to
+each reminder) take no part in any phase after Phase 1. Do not rewrite, link, crystallize, move,
+merge, supersede or archive a reminder, and never edit, move or delete a file in `_reminders/`. A
+reminder ends when the user finishes it (`brain remind done <id>`), not in a sleep cycle.
+
 ## Phase 0: Integrity Sweep (Poisoning Forensics)
 
 Before touching strengths or structure, verify nothing hostile crept in. This phase is fully deterministic — run the CLI and internalize the JSON (session-start style):
@@ -357,7 +364,7 @@ During sleep, the brain transfers memories from the hippocampus to the neocortex
 
 ### Steps
 
-1. **Scan for flat clusters**: For each directory in the brain, count the number of memory files (not counting `_meta.json`).
+1. **Scan for flat clusters**: For each directory in the brain except `reminders/` and `_reminders/`, count the number of memory files (not counting `_meta.json`).
 
 2. **Identify restructuring candidates** — directories where:
    - There are **3 or more** memory files at the same level, AND

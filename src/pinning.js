@@ -104,6 +104,9 @@ function pinMemoryUnlocked(projectRoot, id, opts) {
   }
 
   const entry = index.memories[id];
+  if (entry.type === 'reminder') {
+    return { error: `A reminder is not pinned: it comes back by itself until it is handled (brain remind): ${id}` };
+  }
   // ASI06: pinning is entrenchment — a memory still pending verification must
   // not reach the always-present tier. memorize already refuses born-pinned
   // low-trust writes; this closes the flag-then-pin bypass.

@@ -31,7 +31,8 @@
     "observation",
     "goal",
     "preference",
-    "relationship"
+    "relationship",
+    "reminder"
   ],
   "strength_presets": {
     "decision": 0.85,
@@ -41,7 +42,8 @@
     "observation": 0.40,
     "goal": 0.80,
     "preference": 0.60,
-    "relationship": 0.70
+    "relationship": 0.70,
+    "reminder": 0.80
   },
   "decay_presets": {
     "decision": 0.995,
@@ -51,7 +53,8 @@
     "observation": 0.950,
     "goal": 0.993,
     "preference": 0.998,
-    "relationship": 0.997
+    "relationship": 0.997,
+    "reminder": 0.9999
   },
   "cognitive_decay_profiles": {
     "episodic": {

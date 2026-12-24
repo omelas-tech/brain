@@ -28,6 +28,7 @@ const { withBrainLock } = require('./brain-lock');
 const { atomicWriteSync } = require('./index-manager');
 const merge = require('./cloud-merge');
 const { mergeCopy } = require('./cloud-sync');
+const { holdReminders, keepReminders } = require('./reminders');
 
 const SYNC_DIR = '.sync';
 const REPO_DIR = 'repo';
@@ -875,9 +876,11 @@ function restoreTo(brainDir, ref, passphrase) {
   try { auditTrail = fs.readFileSync(auditPath); } catch { auditTrail = null; }
 
   withBrainLock(brainDir, () => {
+    const reminders = holdReminders(brainDir);
     clearBrainDir(brainDir);
     copyRepoToBrain(repoDir, brainDir, pass);
     if (auditTrail !== null) fs.writeFileSync(auditPath, auditTrail, { mode: 0o600 });
+    keepReminders(reminders, brainDir);
   });
 
   return { restored_to: target, safety_commit: safetyCommit, restore_commit: restoreCommit };

@@ -25,6 +25,7 @@
  *   {
  *     memory_count, pinned[], skills_index[], context_recall[],
  *     due_for_review, low_confidence_alerts[], budget{},
+ *     reminders? {due: [{id, line, note?}], more},
  *     sleep_due? {due, days_since_last, memorized_since},
  *     unsaved_notables? {count, items[]},
  *     sync_attention? {kind, message}
@@ -66,6 +67,7 @@ const { envSession, recordSurfaced, usageSummary } = require('../src/surfaced');
 const { isSensitiveHidden } = require('../src/sensitivity');
 const { quarantineMode: resolveQuarantineMode } = require('../src/quarantine');
 const { authorizationPinnable } = require('../src/pinning');
+const { isReminder, isScripted, sessionReminders } = require('../src/reminders');
 const { screenRanked, signatureMode, verifyEntry, trustContext } = require('../src/signing');
 
 function parseArgs(argv) {
@@ -121,7 +123,7 @@ function buildContextQuery(args) {
  * it is directly unit-testable.
  *
  * @param {string} [projectRoot] - Filesystem root whose .brain/ to read
- * @param {Object} [args] - { project, topics, task, top, budget }
+ * @param {Object} [args] - { project, topics, task, top, budget, headless, source }; the last two only matter for reminders
  * @returns {Object} The session-start payload
  */
 // --- Maintenance signals -------------------------------------------------
@@ -162,7 +164,7 @@ function sleepDue(brainDir, index, nowMs) {
   const since = last ?? 0;
   let writes = 0;
   for (const e of Object.values(index.memories || {})) {
-    if (Date.parse(e.created) > since) writes++;
+    if (!isReminder(e) && Date.parse(e.created) > since) writes++;
   }
   const days = last == null ? null : Math.floor((nowMs - last) / 86400000);
   const due = (days == null ? writes >= SLEEP_DUE_MIN_WRITES : days >= SLEEP_DUE_DAYS && writes >= SLEEP_DUE_MIN_WRITES)
@@ -188,7 +190,7 @@ function unsavedNotables(projectRoot, index, project, nowMs) {
   let lastWrite = 0;
   for (const e of Object.values(index.memories || {})) {
     const p = (e.encoding_context || {}).project;
-    if (project && p !== project) continue;
+    if ((project && p !== project) || isReminder(e)) continue; // asking for a reminder saves nothing of a session
     const t = Date.parse(e.created);
     if (t > lastWrite) lastWrite = t;
   }
@@ -297,6 +299,7 @@ function computeSessionStart(projectRoot, args = {}) {
     // Consent: sensitive-topic memories stay out of working memory until the
     // user opts in or approves them one by one.
     .filter(([, entry]) => !isSensitiveHidden(entry, config))
+    .filter(([, entry]) => !isReminder(entry)) // shown on their own, when due
     .map(([id, entry]) => ({ ...entry, id }));
 
   let associations = null;
@@ -316,6 +319,13 @@ function computeSessionStart(projectRoot, args = {}) {
     }
   );
 
+  // --- Reminders that are due: first, since somebody asked for them on time ---
+  let dueNow = null;
+  try {
+    dueNow = sessionReminders(brainDir, { index, config, project: args.project, headless: args.headless, source: args.source, cap });
+  } catch (_) { /* a damaged one must not cost the session its memory */ }
+  const reminderTokens = dueNow ? dueNow.tokens : 0;
+
   // --- Pinned tier (CoALA Phase 1): always present, scope-filtered, budget-capped ---
   // The index entry is the source of truth (pinned.json is a maintained cache);
   // scanning the index here avoids manifest/index drift.
@@ -325,7 +335,7 @@ function computeSessionStart(projectRoot, args = {}) {
   const nowMs = Date.now();
   let expiredPins = 0;
   for (const [id, entry] of Object.entries(index.memories)) {
-    if (!entry.pinned) continue;
+    if (!entry.pinned || isReminder(entry)) continue; // a finished one is no constraint
     // Defensive: pinning a quarantined memory is refused, but state synced
     // from another device could carry both flags — never load it every session.
     if (entry.quarantined && quarantineMode !== 'off') continue;
@@ -356,7 +366,7 @@ function computeSessionStart(projectRoot, args = {}) {
   const pinned = [];
   let pinnedTokens = 0;
   let pinnedExcluded = 0;
-  const pinCap = Math.min(config.pin_budget_tokens, cap);
+  const pinCap = Math.min(config.pin_budget_tokens, cap - reminderTokens);
   for (const c of pinnedCandidates) {
     const receipt = receiptFor(c.entry);
     const est = estimateTokens(c.entry) + receiptTokens(receipt);
@@ -380,7 +390,7 @@ function computeSessionStart(projectRoot, args = {}) {
   const skills_index = [];
   let skillsTokens = 0;
   let skillsExcluded = 0;
-  const skillsCap = Math.min(config.skills_index_budget_tokens, Math.max(0, cap - pinnedTokens));
+  const skillsCap = Math.min(config.skills_index_budget_tokens, Math.max(0, cap - reminderTokens - pinnedTokens));
   for (const s of advertisedSummaries(projectRoot)) {
     const est = Math.ceil(((s.name || '').length + (s.description || '').length + 8) / 4);
     if (skillsTokens + est > skillsCap && skills_index.length > 0) { skillsExcluded++; continue; }
@@ -389,7 +399,7 @@ function computeSessionStart(projectRoot, args = {}) {
   }
 
   // --- Budget-bound the recall set with whatever the pin/skills tiers leave ---
-  const recallCap = Math.max(0, Math.min(config.recall_budget_tokens, cap - pinnedTokens - skillsTokens));
+  const recallCap = Math.max(0, Math.min(config.recall_budget_tokens, cap - reminderTokens - pinnedTokens - skillsTokens));
   const pinnedIds = new Set(pinned.map((p) => p.id));
 
   const context_recall = [];
@@ -482,6 +492,7 @@ function computeSessionStart(projectRoot, args = {}) {
 
   return {
     memory_count: memoryCount,
+    ...(dueNow ? { reminders: dueNow.reminders } : {}),
     pinned,
     skills_index,
     context_recall: edgeOrder(context_recall), // Tier B §10.4: top ranks at the edges
@@ -520,7 +531,8 @@ function computeSessionStart(projectRoot, args = {}) {
       pin_cap: pinCap,
       skills_cap: skillsCap,
       recall_cap: recallCap,
-      used: pinnedTokens + skillsTokens + used,
+      used: reminderTokens + pinnedTokens + skillsTokens + used,
+      ...(dueNow ? { reminder_tokens: reminderTokens } : {}),
       pinned_tokens: pinnedTokens,
       skills_tokens: skillsTokens,
       recall_used: used,
@@ -547,7 +559,7 @@ function recordSessionStart(payload, session, projectRoot) {
 function main(argv) {
   const args = parseArgs(argv || process.argv.slice(2));
   try {
-    const payload = computeSessionStart(undefined, args);
+    const payload = computeSessionStart(undefined, { ...args, headless: isScripted() });
     recordSessionStart(payload, envSession());
     console.log(JSON.stringify(payload, null, 2));
   } catch (err) {

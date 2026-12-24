@@ -54,7 +54,10 @@ function wordOverlap(a, b) {
  */
 function computeReview(brainDir, index, config = {}) {
   const mems = Object.entries((index && index.memories) || {});
-  const live = mems.filter(([, e]) => !e.quarantined);
+  const pending = mems.filter(([, e]) => e.quarantined).length;
+  // Reminders are left out of the proposals: they do not fade, and two that read
+  // alike are two dates. Their signatures and topics are still checked below.
+  const live = mems.filter(([, e]) => !e.quarantined && e.type !== 'reminder');
 
   // Each body is read once and shared by the checks below.
   const bodies = new Map();
@@ -205,7 +208,7 @@ function computeReview(brainDir, index, config = {}) {
   const cap = (list) => ({ total: list.length, items: list.slice(0, MAX_ITEMS) });
   return {
     memory_count: mems.length,
-    pending_verification: mems.length - live.length,
+    pending_verification: pending,
     duplicates: cap(duplicates),
     supersession_candidates: cap(supersessions),
     stale_derivatives: cap(stale),

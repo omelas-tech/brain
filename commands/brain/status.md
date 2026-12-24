@@ -20,6 +20,8 @@ Also read (if they exist):
 - `~/.brain/.cloud/config.json` — for Brain Cloud sync (`brain cloud status` prints it; never display the tokens it holds)
 - `~/.brain/sleep-log.json` — for when sleep last ran (`last_sleep`)
 
+Run `brain remind list` for the open reminders.
+
 ### 2. Compute Statistics
 
 For each memory in the index, compute:
@@ -110,6 +112,10 @@ Calculate aggregate stats:
 ## Pending Verification (quarantine)
   ⊘ <count> unverified memories (index entries with `quarantined: true`)
   Resolve with /brain:verify — approve keeps them (still trust-weighted), reject archives them
+
+## Reminders
+  ⏰ <count> open, next due: <due_local> — <title>
+  (leave this part out when there are none)
 
 ## Recent Memories (Last 7 days)
   + <title> (<path>) — <date>

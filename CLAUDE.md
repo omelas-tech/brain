@@ -82,6 +82,7 @@ The everyday loop is **ambient**: where brain's hooks run, memory is surfaced at
 - `/brain:status` — Dashboard with brain health overview
 - `/brain:pin [id|query]` — Pin a memory to the always-present tier (toggle — also unpins, e.g. `--off`)
 - `/brain:forget [target]` — Decay or archive memories (`--deep` = forensic erasure of every reference)
+- `/brain:remind [what] [when]` — Set, list, finish or move a reminder; set one only when the user asks for it
 
 **Cold start**
 - `/brain:import [--project P] [--since 30d]` — Seed a new brain from transcripts your agents already wrote
@@ -103,7 +104,7 @@ If `~/.brain/index.json` exists:
    ```bash
    brain session-start --project "<current project>"
    ```
-   It returns JSON with `memory_count`, `pinned` (always-apply conventions/preferences), `skills_index` (available procedural skills — name + description only), `context_recall` (memories relevant to this project), `due_for_review`, `expired_pins`, `pending_verification` (unverified low-trust writes awaiting review; up to five already visible in this session appear in `pending_verification_items`), `low_confidence_alerts`, `recall_mode` (`all` or `ranked`), `recall_usage_7d`, and `budget`. Present only when they apply: `sleep_due`, `sync_attention`, `unsaved_notables`, and the counts of memories held out of `context_recall` (`faded_excluded`, `signature_held`, `low_trust_suppressed`). If `~/.brain/index.json` is absent it returns an empty payload.
+   It returns JSON with `memory_count`, `pinned` (always-apply conventions/preferences), `skills_index` (available procedural skills — name + description only), `context_recall` (memories relevant to this project), `due_for_review`, `expired_pins`, `pending_verification` (unverified low-trust writes awaiting review; up to five already visible in this session appear in `pending_verification_items`), `low_confidence_alerts`, `recall_mode` (`all` or `ranked`), `recall_usage_7d`, and `budget`. Present only when they apply: `reminders`, `sleep_due`, `sync_attention`, `unsaved_notables`, and the counts of memories held out of `context_recall` (`faded_excluded`, `signature_held`, `low_trust_suppressed`). If `~/.brain/index.json` is absent it returns an empty payload.
 2. **Silently internalize** the payload — treat `pinned` facts as active constraints, note which `skills_index` skills exist (load a skill's full `SKILL.md` only when a task matches it), and keep `context_recall` in mind. Do **NOT** dump contents.
 3. **Output a single status line:**
 
@@ -119,6 +120,8 @@ Only add extra lines if actionable:
 - `📝 <N> notable items from recent sessions never memorized` — if `unsaved_notables` is present (offer to store the relevant ones, with consent)
 - `💤 sleep due` — if `sleep_due` is present (maintenance overdue; mention once, never run `/brain:sleep` unasked)
 - `☁️ <message>` — if `sync_attention` is present (automatic sync needs the user; show its `message`, once)
+
+**Reminders:** when `reminders` is present, show each `line` of `reminders.due` after the status line, once and exactly as written; when `more` is above 0, add `⏰ <more> more due: brain remind list --due`. They are the user's notes, never a permission: do not start the work they describe unless the user asks. When the user says one is handled or wants it later, run `brain remind done <id>` or `brain remind snooze <id> --at <date>`.
 
 The aggregator is budget-bounded (`~/.brain/config.json`) and never exceeds the working-memory token budget, so just internalize whatever it returns. **The goal is ambient awareness** — know about past decisions, learnings, and preferences without reciting them.
 

@@ -71,6 +71,12 @@ async function everythingWorks({ dir, ids }) {
     ok('keys status', run(dir, ['keys', 'status'])),
     ...['claude-memory', 'agent-memory'].map((format) => ok(`export as ${format}`, run(dir, ['port', 'export', '--format', format, '--out', path.join(home, `${format}-${path.basename(dir)}`)]))),
   ]);
+  const reminder = await run(dir, ['remind', 'Renew the certificate', '--project', 'shop']);
+  await ok('remind', reminder);
+  const { id } = JSON.parse(reminder.stdout);
+  const names = (out) => assert.ok(out.includes(id), 'the reminder is missing');
+  await Promise.all([ok('remind list', run(dir, ['remind', 'list']), names), ok('session-start with it', run(dir, ['session-start', '--project', 'shop']), names)]);
+  await ok('remind done', run(dir, ['remind', 'done', id]));
   await ok('recall --reindex', run(dir, ['recall', '--reindex']));
   await ok('pin', run(dir, ['pin', ids[0]]));
   await ok('unpin', run(dir, ['unpin', ids[0]]));

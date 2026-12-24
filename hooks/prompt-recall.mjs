@@ -128,6 +128,7 @@ export async function handlePrompt(input, options = {}) {
   const { computeRecall } = options.recall || loadModule("bin/recall.js");
   const results = computeRecall({
     query: prompt.trim().slice(0, MAX_QUERY_CHARS),
+    ambient: true,
     project: projectFromInput(record),
     top: top + Math.min(known.size, MAX_EXTRA_MATCHES),
   }, undefined, excerptOf).filter((result) => !known.has(result.id)).slice(0, top);

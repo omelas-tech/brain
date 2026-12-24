@@ -17,6 +17,8 @@ You are storing memories in the Brain Memory system. Your job is to decide **wha
 
 **Default: store immediately, show results after.** The user said "memorize" — they want it stored. Do NOT ask "Store these memories?" unless `--confirm` is passed, or $ARGUMENTS is empty AND you're genuinely uncertain which session content to extract.
 
+**A reminder is not a memory to store here.** "Remind me to…" or "bring this up on Monday" goes to `brain remind` (`/brain:remind`), which brings it back by itself.
+
 ## Steps
 
 ### 1. Determine Content

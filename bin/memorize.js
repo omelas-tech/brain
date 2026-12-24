@@ -35,7 +35,7 @@ const {
   atomicWriteSync,
   validateBrainPath,
 } = require('../src/index-manager');
-const { lockBrain } = require('../src/brain-lock');
+const { withBrainLock } = require('../src/brain-lock');
 const { addDocument, bm25Search, createSearchIndex, readSearchIndex, writeSearchIndex } = require('../src/tfidf');
 const { appendAudit, contentFields } = require('../src/audit');
 const { lintMemoryContent } = require('../src/content-lint');
@@ -82,6 +82,8 @@ const TYPE_DEFAULTS = {
   relationship: { strength: 0.70, decay_rate: 0.997 },
   preference:   { strength: 0.60, decay_rate: 0.998 },
   observation:  { strength: 0.40, decay_rate: 0.950 },
+  // Must not fade (src/reminders.js). Created by `brain remind`.
+  reminder:     { strength: 0.80, decay_rate: 0.9999 },
 };
 
 const COGNITIVE_ADJUSTMENTS = {
@@ -101,6 +103,7 @@ const { ORIGIN_POLICY, DEFAULT_ORIGIN } = require('../src/provenance');
 const { cleanSources, staleDerivatives } = require('../src/derived');
 const { sensitivityDecision, SENSITIVE_OPT_OUT_REASON } = require('../src/sensitivity');
 const { headerText, headerList } = require('../src/file-header');
+const { LIMITS, isReminder, prepareReminder, refusalOf, readReminders, readStateFiles, stateOf } = require('../src/reminders');
 
 // --- Args ---
 
@@ -247,6 +250,7 @@ function buildMemoryFileContent(mem, id, now, origin, originDecayMultiplier, qua
   }
   if (mem.valid_from) fmLines.push(`valid_from: ${headerText(mem.valid_from)}`);
   if (mem.valid_until) fmLines.push(`valid_until: ${headerText(mem.valid_until)}`);
+  if (mem.due) fmLines.push(`due: ${headerText(mem.due)}`);
   // Consent tier (src/sensitivity.js) — only non-standard levels are written.
   if (mem.sensitivity && mem.sensitivity !== 'standard') fmLines.push(`sensitivity: "${mem.sensitivity}"`);
   // Signed provenance (src/signing.js): binds origin, title and body to the
@@ -339,6 +343,7 @@ function buildIndexEntry(mem, id, strength, decayRate, now, origin, quarantine) 
   if (mem.derived_from && mem.derived_from.length) entry.derived_from = mem.derived_from;
   if (mem.valid_from) entry.valid_from = mem.valid_from;
   if (mem.valid_until) entry.valid_until = mem.valid_until;
+  if (mem.due) entry.due = mem.due;
   if (mem.sensitivity && mem.sensitivity !== 'standard') entry.sensitivity = mem.sensitivity;
   return entry;
 }
@@ -424,7 +429,7 @@ function findTextNeighbors(searchIndex, index, mem, newId, limit = 3) {
     const query = `${mem.title || ''} ${mem.content || ''}`.slice(0, 2000);
     const scores = bm25Search(searchIndex, query);
     const ranked = Object.entries(scores)
-      .filter(([mid]) => mid !== newId && index.memories[mid])
+      .filter(([mid]) => mid !== newId && index.memories[mid] && !isReminder(index.memories[mid]))
       .filter(([mid]) => projectOf(index.memories[mid]) === project)
       .filter(([, sc]) => sc >= TEXT_NEIGHBOR_MIN)
       .sort((a, b) => (b[1] - a[1]) || (a[0] < b[0] ? -1 : 1));
@@ -484,10 +489,12 @@ function bodyHash(content) {
 }
 
 /** The id of a just-stored memory this write repeats, or null. */
-function findReplay(index, mem, origin, hash, now) {
+function findReplay(brainDir, index, mem, origin, hash, now) {
   const nowMs = Date.parse(now);
   for (const [id, entry] of Object.entries(index.memories || {})) {
     if (entry.body_hash !== hash) continue;
+    // Asked for again after it was finished: that is a new reminder, not a repeat.
+    if (isReminder(entry) && stateOf(entry, readStateFiles(brainDir).byId.get(id)).status !== 'open') continue;
     if (entry.title !== mem.title || entry.type !== mem.type || entry.origin !== origin) continue;
     // The first write may have been moved off an occupied path (uniquePath).
     if (entry.path !== mem.path && entry.path !== suffixedPath(mem.path, id)) continue;
@@ -515,73 +522,61 @@ function uniquePath(brainDir, index, relPath, id) {
   return taken(relPath) ? suffixedPath(relPath, id) : relPath;
 }
 
+/** A write that is turned down. `payload` is what the command prints on stderr. */
+class MemorizeError extends Error {
+  constructor(payload) {
+    super(payload.error);
+    this.payload = payload;
+  }
+}
+
+function refuse(payload) {
+  throw new MemorizeError(payload);
+}
+
 /**
- * @param {string} [inputText] the JSON input, for a caller that runs this in its
- *   own process (the connector's engine worker). Omitted on the command line,
- *   where the input is read from stdin.
+ * Store the memories of one input and return what the command prints. Shared with
+ * `brain remind`; prints nothing and never ends the process.
+ *
+ * @param {Object} input - { memories: [...], agent? }
+ * @returns {Object} { stored, total, index_count, ... }
+ * @throws {MemorizeError} when a memory is refused
  */
-async function memorizeMain(inputText) {
-  const args = parseArgs(process.argv.slice(2));
-
-  // Read JSON from stdin
-  let inputData = '';
-  if (typeof inputText === 'string') {
-    inputData = inputText;
-  } else {
-    if (process.stdin.isTTY) {
-      console.error(JSON.stringify({ error: 'No input provided. Pipe JSON via stdin.' }));
-      process.exit(1);
-    }
-
-    // Read stdin as a stream. The '/dev/stdin' path fails with ENXIO on Linux CI
-    // and doesn't exist on Windows; readFileSync(0) throws EAGAIN on macOS when
-    // the parent hands over a non-blocking pipe. The stream handles both.
-    process.stdin.setEncoding('utf-8');
-    for await (const chunk of process.stdin) inputData += chunk;
-  }
-
-  let input;
-  try {
-    input = JSON.parse(inputData);
-  } catch (err) {
-    console.error(JSON.stringify({ error: `Invalid JSON input: ${err.message}` }));
-    process.exit(1);
-  }
+function storeMemories(input) {
   HOST_AGENT = detectAgent(input && input.agent);
 
   if (!input.memories || !Array.isArray(input.memories) || input.memories.length === 0) {
-    console.error(JSON.stringify({ error: 'Input must have a non-empty "memories" array' }));
-    process.exit(1);
+    refuse({ error: 'Input must have a non-empty "memories" array' });
   }
 
   const brainDir = getBrainDir();
 
   // Validate brain exists
   if (!fs.existsSync(path.join(brainDir, 'index.json'))) {
-    console.error(JSON.stringify({ error: 'Brain not initialized. Run `brain init` first.' }));
-    process.exit(1);
+    refuse({ error: 'Brain not initialized. Run `brain init` first.' });
   }
 
   // Read current state. Nobody else may write from here until ours is written.
-  const release = lockBrain(brainDir);
+  return withBrainLock(brainDir, () => storeLocked(brainDir, input));
+}
+
+function storeLocked(brainDir, input) {
   let index;
   try {
     index = readIndex();
   } catch (err) {
-    console.error(JSON.stringify({
+    refuse({
       error: `Corrupt index.json in ~/.brain/ — ${err.message}. Fix the JSON manually or restore from sync/backup.`,
-    }));
-    process.exit(1);
+    });
   }
 
   let associations;
   try {
     associations = readAssociations() || { version: 1, edges: {} };
   } catch (err) {
-    console.error(JSON.stringify({
+    refuse({
       error: `Corrupt associations.json in ~/.brain/ — ${err.message}`,
-    }));
-    process.exit(1);
+    });
   }
 
   let searchIndex;
@@ -603,18 +598,24 @@ async function memorizeMain(inputText) {
   const auditErrors = [];
   let signingKey = null;
 
-  for (const rawMem of input.memories) {
+  for (const given of input.memories) {
+    // A reminder decides its own place and first line, and cannot fade (src/reminders.js).
+    let rawMem = given;
+    if (isReminder(given)) {
+      try { rawMem = prepareReminder(given, { now: new Date(now), config }); } catch (err) {
+        refuse({ error: `${err.message} — memory: ${JSON.stringify(given.title || 'untitled')}` });
+      }
+    }
+
     // Validate required fields
     if (!rawMem.title || !rawMem.type || !rawMem.path || !rawMem.content) {
-      console.error(JSON.stringify({
+      refuse({
         error: `Memory missing required fields (title, type, path, content): ${JSON.stringify(rawMem.title || 'untitled')}`,
-      }));
-      process.exit(1);
+      });
     }
 
     if (!Object.hasOwn(TYPE_DEFAULTS, rawMem.type)) {
-      console.error(JSON.stringify({ error: `Unknown memory type: ${rawMem.type}` }));
-      process.exit(1);
+      refuse({ error: `Unknown memory type: ${rawMem.type}` });
     }
 
     // Bitemporal window, if the author bounded one. Rejected at write time
@@ -622,25 +623,23 @@ async function memorizeMain(inputText) {
     // every as-of query, which is far harder to notice than a failed write.
     const validity = validateValidity(rawMem);
     if (validity) {
-      console.error(JSON.stringify({ error: `${validity.error} — memory: ${JSON.stringify(rawMem.title)}` }));
-      process.exit(1);
+      refuse({ error: `${validity.error} — memory: ${JSON.stringify(rawMem.title)}` });
     }
 
     // Provenance gate (ASI06) — decide what this origin is allowed to claim
     // before anything reaches disk.
     const policy = applyOriginPolicy(rawMem);
     if (policy.error) {
-      console.error(JSON.stringify({ error: `${policy.error} — memory: ${JSON.stringify(rawMem.title)}` }));
-      process.exit(1);
+      refuse({ error: `${policy.error} — memory: ${JSON.stringify(rawMem.title)}` });
     }
     const { origin } = policy;
     const mem = policy.mem;
+    if (!isReminder(mem)) delete mem.due; // means nothing on other types
     for (const c of policy.clamps) clampsReported.push({ ...c, title: rawMem.title });
 
     const cueCheck = normalizeCues(mem.cues);
     if (cueCheck.error) {
-      console.error(JSON.stringify({ error: `${cueCheck.error} — memory: ${JSON.stringify(rawMem.title)}` }));
-      process.exit(1);
+      refuse({ error: `${cueCheck.error} — memory: ${JSON.stringify(rawMem.title)}` });
     }
     mem.cues = cueCheck.cues;
     mem.derived_from = cleanSources(mem.derived_from);
@@ -651,8 +650,7 @@ async function memorizeMain(inputText) {
     const lint = lintMemoryContent(mem);
     const authorizedBy = normalizeAuthorizedBy(mem.authorized_by);
     if (authorizedBy && authorizedBy.error) {
-      console.error(JSON.stringify({ error: `${authorizedBy.error} — memory: ${JSON.stringify(rawMem.title)}` }));
-      process.exit(1);
+      refuse({ error: `${authorizedBy.error} — memory: ${JSON.stringify(rawMem.title)}` });
     }
     const quarantine = quarantineDecision({ origin, lintResult: lint, config, authorizedBy });
     mem.authorization = isAuthorizationClaim(lint);
@@ -665,8 +663,7 @@ async function memorizeMain(inputText) {
     // names the real reason, and before anything reaches disk.
     const sensitivity = sensitivityDecision(mem, config);
     if (sensitivity.error) {
-      console.error(JSON.stringify({ error: `${sensitivity.error} — memory: ${JSON.stringify(rawMem.title)}` }));
-      process.exit(1);
+      refuse({ error: `${sensitivity.error} — memory: ${JSON.stringify(rawMem.title)}` });
     }
     if (sensitivity.action === 'refuse') {
       // The refusal is part of the trail too: it records that a write was
@@ -684,19 +681,22 @@ async function memorizeMain(inputText) {
           declared: sensitivity.requested === 'blocked',
         });
       } catch (_) { /* the refusal below still stands */ }
-      console.error(JSON.stringify({
+      refuse({
         error: `Refused: content classified "blocked" (${sensitivity.categories.join(', ') || 'declared by caller'}) — ` +
                `identification numbers, criminal history and immigration status are never stored — memory: ${JSON.stringify(rawMem.title)}`,
         sensitivity: 'blocked',
         categories: sensitivity.categories,
-      }));
-      process.exit(1);
+      });
     }
     if (sensitivity.action === 'quarantine') {
       quarantine.quarantined = true;
       quarantine.reasons = [...quarantine.reasons, SENSITIVE_OPT_OUT_REASON];
     }
     mem.sensitivity = sensitivity.level;
+    if (isReminder(mem)) {
+      const refusal = refusalOf({ lint, quarantine });
+      if (refusal) refuse({ error: refusal });
+    }
     // A write that lands pending verification cannot be born pinned: the pin
     // would load an unreviewed memory into every session. Dropped, not
     // refused, so the memory itself is kept — the result says why.
@@ -707,7 +707,7 @@ async function memorizeMain(inputText) {
     // Replay protection: an identical write that just landed is answered with
     // the memory already stored, not stored again.
     const hash = bodyHash(mem.content);
-    const replayId = findReplay(index, mem, origin, hash, now);
+    const replayId = findReplay(brainDir, index, mem, origin, hash, now);
     if (replayId) {
       const prior = index.memories[replayId];
       results.push({
@@ -727,8 +727,13 @@ async function memorizeMain(inputText) {
         ...(prior.quarantined
           ? { quarantine_pending: true, quarantine_reasons: prior.quarantine_reasons || [] }
           : {}),
+        ...(prior.due ? { due: prior.due } : {}),
       });
       continue;
+    }
+
+    if (isReminder(mem) && readReminders(brainDir, { index, config }).reminders.filter((x) => x.status === 'open').length >= LIMITS.open) {
+      refuse({ error: `There are ${LIMITS.open} open reminders already. Finish or cancel some first (brain remind list)` });
     }
 
     // Generate ID
@@ -917,6 +922,7 @@ async function memorizeMain(inputText) {
       ...(deferSupersede ? { supersede_pending: targets } : {}),
       ...(mem.valid_from ? { valid_from: mem.valid_from } : {}),
       ...(mem.valid_until ? { valid_until: mem.valid_until } : {}),
+      ...(mem.due ? { due: mem.due } : {}),
     });
   }
 
@@ -934,10 +940,8 @@ async function memorizeMain(inputText) {
     }
     writePinned(pinned);
   }
-  release(); // before a sync, which is another process and takes the lock itself
 
-  // Build output
-  const output = {
+  return {
     stored: results,
     total: results.length,
     index_count: index.memory_count,
@@ -946,6 +950,42 @@ async function memorizeMain(inputText) {
     ...(clampsReported.length ? { provenance_clamps: clampsReported } : {}),
     ...(auditErrors.length ? { audit_errors: auditErrors } : {}),
   };
+}
+
+/**
+ * @param {string} [inputText] the JSON input, for a caller that runs this in its
+ *   own process (the connector's engine worker). Omitted on the command line,
+ *   where the input is read from stdin.
+ */
+async function memorizeMain(inputText) {
+  const args = parseArgs(process.argv.slice(2));
+
+  // Read JSON from stdin
+  let inputData = '';
+  if (typeof inputText === 'string') {
+    inputData = inputText;
+  } else {
+    if (process.stdin.isTTY) {
+      console.error(JSON.stringify({ error: 'No input provided. Pipe JSON via stdin.' }));
+      process.exit(1);
+    }
+
+    // Read stdin as a stream. The '/dev/stdin' path fails with ENXIO on Linux CI
+    // and doesn't exist on Windows; readFileSync(0) throws EAGAIN on macOS when
+    // the parent hands over a non-blocking pipe. The stream handles both.
+    process.stdin.setEncoding('utf-8');
+    for await (const chunk of process.stdin) inputData += chunk;
+  }
+
+  let input;
+  try {
+    input = JSON.parse(inputData);
+  } catch (err) {
+    console.error(JSON.stringify({ error: `Invalid JSON input: ${err.message}` }));
+    process.exit(1);
+  }
+
+  const output = storeMemories(input);
 
   // Sync if requested
   if (args.sync || input.auto_sync) {
@@ -964,11 +1004,11 @@ async function main(inputText) {
     await memorizeMain(inputText);
   } catch (err) {
     if (!(err instanceof Error)) throw err;
-    console.error(JSON.stringify({ error: err.message }));
+    console.error(JSON.stringify(err instanceof MemorizeError ? err.payload : { error: err.message }));
     process.exit(1);
   }
 }
 
 if (require.main === module) main();
 
-module.exports = { main };
+module.exports = { main, storeMemories, MemorizeError, detectAgent };

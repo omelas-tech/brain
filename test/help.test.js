@@ -11,7 +11,7 @@ const BIN = path.join(__dirname, '..', 'bin');
 const COMMANDS = ['init', 'install', 'update', 'uninstall', '--claude', 'recall', 'read-memory', 'reinforce', 'supersede', 'memorize', 'cloud',
   'cloud sync', 'cloud push --force', 'cloud pull --overwrite', 'cloud logout', 'cloud login', 'cloud auto on', 'session-start', 'pin', 'unpin',
   'forget', 'skill add', 'import', 'audit --apply', 'verify approve', 'restore --to x', 'episodes ingest', 'keys sign-existing', 'port export', 'review',
-  'uninstall --delete-data', 'sleep begin', 'sleep undo --yes'];
+  'uninstall --delete-data', 'sleep begin', 'sleep undo --yes', 'remind x', 'remind done'];
 
 it('--help and -h print help, succeed and change nothing, for every command', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-help-'));
