@@ -180,6 +180,44 @@ If your AI tool can start other agents, you can have one of them read each text 
 Two agents make fewer mistakes than one. They still read the same text, so a cleverly written one can
 mislead both.
 
+**Set it up in Claude Code.** One agent prepares the entries, and a second one, on another model if you
+like, decides and sends them. Save this as `.claude/agents/share-checker.md` in your project:
+
+```markdown
+---
+name: share-checker
+description: Checks entries prepared for the team's shared brain and sends the ones worth sharing.
+tools: mcp__brain__team_status, mcp__brain__team_recall, mcp__brain__team_suggest
+model: opus
+---
+You get entries another agent prepared for our team's shared brain. Judge each one yourself.
+Send an entry with team_suggest only if it is settled and helps the team. Give your recommendation
+and reason with it. Do not ask for a review if you are sure. Ask for one if you are not.
+Leave out what is private or not worth sharing.
+Report for each entry: sent, waiting for review, or left out, and why.
+```
+
+And add this to the project's `CLAUDE.md`:
+
+```markdown
+# Sharing with the team
+When I ask you to share something with the team, work in two steps:
+1. You prepare the entries: a short title and text for each. Never call team_suggest yourself.
+2. Give all of them to the share-checker agent in one call. It decides and sends the ones it would share.
+Then tell me what it sent, what it left out and why.
+```
+
+The names under `tools` begin with the name of your connection, here `brain`. Run `/mcp` in Claude Code to
+see yours. Start a new session afterwards, then ask: *"Share today's decisions with the team."*
+
+- **Sharing without review is off:** what the second agent sends waits in your inbox, with its advice and
+  its reason next to it.
+- **It is on:** what the second agent is sure about is shared at once. The rest waits for you.
+
+These are instructions to your agents, not a rule the shared brain enforces: it cannot tell which agent
+sent a suggestion. Each person can send 10 suggestions in 24 hours; on a
+[self-hosted store](/docs/advanced/self-hosting) the operator can raise that.
+
 An agent cannot approve what already waits in your inbox: that takes your own sign-in on the Team page.
 Your personal brain is different. There, an agent can [review and approve waiting
 memories](/docs/commands/verify) from the command line when you ask it to.
