@@ -91,7 +91,56 @@ function pair(opts) {
   return { a, b };
 }
 
+// ─── A memory erased for good ───
+
+const SECRET = 'The secret of mem_shared';
+const inGit = (cwd, args, input) => execFileSync('git', args, { cwd, input, stdio: 'pipe', maxBuffer: Infinity });
+const repoOf = (dir) => git.resolvePaths(dir).repoDir;
+const commits = (cwd, ref = 'main') => inGit(cwd, ['rev-list', ref]).toString().trim().split('\n');
+/** Everything the remote would hand out for main. */
+const remoteHolds = (text) => {
+  const objects = inGit(remote, ['rev-list', '--objects', '--no-object-names', 'main']);
+  return inGit(remote, ['cat-file', '--batch'], objects).includes(text);
+};
+/** Any object left in this computer's repository, reachable or not. */
+const repoHolds = (dir, text) => {
+  const list = inGit(repoOf(dir), ['cat-file', '--batch-all-objects', '--batch-check=%(objectname)']);
+  return inGit(repoOf(dir), ['cat-file', '--batch'], list).includes(text);
+};
+const filesHold = (dir, text) => {
+  const out = [];
+  const visit = (d) => {
+    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) { if (e.name !== '.git') visit(f); } else if (fs.readFileSync(f).includes(text)) out.push(path.relative(dir, f));
+    }
+  };
+  visit(dir);
+  return out;
+};
+const eraseCLI = (dir, id) => JSON.parse(execFileSync(process.execPath, [path.join(__dirname, '../bin/audit.js'), '--erase', id], { env: { ...process.env, BRAIN_DIR: dir, HOME: tmp }, encoding: 'utf8' }));
+/** What `/brain:forget --deep` does to an active memory. */
+function erase(dir, id) {
+  const index = readJSON(dir, 'index.json');
+  fs.rmSync(path.join(dir, index.memories[id].path));
+  delete index.memories[id];
+  index.memory_count = Object.keys(index.memories).length;
+  writeJSON(dir, 'index.json', index);
+  return eraseCLI(dir, id);
+}
+function shareSecret(opts) {
+  const pass = opts && opts.passphrase;
+  const { a, b } = pair(opts);
+  change(a, 'mem_shared', {}, SECRET);
+  add(a, 'mem_other');
+  sent(git.push(a, null, pass));
+  ok(git.pull(b, pass));
+  assert.equal(bodyOf(b, 'mem_shared'), SECRET);
+  return { a, b };
+}
+
 module.exports = {
   setup, teardown, tick, readJSON, writeFile, writeJSON, has, computer, add,
   change, forget, ids, bodyOf, allFilesThere, ok, sent, pair,
+  SECRET, inGit, repoOf, commits, remoteHolds, repoHolds, filesHold, eraseCLI, erase, shareSecret,
 };
