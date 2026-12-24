@@ -282,7 +282,7 @@ We provide the key and these routes, no reader for a mail or meeting service.
 |---|---|---|
 | `STORE_SHARED_SUGGESTIONS_PER_DAY` | 10 | Suggestions per person in 24 hours, 1 to 200 |
 | `STORE_SHARED_SOURCE_WRITES_PER_DAY` | 200 | Texts per trusted source in 24 hours, 1 to 10,000. Unchanged texts do not count |
-| `STORE_SHARED_ENTRIES` | 1,000 | Current entries in one shared brain, 1 to 10,000 (not in 0.20.1 and older). Trusted sources can fill half of them |
+| `STORE_SHARED_ENTRIES` | 1,000 | Current entries in one shared brain, 1 to 10,000 (since 0.21.0). Trusted sources can fill half of them |
 
 An update to an entry does not count as a new one. A large shared brain costs time
 at each change, because the connector then builds its search index again and
