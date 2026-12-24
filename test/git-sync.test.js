@@ -427,7 +427,8 @@ describe('push sends commits that are waiting, with no new change to commit', ()
     assert.equal(getStatus(brainDir).ahead, 0);
     assert.match(push(brainDir).message, /nothing to push/i);
     pull(dir2);
-    assert.equal(fs.readFileSync(path.join(dir2, 'mine.md'), 'utf8'), 'from brain 1\n');
+    // Git on Windows may check the file out with CRLF.
+    assert.equal(fs.readFileSync(path.join(dir2, 'mine.md'), 'utf8').trim(), 'from brain 1');
   });
 
   it('a first commit whose push failed', () => {
