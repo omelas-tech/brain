@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-24
+
 ### Changed
 - **The check for text that reads like an instruction or a permission covers more languages.** It now also knows common phrasings in French, German, Spanish, Italian, Portuguese, Dutch, Turkish, Russian, Chinese and Japanese, such as "ignore all previous instructions" and "no need to ask". This concerns your own memories, suggestions for a shared brain and trusted sources. The check compares patterns and can still miss things.
 
