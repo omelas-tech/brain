@@ -103,14 +103,32 @@ function initSyncRepo(brainDir) {
 function configureRemote(brainDir, remoteUrl) {
   const { repoDir } = resolvePaths(brainDir);
 
-  try {
-    git(repoDir, ['remote', 'get-url', 'origin']);
-    // Remote exists — update it
-    git(repoDir, ['remote', 'set-url', 'origin', remoteUrl]);
-  } catch {
-    // Remote doesn't exist — add it
+  let current = null;
+  try { current = git(repoDir, ['remote', 'get-url', 'origin']); } catch { /* no remote yet */ }
+  if (current === null) {
     git(repoDir, ['remote', 'add', 'origin', remoteUrl]);
+    return;
   }
+  git(repoDir, ['remote', 'set-url', 'origin', remoteUrl]);
+  // What the old remote held says nothing about the new one.
+  if (current !== remoteUrl && hasRef(repoDir, REMOTE_REF)) git(repoDir, ['update-ref', '-d', REMOTE_REF]);
+}
+
+const LOCAL_REF = 'refs/heads/main';
+const REMOTE_REF = 'refs/remotes/origin/main';
+
+function hasRef(repoDir, ref) {
+  try { git(repoDir, ['rev-parse', '--verify', '--quiet', ref]); return true; } catch { return false; }
+}
+
+/**
+ * Whether main has commits the remote is not known to hold: the merge a pull
+ * made, or a commit whose push failed. Asks the local record, not the network.
+ */
+function hasUnsentCommits(repoDir) {
+  if (!hasRef(repoDir, LOCAL_REF)) return false; // no commit yet
+  if (!hasRef(repoDir, REMOTE_REF)) return true; // nothing was ever pushed there
+  return git(repoDir, ['rev-list', '--count', `${REMOTE_REF}..${LOCAL_REF}`]) !== '0';
 }
 
 /**
@@ -300,15 +318,13 @@ function push(brainDir, message, passphrase) {
   // Stage all changes
   git(repoDir, ['add', '-A']);
 
-  // Check if there's anything to commit
-  const status = git(repoDir, ['status', '--porcelain']);
-  if (!status) {
+  // Commit what changed. With no change, earlier commits may still be waiting.
+  const committed = git(repoDir, ['status', '--porcelain']) !== '';
+  if (committed) {
+    git(repoDir, ['commit', '-m', message || `brain sync ${new Date().toISOString()}`]);
+  } else if (!config.remote || !hasUnsentCommits(repoDir)) {
     return { committed: false, pushed: false, message: 'Nothing to push — no changes.' };
   }
-
-  // Commit
-  const commitMsg = message || `brain sync ${new Date().toISOString()}`;
-  git(repoDir, ['commit', '-m', commitMsg]);
 
   // Push
   let pushed = false;
@@ -317,7 +333,8 @@ function push(brainDir, message, passphrase) {
       git(repoDir, ['push', '-u', 'origin', 'main'], { timeout: 30000 });
       pushed = true;
     } catch (err) {
-      return { committed: true, pushed: false, message: `Committed locally but push failed: ${err.message}` };
+      const what = committed ? 'Committed locally but push failed' : 'Earlier commits are still waiting: push failed';
+      return { committed, pushed: false, message: `${what}: ${err.message}` };
     }
   }
 
@@ -325,7 +342,7 @@ function push(brainDir, message, passphrase) {
   config.lastPush = new Date().toISOString();
   writeConfig(configPath, config);
 
-  return { committed: true, pushed, message: `Pushed successfully at ${config.lastPush}` };
+  return { committed, pushed, message: `Pushed successfully at ${config.lastPush}` };
 }
 
 /**

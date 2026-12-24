@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed
+- **Cloud sync no longer deletes a file that two computers spell with different capitals.** With `Deploy/SKILL.md` on one and `deploy/skill.md` on the other, each took its own file for one the other had removed, and after a few syncs both were gone. This concerned skills, summaries and other files that are not memories. They now count as one file: each computer keeps its own spelling, and edits and removals reach both. If the texts differ at the first sync, the other one is kept in `.cloud/conflicts/`. Update every computer that syncs the brain, since an older version can still delete the file.
+- **Git sync: push sends commits that are still waiting.** After a pull that merged, or a push that had failed, the next push said "Nothing to push" if no memory had changed since, and the commits stayed on this computer. The same happened after switching to another remote.
+
 ## [0.20.0] - 2026-12-23
 
 ### Added

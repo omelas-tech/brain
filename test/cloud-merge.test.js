@@ -988,6 +988,80 @@ describe('merge: names that differ only by case', () => {
     const shadow = indexOf(local).memories.mem_shadow;
     if (shadow) assert.notEqual(shadow.path.toLowerCase(), 'professional/mem_a.md');
   });
+
+  // One file under two spellings, one per device. A device keeps its own spelling.
+  const put = (dir, rel, text) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), text); };
+  const get = (dir, rel) => fs.readFileSync(path.join(dir, rel), 'utf-8');
+  function spelled(mine, theirs) {
+    const local = newBrain('l');
+    const remote = newBrain('r');
+    for (const d of [local, remote]) add(d, 'mem_a');
+    if (mine !== null) put(local, 'notes/Foo.txt', mine);
+    if (theirs !== null) put(remote, 'notes/foo.txt', theirs);
+    return { local, remote };
+  }
+  const withFile = (rel, text) => { const d = newBrain('b'); add(d, 'mem_a'); put(d, rel, text); return baseOf(d); };
+
+  it('a file the store spells differently is the same file: not removed, and nothing to exchange', () => {
+    const { local, remote } = spelled('same', 'same');
+    for (const base of [null, withFile('notes/Foo.txt', 'same'), withFile('notes/foo.txt', 'same')]) {
+      const plan = merge.planMerge({ localDir: local, remoteDir: remote, base });
+      assert.equal(plan.changesLocal, false);
+      assert.deepEqual(plan.conflicts, []);
+      assert.equal(plan.report.skipped, 0);
+    }
+    assert.ok(merge.sameContent(baseOf(local), baseOf(remote)), 'or two devices would upload over each other for ever');
+    put(local, 'notes/Foo.txt', 'edited');
+    assert.ok(!merge.sameContent(baseOf(local), baseOf(remote)), 'a changed text is still a difference');
+  });
+
+  it('a change made under the other spelling arrives in the file here', () => {
+    for (const was of ['notes/Foo.txt', 'notes/foo.txt']) {
+      const { local, remote } = spelled('old', 'new');
+      mergeInto(local, remote, withFile(was, 'old'));
+      assert.deepEqual(fs.readdirSync(path.join(local, 'notes')), ['Foo.txt']);
+      assert.equal(get(local, 'notes/Foo.txt'), 'new');
+    }
+  });
+
+  it('two texts under two spellings: the one here stays and the other is kept aside', () => {
+    const { local, remote } = spelled('mine', 'theirs');
+    const { applied } = mergeInto(local, remote, null);
+    assert.equal(get(local, 'notes/Foo.txt'), 'mine');
+    assert.equal(get(applied.conflicts_dir, 'notes/Foo.txt'), 'theirs');
+  });
+
+  it('a removal still travels, whichever spelling the last shared state had', () => {
+    const elsewhere = spelled('same', null);
+    mergeInto(elsewhere.local, elsewhere.remote, withFile('notes/foo.txt', 'same'));
+    assert.ok(!fs.existsSync(path.join(elsewhere.local, 'notes', 'Foo.txt')), 'removed elsewhere');
+    const here = spelled(null, 'same');
+    mergeInto(here.local, here.remote, withFile('notes/Foo.txt', 'same'));
+    assert.ok(!fs.existsSync(path.join(here.local, 'notes', 'foo.txt')), 'removed here');
+    const rewritten = spelled(null, 'another text');
+    mergeInto(rewritten.local, rewritten.remote, withFile('notes/Foo.txt', 'same'));
+    assert.equal(get(rewritten.local, 'notes/foo.txt'), 'another text', 'another name and another text is a new file');
+  });
+
+  it('a device that can hold both spellings keeps both when the store has one', (t) => {
+    const { local, remote } = spelled('upper', 'lower');
+    put(local, 'notes/foo.txt', 'lower');
+    if (fs.readdirSync(path.join(local, 'notes')).length !== 2) return t.skip('this file system ignores case');
+    mergeInto(local, remote, baseOf(local));
+    assert.equal(get(local, 'notes/Foo.txt'), 'upper');
+    assert.equal(get(local, 'notes/foo.txt'), 'lower');
+  });
+
+  it('a file whose other spelling is a memory in the store is neither overwritten nor removed', () => {
+    const { local, remote } = spelled(null, null);
+    put(local, 'notes/Foo.md', 'a plain file');
+    const base = baseOf(local);
+    add(remote, 'mem_foo', { path: 'notes/foo.md', body: 'a memory' });
+    mergeInto(local, remote, base);
+    assert.equal(get(local, 'notes/Foo.md'), 'a plain file');
+    assert.equal(body(local, 'mem_foo'), 'a memory');
+    assert.ok(merge.verifyBrain(local).ok);
+  });
 });
 
 describe('merge: applying', () => {
@@ -1530,6 +1604,40 @@ describe('sync: devices and a chat app sharing one brain', () => {
     await cloud.sync(b);
     assert.equal(body(a, 'mem_x'), 'the new text');
     assert.equal(body(b, 'mem_x'), 'the new text');
+  });
+
+  it('files whose names differ only in capitals survive on both devices, and the devices settle', async () => {
+    const a = await fresh('a');
+    const b = await second('b', a);
+    const file = { a: path.join(a, '_skills', 'Deploy', 'SKILL.md'), b: path.join(b, '_skills', 'deploy', 'skill.md') };
+    for (const f of Object.values(file)) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, 'one text'); }
+    add(a, 'mem_a');
+    await cloud.sync(a);
+    for (let round = 0; round < 3; round++) {
+      await cloud.sync(b);
+      await cloud.sync(a);
+      for (const f of Object.values(file)) assert.ok(fs.existsSync(f), `round ${round}: ${path.basename(f)} is still there`);
+    }
+    assert.equal((await cloud.sync(b)).status, 'in_sync');
+    assert.equal((await cloud.sync(a)).status, 'in_sync');
+
+    // An edit on either side reaches the other, whatever each calls the file.
+    fs.writeFileSync(file.b, 'edited on b');
+    await cloud.sync(b);
+    await cloud.sync(a);
+    assert.equal(fs.readFileSync(file.a, 'utf-8'), 'edited on b');
+    fs.writeFileSync(file.a, 'edited on a');
+    await cloud.sync(a);
+    await cloud.sync(b);
+    assert.equal(fs.readFileSync(file.b, 'utf-8'), 'edited on a');
+
+    // And so does removing it.
+    fs.rmSync(file.a);
+    await cloud.sync(a);
+    await cloud.sync(b);
+    assert.ok(!fs.existsSync(file.b));
+    await cloud.sync(a);
+    assert.ok(!fs.existsSync(file.a), 'it does not come back');
   });
 
   it('a memory forgotten in a chat app is still recoverable there after the device syncs', async () => {

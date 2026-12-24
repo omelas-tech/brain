@@ -392,3 +392,71 @@ describe('pull conflict & failure handling', () => {
     assert.match(r.message, /unreachable/i);
   });
 });
+
+// ===========================================================================
+// push: commits the remote has not seen
+// ===========================================================================
+describe('push sends commits that are waiting, with no new change to commit', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  const cfg = (remote = bareRemote) => ({ type: 'git', remote, branch: 'main', encrypt: false });
+  const rev = (dir, ref) => execFileSync('git', ['rev-parse', ref], { cwd: dir, encoding: 'utf8', stdio: 'pipe' }).trim();
+  const head = () => rev(resolvePaths(brainDir).repoDir, 'HEAD');
+
+  it('the merge commit a pull made', () => {
+    writeSyncConfig(brainDir, cfg());
+    writeBrainFile('note.md', 'ORIGINAL\n');
+    push(brainDir, 'init');
+    const dir2 = path.join(tmpDir, 'brain2');
+    fs.mkdirSync(dir2, { recursive: true });
+    writeSyncConfig(dir2, cfg());
+    pull(dir2);
+    fs.writeFileSync(path.join(dir2, 'theirs.md'), 'from brain 2\n');
+    push(dir2, 'b2');
+    writeBrainFile('mine.md', 'from brain 1\n');
+    assert.equal(push(brainDir, 'b1').pushed, false, 'the remote moved');
+    assert.equal(pull(brainDir).pulled, true);
+    assert.equal(getStatus(brainDir).ahead, 2);
+
+    const r = push(brainDir, 'after the merge');
+    assert.equal(r.committed, false);
+    assert.equal(r.pushed, true);
+    assert.doesNotMatch(r.message, /nothing to push/i);
+    assert.equal(rev(bareRemote, 'main'), head());
+    assert.equal(getStatus(brainDir).ahead, 0);
+    assert.match(push(brainDir).message, /nothing to push/i);
+    pull(dir2);
+    assert.equal(fs.readFileSync(path.join(dir2, 'mine.md'), 'utf8'), 'from brain 1\n');
+  });
+
+  it('a first commit whose push failed', () => {
+    const late = path.join(tmpDir, 'late.git');
+    writeSyncConfig(brainDir, cfg(late));
+    writeBrainFile('a.md', 'x');
+    assert.equal(push(brainDir).pushed, false);
+    const again = push(brainDir);
+    assert.equal(again.pushed, false);
+    assert.match(again.message, /push failed/i, 'still failing is not "nothing to push"');
+    execFileSync('git', ['init', '--bare', '-b', 'main', late], { stdio: 'pipe' });
+    assert.equal(push(brainDir).pushed, true);
+    assert.equal(rev(late, 'main'), head());
+  });
+
+  it('everything, when the remote was changed to another one', () => {
+    writeSyncConfig(brainDir, cfg());
+    writeBrainFile('a.md', 'x');
+    push(brainDir);
+    const other = path.join(tmpDir, 'other.git');
+    execFileSync('git', ['init', '--bare', '-b', 'main', other], { stdio: 'pipe' });
+    writeSyncConfig(brainDir, cfg(other));
+    configureRemote(brainDir, other);
+    assert.equal(push(brainDir).pushed, true);
+    assert.equal(rev(other, 'main'), head());
+  });
+
+  it('an empty brain has nothing to push', () => {
+    writeSyncConfig(brainDir, cfg());
+    assert.match(push(brainDir).message, /nothing to push/i);
+  });
+});

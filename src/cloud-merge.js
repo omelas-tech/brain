@@ -286,9 +286,21 @@ function manifestOf(side) {
   };
 }
 
-/** Whether two sides hold the same brain (derived files aside). */
+/** File hashes by folded path. A list each, since a device may hold two spellings. */
+function byFoldedPath(files) {
+  const out = Object.create(null);
+  for (const rel of Object.keys(files)) (out[fold(rel)] = out[fold(rel)] || []).push(files[rel]);
+  for (const key of Object.keys(out)) out[key].sort();
+  return out;
+}
+
+/**
+ * Whether two sides hold the same brain (derived files aside). How a file name
+ * is capitalised is each device's own: counted as a difference, two devices
+ * that spell one file differently would upload over each other for ever.
+ */
 function sameContent(a, b) {
-  const view = (x) => ({ m: x.memories, f: x.files, p: x.pins || {}, q: x.queue || {}, s: x.skills || {}, a: x.aux || {}, r: x.archive || {} });
+  const view = (x) => ({ m: x.memories, f: byFoldedPath(x.files), p: x.pins || {}, q: x.queue || {}, s: x.skills || {}, a: x.aux || {}, r: x.archive || {} });
   return stable(view(a)) === stable(view(b));
 }
 
@@ -742,10 +754,34 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
   // Every other file: three-way by content hash.
   const deletes = [];
   const generic = (rel) => !STRUCTURED.has(fold(rel)) && !memoryPaths.has(rel);
+  // "Foo.md" here and "foo.md" there are one file: a file system that ignores
+  // case can hold only one of them. Taken for two, each device would see its own
+  // as removed by the other. The file keeps the name it has here. Where a side
+  // has several spellings it is not known which is meant, so none is matched.
+  // Archived files go with their entry, by exact name.
+  const spellings = (names) => {
+    const out = new Map();
+    for (const rel of names) {
+      if (!generic(rel) || inArchive(rel)) continue;
+      const key = fold(rel);
+      if (out.has(key)) out.get(key).push(rel); else out.set(key, [rel]);
+    }
+    return out;
+  };
+  const localNames = spellings(local.files.keys());
+  const remoteNames = spellings(remote.files.keys());
+  const baseNames = spellings(Object.keys(baseFiles));
+  const only = (names, rel) => { const all = names.get(fold(rel)); return all && all.length === 1 ? all[0] : null; };
+  const matched = new Set(); // files of the other side that are one here under another spelling
   for (const [rel, lh] of local.files) {
     if (!generic(rel)) continue;
-    const rh = remote.files.get(rel);
-    const bh = inBase(baseFiles, rel);
+    let theirs = rel;
+    let bh = inBase(baseFiles, rel);
+    if (only(localNames, rel)) {
+      if (!remote.files.has(rel) && only(remoteNames, rel)) { theirs = only(remoteNames, rel); matched.add(theirs); }
+      if (!bh && only(baseNames, rel)) bh = baseFiles[only(baseNames, rel)];
+    }
+    const rh = remote.files.get(theirs);
     if (rh === undefined) {
       // An archived file leaves only with its entry, and never because the
       // store's copy has no archive at all.
@@ -753,15 +789,16 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
         if (carriesArchive && bh && bh === lh && arch.dropFiles.has(rel)) { deletes.push(rel); report.files_removed_here++; }
         continue;
       }
+      if (remote.folded.has(fold(rel))) continue; // there under another spelling: not removed
       if (bh && bh === lh) { deletes.push(rel); report.files_removed_here++; }
       continue;
     }
     if (rh === lh) continue;
-    if (bh && bh === lh) { writes.push({ rel, from: path.join(remoteDir, rel) }); report.files_from_cloud++; continue; }
+    if (bh && bh === lh) { writes.push({ rel, from: path.join(remoteDir, theirs) }); report.files_from_cloud++; continue; }
     if (bh && bh === rh) continue;
     // Changed on both sides. Here wins; the other copy is kept aside, except
     // for directory summaries, which are derived.
-    if (path.posix.basename(rel) !== '_meta.json') conflicts.push({ rel, from: path.join(remoteDir, rel) });
+    if (path.posix.basename(rel) !== '_meta.json') conflicts.push({ rel, from: path.join(remoteDir, theirs) });
   }
   // The same stop for other files: a store copy that lost a large share of them
   // (a client that does not carry them, a damaged upload) must not empty this side.
@@ -776,9 +813,11 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
       );
     }
   }
-  for (const [rel] of remote.files) {
-    if (!generic(rel) || local.files.has(rel)) continue;
+  for (const [rel, rh] of remote.files) {
+    if (!generic(rel) || local.files.has(rel) || matched.has(rel)) continue;
     if (inBase(baseFiles, rel)) continue; // removed here
+    // Removed here under another spelling. With another text it may be a new file: taken.
+    if (!inArchive(rel) && !local.folded.has(fold(rel)) && only(baseNames, rel) && baseFiles[only(baseNames, rel)] === rh) continue;
     if (arch.skipFiles.has(rel)) continue; // an archived copy this device does not take
     if (inArchive(rel) && !wantedArchiveFiles.has(rel)) continue; // an archived file no entry accounts for
     // Another spelling of a file that exists here would overwrite it on a
