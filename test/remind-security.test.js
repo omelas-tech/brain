@@ -232,7 +232,7 @@ describe('security: names and paths', () => {
       assert.equal(r.signal, null, `${args.join(' ')} waits for a pipe`);
       assert.equal(r.status, 0, r.stderr);
     }
-    assert.equal(execFileSync(process.execPath, ['-e', `const R=require(${JSON.stringify(require.resolve('../src/reminders'))});const h=R.holdReminders(process.argv[1]);console.log(h.active.size)`, b.dir], { encoding: 'utf-8', timeout: 8000 }).trim(), '1');
+    assert.equal(execFileSync(process.execPath, ['-e', `const R=require(${JSON.stringify(require.resolve('../src/reminders'))});const h=R.holdReminders(process.argv[1]);console.log(String(h.active.size))`, b.dir], { encoding: 'utf-8', timeout: 8000 }).trim(), '1');
   });
 });
 
