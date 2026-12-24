@@ -214,7 +214,7 @@ describe('safety: a damaged brain', () => {
   it('settings that make no sense fall back to the usual ones', async () => {
     for (const time of ['25:99', '9:00', 5, null, {}, '']) {
       b.settings({ reminders_default_time: time });
-      assert.match((await b.run('add', '--global', '--at', `${new Date().getFullYear() + 1}-06-07`, `t ${JSON.stringify(time)}`)).due_local, /, 09:00$/);
+      assert.match((await b.run('add', '--global', '--at', `${new Date().getFullYear() + 1}-06-07`, `t ${JSON.stringify(time)}`)).due_local, /^\w{3} 7 Jun \d{4}$/);
     }
     b.settings('{ not json');
     assert.equal((await b.run('list')).total, 6);

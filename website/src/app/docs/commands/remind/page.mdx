@@ -85,7 +85,7 @@ brain remind reopen <id>
 
 | Option | Description |
 |---|---|
-| `--at <date>` | `2027-01-04` (09:00 that day), `2027-01-04T15:30` (this computer's time) or an exact moment such as `2027-01-04T14:30:00Z`. |
+| `--at <date>` | `2027-01-04` (from the start of that day), `2027-01-04T15:30` (this computer's time) or an exact moment such as `2027-01-04T14:30:00Z`. |
 | `--in <duration>` | `30m`, `4h`, `3d` or `2w` from now. `m` is minutes. |
 | `--note <text>` | What a later session needs to know. `-` reads it from standard input. |
 | `--project <name>` | The project it belongs to. Without it, the name of the current folder. |
@@ -102,15 +102,15 @@ brain remind "Renew the certificate" --at 2027-01-04 --note "The old one runs ou
 {
   "id": "mem_20261224_423e81",
   "title": "Renew the certificate",
-  "due": "2027-01-04T08:00:00.000Z",
-  "due_local": "Mon 4 Jan 2027, 09:00",
+  "due": "2027-01-03T23:00:00.000Z",
+  "due_local": "Mon 4 Jan 2027",
   "project": "shop",
   "status": "open",
   "is_due": false
 }
 ```
 
-The moment is stored in UTC. If you travel to another time zone, the reminder comes at the same moment, not at the same time on the clock.
+The moment is stored in UTC. If you travel to another time zone, the reminder comes at the same moment, not at the same time on the clock: one set in Amsterdam for Monday shows in New York on Sunday from 18:00.
 
 ## Limits
 
@@ -139,7 +139,7 @@ In `~/.brain/config.json`, on each computer where you want it:
 }
 ```
 
-Sessions on that computer then start without reminders. The commands still work. `reminders_default_time` sets the time of day for a reminder with only a date (see [Configuration](/docs/reference/configuration/#runtime-config-brainconfigjson)).
+Sessions on that computer then start without reminders. The commands still work. `reminders_default_time` lets a reminder with only a date wait until a time that day, such as `09:00` (see [Configuration](/docs/reference/configuration/#runtime-config-brainconfigjson)).
 
 ## How It Differs From Other Memories
 

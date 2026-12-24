@@ -88,7 +88,7 @@ A second, smaller file — `~/.brain/config.json`, created lazily — holds what
   "quarantine_mode": "enforce",
   "recall_low_trust_max": 1,
   "reminders_show": true,
-  "reminders_default_time": "09:00"
+  "reminders_default_time": "00:00"
 }
 ```
 
@@ -111,7 +111,7 @@ The first three show their built-in defaults. `model_budgets` has no default; th
 | `prompt_recall_budget_tokens` | integer | 600 | Token cap for that injection. The weakest matches are dropped first. |
 | `recall_low_trust_max` | integer | 1 | Most low-trust (`tool-output` / `external`) memories one recall result set or session-start payload may hold, approved or not. Extra ones are skipped and counted as `low_trust_suppressed`. `0` keeps them out entirely. |
 | `reminders_show` | boolean | true | Show due [reminders](/docs/commands/remind/) at session start on this device. `false` hides them; the commands still work. |
-| `reminders_default_time` | string | `09:00` | The time of day for a reminder that was given a date only. 24-hour clock, this device's time zone. |
+| `reminders_default_time` | string | `00:00` | The time of day for a reminder that was given a date only. With `00:00` it shows from the start of that day. 24-hour clock, this device's time zone. |
 | `signature_mode` | string | `flag` | How recall treats [signed provenance](/docs/concepts/provenance-trust/#signed-provenance). `off`: no checks. `flag`: each result carries `signature` (`valid`, `unsigned`, `invalid` or `untrusted-signer`); ranking is unchanged. `enforce`: a result whose signature is not valid is treated as origin `external` for that read. An unknown value falls back to `flag`. |
 | `ambient_min_strength` | float | 0.05 | Session start only offers memories whose decayed strength is at or above this value. Pinned and stable memories are decay-exempt and always pass. An explicit `brain recall` is not affected. |
 | `small_store_inject_all` | integer | 12 | When the brain holds this many current memories or fewer (not superseded, not expired) and they fit the recall budget, session start lists all of them instead of a ranked top-N. `0` turns this off. |

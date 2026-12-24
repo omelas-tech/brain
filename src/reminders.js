@@ -47,7 +47,9 @@ const LIMITS = {
   years: 10,         // how far ahead a date may lie
   stateBytes: 4096,  // size of one state file
 };
-const DEFAULT_TIME = '09:00';
+// A day without a time counts from its start: whoever opens a session early that
+// morning sees the reminder too.
+const DEFAULT_TIME = '00:00';
 // What a session is shown when it starts.
 const SHOWN = {
   max: 3,                      // reminders; the rest is counted
@@ -99,6 +101,10 @@ const clockOf = (d) => `${two(d.getHours())}:${two(d.getMinutes())}`;
 const dayOf = (d) => `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 /** `Mon 4 Jan 2027, 09:00`, in this computer's time zone. */
 const localTime = (d) => `${DAYS[d.getDay()]} ${dayOf(d)}, ${clockOf(d)}`;
+/** True at the first moment of a day here. That is not always 00:00: some clocks go forward at midnight. */
+const startsDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() === d.getTime();
+/** When a reminder is due: `Mon 4 Jan 2027`, with the time only when it has one. */
+const dueTime = (d) => (startsDay(d) ? `${DAYS[d.getDay()]} ${dayOf(d)}` : localTime(d));
 
 function timeZone() {
   try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'local time'; } catch { return 'local time'; }
@@ -150,7 +156,7 @@ function parseWhen(text, opts = {}) {
     const [h, min] = clockParts(opts.defaultTime) || clockParts(DEFAULT_TIME);
     const date = localDate(year, month, day, h, min);
     if (!date) throw noSuch();
-    // Today counts, also when the default time has passed: it is then due at once.
+    // Today counts: it is then due at once.
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     if (!opts.allowPast && date < startOfToday) throw new Error(`${dayOf(date)} has passed (now it is ${localTime(now)})`);
     return checkRange(date, now);
@@ -550,7 +556,7 @@ const cut = (text, max) => {
   return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : chars.join('');
 };
 
-/** `⏰ Due 4 Jan (2 days ago): Renew the certificate · shop · mem_…`, one line, in this computer's time. */
+/** `⏰ Due today: …`, `⏰ Due today 15:30: …` or `⏰ Due 4 Jan (2 days ago): Renew the certificate · shop · mem_…`, one line, in this computer's time. */
 function reminderLine(r, { project = null, now = new Date() } = {}) {
   const short = (d) => (d.getFullYear() === now.getFullYear() ? dayOf(d).replace(/ \d+$/, '') : dayOf(d));
   let when = 'Reminder';
@@ -558,7 +564,7 @@ function reminderLine(r, { project = null, now = new Date() } = {}) {
     const at = new Date(r.due);
     const day = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
     const ago = day(now) - day(at);
-    when = ago < 1 ? `Due today ${clockOf(at)}` : `Due ${short(at)} (${ago === 1 ? 'yesterday' : `${ago} days ago`})`;
+    when = ago < 1 ? `Due today${startsDay(at) ? '' : ` ${clockOf(at)}`}` : `Due ${short(at)} (${ago === 1 ? 'yesterday' : `${ago} days ago`})`;
   } else if (Number.isFinite(Date.parse(r.created))) {
     when = `Reminder from ${short(new Date(r.created))}`;
   }
@@ -670,7 +676,7 @@ function prepareReminder(raw, { now, config = {} }) {
   }
 
   const set = `Set on ${dayOf(now)}`;
-  const first = due ? `${set} for ${dayOf(due)}, ${clockOf(due)} (${timeZone()}).` : `${set}, no date.`;
+  const first = due ? `${set} for ${dayOf(due)}${startsDay(due) ? '' : `, ${clockOf(due)}`} (${timeZone()}).` : `${set}, no date.`;
   return {
     title,
     type: REMINDER_TYPE,
@@ -714,7 +720,7 @@ function refusalOf({ lint, quarantine }) {
 
 module.exports = {
   REMINDER_TYPE, STATE_DIR, STATE_NAME_RE, EVENTS, LIMITS, DEFAULT_TIME,
-  USABLE_ID, toPrintable, isReminder, stateFileId, isInstant, parseWhen, parseDuration, localTime, dayOf, clockOf,
+  USABLE_ID, toPrintable, isReminder, stateFileId, isInstant, parseWhen, parseDuration, localTime, dueTime, dayOf, clockOf,
   parseState, byOf, readStateFiles, closingFiles, stateOf, addState, dropState,
   holdReminders, keepReminders,
   readReminders, isDue, sameProject, byDue, SHOWN, isScripted, dueReminders, reminderLine, sessionReminders, forRecall, prepareReminder, refusalOf,

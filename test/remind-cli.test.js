@@ -47,15 +47,15 @@ const nextYear = new Date().getFullYear() + 1;
 const DAY = `${nextYear}-06-07`;
 
 describe('brain remind: creating', () => {
-  it('with a day: 09:00 here, in the project of the current folder', () => {
+  it('with a day: from its first minute here, in the project of the current folder', () => {
     const r = ok('Check the queries', '--at', DAY, '--note', 'Two of them.');
     assert.match(r.id, /^mem_/);
     assert.deepEqual({ ...r, id: 0 }, {
-      id: 0, title: 'Check the queries', due: `${DAY}T07:00:00.000Z`, due_local: `${new Date(`${DAY}T12:00:00Z`).toUTCString().slice(0, 3)} 7 Jun ${nextYear}, 09:00`,
+      id: 0, title: 'Check the queries', due: `${nextYear}-06-06T22:00:00.000Z`, due_local: `${new Date(`${DAY}T12:00:00Z`).toUTCString().slice(0, 3)} 7 Jun ${nextYear}`,
       project: 'Shop', status: 'open', is_due: false,
     });
     const shown = ok('show', r.id);
-    assert.match(shown.text, /^Set on .* for 7 Jun \d{4}, 09:00 \(Europe\/Amsterdam\)\.\n\nTwo of them\.$/);
+    assert.match(shown.text, /^Set on .* for 7 Jun \d{4} \(Europe\/Amsterdam\)\.\n\nTwo of them\.$/);
     assert.deepEqual(shown.changes, []);
   });
 
@@ -80,7 +80,9 @@ describe('brain remind: creating', () => {
 
   it('uses the default time from the settings', () => {
     fs.writeFileSync(path.join(dir, 'config.json'), '{"reminders_default_time":"16:30"}');
-    assert.equal(ok('x', '--at', DAY).due, `${DAY}T14:30:00.000Z`);
+    const r = ok('x', '--at', DAY);
+    assert.equal(r.due, `${DAY}T14:30:00.000Z`);
+    assert.match(r.due_local, /, 16:30$/);
   });
 
   it('refuses what cannot be right, and stores nothing', () => {
@@ -135,7 +137,7 @@ describe('brain remind: changing', () => {
   it('done, cancel, snooze and reopen, each once', () => {
     const { id } = ok('Check', '--at', DAY);
     const s = ok('snooze', id, '--at', `${nextYear}-06-09`);
-    assert.deepEqual([s.due, s.status, s.changed], [`${nextYear}-06-09T07:00:00.000Z`, 'open', true]);
+    assert.deepEqual([s.due, s.status, s.changed], [`${nextYear}-06-08T22:00:00.000Z`, 'open', true]);
     assert.equal(ok('snooze', id, '--at', `${nextYear}-06-09`).changed, false);
     assert.equal(ok('reopen', id).changed, false);
     const d = ok('done', id);
@@ -146,7 +148,7 @@ describe('brain remind: changing', () => {
     assert.equal(ok('list').total, 0);
     assert.equal(ok('list', '--all').total, 1);
     const o = ok('reopen', id);
-    assert.deepEqual([o.status, o.due, o.changed], ['open', `${nextYear}-06-09T07:00:00.000Z`, true]);
+    assert.deepEqual([o.status, o.due, o.changed], ['open', `${nextYear}-06-08T22:00:00.000Z`, true]);
     assert.equal(ok('cancel', id).status, 'cancelled');
     assert.deepEqual(stateFiles().map((f) => f.split('.')[1]).sort(), ['cancel', 'done', 'reopen', 'snooze']);
     assert.deepEqual(ok('show', id).changes.map((c) => c.event), ['snooze', 'done', 'reopen', 'cancel']);
@@ -154,7 +156,7 @@ describe('brain remind: changing', () => {
 
   it('a snooze also moves a reminder earlier, and gives a date to one without', () => {
     const a = ok('Early', '--at', DAY);
-    assert.equal(ok('snooze', a.id, '--at', `${nextYear}-06-01`).due, `${nextYear}-06-01T07:00:00.000Z`);
+    assert.equal(ok('snooze', a.id, '--at', `${nextYear}-06-01`).due, `${nextYear}-05-31T22:00:00.000Z`);
     const b = ok('No date');
     assert.equal(ok('snooze', b.id, '--at', DAY).is_due, false);
   });

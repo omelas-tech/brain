@@ -22,7 +22,7 @@ in one line and wait for the answer.
    - No date in the request: do not ask for one. Create it without, and say that it comes back at the
      next session in this project.
    - The user names an event ("when the budget renews"): ask for a date. Brain cannot see events.
-   - A day without a time means 09:00.
+   - A day without a time counts from the start of that day.
 2. **Write the title** as the thing to do, in the user's language, in one short line (at most 160
    characters).
 3. **Write the note** for a session that knows nothing of this one: what to look at, where it is
@@ -44,7 +44,7 @@ in one line and wait for the answer.
 5. **Tell the user** the title, the project and the exact date from `due_local`, so that a wrong date
    is seen now:
    ```
-   ⏰ I will remind you on Mon 4 Jan 2027, 09:00 in brain: Check the sleep-usage queries
+   ⏰ I will remind you on Mon 4 Jan 2027 in brain: Check the sleep-usage queries
    ```
    If the answer has `warnings`, a `credential_warning` or an error, say what it says. Do not reword the note to get past a
    refusal.

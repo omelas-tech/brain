@@ -52,7 +52,7 @@ const DEFAULT_CONFIG = {
   // this device's sessions; the commands still work.
   reminders_show: true,
   // The time of day meant by a date without one, in this device's time zone.
-  reminders_default_time: '09:00',
+  reminders_default_time: '00:00',
 };
 
 /**

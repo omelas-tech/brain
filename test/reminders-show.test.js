@@ -122,9 +122,29 @@ describe('reminders: which ones a session shows', () => {
   });
 });
 
+describe('reminders: a day without a time', () => {
+  // Amsterdam: Monday 11 January 2027 starts at 23:00 UTC on Sunday.
+  const monday = () => R.parseWhen('2027-01-11', { now: new Date('2027-01-08T13:00:00.000Z') });
+  const at = (iso) => due({ now: new Date(iso) }).titles;
+
+  it('shows from the first minute of that day, and not a minute before', () => {
+    remind('key', { due: monday().toISOString() });
+    assert.deepEqual(at('2027-01-10T22:59:59.999Z'), [], 'Sunday 23:59');
+    assert.deepEqual(at('2027-01-10T23:00:00.000Z'), ['key'], 'Monday 00:00');
+    assert.deepEqual(at('2027-01-11T07:30:00.000Z'), ['key'], 'Monday 08:30');
+  });
+
+  it('one that has a time still waits for it', () => {
+    remind('key', { due: R.parseWhen('2027-01-11T09:00', { now: new Date('2027-01-08T13:00:00.000Z') }).toISOString() });
+    assert.deepEqual(at('2027-01-11T07:30:00.000Z'), [], 'Monday 08:30');
+    assert.deepEqual(at('2027-01-11T08:00:00.000Z'), ['key'], 'Monday 09:00');
+  });
+});
+
 describe('reminders: the line', () => {
   it('says when, in days as the calendar counts them', () => {
     assert.equal(line({ due: '2027-01-06T08:00:00.000Z' }), '⏰ Due today 09:00: Check it · mem_1');
+    assert.equal(line({ due: '2027-01-05T23:00:00.000Z' }), '⏰ Due today: Check it · mem_1', 'a day without a time has no clock time');
     assert.equal(line({ due: '2027-01-05T22:30:00.000Z' }), '⏰ Due 5 Jan (yesterday): Check it · mem_1');
     assert.match(line({ due: '2027-01-04T23:30:00.000Z' }), /5 Jan \(yesterday\)/);
     assert.equal(line({ due: '2027-01-04T08:00:00.000Z' }), '⏰ Due 4 Jan (2 days ago): Check it · mem_1');

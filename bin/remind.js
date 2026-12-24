@@ -89,7 +89,7 @@ function view(r, now = new Date()) {
     id: r.id,
     title: r.title,
     due: r.due,
-    due_local: r.due ? R.localTime(new Date(r.due)) : null,
+    due_local: r.due ? R.dueTime(new Date(r.due)) : null,
     project: r.project,
     status: r.status,
     ...(r.status === 'open' ? { is_due: R.isDue(r, now) } : {}),

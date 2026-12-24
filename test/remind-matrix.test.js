@@ -20,7 +20,7 @@ describe('matrix: every command in every state', () => {
   before(() => { b = throwaway(); });
   after(() => b.remove());
 
-  const SNOOZED = `${YEAR}-06-07T07:00:00.000Z`;
+  const SNOOZED = `${YEAR}-06-06T22:00:00.000Z`;
   const reach = {
     open: async () => b.set('open'),
     dated: async () => b.set('dated', '--in', '3d'),
@@ -236,21 +236,24 @@ describe('matrix: the folder it runs in', () => {
 
 describe('matrix: dates', () => {
   // Offsets of a quarter and half an hour, both ends of the world, half-hour summer time, none at all.
-  const ZONES = ['UTC', 'Europe/Amsterdam', 'America/New_York', 'America/St_Johns', 'Asia/Kathmandu', 'Asia/Kolkata', 'Australia/Lord_Howe', 'Pacific/Kiritimati', 'Pacific/Pago_Pago', 'Pacific/Chatham', 'Africa/Casablanca', 'America/Santiago'];
+  const ZONES = ['UTC', 'Europe/Amsterdam', 'America/New_York', 'America/St_Johns', 'Asia/Kathmandu', 'Asia/Kolkata', 'Australia/Lord_Howe', 'Pacific/Kiritimati', 'Pacific/Pago_Pago', 'Pacific/Chatham', 'Africa/Casablanca', 'America/Santiago', 'Africa/Cairo', 'Asia/Beirut'];
   const inZone = (tz, fn) => { process.env.TZ = tz; try { return fn(); } finally { process.env.TZ = 'Europe/Amsterdam'; } };
   const now = new Date('2026-12-24T11:59:30.000Z');
   const two = (n) => String(n).padStart(2, '0');
 
   for (const tz of ZONES) {
-    it(`${tz}: every day of two years is that day at 09:00, and its text reads back as the same moment`, () => inZone(tz, () => {
+    it(`${tz}: every day of two years starts with that day, not before, and reads back as the same moment`, () => inZone(tz, () => {
       for (let d = 1; d < 730; d++) {
         const day = new Date(Date.UTC(2026, 11, 25 + d));
         const text = day.toISOString().slice(0, 10);
         const at = R.parseWhen(text, { now });
-        assert.deepEqual([at.getFullYear(), at.getMonth(), at.getDate(), at.getHours(), at.getMinutes()], [day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 9, 0], text);
+        assert.deepEqual([at.getFullYear(), at.getMonth(), at.getDate()], [day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()], text);
+        assert.notEqual(new Date(at.getTime() - 1).getDate(), at.getDate(), `${text}: a millisecond earlier is the day before`);
         assert.equal(R.parseWhen(at.toISOString(), { now }).getTime(), at.getTime());
-        assert.equal(R.parseWhen(`${text}T09:00`, { now }).getTime(), at.getTime());
-        assert.ok(R.localTime(at).endsWith(`${day.getUTCFullYear()}, 09:00`));
+        assert.equal(R.dueTime(at), `${day.toUTCString().slice(0, 3)} ${R.dayOf(at)}`, 'no clock time, also where midnight is skipped');
+        const nine = R.parseWhen(`${text}T09:00`, { now });
+        assert.equal(R.parseWhen(text, { now, defaultTime: '09:00' }).getTime(), nine.getTime());
+        assert.ok(R.dueTime(nine).endsWith(`${day.getUTCFullYear()}, 09:00`));
       }
     }));
 

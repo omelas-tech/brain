@@ -53,9 +53,9 @@ function inZone(tz, code) {
 describe('reminders: reading a date', () => {
   // 24 Dec 2026, 12:00 in each zone.
   const zones = {
-    'Europe/Amsterdam': { now: '2026-12-24T11:00:00.000Z', nine: '2027-01-04T08:00:00.000Z', half: '2027-01-04T13:30:00.000Z', today9: '2026-12-24T08:00:00.000Z' },
-    'America/Los_Angeles': { now: '2026-12-24T20:00:00.000Z', nine: '2027-01-04T17:00:00.000Z', half: '2027-01-04T22:30:00.000Z', today9: '2026-12-24T17:00:00.000Z' },
-    'Asia/Kolkata': { now: '2026-12-24T06:30:00.000Z', nine: '2027-01-04T03:30:00.000Z', half: '2027-01-04T09:00:00.000Z', today9: '2026-12-24T03:30:00.000Z' },
+    'Europe/Amsterdam': { now: '2026-12-24T11:00:00.000Z', start: '2027-01-03T23:00:00.000Z', half: '2027-01-04T13:30:00.000Z', today: '2026-12-23T23:00:00.000Z' },
+    'America/Los_Angeles': { now: '2026-12-24T20:00:00.000Z', start: '2027-01-04T08:00:00.000Z', half: '2027-01-04T22:30:00.000Z', today: '2026-12-24T08:00:00.000Z' },
+    'Asia/Kolkata': { now: '2026-12-24T06:30:00.000Z', start: '2027-01-03T18:30:00.000Z', half: '2027-01-04T09:00:00.000Z', today: '2026-12-23T18:30:00.000Z' },
   };
   for (const [tz, z] of Object.entries(zones)) {
     it(`${tz}: a day, a local time, an exact moment`, () => {
@@ -64,8 +64,8 @@ describe('reminders: reading a date', () => {
           off2: p('2027-01-04 14:30 +0100'), today: p('2026-12-24'), own: p('2027-01-04', { defaultTime: '14:30' }), badDefault: p('2027-01-04', { defaultTime: 'noon' }),
           sameMinute: tryIt(() => R.parseWhen('2027-01-04 14:30', { now: new Date(${JSON.stringify(z.half)}.replace('00.000', '20.000')) })) };`);
       assert.deepEqual(got, {
-        day: z.nine, time: z.half, t: z.half, z: '2027-01-04T14:30:00.000Z', off: '2027-01-04T13:30:00.000Z', off2: '2027-01-04T13:30:00.000Z',
-        today: z.today9, own: z.half, badDefault: z.nine, sameMinute: z.half,
+        day: z.start, time: z.half, t: z.half, z: '2027-01-04T14:30:00.000Z', off: '2027-01-04T13:30:00.000Z', off2: '2027-01-04T13:30:00.000Z',
+        today: z.today, own: z.half, badDefault: z.start, sameMinute: z.half,
       });
     });
 
@@ -97,7 +97,7 @@ describe('reminders: reading a date', () => {
         missing: tryIt(() => R.parseWhen('2027-03-28 02:30', { now: new Date('2027-03-27T08:00:00.000Z') })) };`);
     assert.deepEqual(got, {
       spring: '2027-03-28T07:00:00.000Z', springHours: '2027-03-28T08:00:00.000Z', autumn: '2027-11-04T09:00:00.000Z',
-      day: '2027-03-28T07:00:00.000Z', missing: '2027-03-28T01:30:00.000Z',
+      day: '2027-03-27T23:00:00.000Z', missing: '2027-03-28T01:30:00.000Z',
     });
   });
 });
@@ -219,13 +219,13 @@ describe('reminders: storing one', () => {
     const { id } = r.out.stored[0];
     const e = index().memories[id];
     assert.deepEqual([e.type, e.path, e.due, e.stable, e.strength, e.decay_rate, e.origin, e.cognitive_type],
-      ['reminder', 'reminders/shop/check-the-queries.md', '2027-01-04T08:00:00.000Z', true, 0.8, 0.9999, 'user', 'semantic']);
+      ['reminder', 'reminders/shop/check-the-queries.md', '2027-01-03T23:00:00.000Z', true, 0.8, 0.9999, 'user', 'semantic']);
     const text = fs.readFileSync(path.join(brain, e.path), 'utf-8');
-    assert.match(text, /^due: "2027-01-04T08:00:00\.000Z"$/m);
-    assert.match(text, /\nSet on \d+ \w{3} \d{4} for 4 Jan 2027, 09:00 \(Europe\/Amsterdam\)\.\n\nTwo of them\.\n$/);
+    assert.match(text, /^due: "2027-01-03T23:00:00\.000Z"$/m);
+    assert.match(text, /\nSet on \d+ \w{3} \d{4} for 4 Jan 2027 \(Europe\/Amsterdam\)\.\n\nTwo of them\.\n$/);
     assert.equal(e.content_hash, contentHash(text));
     const got = R.readReminders(brain, { index: index(), config: { signature_mode: 'enforce' } });
-    assert.deepEqual(got.reminders.map((x) => [x.id, x.status, x.due, x.project]), [[id, 'open', '2027-01-04T08:00:00.000Z', 'shop']]);
+    assert.deepEqual(got.reminders.map((x) => [x.id, x.status, x.due, x.project]), [[id, 'open', '2027-01-03T23:00:00.000Z', 'shop']]);
   });
 
   it('without a date: no `due` anywhere, and it is open', () => {
