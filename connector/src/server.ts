@@ -31,7 +31,7 @@ import { activeProvider, providerProblem } from "./identity.js";
 import {
   ensureUserBrain, syncBack, purgeBrain, startBrainReaper,
   listCloudBrains, matchBrain, summarizeBrains, describeIdentity, pulledBrainId, hasUnsyncedWrite, type BrainSummary,
-  markUnsynced, pushWaitMs,
+  markUnsynced, pushWaitMs, writeStarted,
 } from "./store.js";
 import { memorize, pin, unpin, forget, verifyList, verifyApprove, verifyReject, type VerifyError } from "./write.js";
 import { rateLimit } from "./ratelimit.js";
@@ -987,6 +987,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     // written into the brain that was switched to without the user knowing.
     const moved = untoldBrainSwitch(session);
     if (moved) { queuedForUpload(); throw new HeldForSwitch(moved); }
+    const written = writeStarted(session.brainDir);
     let result: Awaited<T>;
     let queued: ReturnType<typeof queueWrite>;
     try {
@@ -995,11 +996,12 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     } catch (e) {
       // A pin of a memory that does not exist wrote nothing: it does not use up the day's writes.
       if (turnedDown(e)) returnDailyWrite(session.userId);
+      written();
       throw e;
     } finally {
       queuedForUpload();
     }
-    const { last, ...sync } = await queued;
+    const { last, ...sync } = await queued.finally(written);
     // Re-applied on a fresh copy after a conflict: this write was the last one queued.
     if (last !== undefined) result = last as Awaited<T>;
     return { result, sync };

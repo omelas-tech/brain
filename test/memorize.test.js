@@ -234,6 +234,30 @@ describe('memorize: resilience & sync', () => {
     assert.equal(r.json.sync.success, false);
   });
 
+  it('--sync with a Git remote reports what the push did', () => {
+    initBrain();
+    const git = require('../src/git-sync');
+    const { execFileSync } = require('child_process');
+    const dir = getBrainDir(tmpDir);
+    const remote = path.join(tmpDir, 'remote.git');
+    const link = (cfg) => { git.writeSyncConfig(dir, { type: 'git', branch: 'main', encrypt: false, ...cfg }); };
+    const store = (n) => run({ memories: [baseMem({ title: `Memory ${n}`, path: `professional/m${n}.md` })] }, { args: ['--sync'] }).json.sync;
+
+    link({ remote });
+    const offline = store(1);
+    assert.equal(offline.success, false);
+    assert.match(offline.error, /push failed/i);
+
+    execFileSync('git', ['init', '--bare', '-b', 'main', remote], { stdio: 'pipe' });
+    assert.deepEqual(store(2), { method: 'git', success: true });
+    assert.match(execFileSync('git', ['show', 'main:index.json'], { cwd: remote, encoding: 'utf8' }), /Memory 2/);
+
+    link({ remote, encrypt: true });
+    const locked = store(3);
+    assert.equal(locked.success, false);
+    assert.match(locked.error, /^Encryption is enabled/, 'the reason, not a stack trace');
+  });
+
   it('honors auto_sync in the payload (same no-config path)', () => {
     initBrain();
     const r = run({ memories: [baseMem()], auto_sync: true });

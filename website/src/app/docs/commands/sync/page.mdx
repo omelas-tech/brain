@@ -232,7 +232,7 @@ Stages all changes in `~/.brain/`, creates a commit with a timestamp, and pushes
 /brain:sync pull
 ```
 
-Fetches from the remote and merges changes into your local brain. If there are conflicts (rare — usually happens when two machines modify the same memory), the agent will prompt you to resolve them.
+Fetches from the remote and merges it into your local brain, memory by memory. What you have not pushed yet stays. If both machines rewrote the same memory, the newer text wins and the other one is kept in `~/.brain/.sync/conflicts/`. A pull that would remove more than a fifth of your memories stops, and the agent asks you first.
 
 ## Export / Import
 
@@ -306,7 +306,9 @@ Sync configuration and state are stored in `~/.brain/.sync/`:
 ```
 ~/.brain/.sync/
 ├── config.json          # Remote URL, encryption flag
-└── repo/                # Hidden git repo for sync
+├── repo/                # Hidden git repo for sync
+├── backups/             # Copies of the brain taken before a pull changes it
+└── conflicts/           # The text that lost when both machines rewrote a memory
 ```
 
 This directory is local-only and is never pushed to the remote.
@@ -316,7 +318,7 @@ This directory is local-only and is never pushed to the remote.
 | Feature | Description |
 |---|---|
 | **Brain Cloud** | One-command sync via `cloud sync`, which merges both sides. No Git required |
-| **No confirmation for merges** | `cloud sync`, `cloud push`, a plain `cloud pull` and Git push run immediately. Git pull, import and `cloud pull --overwrite` confirm before overwriting. |
+| **No confirmation for merges** | `cloud sync`, `cloud push`, a plain `cloud pull` and Git push run immediately. Git pull asks before it merges; import and `cloud pull --overwrite` ask before they overwrite. |
 | **Manual by default** | Data moves when you run a sync command or pass `--sync` to `/brain:memorize`. [Automatic sync](#automatic-sync) with Brain Cloud is opt-in. |
 | **Optional encryption** | AES-256-GCM with user-provided passphrase (Git sync and export) |
 | **Merge mode** | Import can take only newer files, preserving local changes |

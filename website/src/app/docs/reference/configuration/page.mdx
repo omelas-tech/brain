@@ -133,7 +133,7 @@ In `~/.brain/index.json`, under `config`:
 
 ## Editing Configuration
 
-Both files are plain JSON and can be edited by hand. `config.json` is this device's own settings file: it is uploaded with a sync but never taken back from the cloud, so each device keeps its own quarantine and consent choices.
+Both files are plain JSON and can be edited by hand. `config.json` is this device's own settings file: it is uploaded with a sync but never taken back from the cloud, so each device keeps its own quarantine and consent choices. A Git pull brings the other device's file only when this device has none or did not change its own since the last sync.
 
 <Callout type="warning">
   Be careful when editing `index.json` directly — it contains the full memory inventory alongside the config. Make a backup before making manual edits.

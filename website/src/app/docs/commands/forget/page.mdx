@@ -102,6 +102,11 @@ If you sync with Brain Cloud, what happens there follows what you chose here:
 
 An archived memory stays in the cloud until you erase it. Brain Cloud also keeps earlier versions of a synced brain for `brain restore --from cloud`. When you erase a memory, the next sync from that device deletes all of those versions, and the local sync backups, because they still hold it. You then can't go back to an older state of the brain; new versions build up from there. The sync says so, and tells you if a self-hosted store is too old to do it. In our encrypted server backups an erased memory can remain for up to 30 days.
 
+With Git sync, erasing also deletes the local backups that pulls made. If earlier commits hold the memory, the next `/brain:sync push` replaces the whole history of your repository with one new commit, here and on the remote. You then can't go back to an older state of the brain. Your other machines follow at their next pull: they erase the memory too, and keep what they had not pushed. Two things to know:
+
+- If the remote does not allow force pushes to `main` (GitLab protects it by default), your memories are still pushed, but the old history stays. The push says so. Allow it and push again, or start a new repository.
+- A Git host can keep old commits for a while, reachable by their id. If the memory must be gone from there at once, delete the repository or ask the host.
+
 ## Standard forget vs. `--deep` (forensic erasure)
 
 By default `/brain:forget` handles a single memory. If you need to erase all traces of a topic — including references in other memories, association links, and index entries — add the `--deep` flag for **forensic erasure**.

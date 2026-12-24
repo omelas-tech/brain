@@ -982,9 +982,9 @@ function writeBase(brainDir, manifest, checksum, opts = {}) {
   retryBusy(() => fs.renameSync(tmp, file));
 }
 
-/** A full local copy of the brain as it is now, kept beside the credentials. */
-function backupBrain(brainDir, prefix) {
-  const dir = path.join(resolvePaths(brainDir).cloudDir, BACKUP_DIR);
+/** A full local copy of the brain as it is now, kept beside the state of the sync that made it. */
+function backupBrain(brainDir, prefix, stateDir = CLOUD_DIR) {
+  const dir = path.join(brainDir, stateDir, BACKUP_DIR);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = path.join(dir, `${prefix}-${new Date().toISOString().replace(/[:.]/g, '')}.tar.gz`);
   const packed = packBrain(brainDir);
@@ -1027,7 +1027,10 @@ function planPurge(brainDir, config, manifest, shared) {
     if (manifest && (has(manifest.memories, id) || has(manifest.archive, id))) return false;
     return !shared || has(shared.memories, id) || has(shared.archive, id);
   });
-  if (!gone) return;
+  if (gone) notePurge(brainDir, config);
+}
+
+function notePurge(brainDir, config) {
   const { cloudDir } = resolvePaths(brainDir);
   fs.writeFileSync(path.join(cloudDir, PURGE_FILE), JSON.stringify({ brain_id: config.brain_id, at: new Date().toISOString() }), { mode: 0o600 });
 }
@@ -1078,6 +1081,61 @@ function rebuildSearchIndex(brainDir) {
 }
 
 /**
+ * Merge a copy of the other side, already unpacked in `remoteDir`, into the
+ * local brain. Cloud sync and Git sync both end here.
+ *
+ * @param {string} brainDir
+ * @param {Object} args
+ * @param {string} args.remoteDir
+ * @param {Object|null} args.base manifest of the last shared state
+ * @param {Set} args.tombs ids that must not come back from the other side's archive
+ * @param {string} args.backupPrefix
+ * @param {boolean} [args.allowDeletions]
+ * @param {Set} [args.erased] see planMerge
+ * @param {string} [args.stateDir] where backups/ and conflicts/ go
+ * @param {Object} [args.wording] see CLOUD_WORDING in cloud-merge.js
+ * @param {(plan: Object) => void} [args.extend] may add to a plan before it is carried out
+ * @returns {{report: Object, backup: string|null, conflicts_dir: string|null, changed: boolean, reindexed: boolean}}
+ */
+function mergeCopy(brainDir, { remoteDir, base, tombs, backupPrefix, allowDeletions, erased, stateDir, wording, extend }) {
+  let plan;
+  let applied = null;
+  let backup = null;
+  const release = lockBrain(brainDir);
+  try {
+    for (let attempt = 0; ; attempt++) {
+      plan = merge.planMerge({ localDir: brainDir, remoteDir, base, opts: { allowDeletions: !!allowDeletions, tombs, erased, wording } });
+      if (extend) extend(plan);
+      if (!plan.changesLocal && plan.conflicts.length === 0) break;
+      // A safety net only: a failed merge undoes its own steps (below), because
+      // putting a whole backup back would also undo what another session wrote.
+      if (!backup) backup = backupBrain(brainDir, backupPrefix, stateDir);
+      const dangling = new Set(merge.verifyBrain(brainDir).missing);
+      try {
+        applied = merge.applyPlan(plan, { stateDir, wording });
+      } catch (err) {
+        if (err.code === 'LOCAL_MOVED' && attempt < 3) continue; // another session wrote: plan again
+        throw new Error(`${err.message} Nothing was synced and the brain was left as it was. A backup from before is at ${backup}.`);
+      }
+      const check = merge.verifyBrain(brainDir, dangling);
+      if (!check.ok) {
+        applied.undo();
+        applied = null;
+        throw new Error(`The merged brain failed its check (${check.reason}). Nothing was synced and the brain was left as it was. A backup from before is at ${backup}.`);
+      }
+      break;
+    }
+    const changed = !!applied;
+    return {
+      report: plan.report, backup, conflicts_dir: applied ? applied.conflicts_dir : null,
+      changed, reindexed: changed ? rebuildSearchIndex(brainDir) : true,
+      // Files of erased memories that were found on either side (see planMerge).
+      leftovers: plan.leftovers + plan.leftovers_here,
+    };
+  } finally { release(); }
+}
+
+/**
  * Download what the store holds and merge it into the local brain.
  *
  * Nothing local is lost: a backup is taken before the first change, the result
@@ -1101,43 +1159,13 @@ async function mergeFromStore(brainDir, config, token, opts = {}) {
     if (!checksum) checksum = require('crypto').createHash('sha256').update(fs.readFileSync(tmpFile)).digest('hex');
     unpackBrain(tmpFile, staging);
     const remoteManifest = merge.manifestOf(merge.loadSide(staging, { untrusted: true }));
-    const base = readBase(brainDir);
-
-    let plan;
-    let applied = null;
-    let backup = null;
-    let changed;
-    let reindexed;
-    const release = lockBrain(brainDir);
-    try {
-      for (let attempt = 0; ; attempt++) {
-        plan = merge.planMerge({ localDir: brainDir, remoteDir: staging, base, opts: { allowDeletions: !!opts.allowDeletions, tombs: readTombs(brainDir) } });
-        if (!plan.changesLocal && plan.conflicts.length === 0) break;
-        // A safety net only: a failed merge undoes its own steps (below), because
-        // putting a whole backup back would also undo what another session wrote.
-        if (!backup) backup = backupBrain(brainDir, 'pre-sync');
-        const dangling = new Set(merge.verifyBrain(brainDir).missing);
-        try {
-          applied = merge.applyPlan(plan);
-        } catch (err) {
-          if (err.code === 'LOCAL_MOVED' && attempt < 3) continue; // another session wrote: plan again
-          throw new Error(`${err.message} Nothing was synced and the brain was left as it was. A backup from before is at ${backup}.`);
-        }
-        const check = merge.verifyBrain(brainDir, dangling);
-        if (!check.ok) {
-          applied.undo();
-          applied = null;
-          throw new Error(`The merged brain failed its check (${check.reason}). Nothing was synced and the brain was left as it was. A backup from before is at ${backup}.`);
-        }
-        break;
-      }
-      changed = !!applied;
-      reindexed = changed ? rebuildSearchIndex(brainDir) : true;
-    } finally { release(); }
-    return {
-      report: plan.report, remote_checksum: checksum, remote_manifest: remoteManifest,
-      backup, conflicts_dir: applied ? applied.conflicts_dir : null, changed, reindexed, empty_remote: false, size_bytes: size,
-    };
+    const merged = mergeCopy(brainDir, {
+      remoteDir: staging, base: readBase(brainDir), tombs: readTombs(brainDir),
+      backupPrefix: 'pre-sync', allowDeletions: opts.allowDeletions,
+    });
+    // The store's earlier copies can hold them too; so can the backup just taken.
+    if (merged.leftovers) notePurge(brainDir, config);
+    return { ...merged, remote_checksum: checksum, remote_manifest: remoteManifest, empty_remote: false, size_bytes: size };
   } finally {
     rmTmp(tmpFile);
     try { fs.rmSync(staging, { recursive: true, force: true }); } catch { /* ignore */ }
@@ -1515,6 +1543,7 @@ module.exports = {
   listBrains,
   useBrain,
   matchBrain,
+  mergeCopy,
   // Internal — exported for testing
   requestDeviceCode,
   pollDeviceCode,

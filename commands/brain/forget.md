@@ -242,6 +242,10 @@ If `--dry-run` is set, stop here. Print "Dry run complete — no changes made." 
 
 ### 6. Confirm with User
 
+**When Git sync is set up** (`~/.brain/.sync/config.json` exists), say this before asking: "Earlier
+commits hold this memory too. The next Git push replaces the whole history of your repository with
+one new commit, so you can't go back to older states of the brain."
+
 **Standard:** `Proceed with erasure? This will modify <N> files and remove <M> references. [yes / no / select specific items]`
 
 **High-salience (salience >= 0.7):** require the user to type the memory ID to confirm.
@@ -358,6 +362,11 @@ report them and note they can be fixed by running `/brain:sleep`.
     backups. Say so in the summary when the brain syncs to Brain Cloud, including that older
     states of the brain can no longer be restored. If the sync prints that the store could not
     delete them, pass that on.
-12. **Automatic sync.** Run `brain cloud auto pause --for 30m` before Step 7 and
+12. **Earlier copies in Git sync.** Step 7h also deletes the local backups that pulls made. When it
+    returns `git_history`, earlier commits hold the memory, and the next `/brain:sync push` replaces
+    the history here and on the remote. Say so in the summary, and offer to push now. Never push
+    unasked. A Git host can keep old commits reachable by their id for a while. If that matters,
+    the user has to delete the repository there or ask the host.
+13. **Automatic sync.** Run `brain cloud auto pause --for 30m` before Step 7 and
     `brain cloud auto resume` after Step 9, so a half-finished erasure is never uploaded. Both do
     nothing when automatic sync is off.

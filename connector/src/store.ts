@@ -82,6 +82,24 @@ export function markUnsynced(brainDir: string): void {
   markDirty(brainDir);
 }
 
+/**
+ * Writes on their way, per working copy: from before the first file is written
+ * until the upload has answered or was put off (then the copy is `dirty`).
+ */
+const writing = new Map<string, number>();
+
+/** Note that a write to this working copy starts. Call the returned function once it is uploaded or waits marked unsynced. */
+export function writeStarted(brainDir: string): () => void {
+  writing.set(brainDir, (writing.get(brainDir) ?? 0) + 1);
+  let ended = false;
+  return () => {
+    if (ended) return;
+    ended = true;
+    const left = (writing.get(brainDir) ?? 1) - 1;
+    if (left > 0) writing.set(brainDir, left); else writing.delete(brainDir);
+  };
+}
+
 // ---- Upload pacing ----------------------------------------------------------
 //
 // Every sync-back uploads the WHOLE brain, and the store allows a user 5 uploads a
@@ -570,7 +588,34 @@ function notLocalState(p: string): boolean {
  *   • archived mode bits are ignored, so no setuid/setgid is ever restored.
  */
 /** Where an unpack's time went: the size-check pass, then the write pass split into file-system calls and the rest (reading and parsing the archive). */
-export interface UnpackStats { entries: number; files: number; checkMs: number; fsMs: number; parseMs: number }
+export interface UnpackStats {
+  entries: number; files: number; checkMs: number; fsMs: number; parseMs: number;
+  /** The files written, relative to the destination, folded (see foldPath). */
+  written: Set<string>;
+}
+
+/** One name for every spelling a file system may take for the same file. */
+const foldPath = (rel: string) => rel.normalize("NFC").toLowerCase();
+
+/**
+ * The files of a working copy that are not in the archive just unpacked over it.
+ * The store's brain no longer has them: a memory that was forgotten, moved, or
+ * erased for good somewhere else. State that belongs to this copy is left out.
+ */
+function leftoverFiles(brainDir: string, written: Set<string>): string[] {
+  const out: string[] = [];
+  if (fs.lstatSync(brainDir).isSymbolicLink()) return out; // a developer's own brain (ensureLocalLink): never touched
+  const visit = (rel: string) => {
+    for (const e of fs.readdirSync(path.join(brainDir, rel), { withFileTypes: true })) {
+      const child = rel ? `${rel}/${e.name}` : e.name;
+      if (!notLocalState(child)) continue;
+      if (e.isDirectory()) visit(child);
+      else if (!written.has(foldPath(child))) out.push(path.join(brainDir, child));
+    }
+  };
+  visit("");
+  return out;
+}
 
 export async function extractBrainTar(file: string, dest: string): Promise<UnpackStats> {
   const started = performance.now();
@@ -591,7 +636,7 @@ export async function extractBrainTar(file: string, dest: string): Promise<Unpac
   const checkMs = performance.now() - started;
   const wrote = await writeEntries(file, dest);
   const writeMs = performance.now() - started - checkMs;
-  return { entries, files: wrote.files, checkMs, fsMs: wrote.fsMs, parseMs: writeMs - wrote.fsMs };
+  return { entries, files: wrote.files, checkMs, fsMs: wrote.fsMs, parseMs: writeMs - wrote.fsMs, written: wrote.written };
 }
 
 /**
@@ -611,11 +656,12 @@ export async function extractBrainTar(file: string, dest: string): Promise<Unpac
  *   - archived permission bits are ignored; archived modification times are kept.
  * Bodies are streamed to disk as they are parsed, never held whole in memory.
  */
-async function writeEntries(file: string, dest: string): Promise<{ files: number; fsMs: number }> {
+async function writeEntries(file: string, dest: string): Promise<{ files: number; fsMs: number; written: Set<string> }> {
   // Time spent inside file-system calls, for the pull timing line.
   let fsMs = 0, files = 0;
   const timed = <T>(f: () => T): T => { const t = performance.now(); try { return f(); } finally { fsMs += performance.now() - t; } };
   const root = fs.realpathSync(dest);
+  const written = new Set<string>();
   const realDirs = new Set<string>([root]);
   const ensureDir = (dir: string): void => {
     if (realDirs.has(dir)) return;
@@ -654,6 +700,7 @@ async function writeEntries(file: string, dest: string): Promise<{ files: number
       if (entry.type === "Directory") { timed(() => ensureDir(to)); continue; }
       const fd = timed(() => { ensureDir(path.dirname(to)); return openFile(to); });
       files++;
+      written.add(foldPath(path.relative(root, to).split(path.sep).join("/")));
       try {
         for await (const chunk of entry.body) timed(() => fs.writeSync(fd, chunk));
         if (entry.mtime) { const mtime = entry.mtime; timed(() => fs.futimesSync(fd, mtime, mtime)); }
@@ -664,7 +711,7 @@ async function writeEntries(file: string, dest: string): Promise<{ files: number
   } finally {
     input.destroy();
   }
-  return { files, fsMs };
+  return { files, fsMs, written };
 }
 
 /** Read a response body, refusing it once it passes `max` bytes (declared or actual). */
@@ -768,6 +815,16 @@ async function pullFromBrainCloud(
       `unpack=${ms(performance.now() - t0 - listMs - downloadMs)}ms (check=${ms(unpack.checkMs)}ms parse=${ms(unpack.parseMs)}ms fs=${ms(unpack.fsMs)}ms) ` +
       `total=${ms(performance.now() - t0)}ms bytes=${archive.byteLength} entries=${unpack.entries} files=${unpack.files}`,
     );
+    // What the brain no longer has leaves the copy too: the next write uploads
+    // the whole copy, and would put an erased memory's text back into the store.
+    // A write on its way has files the store's brain does not have yet. Then
+    // nothing is removed, and no checksum is kept: the copy counts as outdated,
+    // so its upload is refused, and the write is applied again to a fresh copy.
+    const left = leftoverFiles(brainDir, unpack.written);
+    if (left.length > 0 && (writing.has(brainDir) || hasUnsyncedWrite(brainDir))) {
+      return { brainId, brainCount: brains.length, checksum: null, downloaded: true, served, brains };
+    }
+    for (const f of left) fs.rmSync(f, { force: true });
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }

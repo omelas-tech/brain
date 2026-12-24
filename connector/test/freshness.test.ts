@@ -14,7 +14,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { ensureUserBrain, syncBack } from "../src/store.js";
+import { ensureUserBrain, syncBack, writeStarted } from "../src/store.js";
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bc-fresh-"));
 process.env.BRAIN_CLOUD_API_URL = "http://cloud.test";
@@ -166,6 +166,44 @@ async function main() {
   assert.match(first.source, /failed/, "the call whose pull failed reports it");
   assert.equal(second.memoryCount, 2, "the waiting call pulled for itself");
   console.log("  ⑧ a failed pull → the waiting call pulls again and gets the brain");
+
+  // 9. What the brain no longer has leaves the working copy too. A file kept from
+  //    before would go up again with the next write: a memory the user erased.
+  const lean = path.join(tmp, "u-lean", ".brain");
+  const pullLean = (ttlMs = 1) => ensureUserBrain({ userId: "u-lean", brainDir: lean, idToken, ttlMs });
+  const m2 = path.join(lean, "professional", "m2.md");
+  cloud.checksum = "c4"; cloud.bundle = bundle2;
+  await pullLean();
+  fs.mkdirSync(path.join(lean, ".local"), { recursive: true });
+  fs.writeFileSync(path.join(lean, ".local", "surfaced.jsonl"), "{}\n");
+  assert.ok(fs.existsSync(m2));
+  cloud.checksum = "c5"; cloud.bundle = bundle1;
+  await sleep(5);
+  await pullLean();
+  assert.ok(!fs.existsSync(m2), "a file the store's brain no longer has is removed");
+  assert.ok(fs.existsSync(path.join(lean, "professional", "m1.md")));
+  assert.ok(fs.existsSync(path.join(lean, ".local", "surfaced.jsonl")), "state of this copy stays");
+  console.log("  ⑨ a file that left the brain leaves the working copy");
+
+  // 10. Never while a write is on its way: its file is not in the store's brain
+  //     yet either. The copy then counts as outdated and is cleaned by the next pull.
+  const fresh = path.join(lean, "professional", "being-written.md");
+  const ended = writeStarted(lean);
+  fs.writeFileSync(fresh, "new");
+  cloud.checksum = "c6"; cloud.bundle = bundle2;
+  await sleep(5);
+  await pullLean();
+  assert.ok(fs.existsSync(fresh), "a write on its way keeps its file");
+  ended();
+  const dl10 = calls.downloads;
+  await sleep(5);
+  await pullLean();
+  assert.equal(calls.downloads, dl10 + 1, "the copy counted as outdated");
+  assert.ok(!fs.existsSync(fresh), "nothing on its way any more: cleaned");
+  await sleep(5);
+  await pullLean();
+  assert.equal(calls.downloads, dl10 + 1, "and then it is up to date");
+  console.log("  ⑩ not while a write is on its way");
 
   console.log("\n✅ FRESHNESS: TTL re-pull is cheap, change-aware, and never clobbers an unsynced write.");
 }

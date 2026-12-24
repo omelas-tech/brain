@@ -80,7 +80,11 @@ function main(argv) {
       process.exit(1);
     }
     const { redacted } = recordErasure(brainDir, args.erase);
-    console.log(JSON.stringify({ erased: args.erase, redacted_records: redacted }, null, 2));
+    const { history } = require('../src/git-sync').dropErased(brainDir, [args.erase]);
+    console.log(JSON.stringify({
+      erased: args.erase, redacted_records: redacted,
+      ...(history ? { git_history: 'The next Git push replaces the whole history of the repository, because earlier commits can hold this memory.' } : {}),
+    }, null, 2));
     return;
   }
 

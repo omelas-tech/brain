@@ -19,6 +19,7 @@ const http = require('http');
 
 const merge = require('../src/cloud-merge');
 const cloud = require('../src/cloud-sync');
+const { recordErasure } = require('../src/audit');
 const { startReferenceStore } = require('../store/conformance/helpers');
 
 // ---------------------------------------------------------------------------
@@ -1686,6 +1687,65 @@ describe('sync: devices and a chat app sharing one brain', () => {
     assert.equal((await cloud.sync(b)).status, 'in_sync');
     const raw = ref.store.storage.readArchive(ref.store.users.find('conformance-a').id, cloud.readConfig(a).brain_id);
     assert.ok(!execFileSync('tar', ['tzf', '-'], { input: raw, encoding: 'utf8' }).includes('mem_secret'), 'gone from the store');
+  });
+
+  it('the file of an erased memory that an app left in the store is not taken, and leaves the store', async () => {
+    const a = await fresh('a');
+    add(a, 'mem_keep'); add(a, 'mem_secret');
+    await cloud.sync(a);
+    const app = await second('app', a);
+    await cloud.sync(app);
+    const b = await second('b', a);
+    await cloud.sync(b);
+    const left = path.join('professional', 'mem_secret.md');
+    const text = fs.readFileSync(path.join(a, left));
+
+    erase(a, 'mem_secret');
+    recordErasure(a, 'mem_secret');
+    // Until the erasure has gone round, archives included.
+    for (const dir of [a, b, app, a, b, app]) await cloud.sync(dir);
+    for (const dir of [a, b, app]) assert.equal((await cloud.sync(dir)).status, 'in_sync');
+
+    // An app that writes a newer brain over its older copy, and uploads the lot.
+    fs.writeFileSync(path.join(app, left), text);
+    add(app, 'mem_from_app');
+    await cloud.push(app);
+    const inStore = () => execFileSync('tar', ['tzf', '-'], {
+      input: ref.store.storage.readArchive(ref.store.users.find('conformance-a').id, cloud.readConfig(a).brain_id), encoding: 'utf8',
+    }).includes('mem_secret');
+    assert.ok(inStore());
+
+    const synced = await cloud.sync(a);
+    assert.deepEqual(ids(a), ['mem_from_app', 'mem_keep']);
+    assert.ok(!fs.existsSync(path.join(a, left)), 'not taken');
+    assert.ok(!inStore(), 'and out of the store');
+    assert.equal(synced.restore_points, 'purged', 'with the restore points, which hold it as well');
+    assert.deepEqual(await cloud.listVersions(a), []);
+
+    await cloud.sync(app);
+    assert.ok(!fs.existsSync(path.join(app, left)), 'and off the device that had it');
+    await cloud.sync(b);
+    for (const dir of [a, b, app]) assert.equal((await cloud.sync(dir)).status, 'in_sync');
+  });
+
+  it('only a leftover goes: not a memory that was restored, nor a file that merely names one', () => {
+    const local = newBrain('l');
+    add(local, 'mem_restored'); add(local, 'mem_a');
+    recordErasure(local, 'mem_restored');
+    recordErasure(local, 'mem_gone');
+    const remote = copyBrain(local, 'r');
+    const base = baseOf(local);
+    fs.writeFileSync(path.join(local, 'professional', 'mine.md'), '---\nid: mem_gone\n---\nleft here\n');
+    fs.writeFileSync(path.join(local, 'professional', 'copy.md'), '---\nid: mem_restored\n---\nanother copy of a live one\n');
+    fs.writeFileSync(path.join(local, 'professional', 'notes.md'), 'About id: mem_gone, which was erased.\n');
+    fs.writeFileSync(path.join(remote, 'professional', 'theirs.md'), '---\r\ntype: decision\r\nid: "mem_gone"\r\n---\r\nleft there\r\n');
+    fs.writeFileSync(path.join(remote, 'professional', 'other.md'), '---\nid: mem_gone_too\n---\nanother\n');
+    add(remote, 'mem_b');
+    const { plan } = mergeInto(local, remote, base);
+    assert.equal(plan.leftovers, 1, 'the other side holds one');
+    assert.deepEqual(ids(local), ['mem_a', 'mem_b', 'mem_restored']);
+    const names = fs.readdirSync(path.join(local, 'professional')).filter((f) => f.endsWith('.md')).sort();
+    assert.deepEqual(names, ['copy.md', 'mem_a.md', 'mem_b.md', 'mem_restored.md', 'notes.md', 'other.md']);
   });
 
   it('pull --overwrite keeps this device\'s settings, whatever the store holds', async () => {

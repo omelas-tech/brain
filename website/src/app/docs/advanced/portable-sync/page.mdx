@@ -141,15 +141,24 @@ Git sync never runs by itself. Brain Cloud doesn't either, unless you turn on [a
 - `brain memorize --sync` pushes after storing, to Brain Cloud if this device is logged in, otherwise to the Git remote.
 - The hosted connector, when you use it, uploads its copy after each write. When its copy is older than 120 seconds, the next request checks the cloud copy and downloads it if it changed.
 
-A pull writes the repository's files over the local ones. Local edits that were never pushed are replaced, so push before you pull. A file deleted on the other machine is not deleted here.
+A pull merges both sides memory by memory, so you can pull with work you have not pushed yet:
+
+- A memory that exists only here stays, and one that exists only there arrives.
+- A memory forgotten on the other machine moves to the archive here.
+- Pins, links, the review queue and the audit log are merged too.
+- `config.json` arrives when this machine has none or did not change its own since the last sync. Otherwise this machine keeps its settings.
+
+Before the first change, a backup goes to `~/.brain/.sync/backups/`. A push is refused when the other machine pushed first: pull, then push again.
 
 ### Conflict Resolution
 
-Conflicts are rare because two machines rarely edit the same memory simultaneously. If a conflict occurs:
+If both machines rewrote the same memory, the newer text wins and the other one is kept in `~/.brain/.sync/conflicts/`. For files that are not memories, such as skills, the local one stays and the other is kept there.
 
-1. The pull stops and reports how many files conflict
-2. The merge is aborted, so nothing in `~/.brain/` changes
-3. Nothing is resolved for you: resolve the conflict in the hidden repository at `~/.brain/.sync/repo/` with Git, then pull again
+If a pull would remove more than a fifth of your memories, it stops without changing anything, and your agent asks you first.
+
+After you [erase a memory](/docs/commands/forget/) for good, the next push replaces the history of the repository, so that no earlier commit holds it.
+
+Update every machine that uses the same repository. A version before this merge still copies the repository's files over its own, and loses what it had not pushed.
 
 ## Export / Import
 
@@ -251,7 +260,9 @@ Sync configuration is stored locally and never pushed to the remote:
 ```
 ~/.brain/.sync/
 ├── config.json          # Remote URL, encryption flag
-└── repo/                # Hidden git repo for sync operations
+├── repo/                # Hidden git repo for sync operations
+├── backups/             # Copies of the brain taken before a pull changes it
+└── conflicts/           # The text that lost when both machines rewrote a memory
 ```
 
 The `.sync/` directory is excluded from exports and Git pushes to prevent sync metadata from propagating. So are `.cloud/` (the Brain Cloud session and local backups) and `.local/` (the signing key and episodes). A Git pull never copies those three out of the repository either.

@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed
+- **Git sync: a pull no longer drops memories you had not pushed.** It copied the repository's files over the local ones, index included. A memory made since your last push fell out of the index, so recall could not find it. Its file stayed on disk, and the next push sent the shortened index on. This happened even when the remote had nothing new, and it also undid marks such as "replaced by". A pull now merges both sides memory by memory, the way Brain Cloud sync does, and makes a backup in `.sync/backups/` first. Update every computer that uses the same repository, since an older version still loses its own unpushed memories.
+- **Git sync: two computers that both made changes can sync again.** The second push was refused, and the pull then ended in a conflict in `index.json` that only hand work in the hidden repository could solve. A computer that already had memories could not join at all. Both now work. When a memory was rewritten on both sides, the newer text wins and the other is kept in `.sync/conflicts/`.
+- **Git sync: a memory you erase for good now leaves the history too.** `/brain:forget --deep` removed it from the brain, but earlier commits kept it, here and on the remote. The next push now replaces the history of the repository with one new commit, so you can't go back to older states after an erasure. `/brain:forget --deep` says so before you confirm. It never replaces what another computer pushed in the meantime, and the other computers erase the memory at their next pull. A remote that does not allow force pushes still gets your memories, and the push tells you that the old history is still there. For a memory you erased before this version, run `brain audit --erase <id>` once more, then push.
+- **A memory you erased for good could come back as a file through a chat app.** The MCP server for chat apps kept the files of its earlier copy when it loaded a newer brain, and its next write uploaded them again. Recall did not find the memory, but its text was back in the store and reached your computers at their next sync. The server now removes what the brain no longer has. A sync, with Brain Cloud, a self-hosted store or Git, no longer takes such a file, removes it where it finds one, and deletes the earlier copies that hold it.
+- **`brain memorize --sync` with a Git remote reports what happened.** It said the sync had failed even when the push went through. Now it reports success, or the reason it failed.
+
+### Changed
+- **Git sync: what a pull brings from the other computer.** A memory forgotten there moves to the archive here. `config.json` arrives only when this computer has none or did not change its own. A pull that would remove more than a fifth of your memories stops and asks first. With encryption, a pull takes about twice as long, because it also reads the last state both sides shared.
+
 ## [0.21.1] - 2026-12-24
 
 ### Changed

@@ -1,5 +1,5 @@
 /**
- * Brain Memory — merge for cloud sync
+ * Brain Memory — merge for cloud sync and Git sync
  *
  * Push and pull used to move the whole brain as one archive, so whichever side
  * wrote last replaced the other: a pull dropped local memories from the index,
@@ -12,10 +12,13 @@
  * no base (first sync after an upgrade, or a fresh login) it is a union, and
  * nothing is deleted on either side.
  *
+ * Git sync uses the same merge: there the other side is the remote's commit,
+ * and the base is the last commit both sides have (src/git-sync.js).
+ *
  * Safety rules, in order of precedence:
  *   - Nothing local is ever destroyed. A memory removed elsewhere is moved to
  *     _archived/ here; a file that loses a both-sides-edited conflict is kept in
- *     .cloud/conflicts/. The caller also takes a full backup before applying.
+ *     .cloud/conflicts/ (Git sync: .sync/conflicts/). The caller also takes a full backup before applying.
  *   - The other side is untrusted input. Ids and paths are validated, symlinks
  *     are never followed or written through, and .cloud/.sync/.local/_archived
  *     and config.json are never taken from it.
@@ -56,6 +59,14 @@ const STRUCTURED = new Set([
 const MAX_CONTEXT_SESSIONS = 100;
 const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+// How messages name the other side. Git sync passes its own.
+const CLOUD_WORDING = {
+  other: 'the cloud',
+  damaged: 'Restore it with `brain restore --from cloud`, or overwrite it with `brain cloud push --force`.',
+  allow: 'If that is intended, run `brain cloud sync --allow-deletions`.',
+  removed: 'removed on another device (cloud sync)',
+};
 
 class MergeError extends Error {
   constructor(message, code) {
@@ -142,6 +153,13 @@ function readJSON(file) {
 function bodyOf(text) {
   const m = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(text);
   return (m ? text.slice(m[0].length) : text).trim();
+}
+
+/** The id in a memory file's front matter, or null. */
+function memoryIdOf(text) {
+  const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+  const id = front && /^id:[ \t]*["']?([^\s"']+)/m.exec(front[1]);
+  return id ? id[1] : null;
 }
 
 function entryTime(entry) {
@@ -573,15 +591,18 @@ function mergeEdges(localAssoc, remoteAssoc, liveIds) {
  * @param {Object|null} args.base manifest of the last shared state, or null
  * @param {Object} [args.opts]
  * @param {boolean} [args.opts.allowDeletions] skip the mass-deletion stop
+ * @param {Set} [args.opts.erased] ids the other side erased for good: removed here with no base too
+ * @param {Object} [args.opts.wording] see CLOUD_WORDING
  * @returns {Object} plan
  */
 function planMerge({ localDir, remoteDir, base, opts = {} }) {
+  const wording = opts.wording || CLOUD_WORDING;
   const local = loadSide(localDir);
   const remote = loadSide(remoteDir, { untrusted: true });
 
   const readable = (side) => isPlainObject(side.index) && isPlainObject(side.index.memories);
   if (remote.files.size > 0 && !readable(remote)) {
-    throw new MergeError('The copy in the cloud has no readable index, so nothing was changed. Restore it with `brain restore --from cloud`, or overwrite it with `brain cloud push --force`.', 'REMOTE_DAMAGED');
+    throw new MergeError(`The copy in ${wording.other} has no readable index, so nothing was changed. ${wording.damaged}`, 'REMOTE_DAMAGED');
   }
   if (local.files.has(INDEX_FILE) && !readable(local)) {
     throw new MergeError('The local index.json can not be read, so nothing was changed.', 'LOCAL_DAMAGED');
@@ -638,7 +659,7 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
     const r = remote.memories.get(id);
     const b = inBase(baseMem, id);
     if (!r) {
-      if (b && !remote.invalidIds.has(id)) {
+      if ((b || (opts.erased && opts.erased.has(id))) && !remote.invalidIds.has(id)) {
         // Removed elsewhere: archive it here. Recoverable, and whatever was
         // edited here in the meantime is in the archived file.
         archives.push({ id, entry: l.entry });
@@ -718,13 +739,13 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
     if (count > 5 && count > Math.ceil(total * 0.2)) {
       throw new MergeError(
         `This sync would remove ${count} of ${total} memories ${where}, so nothing was changed. ` +
-        'If that is intended, run `brain cloud sync --allow-deletions`.',
+        wording.allow,
         'MASS_DELETION',
       );
     }
   };
   guard(report.removed_here, local.memories.size, 'from this device');
-  guard(report.removed_in_cloud, remote.memories.size, 'from the cloud');
+  guard(report.removed_in_cloud, remote.memories.size, `from ${wording.other}`);
 
   // The archive index.
   const tombs = opts.tombs instanceof Set ? opts.tombs : new Set(Array.isArray(opts.tombs) ? opts.tombs : []);
@@ -741,7 +762,7 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
     if (arch.removed > 5 && arch.removed > Math.ceil(total * 0.2)) {
       throw new MergeError(
         `This sync would remove ${arch.removed} of ${total} archived memories from this device, so nothing was changed. ` +
-        'If that is intended, run `brain cloud sync --allow-deletions`.',
+        wording.allow,
         'MASS_DELETION',
       );
     }
@@ -750,6 +771,24 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
   for (const id of Object.keys(arch.out)) if (typeof arch.out[id].archived_path === 'string') wantedArchiveFiles.add(arch.out[id].archived_path.split(path.sep).join('/'));
   const archiveChanged = stable(arch.out) !== stable(lArch);
   const carriesArchive = rArch !== null;
+
+  // A file that holds a memory erased for good, with no entry for it: left by a
+  // copy that was updated without removing what is gone. Nobody can recall it,
+  // but the text is there. It is never taken, and removed where it is found.
+  const erased = new Set([...erasedIds(localDir), ...erasedIds(remoteDir)]);
+  const leftoversOf = (side) => {
+    const out = new Set();
+    if (erased.size === 0) return out;
+    const owned = new Set([...side.memories.values()].map((m) => m.p));
+    for (const rel of side.files.keys()) {
+      if (!rel.endsWith('.md') || owned.has(rel) || inArchive(rel)) continue;
+      const id = memoryIdOf(fs.readFileSync(path.join(side.dir, rel), 'utf-8'));
+      if (id !== null && erased.has(id) && !merged.has(id)) out.add(rel);
+    }
+    return out;
+  };
+  const leftHere = leftoversOf(local);
+  const leftThere = leftoversOf(remote);
 
   // Every other file: three-way by content hash.
   const deletes = [];
@@ -775,12 +814,14 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
   const matched = new Set(); // files of the other side that are one here under another spelling
   for (const [rel, lh] of local.files) {
     if (!generic(rel)) continue;
+    if (leftHere.has(rel)) { deletes.push(rel); report.files_removed_here++; continue; }
     let theirs = rel;
     let bh = inBase(baseFiles, rel);
     if (only(localNames, rel)) {
       if (!remote.files.has(rel) && only(remoteNames, rel)) { theirs = only(remoteNames, rel); matched.add(theirs); }
       if (!bh && only(baseNames, rel)) bh = baseFiles[only(baseNames, rel)];
     }
+    if (leftThere.has(theirs)) continue;
     const rh = remote.files.get(theirs);
     if (rh === undefined) {
       // An archived file leaves only with its entry, and never because the
@@ -808,13 +849,13 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
     if (deletes.length > 20 && deletes.length > Math.ceil(genericCount * 0.2)) {
       throw new MergeError(
         `This sync would remove ${deletes.length} of ${genericCount} supporting files (skills, summaries, backups) from this device, so nothing was changed. ` +
-        'If that is intended, run `brain cloud sync --allow-deletions`.',
+        wording.allow,
         'MASS_DELETION',
       );
     }
   }
   for (const [rel, rh] of remote.files) {
-    if (!generic(rel) || local.files.has(rel) || matched.has(rel)) continue;
+    if (!generic(rel) || local.files.has(rel) || matched.has(rel) || leftThere.has(rel)) continue;
     if (inBase(baseFiles, rel)) continue; // removed here
     // Removed here under another spelling. With another text it may be a new file: taken.
     if (!inArchive(rel) && !local.folded.has(fold(rel)) && only(baseNames, rel) && baseFiles[only(baseNames, rel)] === rh) continue;
@@ -900,7 +941,7 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
 
   const archiveIndex = archiveChanged ? arch.out : null;
   const changesLocal = writes.length + moves.length + archives.length + deletes.length + json.length + text.length + (archiveIndex ? 1 : 0) > 0;
-  return { localDir, remoteDir, report, writes, moves, archives, archiveIndex, deletes, conflicts, json, text, changesLocal, localIndexHash: local.files.get(INDEX_FILE) || null };
+  return { localDir, remoteDir, report, writes, moves, archives, archiveIndex, deletes, conflicts, json, text, changesLocal, leftovers: leftThere.size, leftovers_here: leftHere.size, localIndexHash: local.files.get(INDEX_FILE) || null };
 }
 
 // ---------------------------------------------------------------------------
@@ -992,6 +1033,10 @@ function indexHash(localDir) {
  * names a file that is not there yet. If anything fails, every step already
  * taken is undone before the error is thrown.
  *
+ * @param {Object} plan
+ * @param {Object} [opts]
+ * @param {string} [opts.stateDir] where conflicts/ goes: `.cloud`, or `.sync` for Git sync
+ * @param {Object} [opts.wording] see CLOUD_WORDING
  * @returns {{conflicts_dir: string|null, undo: Function}}
  */
 function applyPlan(plan, opts = {}) {
@@ -1013,7 +1058,7 @@ function applyPlan(plan, opts = {}) {
   let conflictsDir = null;
   try {
     if (plan.conflicts.length > 0) {
-      conflictsDir = path.join(localDir, '.cloud', 'conflicts', now.replace(/[:.]/g, ''));
+      conflictsDir = path.join(localDir, opts.stateDir || '.cloud', 'conflicts', now.replace(/[:.]/g, ''));
       j.tree(conflictsDir);
       for (const c of plan.conflicts) {
         if (!safeRelPath(c.rel)) continue;
@@ -1062,7 +1107,7 @@ function applyPlan(plan, opts = {}) {
           path: entry.path, archived_path: archivedPath, title: entry.title, type: entry.type,
           cognitive_type: entry.cognitive_type, strength: entry.strength, salience: entry.salience,
           confidence: entry.confidence, tags: entry.tags || [], archived_date: now,
-          archived_reason: 'removed on another device (cloud sync)',
+          archived_reason: (opts.wording || CLOUD_WORDING).removed,
         };
       }
       arch.archived_count = Object.keys(arch.memories).length;
@@ -1121,6 +1166,7 @@ module.exports = {
   checkLocalRemovals,
   archiveOf,
   erasedIds,
+  memoryIdOf,
   mergeArchive,
   fold,
   planMerge,

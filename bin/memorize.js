@@ -17,7 +17,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { execSync, execFileSync } = require('child_process');
+const { execSync } = require('child_process');
 const {
   getBrainDir,
   readIndex,
@@ -451,20 +451,10 @@ function trySync() {
   const gitConfig = path.join(brainDir, '.sync', 'config.json');
   if (fs.existsSync(gitConfig)) {
     try {
-      // push() is async; run it in a child so this CLI can stay synchronous.
-      // Paths travel as argv — never interpolated into a shell string, where a
-      // quote in $BRAIN_DIR would break out of it.
-      execFileSync(
-        process.execPath,
-        [
-          '-e',
-          "require(process.argv[1]).push(process.argv[2]).then(() => process.exit(0)).catch(() => process.exit(1))",
-          path.join(__dirname, '..', 'src', 'git-sync.js'),
-          brainDir,
-        ],
-        { stdio: 'pipe', timeout: 30000 }
-      );
-      return { method: 'git', success: true };
+      const result = require('../src/git-sync').push(brainDir);
+      return result.pushed
+        ? { method: 'git', success: true, ...(result.history ? { message: result.message } : {}) }
+        : { method: 'git', success: false, error: result.message };
     } catch (err) {
       return { method: 'git', success: false, error: err.message };
     }

@@ -337,7 +337,7 @@ the restored version does not have from the cloud.
 
 1. **Check sync is configured.** If not, suggest `/brain:sync setup`.
 
-2. **Check status** via `getStatus()`. If behind > 0, warn: "Remote has newer changes. Consider pulling first." and stop.
+2. **Check status** via `getStatus()`. If behind > 0, say: "The remote has newer changes. Pull first: it merges both sides." and stop.
 
 3. **Execute push immediately** — no confirmation needed:
    - If encryption is enabled, ask for passphrase.
@@ -348,6 +348,10 @@ the restored version does not have from the cloud.
      Committed: <message>
      Remote:    <remote-url>
    ```
+   - If `pushed` is false, show `message`. If the remote moved in the meantime, pull and push again.
+   - `history` is there only after a deep erase. `replaced`: say that the history of the repository
+     was replaced, so older states can't be restored. `pending`: the memories were pushed, but the
+     remote refused a new history and still holds what was erased. Pass on what `message` says to do.
 
 ---
 
@@ -369,12 +373,21 @@ the restored version does not have from the cloud.
 
 4. **Execute pull:**
    - If encryption is enabled, ask for passphrase.
-   - Call `pull()` from `src/git-sync.js`.
+   - Call `pull(brainDir, passphrase)` from `src/git-sync.js`. It merges memory by memory:
+     what exists only here stays, and nothing is pushed.
    - Show result:
    ```
    ✓ Pull complete!
-     Updated <count> files from remote.
+     <message>
    ```
+   - If `report.conflicts` is above 0, say that those memories were rewritten on both sides,
+     that the newer text was kept, and that the other one is in `conflicts_dir`.
+   - If `pulled` is false, show `message`. Nothing was changed.
+   - If `code` is `MASS_DELETION`, the other device removed a large share of the brain. Tell the
+     user the numbers in `message` and ask. Only after a yes, call
+     `pull(brainDir, passphrase, { allowDeletions: true })`. What is removed goes to the archive.
+
+5. **Offer to push** when this device has memories or commits the remote does not.
 
 ---
 

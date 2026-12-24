@@ -40,6 +40,10 @@ function teardown() {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 }
 
+/** An index a pull accepts: a repository without one is not a brain. */
+const indexText = (extra = {}) => JSON.stringify({ version: 2, memories: {}, ...extra });
+const readIndex = (dir) => JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8'));
+
 function writeBrainFile(relPath, content) {
   const full = path.join(brainDir, relPath);
   fs.mkdirSync(path.dirname(full), { recursive: true });
@@ -227,7 +231,8 @@ describe('pull', () => {
 
   it('pulls remote changes into .brain/', () => {
     // First push from brain
-    writeBrainFile('index.json', '{"v":1}');
+    writeBrainFile('index.json', indexText());
+    writeBrainFile('note.md', 'one');
     writeSyncConfig(brainDir, { type: 'git', remote: bareRemote, branch: 'main', encrypt: false });
     initSyncRepo(brainDir);
     configureRemote(brainDir, bareRemote);
@@ -238,7 +243,11 @@ describe('pull', () => {
     execFileSync('git', ['clone', bareRemote, cloneDir], { stdio: 'pipe' });
     execFileSync('git', ['config', 'user.email', 'test@test.local'], { cwd: cloneDir, stdio: 'pipe' });
     execFileSync('git', ['config', 'user.name', 'Test'], { cwd: cloneDir, stdio: 'pipe' });
-    fs.writeFileSync(path.join(cloneDir, 'index.json'), '{"v":2}');
+    const entry = { title: 'New', type: 'decision', path: 'professional/new.md' };
+    fs.mkdirSync(path.join(cloneDir, 'professional'));
+    fs.writeFileSync(path.join(cloneDir, 'professional/new.md'), 'A decision.');
+    fs.writeFileSync(path.join(cloneDir, 'index.json'), indexText({ memories: { mem_new: entry } }));
+    fs.writeFileSync(path.join(cloneDir, 'note.md'), 'two');
     execFileSync('git', ['add', '-A'], { cwd: cloneDir, stdio: 'pipe' });
     execFileSync('git', ['commit', '-m', 'remote update'], { cwd: cloneDir, stdio: 'pipe' });
     execFileSync('git', ['push'], { cwd: cloneDir, stdio: 'pipe' });
@@ -246,7 +255,9 @@ describe('pull', () => {
     // Pull into brain
     const result = pull(brainDir);
     assert.equal(result.pulled, true);
-    assert.equal(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf8'), '{"v":2}');
+    assert.deepEqual(readIndex(brainDir).memories, { mem_new: entry });
+    assert.equal(fs.readFileSync(path.join(brainDir, 'professional/new.md'), 'utf8'), 'A decision.');
+    assert.equal(fs.readFileSync(path.join(brainDir, 'note.md'), 'utf8'), 'two');
   });
 
   it('throws when sync is not configured', () => {
@@ -257,7 +268,8 @@ describe('pull', () => {
     const passphrase = 'roundtrip-secret';
 
     // Push encrypted
-    writeBrainFile('index.json', '{"secret":"data"}');
+    writeBrainFile('index.json', indexText());
+    writeBrainFile('note.md', 'secret data');
     writeSyncConfig(brainDir, { type: 'git', remote: bareRemote, branch: 'main', encrypt: true });
     initSyncRepo(brainDir);
     configureRemote(brainDir, bareRemote);
@@ -272,10 +284,8 @@ describe('pull', () => {
 
     const result = pull(brainDir2, passphrase);
     assert.equal(result.pulled, true);
-    assert.equal(
-      fs.readFileSync(path.join(brainDir2, 'index.json'), 'utf8'),
-      '{"secret":"data"}'
-    );
+    assert.deepEqual(readIndex(brainDir2).memories, {});
+    assert.equal(fs.readFileSync(path.join(brainDir2, 'note.md'), 'utf8'), 'secret data');
   });
 });
 
@@ -337,6 +347,7 @@ describe('pull conflict & failure handling', () => {
 
   it('non-fast-forward push is reported as committed-but-not-pushed', () => {
     writeSyncConfig(brainDir, gitCfg());
+    writeBrainFile('index.json', indexText());
     writeBrainFile('note.md', 'ORIGINAL\n');
     assert.equal(push(brainDir, 'init').pushed, true);
 
@@ -356,8 +367,9 @@ describe('pull conflict & failure handling', () => {
     assert.match(p.message, /push failed/i);
   });
 
-  it('detects a true merge conflict and lists the conflicting file', () => {
+  it('a file changed on both sides stays as it is here, and the other one is kept aside', () => {
     writeSyncConfig(brainDir, gitCfg());
+    writeBrainFile('index.json', indexText());
     writeBrainFile('note.md', 'ORIGINAL\n');
     push(brainDir, 'init');
 
@@ -372,14 +384,14 @@ describe('pull conflict & failure handling', () => {
     push(brainDir, 'b1'); // commits locally, push rejected
 
     const r = pull(brainDir);
-    assert.equal(r.pulled, false);
-    assert.equal(r.hasConflicts, true);
-    assert.ok(r.conflictFiles.includes('note.md'), `conflict files: ${JSON.stringify(r.conflictFiles)}`);
-    assert.match(r.message, /Merge conflict in 1 file/);
+    assert.equal(r.pulled, true, r.message);
+    assert.equal(fs.readFileSync(path.join(brainDir, 'note.md'), 'utf8'), 'FROM-BRAIN-1\n');
+    assert.equal(fs.readFileSync(path.join(r.conflicts_dir, 'note.md'), 'utf8'), 'FROM-BRAIN-2\n');
 
-    // The failed merge must be aborted, leaving the repo clean (no .git/MERGE_HEAD).
+    // Nothing is left half merged, and the push that was refused goes through.
     const { repoDir } = resolvePaths(brainDir);
-    assert.ok(!fs.existsSync(path.join(repoDir, '.git', 'MERGE_HEAD')), 'merge was aborted');
+    assert.ok(!fs.existsSync(path.join(repoDir, '.git', 'MERGE_HEAD')));
+    assert.equal(push(brainDir).pushed, true);
   });
 
   it('reports an unreachable remote instead of throwing', () => {
@@ -388,7 +400,6 @@ describe('pull conflict & failure handling', () => {
     push(brainDir); // commits locally; push to the bogus remote fails silently
     const r = pull(brainDir);
     assert.equal(r.pulled, false);
-    assert.equal(r.hasConflicts, false);
     assert.match(r.message, /unreachable/i);
   });
 });
@@ -406,6 +417,7 @@ describe('push sends commits that are waiting, with no new change to commit', ()
 
   it('the merge commit a pull made', () => {
     writeSyncConfig(brainDir, cfg());
+    writeBrainFile('index.json', indexText());
     writeBrainFile('note.md', 'ORIGINAL\n');
     push(brainDir, 'init');
     const dir2 = path.join(tmpDir, 'brain2');

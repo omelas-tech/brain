@@ -1,0 +1,97 @@
+/**
+ * Computers that share a brain through a Git remote, for the Git sync tests.
+ */
+
+const assert = require('node:assert/strict');
+const { execFileSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const git = require('../src/git-sync');
+const merge = require('../src/cloud-merge');
+
+let tmp, remote, clock;
+
+/** A new empty remote; call it before each test. */
+function setup() {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-gitpull-'));
+  remote = path.join(tmp, 'remote.git');
+  clock = Date.parse('2026-12-01T08:00:00Z');
+  execFileSync('git', ['init', '--bare', '-b', 'main', remote], { stdio: 'pipe' });
+  return { tmp, remote };
+}
+const teardown = () => fs.rmSync(tmp, { recursive: true, force: true });
+
+const tick = () => new Date((clock += 60000)).toISOString();
+const readJSON = (dir, rel) => JSON.parse(fs.readFileSync(path.join(dir, rel), 'utf8'));
+const writeFile = (dir, rel, text) => {
+  fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+  fs.writeFileSync(path.join(dir, rel), text);
+};
+const writeJSON = (dir, rel, data) => writeFile(dir, rel, JSON.stringify(data, null, 2) + '\n');
+const has = (dir, rel) => fs.existsSync(path.join(dir, rel));
+
+function computer(name, { encrypt = false } = {}) {
+  const dir = path.join(tmp, name);
+  writeJSON(dir, 'index.json', { version: 2, memory_count: 0, memories: {} });
+  git.writeSyncConfig(dir, { type: 'git', remote, branch: 'main', encrypt });
+  return dir;
+}
+
+const memoryText = (id, body) => `---\nid: ${id}\ntype: decision\n---\n${body}\n`;
+
+function add(dir, id, body = `About ${id}.`, extra = {}) {
+  const rel = extra.path || `professional/${id}.md`;
+  const index = readJSON(dir, 'index.json');
+  const now = tick();
+  writeFile(dir, rel, memoryText(id, body));
+  index.memories[id] = { title: id, type: 'decision', strength: 0.8, created: now, last_accessed: now, tags: [], ...extra, path: rel };
+  index.memory_count = Object.keys(index.memories).length;
+  writeJSON(dir, 'index.json', index);
+}
+
+function change(dir, id, fields, body) {
+  const index = readJSON(dir, 'index.json');
+  Object.assign(index.memories[id], { last_accessed: tick() }, fields);
+  writeJSON(dir, 'index.json', index);
+  if (body !== undefined) writeFile(dir, index.memories[id].path, memoryText(id, body));
+}
+
+/** What `brain forget` leaves behind. */
+function forget(dir, id) {
+  const index = readJSON(dir, 'index.json');
+  const entry = index.memories[id];
+  delete index.memories[id];
+  index.memory_count = Object.keys(index.memories).length;
+  const archive = has(dir, '_archived/index.json') ? readJSON(dir, '_archived/index.json') : { version: 1, archived_count: 0, memories: {} };
+  const to = `_archived/${entry.path}`;
+  fs.mkdirSync(path.dirname(path.join(dir, to)), { recursive: true });
+  fs.renameSync(path.join(dir, entry.path), path.join(dir, to));
+  archive.memories[id] = { ...entry, archived_path: to, archived_date: tick(), archived_reason: 'forgotten' };
+  archive.archived_count = Object.keys(archive.memories).length;
+  writeJSON(dir, '_archived/index.json', archive);
+  writeJSON(dir, 'index.json', index);
+}
+
+const ids = (dir) => Object.keys(readJSON(dir, 'index.json').memories).sort();
+const bodyOf = (dir, id) => merge.bodyOf(fs.readFileSync(path.join(dir, readJSON(dir, 'index.json').memories[id].path), 'utf8'));
+const allFilesThere = (dir) => assert.deepEqual(merge.verifyBrain(dir).missing, []);
+const ok = (r) => { assert.equal(r.pulled, true, r.message); return r; };
+const sent = (r) => { assert.equal(r.pushed, true, r.message); return r; };
+
+/** Two computers that share one memory. */
+function pair(opts) {
+  const a = computer('a', opts);
+  add(a, 'mem_shared');
+  sent(git.push(a, 'first', opts && opts.passphrase));
+  const b = computer('b', opts);
+  ok(git.pull(b, opts && opts.passphrase));
+  assert.deepEqual(ids(b), ['mem_shared']);
+  return { a, b };
+}
+
+module.exports = {
+  setup, teardown, tick, readJSON, writeFile, writeJSON, has, computer, add,
+  change, forget, ids, bodyOf, allFilesThere, ok, sent, pair,
+};

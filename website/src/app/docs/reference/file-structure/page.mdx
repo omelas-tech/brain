@@ -80,7 +80,9 @@ The complete `~/.brain/` directory tree with descriptions of every file and dire
 │
 ├── .sync/                  # Git sync state (never leaves this device)
 │   ├── config.json         # Remote URL, encryption flag
-│   └── repo/               # Hidden git repo for sync
+│   ├── repo/               # Hidden git repo for sync
+│   ├── backups/            # Copies of the brain taken before a pull changes it
+│   └── conflicts/          # The losing side of a merge conflict, kept aside
 │
 ├── .cloud/                 # Brain Cloud state (never leaves this device)
 │   ├── config.json         # Cloud session: account, brain id, tokens
@@ -232,6 +234,8 @@ Local Git sync state. Never pushed to the remote or included in exports.
 
 - `config.json` — Sync configuration (remote URL, encryption flag)
 - `repo/` — Hidden Git repository used for sync operations
+- `backups/` — Copies of the brain taken before a pull changes it. The newest 5 are kept, and the first of each of the last seven days
+- `conflicts/` — When both sides changed the same file, the losing copy is kept here
 
 ### .cloud/
 
