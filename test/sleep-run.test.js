@@ -83,6 +83,18 @@ describe('brain sleep begin', () => {
     assert.ok(!fs.existsSync(path.join(brainDir, '.local', 'sleep-backups')));
   });
 
+  it('keeps the newest three of the copies that undo moved aside', () => {
+    sleepRun.begin(brainDir, { now: new Date('2026-12-01T10:00:00.000Z') });
+    for (let day = 2; day <= 6; day++) sleepRun.undo(brainDir, { apply: true, now: new Date(`2026-12-0${day}T10:00:00.000Z`) });
+    const dir = path.join(brainDir, '.local', 'sleep-backups');
+    const copies = () => fs.readdirSync(dir).filter((n) => n.endsWith('-before-undo')).sort();
+    assert.equal(copies().length, 5);
+    const r = sleepRun.begin(brainDir, { now: new Date('2026-12-07T10:00:00.000Z') });
+    assert.deepEqual(copies(), ['2026-12-04T10-00-00-000Z-before-undo', '2026-12-05T10-00-00-000Z-before-undo', '2026-12-06T10-00-00-000Z-before-undo']);
+    assert.deepEqual(r.pruned_backups.sort(), ['2026-12-02T10-00-00-000Z-before-undo', '2026-12-03T10-00-00-000Z-before-undo']);
+    assert.equal(sleepRun.listBackups(brainDir).length, 2);
+  });
+
   it('refuses a brain whose index cannot be read, and keeps the backups it has', () => {
     for (let day = 1; day <= 3; day++) sleepRun.begin(brainDir, { now: new Date(`2026-12-0${day}T10:00:00.000Z`) });
     const before = sleepRun.listBackups(brainDir).map((b) => b.name);

@@ -65,6 +65,18 @@ function listBackups(brainDir) {
     .map((name) => ({ name, path: path.join(dir, name) }));
 }
 
+/** The copies `undo` moved aside (`<stamp>-before-undo`), newest first. */
+function listUndoCopies(brainDir) {
+  const dir = path.join(brainDir, BACKUP_DIR);
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch (_) { return []; }
+  return names
+    .filter((n) => /^\d{4}-\d{2}-\d{2}T[\d-]+Z-before-undo$/.test(n) && fs.statSync(path.join(dir, n)).isDirectory())
+    .sort()
+    .reverse()
+    .map((name) => ({ name, path: path.join(dir, name) }));
+}
+
 /**
  * Copy the brain aside before a sleep cycle changes it.
  *
@@ -93,7 +105,8 @@ function begin(brainDir, opts = {}) {
     }
     fs.renameSync(partial, dest); // a backup that exists is a whole one
 
-    const pruned = listBackups(brainDir).slice(KEEP_BACKUPS).map((b) => {
+    // The copies an undo left behind are whole brains too: the newest stay.
+    const pruned = [...listBackups(brainDir).slice(KEEP_BACKUPS), ...listUndoCopies(brainDir).slice(KEEP_BACKUPS)].map((b) => {
       fs.rmSync(b.path, { recursive: true, force: true });
       return b.name;
     });
