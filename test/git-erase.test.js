@@ -42,7 +42,7 @@ describe('an erased memory leaves the copies that pulls keep', () => {
 
   it('erased here', () => {
     const { b, dir } = withCopies();
-    eraseCLI(b, 'mem_shared');
+    erase(b, 'mem_shared');
     gone(b, dir);
   });
 

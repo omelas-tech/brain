@@ -79,6 +79,21 @@ function main(argv) {
       console.error(JSON.stringify({ error: 'Usage: brain audit --erase <memory_id>' }));
       process.exit(1);
     }
+    // This is the last step of erasing a memory for good. One that is still
+    // in the index is not erased by it, and the erase event would tell sync to
+    // remove it on the other devices.
+    let held;
+    try {
+      const live = readIndex();
+      held = Boolean(live && live.memories && typeof live.memories === 'object' && Object.hasOwn(live.memories, args.erase));
+    } catch (err) {
+      console.error(JSON.stringify({ error: `Corrupt index.json in ~/.brain/ — ${err.message}. Fix the JSON manually or restore from sync/backup. Nothing was changed.` }));
+      process.exit(1);
+    }
+    if (held) {
+      console.error(JSON.stringify({ error: `This memory still exists: ${args.erase}. brain audit --erase only cleans the audit trail of a memory that is already gone; erase it with /brain:forget --deep. Nothing was changed.` }));
+      process.exit(1);
+    }
     const { redacted } = recordErasure(brainDir, args.erase);
     require('../src/reminders').dropState(brainDir, args.erase); // done, snoozed…: only a reminder has these
     const { history } = require('../src/git-sync').dropErased(brainDir, [args.erase]);

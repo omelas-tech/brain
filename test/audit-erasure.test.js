@@ -11,7 +11,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 
 const {
   appendAudit, readAudit, recordErasure, redactRecord, redactText, erasedIdsIn, contentFields,
@@ -124,6 +124,23 @@ describe('audit: recordErasure', () => {
     }));
     assert.deepEqual(out, { erased: 'mem_a', redacted_records: 1 });
     assert.ok(!auditText(brainDir).includes('Secret'));
+  });
+
+  it('`brain audit --erase` refuses a memory that is still in the index', () => {
+    const home = tmp('home-live');
+    const brainDir = path.join(home, '.brain');
+    fs.mkdirSync(brainDir);
+    writeJSON(path.join(brainDir, 'index.json'), { version: 1, memories: { mem_live: { title: 'Live' } } });
+    appendAudit(brainDir, { event: 'memorize', id: 'mem_live', title: 'Live' });
+    const before = auditText(brainDir);
+    for (const id of ['mem_live']) {
+      const r = spawnSync('node', [AUDIT_CLI, '--erase', id], {
+        env: { ...process.env, HOME: home, USERPROFILE: home, BRAIN_DIR: brainDir }, encoding: 'utf-8',
+      });
+      assert.equal(r.status, 1, id);
+      assert.match(JSON.parse(r.stderr).error, /still exists/);
+    }
+    assert.equal(auditText(brainDir), before, 'no erase event, nothing redacted');
   });
 });
 
