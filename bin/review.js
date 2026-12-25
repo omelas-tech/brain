@@ -22,7 +22,14 @@ function main() {
     console.log(JSON.stringify({ memory_count: 0, note: 'Brain not initialized.' }));
     return;
   }
-  console.log(JSON.stringify(computeReview(brainDir, readIndex(), readConfig()), null, 2));
+  let index;
+  try {
+    index = readIndex();
+  } catch (err) {
+    console.error(JSON.stringify({ error: `Corrupt index.json in ~/.brain/ — ${err.message}. Fix the JSON manually or restore from sync/backup.` }));
+    process.exit(1);
+  }
+  console.log(JSON.stringify(computeReview(brainDir, index, readConfig()), null, 2));
 }
 
 if (require.main === module) main();

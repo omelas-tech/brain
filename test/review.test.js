@@ -148,4 +148,11 @@ describe('brain review', () => {
     assert.equal(out.memory_count, 0);
     assert.equal(out.duplicates.total, 0);
   });
+
+  it('answers a damaged index.json with an error, not a stack trace', () => {
+    fs.writeFileSync(path.join(tmp, '.brain', 'index.json'), '{"version": "2.0", "memor');
+    const r = require('child_process').spawnSync('node', [path.join(BIN, 'review.js')], { env: env(), encoding: 'utf-8' });
+    assert.equal(r.status, 1);
+    assert.match(JSON.parse(r.stderr).error, /Corrupt index\.json/);
+  });
 });
