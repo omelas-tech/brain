@@ -398,6 +398,26 @@ function findTagOverlaps(index, newTags, newId, minOverlap = 2) {
   return overlaps;
 }
 
+// A new memory is linked to at most this many memories that share its tags.
+// Without a limit, memories that all carry the same two tags are each linked
+// to every other one, and associations.json grows with the square of them.
+const TAG_LINK_MAX = 20;
+
+/** The memories of `ids` to link: most tags shared first, then the newest. */
+function closestTagOverlaps(index, ids, newTags, limit = TAG_LINK_MAX) {
+  if (ids.length <= limit) return ids;
+  const newTagSet = new Set(newTags);
+  const rank = new Map(ids.map((id) => {
+    const entry = index.memories[id];
+    return [id, [new Set(entry.tags.filter((t) => newTagSet.has(t))).size, Date.parse(entry.created) || 0]];
+  }));
+  return [...ids].sort((a, b) => {
+    const [sa, ca] = rank.get(a);
+    const [sb, cb] = rank.get(b);
+    return (sb - sa) || (cb - ca) || (a < b ? -1 : a > b ? 1 : 0);
+  }).slice(0, limit);
+}
+
 // Smallest text similarity (normalized BM25, which already folds in how much of
 // the new memory's wording the neighbour covers) for a neighbour to become a
 // candidate. On a real brain the nearest same-type neighbour of an unrelated
@@ -884,7 +904,8 @@ function storeLocked(brainDir, input) {
 
     // Update associations — tag overlaps
     const tagOverlaps = findTagOverlaps(index, mem.tags, id);
-    for (const overlapId of tagOverlaps) {
+    const tagLinks = closestTagOverlaps(index, tagOverlaps, mem.tags);
+    for (const overlapId of tagLinks) {
       reinforceEdge(associations, id, overlapId, 'tag_overlap', 0.10);
     }
 
@@ -917,7 +938,7 @@ function storeLocked(brainDir, input) {
     // Update _meta.json files
     updateMetaFiles(brainDir, mem.path);
 
-    const edgesCreated = (mem.related || []).filter(r => index.memories[r]).length + tagOverlaps.length;
+    const edgesCreated = (mem.related || []).filter(r => index.memories[r]).length + tagLinks.length;
 
     results.push({
       id,

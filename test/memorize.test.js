@@ -718,3 +718,43 @@ describe('memorize: the path of a memory', () => {
     assert.deepEqual(r.json.stored.map((s) => s.path), ['note.md', 'professional/a/b/c/Deep Note.md']);
   });
 });
+
+describe('memorize: links between memories that share tags', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  const edges = () => JSON.parse(fs.readFileSync(path.join(tmpDir, '.brain', 'associations.json'), 'utf-8')).edges;
+
+  it('links a new memory to a bounded number of them, the newest first', () => {
+    initBrain();
+    const batch = (from, n) => ({ memories: Array.from({ length: n }, (_, i) => baseMem({
+      title: `Note ${from + i}`, path: `professional/tags/note-${from + i}.md`, content: `Fact number ${from + i}.`, tags: ['projx', 'decision'],
+    })) });
+    const first = run(batch(0, 60));
+    assert.equal(first.status, 0);
+    const ids = first.json.stored.map((s) => s.id);
+    assert.equal(first.json.stored[5].edges_created, 5, 'below the limit: every one, as before');
+    assert.equal(first.json.stored[59].edges_created, 20);
+
+    const total = Object.values(edges()).reduce((n, out) => n + Object.keys(out).length, 0);
+    assert.ok(total <= 2 * 20 * 60, `edge entries stay linear (${total})`);
+
+    // A later write, with an older created time behind it, links to the newest ones.
+    const index = readIndex(tmpDir);
+    ids.forEach((id, i) => { index.memories[id].created = new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(); });
+    writeIndex(index, tmpDir);
+    const next = run(batch(60, 1));
+    assert.equal(next.json.stored[0].edges_created, 20);
+    assert.deepEqual(Object.keys(edges()[next.json.stored[0].id]).sort(), ids.slice(40).sort());
+  });
+
+  it('prefers the memories that share more tags', () => {
+    initBrain();
+    const mk = (i, tags) => baseMem({ title: `T ${i}`, path: `professional/tags/t-${i}.md`, content: `Thing ${i}.`, tags });
+    const close = run({ memories: [mk('close', ['a', 'b', 'c'])] }).json.stored[0].id;
+    run({ memories: Array.from({ length: 30 }, (_, i) => mk(i, ['a', 'b'])) });
+    const r = run({ memories: [mk('new', ['a', 'b', 'c'])] });
+    assert.equal(r.json.stored[0].edges_created, 20);
+    assert.ok(edges()[r.json.stored[0].id][close], 'the one sharing three tags is linked although it is the oldest');
+  });
+});
