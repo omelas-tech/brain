@@ -758,3 +758,51 @@ describe('memorize: links between memories that share tags', () => {
     assert.ok(edges()[r.json.stored[0].id][close], 'the one sharing three tags is linked although it is the oldest');
   });
 });
+
+describe('memorize: a repeated write that adds what it replaces', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  const friday = () => baseMem({ title: 'Gull deploy day', type: 'decision', path: 'professional/gull/friday.md', content: 'Gull deploys on Fridays.', origin: 'user' });
+  const monday = (over = {}) => baseMem({ title: 'Gull deploy day changed', type: 'decision', path: 'professional/gull/monday.md', content: 'Gull deploys on Mondays.', origin: 'user', ...over });
+
+  it('ends the older memory, on the memory already stored', () => {
+    initBrain();
+    const oldId = run({ memories: [friday()] }).json.stored[0].id;
+    const newId = run({ memories: [monday()] }).json.stored[0].id;
+
+    const again = run({ memories: [monday({ supersedes: [oldId] })] });
+    assert.equal(again.status, 0);
+    const s = again.json.stored[0];
+    assert.equal(s.id, newId);
+    assert.equal(s.duplicate, true);
+    assert.deepEqual(s.superseded.map((t) => t.id), [oldId]);
+
+    const index = readIndex(tmpDir);
+    assert.equal(index.memory_count, 2);
+    assert.equal(index.memories[oldId].superseded_by, newId);
+    assert.equal(index.memories[oldId].valid_until, new Date(index.memories[newId].created).toISOString());
+    assert.deepEqual(index.memories[newId].supersedes, [oldId]);
+    const brainDir = getBrainDir(tmpDir);
+    assert.match(fs.readFileSync(path.join(brainDir, 'professional/gull/friday.md'), 'utf-8'), new RegExp(`superseded_by: "?${newId}`));
+    assert.ok(fs.readFileSync(path.join(brainDir, 'professional/gull/monday.md'), 'utf-8').includes(oldId));
+
+    // A third time changes nothing more.
+    const third = run({ memories: [monday({ supersedes: [oldId] })] }).json.stored[0];
+    assert.equal(third.duplicate, true);
+    assert.equal(third.superseded, undefined);
+    assert.deepEqual(readIndex(tmpDir).memories[newId].supersedes, [oldId]);
+  });
+
+  it('holds it back, and says so, when the memory waits for review', () => {
+    initBrain();
+    const oldId = run({ memories: [friday()] }).json.stored[0].id;
+    const ext = { origin: 'external' };
+    const first = run({ memories: [monday(ext)] }).json.stored[0];
+    assert.equal(first.quarantine_pending, true);
+    const again = run({ memories: [monday({ ...ext, supersedes: [oldId] })] }).json.stored[0];
+    assert.equal(again.duplicate, true);
+    assert.deepEqual(again.supersede_not_applied, [oldId]);
+    assert.equal(readIndex(tmpDir).memories[oldId].superseded_by, undefined);
+  });
+});

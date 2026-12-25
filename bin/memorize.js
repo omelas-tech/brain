@@ -103,6 +103,7 @@ const { ORIGIN_POLICY, DEFAULT_ORIGIN } = require('../src/provenance');
 const { cleanSources, staleDerivatives } = require('../src/derived');
 const { sensitivityDecision, SENSITIVE_OPT_OUT_REASON, isSensitiveHidden } = require('../src/sensitivity');
 const { headerText, headerList } = require('../src/file-header');
+const { setFrontmatterFields } = require('../src/pinning');
 const { isMemoryPath } = require('../src/memory-file');
 const { LIMITS, isReminder, prepareReminder, refusalOf, readReminders, readStateFiles, stateOf } = require('../src/reminders');
 
@@ -763,6 +764,29 @@ function storeLocked(brainDir, input) {
     const replayId = findReplay(brainDir, index, mem, origin, hash, now);
     if (replayId) {
       const prior = index.memories[replayId];
+      // The repeat may add what the first write lacked: the memories this one
+      // replaces. Applied to the memory already stored, as `brain supersede`
+      // does. Held back when either write waits for review (see below).
+      const added = [...new Set(Array.isArray(mem.supersedes) ? mem.supersedes : [])].filter((t) =>
+        t !== replayId && index.memories[t] && prior.superseded_by !== t &&
+        index.memories[t].superseded_by !== replayId);
+      const held = added.length > 0 && Boolean(prior.quarantined || quarantine.quarantined);
+      let replaced = [];
+      let staleAfterReplay = [];
+      if (added.length && !held) {
+        replaced = applySupersession(brainDir, index, replayId, added, { validUntil: supersessionInstant(prior) });
+      }
+      if (replaced.length) {
+        prior.supersedes = [...new Set([...(prior.supersedes || []), ...replaced.map((t) => t.id)])];
+        setFrontmatterFields(brainDir, prior.path, { supersedes: headerList(prior.supersedes) }, { raw: ['supersedes'] });
+        for (const t of replaced) reinforceEdge(associations, replayId, t.id, 'manual', 0.20);
+        try {
+          appendAudit(brainDir, { ts: now, event: 'supersede', id: replayId, superseded: replaced.map((t) => t.id), valid_until: supersessionInstant(prior) });
+        } catch (err) {
+          auditErrors.push({ id: replayId, error: err.message });
+        }
+        staleAfterReplay = staleDerivatives(brainDir, index, { replacedBy: replayId });
+      }
       results.push({
         id: replayId,
         title: prior.title,
@@ -781,6 +805,9 @@ function storeLocked(brainDir, input) {
           ? { quarantine_pending: true, quarantine_reasons: prior.quarantine_reasons || [] }
           : {}),
         ...(prior.due ? { due: prior.due } : {}),
+        ...(replaced.length ? { superseded: replaced } : {}),
+        ...(staleAfterReplay.length ? { stale_derivatives: staleAfterReplay } : {}),
+        ...(held ? { supersede_not_applied: added, supersede_note: 'This memory waits for review. After `brain verify approve`, run `brain supersede <old_id> --by <this id>`.' } : {}),
       });
       continue;
     }
