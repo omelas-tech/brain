@@ -142,6 +142,24 @@ describe('audit: recordErasure', () => {
     }
     assert.equal(auditText(brainDir), before, 'no erase event, nothing redacted');
   });
+
+  it('`brain audit` refuses a --window or --max-apply value it cannot read', () => {
+    const home = tmp('home-args');
+    const brainDir = path.join(home, '.brain');
+    fs.mkdirSync(brainDir);
+    writeJSON(path.join(brainDir, 'index.json'), { version: 1, memories: {} });
+    const run = (...args) => spawnSync('node', [AUDIT_CLI, ...args], {
+      env: { ...process.env, HOME: home, USERPROFILE: home, BRAIN_DIR: brainDir }, encoding: 'utf-8',
+    });
+    for (const args of [['--window', 'abc'], ['--window', '0'], ['--window', '1.5h'], ['--window', '30m'], ['--window'],
+      ['--apply', '--max-apply', '0'], ['--max-apply', 'many']]) {
+      const r = run(...args);
+      assert.equal(r.status, 1, args.join(' '));
+      assert.match(JSON.parse(r.stderr).error, /--window needs|--max-apply needs/);
+    }
+    assert.equal(JSON.parse(run('--window', '7d').stdout).window_hours, 168);
+    assert.equal(run('--apply', '--max-apply', '5').status, 0);
+  });
 });
 
 describe('cloud merge: erased memories stay erased', () => {

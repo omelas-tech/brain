@@ -49,12 +49,19 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     switch (argv[i]) {
       case '--window': {
-        const parsed = parseWindow(argv[++i]);
+        const value = argv[++i];
+        const parsed = parseWindow(value);
         if (parsed) args.windowHours = parsed;
+        else args.error = `--window needs a number of hours or days above 0, such as 24h or 7d (got ${JSON.stringify(value === undefined ? '' : value)})`;
         break;
       }
       case '--apply': args.apply = true; break;
-      case '--max-apply': args.maxApply = parseInt(argv[++i], 10) || 20; break;
+      case '--max-apply': {
+        const value = argv[++i];
+        if (/^\d+$/.test(String(value)) && parseInt(value, 10) > 0) args.maxApply = parseInt(value, 10);
+        else args.error = `--max-apply needs a whole number above 0 (got ${JSON.stringify(value === undefined ? '' : value)}); leave --apply out to change nothing`;
+        break;
+      }
       case '--rebaseline': args.rebaseline = true; break;
       case '--erase': args.erase = argv[++i] || ''; break;
       default: break;
@@ -66,6 +73,11 @@ function parseArgs(argv) {
 function main(argv) {
   const args = parseArgs(argv || process.argv.slice(2));
   const brainDir = getBrainDir();
+
+  if (args.error) {
+    console.error(JSON.stringify({ error: args.error }));
+    process.exit(1);
+  }
 
   if (!fs.existsSync(path.join(brainDir, 'index.json'))) {
     console.error(JSON.stringify({ error: 'Brain not initialized.' }));
