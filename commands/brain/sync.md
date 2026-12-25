@@ -291,8 +291,8 @@ the restored version does not have from the cloud.
 ### Steps
 
 1. **Show current connection** (API URL, email).
-2. **Ask for confirmation:** "This will clear your stored credentials. Cloud data will NOT be deleted."
-3. **Run `brain cloud logout`.** It ends the session on the server first, then removes `~/.brain/.cloud/`. When the server cannot be reached or cannot end sessions, the logout still completes on this device and the command says that the session could not be ended there and will expire by itself: pass that on.
+2. **Ask for confirmation:** "This will clear your stored credentials. Cloud data will NOT be deleted, and the sync backups and set-aside versions on this device are kept."
+3. **Run `brain cloud logout`.** It ends the session on the server first, then removes the credentials and everything in `~/.brain/.cloud/` that names the account or the brain. The sync backups (`backups/`, `pre-restore-*.tar.gz`) and the versions set aside from both-sides edits (`conflicts/`) stay in that folder; the command says how many and where, and the user can delete the folder. Erasing a memory for good (`/brain:forget --deep`) still removes them, logged in or not. When the server cannot be reached or cannot end sessions, the logout still completes on this device and the command says that the session could not be ended there and will expire by itself: pass that on.
 4. **Confirm:** "✓ Logged out. Cloud data is untouched."
 
 ---

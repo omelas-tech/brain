@@ -119,7 +119,7 @@ describe('cloud-sync: config round-trip & error handling', () => {
     assert.doesNotThrow(() => cloud.logout(brainDir));
   });
 
-  it('logout says which backups and conflict copies went with the folder', () => {
+  it('logout says which backups and conflict copies it kept', () => {
     cloud.writeConfig(brainDir, loggedInConfig());
     const { cloudDir } = cloud.resolvePaths(brainDir);
     assert.deepEqual(cloud.logout(brainDir), { backups: 0, conflicts: 0 });
@@ -131,7 +131,8 @@ describe('cloud-sync: config round-trip & error handling', () => {
     fs.mkdirSync(path.join(cloudDir, 'conflicts', '20261225T000000Z', 'professional'), { recursive: true });
     fs.writeFileSync(path.join(cloudDir, 'conflicts', '20261225T000000Z', 'professional', 'x.md'), 'x');
     assert.deepEqual(cloud.logout(brainDir), { backups: 2, conflicts: 1 });
-    assert.ok(!fs.existsSync(cloudDir));
+    assert.deepEqual(fs.readdirSync(cloudDir).sort(), ['backups', 'conflicts', 'pre-restore-2026-12-25T013000463Z.tar.gz']);
+    fs.rmSync(cloudDir, { recursive: true });
 
     const { spawnSync } = require('child_process');
     const cli = (dir) => spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'cloud-sync.js'), 'logout'], { env: { ...process.env, BRAIN_DIR: dir }, encoding: 'utf8' }).stdout;
@@ -142,7 +143,7 @@ describe('cloud-sync: config round-trip & error handling', () => {
     cloud.writeConfig(brainDir, loggedInConfig(offline));
     fs.mkdirSync(path.join(cloudDir, 'backups'), { recursive: true });
     fs.writeFileSync(path.join(cloudDir, 'backups', 'pre-sync-2026-12-25T013000463Z.tar.gz'), 'x');
-    assert.match(cli(brainDir), /Credentials cleared\.\n.*1 sync backup was deleted with them/);
+    assert.match(cli(brainDir), /Credentials cleared\.\n.*1 sync backup was kept in /);
   });
 });
 

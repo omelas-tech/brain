@@ -296,7 +296,8 @@ async function cmdLogout() {
   if (gone.conflicts > 0) parts.push(`${gone.conflicts} set-aside version${gone.conflicts === 1 ? '' : 's'} of memories edited on two devices`);
   if (parts.length > 0) {
     const one = gone.backups + gone.conflicts === 1;
-    console.log(`  ${parts.join(' and ')} ${one ? 'was' : 'were'} deleted with them. Your memories were not touched.`);
+    console.log(`  ${parts.join(' and ')} ${one ? 'was' : 'were'} kept in ${cloud.resolvePaths(BRAIN_DIR).cloudDir}.`);
+    console.log(`  ${one ? 'It is' : 'They are'} on this device only. Delete that folder if you do not want ${one ? 'it' : 'them'}. Your memories were not touched.`);
   }
   if (session === 'ended') console.log('  The session was ended on the server.');
   else if (session === 'not_ended') console.log('  The session could not be ended on the server. It will expire by itself.');

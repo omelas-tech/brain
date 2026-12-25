@@ -27,7 +27,7 @@ const { decrypt, encryptBuffer, decryptBuffer } = require('./crypto');
 const { withBrainLock } = require('./brain-lock');
 const { atomicWriteSync } = require('./index-manager');
 const merge = require('./cloud-merge');
-const { mergeCopy, noteEdits } = require('./cloud-sync');
+const { mergeCopy, noteEdits, dropKeptCopies } = require('./cloud-sync');
 const { holdReminders, keepReminders } = require('./reminders');
 
 const SYNC_DIR = '.sync';
@@ -669,6 +669,7 @@ function dropCopies(brainDir, ids) {
  */
 function dropErased(brainDir, ids) {
   dropCopies(brainDir, ids);
+  dropKeptCopies(brainDir, ids); // and those the Brain Cloud syncs kept here
   const history = historyHolds(brainDir, ids);
   if (history) requestPurge(brainDir);
   return { history };

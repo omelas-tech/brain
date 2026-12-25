@@ -311,24 +311,6 @@ function writeConfig(brainDir, config) {
   try { fs.chmodSync(configPath, 0o600); fs.chmodSync(cloudDir, 0o700); } catch (_) { /* not supported here */ }
 }
 
-function deleteConfig(brainDir) {
-  const { cloudDir, configPath } = resolvePaths(brainDir);
-  // The credentials first: without them a background process stops, and writes
-  // nothing more here. Until it has noticed it can still add a file while the
-  // folder is being emptied (ENOTEMPTY, which Node 23 reports as EACCES), so
-  // that is tried again.
-  retryBusy(() => fs.rmSync(configPath, { force: true }));
-  for (let attempt = 0; ; attempt++) {
-    try {
-      fs.rmSync(cloudDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
-      return;
-    } catch (err) {
-      if (attempt >= 20 || !['ENOTEMPTY', 'EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes(err.code)) throw err;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
-    }
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Token management
 // ---------------------------------------------------------------------------
@@ -800,13 +782,19 @@ async function endSession(brainDir, opts = {}) {
   }
 }
 
-/**
- * Clear the stored credentials. The whole .cloud/ folder goes, and with it the
- * sync backups and the versions set aside from both-sides edits.
- *
- * @returns {{backups: number, conflicts: number}} how many of each were deleted
- */
-function logout(brainDir) {
+/** What a logout leaves in .cloud/: copies of the user's own memories, which name no account. */
+const keptAtLogout = (name) => name === BACKUP_DIR || name === CONFLICT_DIR || /^pre-restore-.*\.tar\.gz$/.test(name);
+
+/** Remove a folder that holds no file, with its empty subfolders. */
+function dropIfEmpty(dir) {
+  let entries;
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+  for (const e of entries) if (e.isDirectory()) dropIfEmpty(path.join(dir, e.name));
+  try { fs.rmdirSync(dir); } catch { /* something is in it */ }
+}
+
+/** The sync backups and set-aside versions in .cloud/ now. */
+function countCopies(brainDir) {
   const { cloudDir } = resolvePaths(brainDir);
   const names = (dir) => { try { return fs.readdirSync(dir); } catch { return []; } };
   const filesIn = (dir) => {
@@ -816,12 +804,75 @@ function logout(brainDir) {
     } catch { /* none */ }
     return n;
   };
-  const gone = {
+  return {
     backups: names(path.join(cloudDir, BACKUP_DIR)).length + names(cloudDir).filter((n) => n.startsWith('pre-restore-')).length,
-    conflicts: filesIn(path.join(cloudDir, 'conflicts')),
+    conflicts: filesIn(path.join(cloudDir, CONFLICT_DIR)),
   };
-  deleteConfig(brainDir);
-  return gone;
+}
+
+/**
+ * Clear the stored credentials, and with them everything in .cloud/ that names
+ * the account, the store or the brain. The sync backups and the versions set
+ * aside from both-sides edits stay: they are copies of the user's own memories,
+ * and nothing reads them back into a brain or uploads them. Erasing a memory
+ * for good still removes them (dropKeptCopies). With none of them the folder
+ * goes, as it always did.
+ *
+ * @returns {{backups: number, conflicts: number}} how many of each were kept
+ */
+function logout(brainDir) {
+  const { cloudDir, configPath } = resolvePaths(brainDir);
+  // The credentials first: without them a background process stops, and writes
+  // nothing more here. Until it has noticed it can still add a file while the
+  // folder is being emptied, so that is tried again.
+  retryBusy(() => fs.rmSync(configPath, { force: true }));
+  for (let attempt = 0; ; attempt++) {
+    try {
+      let names = [];
+      try { names = fs.readdirSync(cloudDir); } catch { /* no folder */ }
+      for (const name of names) {
+        if (!keptAtLogout(name)) fs.rmSync(path.join(cloudDir, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
+      }
+      dropIfEmpty(cloudDir);
+      let left = [];
+      try { left = fs.readdirSync(cloudDir); } catch { /* gone */ }
+      if (left.every(keptAtLogout)) break;
+      if (attempt >= 20) break;
+    } catch (err) {
+      if (attempt >= 20 || !['ENOTEMPTY', 'EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes(err.code)) throw err;
+    }
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+  }
+  return countCopies(brainDir);
+}
+
+/**
+ * The Brain Cloud part of erasing memories on this computer: remove the copies
+ * the syncs kept here. Every backup goes, since each holds the whole brain, and
+ * the erased memories' files among the set-aside versions. Logged in or not;
+ * the store's own restore points are dealt with by the next upload.
+ *
+ * @param {string} brainDir
+ * @param {string[]} ids
+ */
+function dropKeptCopies(brainDir, ids) {
+  const { cloudDir } = resolvePaths(brainDir);
+  if (!fs.existsSync(cloudDir)) return;
+  const erased = new Set(ids);
+  fs.rmSync(path.join(cloudDir, BACKUP_DIR), { recursive: true, force: true });
+  for (const name of fs.readdirSync(cloudDir)) if (name.startsWith('pre-restore-')) fs.rmSync(path.join(cloudDir, name), { force: true });
+  const visit = (dir) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) { visit(file); continue; }
+      if (erased.has(merge.memoryIdOf(fs.readFileSync(file, 'utf8')))) fs.rmSync(file, { force: true });
+    }
+  };
+  visit(path.join(cloudDir, CONFLICT_DIR));
+  dropIfEmpty(path.join(cloudDir, CONFLICT_DIR));
+  dropIfEmpty(cloudDir); // a folder left by a logout, now with nothing in it
 }
 
 // ---------------------------------------------------------------------------
@@ -1041,6 +1092,7 @@ const BASE_FILE = 'base.json';
 const TOMBS_FILE = 'removed.json';
 const MAX_TOMBS = 20000;
 const BACKUP_DIR = 'backups';
+const CONFLICT_DIR = 'conflicts';
 const MAX_BACKUPS = 5;
 const BACKUP_DAYS = 7; // and the first of each of these days
 const MAX_DAILY_BACKUP_BYTES = 200 * 1024 * 1024;
@@ -2006,6 +2058,7 @@ module.exports = {
   loginWithToken,
   logout,
   endSession,
+  dropKeptCopies,
   PushConflictError,
   push,
   pull,

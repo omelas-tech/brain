@@ -181,3 +181,152 @@ describe('brain cloud logout', () => {
     assert.equal(seen.length, 0);
   });
 });
+
+describe('cloud logout: the sync backups and set-aside versions on this device', () => {
+  const { execFileSync } = require('child_process');
+  const { recordErasure } = require('../src/audit');
+  const { startReferenceStore } = require('../store/conformance/helpers');
+  const writeJSON = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(v, null, 2) + '\n'); };
+  const readJSON = (f) => JSON.parse(fs.readFileSync(f, 'utf-8'));
+  const names = (dir) => { try { return fs.readdirSync(dir).sort(); } catch { return null; } };
+
+  let ref;
+  before(async () => { ref = await startReferenceStore({ maxBrains: 0 }); });
+  after(async () => { await ref.close(); });
+
+  function newBrain() {
+    writeJSON(path.join(brainDir, 'index.json'), { version: 2, memory_count: 0, memories: {} });
+    writeJSON(path.join(brainDir, '_archived', 'index.json'), { version: 1, archived_count: 0, memories: {} });
+  }
+  function add(id) {
+    const rel = `professional/${id}.md`;
+    const at = new Date().toISOString();
+    fs.mkdirSync(path.dirname(path.join(brainDir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(brainDir, rel), `---\nid: ${id}\nlast_accessed: ${at}\n---\n\nThe text of ${id}.\n`);
+    const index = readJSON(path.join(brainDir, 'index.json'));
+    index.memories[id] = { title: id, path: rel, type: 'learning', created: at, last_accessed: at, access_count: 0, strength: 0.7, tags: [] };
+    index.memory_count = Object.keys(index.memories).length;
+    writeJSON(path.join(brainDir, 'index.json'), index);
+  }
+  /** What `/brain:forget --deep` does to the brain itself, before its `brain audit --erase` step. */
+  function remove(id) {
+    const index = readJSON(path.join(brainDir, 'index.json'));
+    fs.rmSync(path.join(brainDir, index.memories[id].path));
+    delete index.memories[id];
+    index.memory_count = Object.keys(index.memories).length;
+    writeJSON(path.join(brainDir, 'index.json'), index);
+  }
+  /** Everything a sync leaves in .cloud/, as files. */
+  function leaveCopies() {
+    const dir = path.join(brainDir, '.cloud');
+    cloud.backupBrain(brainDir, 'pre-sync');
+    fs.writeFileSync(path.join(dir, 'pre-restore-2026-12-25T013000463Z.tar.gz'), 'a copy');
+    for (const id of ['mem_keep', 'mem_secret']) {
+      const file = path.join(dir, 'conflicts', '20261225T000000Z', 'professional', `${id}.md`);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, `---\nid: ${id}\n---\n\nThe other version of ${id}.\n`);
+    }
+    for (const name of ['base.json', 'removed.json', 'purge.json', 'auto.json', 'auto-state.json', 'auto-pending.json']) {
+      fs.writeFileSync(path.join(dir, name), '{}');
+    }
+  }
+  const audit = (...args) => execFileSync(process.execPath, [path.join(__dirname, '..', 'bin', 'audit.js'), ...args], {
+    env: { ...process.env, BRAIN_DIR: brainDir }, encoding: 'utf8',
+  });
+
+  it('are kept; the credentials and everything that names the account or the brain go', () => {
+    newBrain(); add('mem_keep'); add('mem_secret');
+    cloud.writeConfig(brainDir, { api_url: apiUrl, token_type: 'static', access_token: 't', brain_id: 'b', user_email: 'me@example.com', purged: { b: {} } });
+    leaveCopies();
+    assert.deepEqual(cloud.logout(brainDir), { backups: 2, conflicts: 2 });
+    const dir = path.join(brainDir, '.cloud');
+    assert.deepEqual(names(dir), ['backups', 'conflicts', 'pre-restore-2026-12-25T013000463Z.tar.gz']);
+    assert.equal(names(path.join(dir, 'backups')).length, 1);
+    assert.deepEqual(names(path.join(dir, 'conflicts', '20261225T000000Z', 'professional')), ['mem_keep.md', 'mem_secret.md']);
+    assert.equal(cloud.readConfig(brainDir), null);
+    // Again, with nothing left to log out of: the copies stay.
+    assert.deepEqual(cloud.logout(brainDir), { backups: 2, conflicts: 2 });
+    assert.equal(names(dir).length, 3);
+  });
+
+  it('with none of them, the folder goes as before', () => {
+    newBrain();
+    cloud.writeConfig(brainDir, { api_url: apiUrl, token_type: 'static', access_token: 't', brain_id: 'b', user_email: 'me' });
+    fs.writeFileSync(path.join(brainDir, '.cloud', 'base.json'), '{}');
+    fs.mkdirSync(path.join(brainDir, '.cloud', 'conflicts', '20261225T000000Z'), { recursive: true }); // empty: nothing to keep
+    fs.mkdirSync(path.join(brainDir, '.cloud', 'backups'));
+    assert.deepEqual(cloud.logout(brainDir), { backups: 0, conflicts: 0 });
+    assert.equal(fs.existsSync(path.join(brainDir, '.cloud')), false);
+  });
+
+  it('the command says what was kept and where', async () => {
+    newBrain(); add('mem_keep'); add('mem_secret');
+    cloud.writeConfig(brainDir, { api_url: apiUrl, token_type: 'static', access_token: 't', brain_id: 'b', user_email: 'me' });
+    leaveCopies();
+    const out = await cli(brainDir, 'logout');
+    assert.equal(out.code, 0);
+    assert.equal(out.stdout.trim(), [
+      '✓ Logged out. Credentials cleared.',
+      `  2 sync backups and 2 set-aside versions of memories edited on two devices were kept in ${path.join(brainDir, '.cloud')}.`,
+      '  They are on this device only. Delete that folder if you do not want them. Your memories were not touched.',
+    ].join('\n'));
+    assert.match((await cli(brainDir, 'status')).stdout, /Not connected to Brain Cloud/);
+  });
+
+  it('erasing a memory for good while logged out clears the backups, and its set-aside version', () => {
+    newBrain(); add('mem_keep'); add('mem_secret');
+    cloud.writeConfig(brainDir, { api_url: apiUrl, token_type: 'static', access_token: 't', brain_id: 'b', user_email: 'me' });
+    leaveCopies();
+    cloud.logout(brainDir);
+    remove('mem_secret');
+    audit('--erase', 'mem_secret');
+    const dir = path.join(brainDir, '.cloud');
+    assert.deepEqual(names(dir), ['conflicts']);
+    assert.deepEqual(names(path.join(dir, 'conflicts', '20261225T000000Z', 'professional')), ['mem_keep.md']);
+  });
+
+  it('erasing a memory for good while logged in clears this device\'s backups at once, and leaves the login alone', () => {
+    newBrain(); add('mem_keep'); add('mem_secret');
+    const config = { api_url: apiUrl, token_type: 'static', access_token: 't', brain_id: 'b', user_email: 'me' };
+    cloud.writeConfig(brainDir, config);
+    leaveCopies();
+    remove('mem_secret');
+    audit('--erase', 'mem_secret');
+    const dir = path.join(brainDir, '.cloud');
+    assert.deepEqual(names(dir), ['auto-pending.json', 'auto-state.json', 'auto.json', 'base.json', 'config.json', 'conflicts', 'purge.json', 'removed.json']);
+    assert.deepEqual(names(path.join(dir, 'conflicts', '20261225T000000Z', 'professional')), ['mem_keep.md']);
+    assert.equal(cloud.readConfig(brainDir).access_token, 't');
+  });
+
+  it('a brain that never used Brain Cloud is not given a .cloud folder by an erasure', () => {
+    newBrain(); add('mem_secret');
+    remove('mem_secret');
+    audit('--erase', 'mem_secret');
+    assert.equal(fs.existsSync(path.join(brainDir, '.cloud')), false);
+  });
+
+  it('a later login to another account uploads none of them, and its first erasure clears them', async () => {
+    newBrain(); add('mem_keep'); add('mem_secret');
+    await cloud.loginWithToken(brainDir, ref.url, ref.token, { brain: 'first' });
+    await cloud.sync(brainDir);
+    leaveCopies();
+    const kept = names(path.join(brainDir, '.cloud', 'backups'));
+    cloud.logout(brainDir);
+
+    await cloud.loginWithToken(brainDir, ref.url, ref.token2, { brain: 'second' });
+    const synced = await cloud.sync(brainDir);
+    assert.equal(synced.status, 'uploaded');
+    const other = ref.store.users.find('conformance-b').id;
+    const listing = execFileSync('tar', ['tzf', '-'], { input: ref.store.storage.readArchive(other, cloud.readConfig(brainDir).brain_id), encoding: 'utf8' });
+    assert.doesNotMatch(listing, /\.cloud|backups|pre-sync|pre-restore|conflicts/);
+    assert.deepEqual(names(path.join(brainDir, '.cloud', 'backups')), kept, 'still here, untouched');
+    assert.equal((await cloud.listVersions(brainDir)).length, 0, 'the other account has no restore point made from them');
+
+    // Erased under the new login, through the sync path alone (no erase command ran).
+    remove('mem_secret');
+    recordErasure(brainDir, 'mem_secret');
+    await cloud.sync(brainDir);
+    assert.equal(names(path.join(brainDir, '.cloud', 'backups')), null);
+    assert.ok(!names(path.join(brainDir, '.cloud')).some((n) => n.startsWith('pre-restore-')));
+  });
+});
