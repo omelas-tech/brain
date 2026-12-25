@@ -423,6 +423,25 @@ describe('shared brains: on disk, over time, and when an account is removed', ()
     assert.deepEqual(team.overview(id.c).settings, { enabled: true, suggest_mode: 'ask' });
   });
 
+  it('the inbox reads the entries of a shared brain once, however many suggestions wait for it', () => {
+    const brain = threePeople('Inbox');
+    const other = team.createBrain(id.a, 'Inbox two');
+    const entry = shared(id.b, brain, 'Known', 'An entry the suggestions resemble.');
+    for (const n of [1, 2, 3]) team.suggest(id.a, { brain_id: brain, title: `Waiting ${n}`, text: `Suggestion number ${n}.`, similar_to: [entry] });
+    team.suggest(id.a, { brain_id: other, title: 'Elsewhere', text: 'For the other shared brain.' });
+    const load = team.loadEntries;
+    const read = [];
+    team.loadEntries = function (brainId) { read.push(brainId); return load.call(this, brainId); };
+    let items;
+    try { items = team.inbox(id.a); } finally { team.loadEntries = load; }
+    assert.deepEqual(read.sort(), [brain, other].sort());
+    assert.equal(items.length, 4);
+    assert.deepEqual(items.filter((i) => i.brain_id === brain).map((i) => i.similar.map((x) => x.id)), [[entry], [entry], [entry]]);
+    for (const i of items) team.dismiss(id.a, i.id);
+    team.closeBrain(id.a, brain);
+    team.closeBrain(id.a, other);
+  });
+
   it('an invitation ends after 7 days and a suggestion after 14', () => {
     const brain = team.createBrain(id.a, 'Dates');
     const token = team.invite(id.a, brain, { email: s.people.b.email, role: 'contributor' });

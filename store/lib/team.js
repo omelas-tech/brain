@@ -668,11 +668,13 @@ class Team {
   inbox(userId) {
     const p = this.person(userId);
     const items = [];
+    const read = new Map(); // each brain's entries are read once, not once per suggestion
     for (const s of p.suggestions) {
       const brain = this.brains.get(s.brain_id);
       const me = brain && brain.members.find((m) => m.user_id === userId);
       if (!me) continue;
-      const data = this.loadEntries(brain.id);
+      if (!read.has(brain.id)) read.set(brain.id, this.loadEntries(brain.id));
+      const data = read.get(brain.id);
       const similar = [];
       for (const id of s.similar_to) {
         const e = data.entries.find((x) => x.id === id && x.state === 'current');
