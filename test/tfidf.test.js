@@ -129,7 +129,7 @@ describe('termFrequencies', () => {
   });
 
   it('returns empty object for empty array', () => {
-    assert.deepEqual(termFrequencies([]), {});
+    assert.deepEqual(Object.keys(termFrequencies([])), []);
   });
 });
 
@@ -625,5 +625,55 @@ describe('tokenize: Unicode', () => {
     assert.equal(stale(idx, index), false);
     assert.equal(stale({ ...idx, version: 1 }, index), true);
     assert.equal(stale({ ...idx, version: undefined }, index), true);
+  });
+});
+
+describe('words that a plain object inherits', () => {
+  const tfidf = require('../src/tfidf');
+  const WORDS = ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf'];
+
+  function build() {
+    const idx = tfidf.createSearchIndex();
+    tfidf.addDocument(idx, 'mem_di', { title: 'Dependency injection style', content: 'Pass dependencies in explicitly.' });
+    tfidf.addDocument(idx, 'mem_ci', { title: 'Constructor injection rule', content: 'Use the constructor, never toString or __proto__ or hasOwnProperty or valueOf.' });
+    return idx;
+  }
+
+  it('are counted as numbers and found again', () => {
+    const idx = build();
+    for (const w of WORDS) {
+      const term = tfidf.tokenize(w)[0];
+      if (!term) continue;
+      assert.equal(idx.df[term], 1, `${w} is counted once`);
+      assert.ok(tfidf.bm25Search(idx, w).mem_ci > 0, `bm25 finds ${w}`);
+      assert.ok(tfidf.search(idx, w).mem_ci > 0, `tf-idf finds ${w}`);
+    }
+  });
+
+  it('do not empty the results of a query that also has other words', () => {
+    const idx = build();
+    const empty = tfidf.createSearchIndex();
+    tfidf.addDocument(empty, 'mem_di', { title: 'Dependency injection style', content: 'Pass dependencies in explicitly.' });
+    for (const w of WORDS) {
+      assert.ok(tfidf.bm25Search(empty, `${w} dependency injection`).mem_di > 0, `bm25 with ${w}`);
+      assert.ok(tfidf.search(empty, `${w} dependency injection`).mem_di > 0, `tf-idf with ${w}`);
+    }
+    assert.ok(tfidf.bm25Search(idx, 'dependency injection in class constructors').mem_di > 0);
+  });
+
+  it('survive a round trip through JSON, as a plain object too', () => {
+    const plain = JSON.parse(JSON.stringify(build()));
+    assert.ok(tfidf.bm25Search(plain, 'constructor').mem_ci > 0);
+    assert.ok(tfidf.bm25Search(plain, 'constructor dependency').mem_di > 0);
+    tfidf.removeDocument(plain, 'mem_ci');
+    assert.equal(Object.prototype.hasOwnProperty.call(plain.df, 'constructor'), false);
+  });
+
+  it('an index that holds text for such a word is rebuilt', () => {
+    const idx = JSON.parse(JSON.stringify(build()));
+    const index = { memories: { mem_di: {}, mem_ci: {} } };
+    assert.equal(tfidf.isSearchIndexStale(idx, index), false);
+    idx.df.constructor = 'function Object() { [native code] }1';
+    assert.equal(tfidf.isSearchIndexStale(idx, index), true);
   });
 });

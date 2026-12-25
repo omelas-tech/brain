@@ -121,11 +121,50 @@ function tokenize(text) {
  * @returns {Object} Map of term → count
  */
 function termFrequencies(tokens) {
-  const tf = {};
+  const tf = termMap();
   for (const token of tokens) {
     tf[token] = (tf[token] || 0) + 1;
   }
   return tf;
+}
+
+// A map keyed by words must not inherit from Object.prototype: on a plain
+// object the words "constructor", "toString" and "__proto__" read as built-in
+// functions, which turns their counts into text and every score into NaN.
+function termMap(from) {
+  const map = Object.create(null);
+  if (from && typeof from === 'object') {
+    for (const key of Object.keys(from)) map[key] = from[key];
+  }
+  return map;
+}
+
+/** Read one word's value from a map that may be a plain object. */
+function own(map, key) {
+  return map && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
+
+/** Give the word maps of a parsed search index no prototype. */
+function reviveSearchIndex(searchIndex) {
+  if (!searchIndex || typeof searchIndex !== 'object') return searchIndex;
+  if (searchIndex.df && typeof searchIndex.df === 'object') searchIndex.df = termMap(searchIndex.df);
+  const docs = searchIndex.documents;
+  if (docs && typeof docs === 'object') {
+    for (const id of Object.keys(docs)) {
+      if (docs[id] && docs[id].tf && typeof docs[id].tf === 'object') docs[id].tf = termMap(docs[id].tf);
+    }
+  }
+  return searchIndex;
+}
+
+// Words that a plain object inherits. An index written before word maps lost
+// their prototype holds text instead of a count for any of these it met.
+const INHERITED_WORDS = Object.getOwnPropertyNames(Object.prototype);
+
+function hasDamagedCounts(searchIndex) {
+  const df = searchIndex && searchIndex.df;
+  if (!df || typeof df !== 'object') return false;
+  return INHERITED_WORDS.some((w) => Object.prototype.hasOwnProperty.call(df, w) && !Number.isFinite(df[w]));
 }
 
 /**
@@ -140,12 +179,12 @@ function termFrequencies(tokens) {
  * @returns {Object} Sparse TF-IDF vector (term → weight)
  */
 function computeTfidfVector(tf, idf, docLength) {
-  const vector = {};
+  const vector = termMap();
   if (docLength === 0) return vector;
 
   for (const [term, count] of Object.entries(tf)) {
     const tfNorm = count / docLength;
-    const idfVal = idf[term] || 0;
+    const idfVal = own(idf, term) || 0;
     const weight = tfNorm * idfVal;
     if (weight > 0) {
       vector[term] = Math.round(weight * 10000) / 10000;
@@ -237,7 +276,7 @@ function buildMemoryText(memory) {
 function readSearchIndex(brainDir) {
   const indexPath = path.join(brainDir, SEARCH_INDEX_FILE);
   try {
-    return JSON.parse(fs.readFileSync(indexPath, 'utf-8'));
+    return reviveSearchIndex(JSON.parse(fs.readFileSync(indexPath, 'utf-8')));
   } catch (err) {
     if (err.code === 'ENOENT') return null;
     throw err;
@@ -268,7 +307,7 @@ function createSearchIndex() {
     version: TOKENIZER_VERSION,
     doc_count: 0,
     documents: {},    // memoryId → { tf: {term→count}, length: N }
-    df: {},           // term → number of documents containing it
+    df: termMap(),    // term → number of documents containing it
   };
 }
 
@@ -280,9 +319,9 @@ function createSearchIndex() {
  */
 function computeIdf(searchIndex) {
   const N = searchIndex.doc_count;
-  if (N === 0) return {};
+  if (N === 0) return termMap();
 
-  const idf = {};
+  const idf = termMap();
   for (const [term, df] of Object.entries(searchIndex.df)) {
     // Smoothed IDF: ensures terms present in all docs still get a small positive weight
     idf[term] = Math.log(1 + N / df);
@@ -316,7 +355,7 @@ function addDocument(searchIndex, memoryId, memory) {
 
   // Update document frequencies
   for (const term of Object.keys(tf)) {
-    searchIndex.df[term] = (searchIndex.df[term] || 0) + 1;
+    searchIndex.df[term] = (own(searchIndex.df, term) || 0) + 1;
   }
 
   return searchIndex;
@@ -335,7 +374,7 @@ function removeDocument(searchIndex, memoryId) {
 
   // Decrement document frequencies
   for (const term of Object.keys(doc.tf)) {
-    if (searchIndex.df[term]) {
+    if (own(searchIndex.df, term)) {
       searchIndex.df[term]--;
       if (searchIndex.df[term] <= 0) {
         delete searchIndex.df[term];
@@ -421,9 +460,9 @@ function bm25Search(searchIndex, query, opts = {}) {
   // BM25 IDF per (deduped) query term, floored at 0 so a term present in nearly
   // every document can't contribute a negative score.
   const qTerms = [...new Set(queryTokens)];
-  const idf = {};
+  const idf = termMap();
   for (const t of qTerms) {
-    const df = searchIndex.df[t] || 0;
+    const df = own(searchIndex.df, t) || 0;
     idf[t] = Math.max(0, Math.log(1 + (N - df + 0.5) / (df + 0.5)));
   }
 
@@ -441,7 +480,7 @@ function bm25Search(searchIndex, query, opts = {}) {
     let score = 0;
     let matchedIdf = 0;
     for (const t of qTerms) {
-      const f = doc.tf[t] || 0;
+      const f = own(doc.tf, t) || 0;
       if (f === 0) continue;
       const denom = f + k1 * (1 - b + b * (avgdl > 0 ? dl / avgdl : 0));
       score += idf[t] * (f * (k1 + 1)) / denom;
@@ -506,6 +545,7 @@ function rebuildIndex(brainDir, index) {
 function isSearchIndexStale(searchIndex, index) {
   if (!searchIndex || !searchIndex.documents) return true;
   if ((searchIndex.version || 1) !== TOKENIZER_VERSION) return true;
+  if (hasDamagedCounts(searchIndex)) return true;
   const memIds = Object.keys((index && index.memories) || {});
   const docCount = searchIndex.doc_count != null
     ? searchIndex.doc_count
@@ -520,6 +560,7 @@ module.exports = {
   tokenize,
   stem,
   TOKENIZER_VERSION,
+  reviveSearchIndex,
   termFrequencies,
   computeTfidfVector,
   cosineSimilarity,

@@ -600,7 +600,9 @@ function reviewQueueField(queue) {
 function readSearchIndex(projectRoot) {
   const filePath = path.join(getBrainDir(projectRoot), SEARCH_INDEX_FILE);
   try {
-    return JSON.parse(retryBusy(() => fs.readFileSync(filePath, 'utf-8')));
+    // Required here, not at the top: tfidf.js is loaded after this module.
+    const { reviveSearchIndex } = require('./tfidf');
+    return reviveSearchIndex(JSON.parse(retryBusy(() => fs.readFileSync(filePath, 'utf-8'))));
   } catch (err) {
     if (err.code === 'ENOENT') return null;
     throw err;
