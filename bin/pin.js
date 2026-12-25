@@ -29,7 +29,13 @@ function main(argv) {
     console.error(JSON.stringify({ error: 'Usage: brain pin <id> [--scope global|project:<name>] [--priority N]' }));
     process.exit(1);
   }
-  const result = pinMemory(undefined, args.id, { scope: args.scope, priority: args.priority });
+  let result;
+  try {
+    result = pinMemory(undefined, args.id, { scope: args.scope, priority: args.priority });
+  } catch (err) {
+    // A damaged index.json, or another process holding the brain: an error, not a stack trace.
+    result = { error: err instanceof SyntaxError ? `Corrupt index.json in ~/.brain/ — ${err.message}. Fix the JSON manually or restore from sync/backup.` : err.message };
+  }
   if (result.error) {
     console.error(JSON.stringify(result));
     process.exit(1);

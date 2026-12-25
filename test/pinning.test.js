@@ -267,4 +267,16 @@ describe('pinMemory / unpinMemory edge cases', () => {
     assert.ok(pinMemory(tmpDir, 'ghost').error);
     assert.ok(unpinMemory(tmpDir, 'ghost').error);
   });
+
+  it('the pin and unpin commands answer a damaged index.json with an error, not a stack trace', () => {
+    const { spawnSync } = require('child_process');
+    fs.writeFileSync(path.join(tmpDir, '.brain', 'index.json'), '{"version": "2.0", "memor');
+    const env = { ...process.env, HOME: tmpDir, USERPROFILE: tmpDir };
+    delete env.BRAIN_DIR;
+    for (const cmd of ['pin.js', 'unpin.js']) {
+      const r = spawnSync('node', [path.join(__dirname, '..', 'bin', cmd), 'mem_x'], { env, encoding: 'utf-8' });
+      assert.equal(r.status, 1, cmd);
+      assert.match(JSON.parse(r.stderr).error, /Corrupt index\.json/, cmd);
+    }
+  });
 });
