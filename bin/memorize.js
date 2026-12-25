@@ -797,6 +797,12 @@ function storeLocked(brainDir, input) {
     if (pinDropped) mem.pinned = false;
     mem.pin_priority = Number.isFinite(Number(mem.pin_priority)) ? Number(mem.pin_priority) : 0;
 
+    // A path given without an extension ("professional/projects/acme") is how
+    // agents and older integrations have always written one: it is read as
+    // that name with .md, so the save goes through and can be read back.
+    if (typeof mem.path === 'string' && !/\.[^/.]*$/.test(mem.path) && !mem.path.endsWith('/') && isMemoryPath(`${mem.path}.md`)) {
+      mem.path = `${mem.path}.md`;
+    }
     // A traversal attempt is refused, here and not at the write.
     validateBrainPath(path.join(brainDir, mem.path), brainDir);
     // The same rule the reading side applies (src/memory-file.js): anything

@@ -727,10 +727,20 @@ describe('memorize: the path of a memory', () => {
 
   const brain = () => path.join(tmpDir, '.brain');
 
+  it('reads a path without an extension as that name with .md, so the memory can be read back', () => {
+    initBrain();
+    const r = run({ memories: [baseMem({ path: 'professional/projects/acme' })] });
+    assert.equal(r.status, 0, r.stderr);
+    const entry = Object.values(readIndex(tmpDir).memories)[0];
+    assert.equal(entry.path, 'professional/projects/acme.md');
+    assert.ok(fs.existsSync(path.join(brain(), 'professional/projects/acme.md')));
+    assert.ok(!fs.existsSync(path.join(brain(), 'professional/projects/acme')));
+  });
+
   it('refuses a path the reading side would not read, and names it', () => {
     initBrain();
     for (const bad of [
-      'professional/notes/nomd', 'professional/notes/x.txt', 'professional/notes/',
+      'professional/notes/x.txt', 'professional/notes/',
       'professional/.drafts/x.md', '_archived/professional/notes/a.md', '/tmp/x.md',
     ]) {
       const r = run({ memories: [baseMem({ path: bad })] });
