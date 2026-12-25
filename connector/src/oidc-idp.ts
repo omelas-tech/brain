@@ -107,7 +107,7 @@ export async function startOidcLogin(ctx: { callbackUrl: string; state: string }
 /** Exchange the code, verify the ID token (signature, claims, nonce). */
 export async function finishOidcLogin(ctx: {
   callbackUrl: string; code: string; carry: Record<string, string>;
-}): Promise<{ subject: string; storeToken: string; renewal?: string }> {
+}): Promise<{ subject: string; storeToken: string; renewal?: string; account?: string }> {
   const tokens = await tokenRequest({
     grant_type: "authorization_code", code: ctx.code, redirect_uri: ctx.callbackUrl, code_verifier: ctx.carry.codeVerifier,
   });
@@ -118,11 +118,15 @@ export async function finishOidcLogin(ctx: {
   } catch (e) {
     throw new OidcLoginError((e as Error).message, true);
   }
+  const named = (claims as Record<string, unknown>).email ?? (claims as Record<string, unknown>).preferred_username;
+  const account = typeof named === "string" ? named.trim() : "";
   return {
     // Prefixed and issuer-qualified: cannot collide with another provider's subjects.
     subject: `oidc:${claims.iss}|${claims.sub}`,
     storeToken: tokens.id_token,
     renewal: typeof tokens.refresh_token === "string" && tokens.refresh_token ? tokens.refresh_token : undefined,
+    // For the consent page: which account was signed in. From the verified ID token.
+    ...(account ? { account: account.slice(0, 200) } : {}),
   };
 }
 

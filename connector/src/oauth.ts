@@ -108,19 +108,45 @@ function callbackUrl(redirectUri: string, issuer: string, params: Record<string,
   return u.toString();
 }
 
-function renderConsent(login: PendingLogin, consentId: string): string {
+// The consent page's look: the sign-in page's dark ground and accent, with nothing
+// loaded from anywhere (the page is served under `default-src 'none'`, so its one
+// style block is allowed by hash).
+const CONSENT_STYLE = `
+:root{--bg:#07090A;--surface:#0F1417;--line:rgba(231,245,240,.15);--fg:#E9EFEC;--fg-2:#97A09C;--accent:#46C6FF}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:28px 20px;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{width:100%;max-width:440px;background:var(--surface);border:1px solid var(--line);border-radius:22px;padding:34px 32px 28px;overflow-wrap:anywhere}
+.eyebrow{font:500 11px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin:0 0 10px}
+h1{font-size:22px;font-weight:600;letter-spacing:-.02em;margin:0 0 14px}
+p{margin:0 0 14px;color:var(--fg-2)}
+strong{color:var(--fg);font-weight:500}
+dl{margin:0 0 16px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;display:grid;gap:10px}
+dt{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--fg-2)}
+dd{margin:2px 0 0;font:13px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--fg)}
+form{display:flex;gap:10px;margin-top:22px}
+button{flex:1;padding:12px;border-radius:12px;font:600 15px system-ui,sans-serif;cursor:pointer;border:1px solid var(--line);background:transparent;color:var(--fg)}
+button[value=allow]{background:var(--accent);border-color:var(--accent);color:#07090A}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+`;
+const CONSENT_CSP =
+  `default-src 'none'; style-src 'sha256-${crypto.createHash("sha256").update(CONSENT_STYLE).digest("base64")}'; frame-ancestors 'none'; base-uri 'none'`;
+
+function renderConsent(login: PendingLogin, consentId: string, account?: string): string {
   const escape = (text: string) => text.replace(/[&<>"']/g, c =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
   const permissions = login.scope.split(" ").map(scope =>
     scope === "brain.read" ? "Read your memories" : "Write to your memories");
-  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Connect to Brain Memory</title><main><h1>Allow access to your brain?</h1>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect to Brain Memory</title><style>${CONSENT_STYLE}</style></head><body><main>
+<p class="eyebrow">Authorize connection</p><h1>Allow access to your brain?</h1>
+${account ? `<p>Signed in as <strong>${escape(account)}</strong></p>` : ""}
 <p>Application: <strong>${escape(login.clientName || login.clientId)}</strong></p>
-<p>Client ID: ${escape(login.clientId)}<br>Return destination: ${escape(login.redirectUri)}</p>
-<p>Requested permissions: ${permissions.join(", ")} (${escape(login.scope)}).</p>
+<dl><div><dt>Client ID</dt><dd>${escape(login.clientId)}</dd></div>
+<div><dt>Return destination</dt><dd>${escape(login.redirectUri)}</dd></div>
+<div><dt>Requested permissions</dt><dd>${permissions.join(", ")} (${escape(login.scope)})</dd></div></dl>
 <p>This application can renew access after you leave.</p>
 <form action="/oidc/consent" method="post"><input type="hidden" name="consent" value="${consentId}">
-<button name="decision" value="deny">Cancel</button> <button name="decision" value="allow">Allow access</button></form></main></html>`;
+<button name="decision" value="deny">Cancel</button> <button name="decision" value="allow">Allow access</button></form></main></body></html>`;
 }
 
 function mintAuthCode(p: { clientId: string; redirectUri: string; codeChallenge: string; resource: string; scope: string; userId: string; brainId?: string; idToken?: string; fbRefreshToken?: string; identityNote?: string }): string {
@@ -351,9 +377,9 @@ export function registerOAuthRoutes(app: Express): void {
         "Cache-Control": "no-store",
         "X-Frame-Options": "DENY",
         "Referrer-Policy": "same-origin",
-        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+        "Content-Security-Policy": CONSENT_CSP,
       });
-      res.type("html").send(renderConsent(login, consentId));
+      res.type("html").send(renderConsent(login, consentId, verified.account));
     } catch (e: any) {
       back("access_denied", `login failed: ${e.message}`);
     }

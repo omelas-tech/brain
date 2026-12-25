@@ -44,6 +44,8 @@ export interface VerifiedLogin {
   storeToken: string;
   /** Long-lived secret kept (encrypted) with the refresh grant, used by renew(). */
   renewal?: string;
+  /** The account's address or name as the provider gives it. Shown on the consent page only, never stored. */
+  account?: string;
 }
 
 /**

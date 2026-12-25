@@ -117,6 +117,15 @@ async function main() {
     assert.equal(done.headers.get("x-frame-options"), "DENY");
     const page = await done.text();
     assert.ok(page.includes(reg.client_id) && page.includes("brain.read brain.write") && page.includes(new URL(redirectUri).origin));
+    // The page names the account that was signed in, and has the product's look
+    // without loading anything: its one style block is the only one the policy allows.
+    assert.ok(page.includes("Signed in as <strong>alice@example.org</strong>"), "the signed-in account is named");
+    const style = /<style>([\s\S]*?)<\/style>/.exec(page)![1];
+    assert.match(style, /--bg:#07090A/);
+    const csp = done.headers.get("content-security-policy")!;
+    assert.ok(csp.startsWith("default-src 'none'; ") && csp.includes("frame-ancestors 'none'"), csp);
+    assert.ok(csp.includes(`style-src 'sha256-${crypto.createHash("sha256").update(style).digest("base64")}'`), "exactly this style block is allowed");
+    assert.doesNotMatch(page, /<script|<link|<img|url\(|@import/, "nothing is loaded and nothing runs");
     const consent = /name="consent" value="([^"]+)"/.exec(page)![1];
     const decide = (id: string, decision: string, origin = base) => fetch(base + "/oidc/consent", {
       method: "POST", redirect: "manual", headers: { origin }, body: new URLSearchParams({ consent: id, decision }),
