@@ -546,6 +546,9 @@ function uniquePath(brainDir, index, relPath, id) {
 }
 
 const MAX_TITLE_CHARS = 200;
+// The reading limit of src/memory-file.js, less what the header gains later:
+// the signature and up to 50 rows of recall history.
+const MAX_FILE_BYTES = 1024 * 1024 - 6 * 1024;
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -803,6 +806,18 @@ function storeLocked(brainDir, input) {
       refuse({
         error: `Invalid path ${JSON.stringify(mem.path)}: a memory path is relative to the brain, ends in .md and has no ` +
                `folder or file name starting with a dot (for example "professional/notes/title.md") — memory: ${JSON.stringify(rawMem.title)}`,
+      });
+    }
+
+    // No reader opens a memory file above 1 MiB (src/memory-file.js), so text
+    // that large would be stored and never found again. Measured as the file
+    // will be written, the id aside, with room left for what recalls add.
+    const fileBytes = Buffer.byteLength(
+      buildMemoryFileContent(mem, 'mem_00000000_000000', now, origin, policy.policy.decay_multiplier, quarantine).fileContent, 'utf-8');
+    if (fileBytes > MAX_FILE_BYTES) {
+      refuse({
+        error: `Content too large: with its header this memory takes ${fileBytes.toLocaleString('en-US')} bytes, and a memory ` +
+               `holds at most ${MAX_FILE_BYTES.toLocaleString('en-US')}. Store it in parts — memory: ${JSON.stringify(rawMem.title)}`,
       });
     }
 

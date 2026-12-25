@@ -130,6 +130,27 @@ describe('memorize: happy path', () => {
     assert.equal(again.json.stored[0].duplicate, true);
   });
 
+  it('refuses content too large to be read back, and says the limit', () => {
+    initBrain();
+    const r = run({ memories: [baseMem({ content: 'word '.repeat(210000) })] });
+    assert.equal(r.status, 1);
+    assert.match(r.json.error, /holds at most 1,042,432/);
+    assert.equal(readIndex(tmpDir).memory_count, 0);
+    // Just under the limit it is stored, and stays readable after 60 recalls.
+    const ok = run({ memories: [baseMem({ content: 'word '.repeat(208000) })] });
+    assert.equal(ok.status, 0, ok.stderr);
+    const { reinforceMemories } = require('../src/reinforce');
+    const brainDir = getBrainDir(tmpDir);
+    const saved = process.env.BRAIN_DIR;
+    process.env.BRAIN_DIR = brainDir;
+    try {
+      for (let i = 0; i < 60; i++) reinforceMemories([ok.json.stored[0].id], { brainDir });
+    } finally {
+      if (saved === undefined) delete process.env.BRAIN_DIR; else process.env.BRAIN_DIR = saved;
+    }
+    assert.ok(fs.statSync(path.join(brainDir, ok.json.stored[0].path)).size <= 1024 * 1024);
+  });
+
   it('computes strength/decay from type + cognitive adjustments', () => {
     initBrain();
     const r = run({ memories: [baseMem({ type: 'decision', cognitive_type: 'episodic' })] });
