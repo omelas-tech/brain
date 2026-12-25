@@ -914,14 +914,16 @@
       preview = await api('POST', '/invites/preview', { token: invite });
     } catch (err) {
       if (!token || stale) throw err;
-      leave();
+      // Kept for the account it was sent to: "Use another account" comes back here.
       const other = button('btn-primary', 'Use another account');
       other.addEventListener('click', signOut);
+      const away = h('a', { class: 'btn btn-ghost', href: '/team' }, 'Go to the Team page');
+      away.addEventListener('click', leave);
       return authFrame(
         h('h1', {}, 'This invitation does not work'),
         h('p', { class: 'intro' }, 'It may have expired or been used, or it was sent to another address.',
           me && me.email ? [' You are signed in as ', h('strong', {}, me.email), '.'] : null),
-        h('div', { class: 'btn-row' }, other, h('a', { class: 'btn btn-ghost', href: '/team' }, 'Go to the Team page')));
+        h('div', { class: 'btn-row' }, other, away));
     }
     const join = button('btn-primary', 'Join');
     join.addEventListener('click', act(join, async () => {
