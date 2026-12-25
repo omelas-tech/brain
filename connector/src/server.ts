@@ -1635,6 +1635,15 @@ export function createApp() {
     if (err?.type === "entity.parse.failed" || err?.type === "entity.too.large") {
       console.warn(`[connector] rejected ${req.method} ${req.path}: ${err.type}`);
       const status = err.status ?? 400;
+      // Too large is not "cannot be read": say so, with the limit, so the
+      // caller has a reason to shorten what it sends.
+      if (err.type === "entity.too.large") {
+        const kb = Math.floor((Number(err.limit) || 102_400) / 1024);
+        const message = `Request too large: a request can be at most ${kb} KB. Shorten the text and send it again.`;
+        if (req.path === "/mcp") res.status(status).json({ jsonrpc: "2.0", error: { code: -32600, message }, id: null });
+        else res.status(status).json({ error: "invalid_request", error_description: message });
+        return;
+      }
       if (req.path === "/mcp") {
         res.status(status).json({ jsonrpc: "2.0", error: { code: -32700, message: "Parse error" }, id: null });
       } else {

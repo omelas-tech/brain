@@ -111,6 +111,22 @@ async function main() {
     assert.equal((await call("brain_recall", { query: "Zephyr", as_of: "2026-12-31" })).isError, false, "a date it can read works as before");
     log("a date recall cannot read: answered with as_of / as_known_of / from / to, not with flags");
 
+    // A request over the size limit is told so, with the limit; one that is not JSON is still a parse error.
+    const post = (body: string) => fetch(`http://localhost:${port}/mcp`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body,
+    });
+    const big = await post(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "brain_memorize", arguments: { content: "x".repeat(110_000) } } }));
+    assert.equal(big.status, 413);
+    const bigBody: any = await big.json();
+    assert.match(bigBody.error.message, /^Request too large: a request can be at most 100 KB\./, JSON.stringify(bigBody));
+    assert.doesNotMatch(bigBody.error.message, /Parse error/);
+    const broken = await post("{not json");
+    assert.equal(broken.status, 400);
+    assert.equal(((await broken.json()) as any).error.message, "Parse error");
+    log("a request over 100 KB: 'Request too large', with the limit");
+
     //BLOCKS
 
     await client.close();
