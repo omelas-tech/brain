@@ -445,6 +445,14 @@ export async function flushPending(brainDir: string): Promise<FlushResult> {
       if (lost < done) markUnsynced(brainDir); // the fresh copy holds writes the store does not
       sync = lost < done ? await push() : { pushed: true };
     }
+    if (!sync.pushed && !sync.conflict && !sync.error) {
+      // Nowhere to upload to (the local or no store): the working copy is the
+      // brain, so nothing waits. Kept, these were retried and reported as held for ever.
+      p.ops.splice(0, covered);
+      p.failures = 0;
+      if (p.ops.length === 0) pendingSync.delete(brainDir);
+      return { ...sync, last, ...(lastFailed !== undefined ? { lastFailed } : {}) };
+    }
     if (sync.pushed) {
       p.ops.splice(0, covered); // keep any write that arrived during the upload
       p.failures = 0;

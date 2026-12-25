@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
-import { createApp } from "../src/server.js";
+import { createApp, pendingWriteCount, uploadsHeld } from "../src/server.js";
 import { issueToken } from "../src/auth.js";
 import { resolveBrainDir } from "../src/oauth.js";
 
@@ -201,6 +201,11 @@ async function main() {
     assert.doesNotMatch((await call("brain_recall", { query: "Narwhal" })).text, /Note:/, "a call with only its own arguments gets no note");
     assert.ok(lines.some((l) => /adjusted brain_recall \S+ app=\S+ what=arguments\.unknown:2$/.test(l)), "the journal has the count, never a name");
     log("arguments a tool does not have: still ignored, and the reply names them");
+
+    // With no store to upload to, nothing is kept waiting for an upload.
+    assert.equal(pendingWriteCount(brainDir), 0, "no write waits");
+    assert.deepEqual(uploadsHeld(), { copies: 0, writes: 0, wait_ms: 0 }, "and none is reported as held");
+    log("local store: writes are not queued for an upload that cannot happen");
 
     //BLOCKS
 
