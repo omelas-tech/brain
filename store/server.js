@@ -17,6 +17,7 @@ const { Storage, PreconditionFailed, NotFound, QuotaExceeded, UUID_RE } = requir
 const { inspectArchive, ArchiveError } = require('./lib/tar');
 const { createVerifier, looksLikeJwt, OidcError } = require('./lib/oidc');
 const { Team } = require('./lib/team');
+const { nameKey } = require('./lib/team-rules');
 const { createTeamHttp } = require('./lib/team-http');
 
 // That of the brain-memory package. In its own file, because the container image holds only store/.
@@ -375,6 +376,12 @@ function createStore(opts) {
         if (maxBrains && storage.listBrains(user.id).length >= maxBrains) {
           throw new HttpError(403, 'brain limit reached');
         }
+        // Only a new brain is checked: two that already share a name both keep
+        // working. Nothing is awaited between this and the create.
+        const same = storage.listBrains(user.id).find((b) => nameKey(b.name) === nameKey(name));
+        if (same) {
+          throw new HttpError(409, `you already have a brain named "${same.name}". Choose another name`, { code: 'brain_name_taken' });
+        }
         return send(res, 201, publicBrain(storage.createBrain(user.id, name)));
       }
       throw new HttpError(405, 'method not allowed');
@@ -467,7 +474,7 @@ function createStore(opts) {
         if (err.extra && err.extra.retryAfter) headers['Retry-After'] = String(err.extra.retryAfter);
         if (err.status === 401) headers['WWW-Authenticate'] = 'Bearer';
         if (err.status === 413) headers.Connection = 'close';
-        send(res, err.status, { error: err.message }, headers);
+        send(res, err.status, { error: err.message, ...(err.extra && err.extra.code ? { code: err.extra.code } : {}) }, headers);
       } else if (err instanceof PreconditionFailed) {
         send(res, 412, {
           error: 'precondition failed: the stored archive has changed. Pull, then push again.',

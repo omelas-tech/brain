@@ -425,6 +425,59 @@ describe('limits', () => {
     }
   });
 
+  it('refuses a second brain of the same name, whatever its case or the spaces around it', async () => {
+    const ref = await startReferenceStore();
+    try {
+      const api = client(ref.url, ref.token);
+      const work = await api.json('POST', '/api/brains', { name: 'Work' });
+      assert.equal(work.status, 201);
+      for (const name of ['Work', 'work', '  WORK ']) {
+        const res = await api.json('POST', '/api/brains', { name });
+        assert.equal(res.status, 409, name);
+        assert.equal(res.data.code, 'brain_name_taken');
+        assert.match(res.data.error, /already have a brain named "Work"/);
+      }
+      // The default name is a name like any other.
+      assert.equal((await api.json('POST', '/api/brains')).status, 201);
+      assert.equal((await api.json('POST', '/api/brains')).data.code, 'brain_name_taken');
+      assert.equal((await api.json('POST', '/api/brains', { name: 'Default' })).status, 409);
+      // Asked for many times at once, one is created.
+      const many = await Promise.all(Array.from({ length: 8 }, () => api.json('POST', '/api/brains', { name: 'Once' })));
+      assert.deepEqual(many.map((r) => r.status).sort(), [201, 409, 409, 409, 409, 409, 409, 409]);
+      assert.equal((await api.json('GET', '/api/brains')).data.filter((b) => b.name === 'Once').length, 1);
+      // Once the brain is deleted its name is free again.
+      assert.equal((await api.json('DELETE', `/api/brains/${work.data.id}`)).status, 204);
+      assert.equal((await api.json('POST', '/api/brains', { name: 'work' })).status, 201);
+      // Another refusal still carries no code.
+      assert.ok(!('code' in (await api.json('GET', '/nope')).data));
+    } finally {
+      await ref.close();
+    }
+  });
+
+  it('brains that already share a name keep working, and each account has its own names', async () => {
+    const ref = await startReferenceStore();
+    try {
+      const api = client(ref.url, ref.token);
+      const user = ref.store.users.list()[0].id;
+      // Two brains of one name, as a store made them before this rule.
+      const one = ref.store.storage.createBrain(user, 'Twin');
+      const two = ref.store.storage.createBrain(user, 'twin');
+      const list = (await api.json('GET', '/api/brains')).data;
+      assert.deepEqual(list.map((b) => b.name).sort(), ['Twin', 'twin']);
+      for (const b of [one, two]) {
+        assert.equal((await api.json('GET', `/api/brains/${b.id}`)).status, 200);
+        assert.equal((await api.upload(b.id, makeArchive({ 'a.md': b.id }))).status, 200);
+      }
+      assert.equal((await api.json('POST', '/api/brains', { name: 'TWIN' })).status, 409);
+      // Somebody else's brain of that name is not in the way.
+      ref.store.storage.createBrain('usr_other', 'Mine alone');
+      assert.equal((await api.json('POST', '/api/brains', { name: 'Mine alone' })).status, 201);
+    } finally {
+      await ref.close();
+    }
+  });
+
   it('slows down token guessing with 429 and Retry-After', async () => {
     const ref = await startReferenceStore({ failedAuthPerMinute: 3 });
     try {

@@ -341,12 +341,34 @@ that was not advised `share` out of any way to share several at once.
 
 | Route | Who | Result |
 |---|---|---|
-| `POST /api/team/brains` `{ "name": "…" }` | anyone the store allows | `201` `{ "id": "…" }`. `400` `invalid_name` (1 to 60 characters), `403` `create_not_allowed`, `409` `brains_full` |
+| `POST /api/team/brains` `{ "name": "…" }` | anyone the store allows | `201` `{ "id": "…" }`. `400` `invalid_name` (1 to 60 characters), `403` `create_not_allowed`, `409` `brains_full`, `409` `brain_name_taken` |
 | `GET /api/team/brains/{id}` | member | The brain of §4.1 with `people`, `current_entries`, and for the owner `invites` and each member's `email` |
 | `DELETE /api/team/brains/{id}` | owner | Closes the brain: read-only for 30 days, then deleted |
 | `GET /api/team/brains/{id}/entries` | member | Every entry, with `state`, `replaces`, `changed_at`, `can_change`, and with §5.5 `can_erase` |
 | `POST /api/team/brains/{id}/entries/{entry}/retire` | its author, or the owner | The entry stops being current. `403` `not_yours` |
 | `DELETE /api/team/brains/{id}/entries/{entry}` | owner; for an `auto_shared` entry also its author | Erases the entry for good. `403` `owner_only` |
+
+**Names.** A new shared brain MUST NOT take a name its creator already uses
+for another shared brain they own: `409` `brain_name_taken`, and nothing is
+created. Two names are the same when they are equal as the store would keep
+them (§3), without the white space around them and without regard to letter
+case (`Payments`, ` payments ` and `PAYMENTS` are one name).
+
+- Only the caller's own shared brains count, those where they are the owner,
+  closed ones included until they are deleted. A brain they are a member of,
+  and anybody else's brain, may have the same name. Personal brains are not
+  compared with shared ones: CONTRACT.md §4.4 has the same rule for them.
+- A store that lets the owner rename a shared brain MUST apply the rule to the
+  new name, and MUST NOT refuse a rename to the name the brain already has, in
+  any letter case.
+- The rule is about new names only. Brains that already share a name keep
+  working in every way, and a store MUST NOT rename or refuse them. Accepting
+  or taking ownership (§5.4) is never refused for a name, so an owner can still
+  come to own two brains of one name.
+- Of several requests at the same moment for the same name, one creates the
+  brain and the others are refused.
+- A client needs no special reaction: it shows `error`, like any refusal it
+  does not know.
 
 ### 5.4 Members
 
@@ -553,7 +575,7 @@ The others can be shown as they are: `not_found`, `person_only`, `owner_only`,
 `not_yours`, `reader`, `read_only`, `auto_share_off`, `create_not_allowed`, `not_offered`,
 `invite_invalid`, `already_member`, `already_owner`, `already_shared`,
 `owner_role`, `owner_cannot_leave`, `members_full`, `entries_full`,
-`brains_full`, `daily_limit`, `credential`, `empty`, `too_long`,
+`brains_full`, `brain_name_taken`, `daily_limit`, `credential`, `empty`, `too_long`,
 `invalid_text`, `invalid_name`, `invalid_email`, `invalid_role`,
 `invalid_kind`, `invalid_mode`, `choose_mode`, `invalid_request`,
 `source_key`, `source_blocked`, `sources_full`, `waiting_full`, `name_taken`,

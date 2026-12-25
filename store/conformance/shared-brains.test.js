@@ -243,6 +243,14 @@ describe('shared brains', () => {
       brains.push({ id: brain, owner: 'a' });
     });
 
+    when('cannot take a name its owner already uses for another shared brain; somebody else can', async () => {
+      for (const name of [`Payments ${run}`, `  PAYMENTS ${run.toUpperCase()} `]) {
+        refused(await people.a.page.json('POST', '/api/team/brains', { name }), 409, 'brain_name_taken');
+      }
+      const theirs = fine(await people.c.page.json('POST', '/api/team/brains', { name: `Payments ${run}` }), 201).id;
+      fine(await people.c.page.json('DELETE', `/api/team/brains/${theirs}`));
+    });
+
     when('appears in its owner\'s status with role, state and member count', async () => {
       const mine = fine(await people.a.agent.json('GET', '/api/team/agent/status')).brains.find((b) => b.id === brain);
       assert.deepEqual({ name: mine.name, role: mine.role, state: mine.state, members: mine.members },

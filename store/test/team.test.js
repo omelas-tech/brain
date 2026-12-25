@@ -327,6 +327,54 @@ describe('shared brains: on disk, over time, and when an account is removed', ()
     team.closeBrain(id.a, brain);
   });
 
+  it('one person cannot own two shared brains of the same name; brains that already do keep working', () => {
+    const first = team.createBrain(id.a, 'Road Map');
+    for (const name of ['Road Map', 'road map', '  ROAD   MAP ']) {
+      assert.throws(() => team.createBrain(id.a, name), (err) => {
+        assert.equal(err.status, 409);
+        assert.equal(err.code, 'brain_name_taken');
+        assert.match(err.message, /already own a shared brain named "Road Map"/);
+        return true;
+      }, name);
+    }
+    // Somebody else may use the name, and being a member of theirs is not owning it.
+    const theirs = team.createBrain(id.b, 'Road Map');
+    team.acceptInvite(id.a, team.invite(id.b, theirs, { email: s.people.a.email, role: 'contributor' }));
+    const mine = team.createBrain(id.b, 'Shared with Mina');
+    team.acceptInvite(id.a, team.invite(id.b, mine, { email: s.people.a.email, role: 'contributor' }));
+    team.createBrain(id.a, 'Shared with Mina');
+    // A closed brain is still its owner's until it is deleted.
+    team.closeBrain(id.a, first);
+    assert.throws(() => team.createBrain(id.a, 'road map'), { code: 'brain_name_taken' });
+
+    // Two brains of one name, written before this rule: both are read and used as before.
+    const twin = team.createBrain(id.c, 'Twin');
+    const other = team.createBrain(id.c, 'Twin two');
+    const file = path.join(s.dataDir, 'team', 'brains', other, 'brain.json');
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), name: 'twin' }));
+    const again = createStore({
+      dataDir: s.dataDir, encryptionKey: key, sharedBrains: true, publicUrl: s.url,
+      oidc: { issuer: s.idp.issuer, audience: s.idp.clientId },
+    }).team;
+    assert.deepEqual(again.overview(id.c).brains.filter((b) => b.role === 'owner').map((b) => b.name).sort(), ['Twin', 'twin']);
+    for (const b of [twin, other]) {
+      again.invite(id.c, b, { email: 'guest@example.test', role: 'reader' });
+      assert.equal(again.brain(id.c, b).state, 'active');
+    }
+    assert.throws(() => again.createBrain(id.c, 'TWIN'), { code: 'brain_name_taken' });
+
+    // A brain taken over or accepted keeps its name, even one the new owner already uses.
+    const handed = team.createBrain(id.b, 'Handover');
+    team.acceptInvite(id.a, team.invite(id.b, handed, { email: s.people.a.email, role: 'contributor' }));
+    const kept = team.createBrain(id.a, 'handover');
+    team.offerOwnership(id.b, handed, id.a);
+    team.takeOwnership(id.a, handed);
+    assert.deepEqual([handed, kept].map((b) => team.brain(id.a, b).role), ['owner', 'owner']);
+    for (const who of ['a', 'b', 'c']) {
+      for (const b of team.overview(id[who]).brains.filter((x) => x.role === 'owner' && x.state !== 'closed')) team.closeBrain(id[who], b.id);
+    }
+  });
+
   it('an invitation accepted when the last place is gone is refused, and stays open', () => {
     const brain = team.createBrain(id.a, 'Last place');
     const token = team.invite(id.a, brain, { email: s.people.b.email, role: 'reader' });

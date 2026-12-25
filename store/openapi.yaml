@@ -76,6 +76,15 @@ paths:
               schema: { $ref: "#/components/schemas/Brain" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Error" }
+        "409":
+          description: >-
+            The caller already has a brain of this name (compared without the
+            white space around it and without letter case). The body carries
+            `code: brain_name_taken`. Brains that already share a name are
+            left alone.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /api/brains/{id}:
     parameters:
@@ -432,6 +441,10 @@ paths:
     post:
       tags: [shared-brains-person]
       summary: Create a shared brain
+      description: >-
+        Refused with `409` `brain_name_taken` when the caller already owns a
+        shared brain of this name, compared without the white space around it
+        and without letter case (SHARED-BRAINS.md §5.3).
       requestBody:
         required: true
         content:
@@ -968,6 +981,7 @@ components:
       required: [error]
       properties:
         error: { type: string, description: Human-readable. Do not parse. }
+        code: { type: string, description: "Stable, and present on few refusals. `brain_name_taken`: the caller already has a brain of that name." }
       additionalProperties: true
 
     TeamOverview:

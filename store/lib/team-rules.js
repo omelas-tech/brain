@@ -64,4 +64,7 @@ function cleanName(name) {
   return clean;
 }
 
-module.exports = { TeamError, fail, notFound, ownerOnly, readOnly, sha256, textHash, chars, cleanText, cleanName, LONE_SURROGATE };
+/** How two brain names are compared: without the spaces around them, and without case. */
+const nameKey = (name) => String(name == null ? '' : name).trim().toLowerCase();
+
+module.exports = { TeamError, fail, notFound, ownerOnly, readOnly, sha256, textHash, chars, cleanText, cleanName, nameKey, LONE_SURROGATE };

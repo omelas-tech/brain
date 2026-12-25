@@ -161,6 +161,16 @@ describe('the Team page', { skip: found.skip, timeout: 180000 }, () => {
     quiet();
   });
 
+  it('a name the person already uses for a shared brain is refused, in the store\'s words', async () => {
+    await signIn('a');
+    await page.click('New shared brain');
+    await page.fill('#t-name', ' payments ');
+    await page.click('Create');
+    await page.sees('You already own a shared brain named "Payments". Choose another name.');
+    assert.equal(await page.js(`document.getElementById('t-name').value`), ' payments ', 'what was typed is kept');
+    assert.equal((await api.a.person.json('GET', '/api/team')).data.brains.filter((b) => /^payments$/i.test(b.name)).length, 1);
+  });
+
   it('shows a suggestion as teammates will read it, and shares it only after the person confirms', async () => {
     const id = await brainOf('Review', ['b', 'contributor']);
     const made = await suggest('a', id, 'Deploys <img src=x onerror=alert(1)>', 'We deploy on Tuesday.\n<b>Never</b> on Friday.', { warnings: ['instructions', 'permission'] });

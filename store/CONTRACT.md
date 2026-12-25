@@ -91,6 +91,16 @@ Body: `{ "name": "work" }`. The body, and `name`, are optional; the default name
 is `default`. `201` with the new brain record. `403` when the account may not
 create another brain.
 
+A store SHOULD refuse a name the caller already uses for another of their own
+brains: `409`, with `"code": "brain_name_taken"` next to `error`. Two names are
+the same without the white space around them and without regard to letter case
+(`Work`, ` work ` and `WORK` are one name), and the default name is a name like
+any other. Only a new name is checked: brains that already share a name keep
+working, and a store MUST NOT rename or refuse them. Another user's brains
+never count. A store that lets a brain be renamed applies the same rule to the
+new name, and never refuses the name the brain already has. A client that does
+not know the code sees an ordinary refusal and shows `error`.
+
 ### 4.5 `GET /api/brains/{id}`
 
 `200` with the brain record. `404` when the brain does not exist or belongs to
