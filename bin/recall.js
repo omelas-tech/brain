@@ -21,7 +21,7 @@
  *   brain recall --newest --project my-app      # The project's memories, latest first
  *   brain recall "auth" --oldest               # Clear matches, earliest first
  *   brain recall --from 2026-12-01 --to 2026-12-07
- *                                              # What was saved in those days
+ *                                              # What was saved in those days (UTC days)
  *   brain recall "deploy target" --excerpts    # Add a short excerpt of each memory's text
  *   brain recall --top 5 -- "--all flag"       # After "--", everything is the query
  *

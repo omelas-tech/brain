@@ -55,7 +55,7 @@ brain recall --project "runearena" --from 2026-12-02 --to 2026-12-02      # what
 brain recall "pricing" --oldest                                           # how did this start
 ```
 
-Leave the query out unless the user named a topic: words like "last" or "changed" only filter memories out. `project_not_found` on the first result means nothing is filed under that name and the brain was searched by words instead. The date is when it was *saved*, which can be later than when it happened: if a day is empty, look a few days further before saying nothing changed.
+Leave the query out unless the user named a topic: words like "last" or "changed" only filter memories out. `project_not_found` on the first result means nothing is filed under that name and the brain was searched by words instead. The date is when it was *saved*, which can be later than when it happened: if a day is empty, look a few days further before saying nothing changed. A day given to `--from` or `--to` is a UTC day, so a memory saved late in the evening or early in the morning local time can fall on the day before or after.
 
 **Dated questions — travel in time instead of guessing.** When the query is about a past state ("what were we using back in March?", "what did I think before the rewrite?", "when did that change?"), add a bound rather than reasoning over timestamps yourself:
 
