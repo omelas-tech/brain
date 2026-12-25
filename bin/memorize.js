@@ -30,6 +30,7 @@ const {
   writeAssociations,
   reinforceEdge,
   readPinned,
+  readArchiveIndex,
   writePinned,
   readConfig,
   atomicWriteSync,
@@ -666,6 +667,7 @@ function storeLocked(brainDir, input) {
   const clampsReported = [];
   const auditErrors = [];
   let signingKey = null;
+  let archivedIds = null;
 
   // Every memory of the input is checked before the first one is written, so
   // a refused memory never leaves the ones before it half stored.
@@ -867,7 +869,14 @@ function storeLocked(brainDir, input) {
     }
 
     // Generate ID
-    const id = generateId();
+    // An id already in use, live or archived, is never given out again: the
+    // second memory would take the first one's place in the index.
+    if (!archivedIds) {
+      // A damaged archive index must not stop a write.
+      try { archivedIds = new Set(Object.keys(((readArchiveIndex() || {}).memories) || {})); } catch (_) { archivedIds = new Set(); }
+    }
+    let id = generateId();
+    while (index.memories[id] || archivedIds.has(id)) id = generateId();
     newIds.push(id);
 
     // Validated before it is made unique, so a traversal attempt is refused

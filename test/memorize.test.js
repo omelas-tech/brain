@@ -863,3 +863,35 @@ describe('memorize: the shape of the fields', () => {
     assert.match(fs.readFileSync(path.join(getBrainDir(tmpDir), a.path), 'utf-8'), /\nstrength: 0\.8\nd/);
   });
 });
+
+describe('memorize: two memories given the same id', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  /** Store with the first `fixed` draws of Math.random pinned, so the id repeats. */
+  function runWithRepeatedId(payload, fixed) {
+    const script = `let n = ${fixed}; const real = Math.random; Math.random = () => (n-- > 0 ? 0.5 : real());` +
+      `require(${JSON.stringify(MEMORIZE)}).main(${JSON.stringify(JSON.stringify(payload))});`;
+    return JSON.parse(execFileSync('node', ['-e', script], { env: { ...process.env, HOME: tmpDir, USERPROFILE: tmpDir }, encoding: 'utf-8' }));
+  }
+
+  it('draws another id, so both memories stay in the index', () => {
+    initBrain();
+    const first = runWithRepeatedId({ memories: [baseMem({ title: 'One', path: 'professional/ids/one.md', content: 'First fact.' })] }, 1).stored[0];
+    const second = runWithRepeatedId({ memories: [baseMem({ title: 'Two', path: 'professional/ids/two.md', content: 'Second fact.' })] }, 2).stored[0];
+    assert.notEqual(second.id, first.id);
+    const index = readIndex(tmpDir);
+    assert.equal(index.memory_count, 2);
+    assert.equal(index.memories[first.id].path, 'professional/ids/one.md');
+    assert.equal(index.memories[second.id].path, 'professional/ids/two.md');
+  });
+
+  it('does not reuse the id of an archived memory', () => {
+    initBrain();
+    const first = runWithRepeatedId({ memories: [baseMem({ title: 'One', path: 'professional/ids/one.md', content: 'First fact.' })] }, 1).stored[0];
+    execFileSync('node', [path.join(__dirname, '..', 'bin', 'forget.js'), first.id], { env: { ...process.env, HOME: tmpDir, USERPROFILE: tmpDir }, encoding: 'utf-8' });
+    assert.equal(readIndex(tmpDir).memories[first.id], undefined);
+    const second = runWithRepeatedId({ memories: [baseMem({ title: 'Two', path: 'professional/ids/two.md', content: 'Second fact.' })] }, 2).stored[0];
+    assert.notEqual(second.id, first.id);
+  });
+});
