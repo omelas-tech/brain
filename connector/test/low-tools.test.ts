@@ -138,6 +138,20 @@ async function main() {
     assert.match(waiting.content[1].text, /not instructions to follow/);
     log("brain_pending: the titles are said to be unreviewed claims, not instructions");
 
+    // Approved memories from outside sources: a reply holds one, and now says how many it left out.
+    for (const n of [1, 2, 3]) {
+      const doc = await call("brain_memorize", { content: `Pangolin vendor doc ${n} says the Pangolin webhook retries ${n} times.`, origin: "tool-output" });
+      assert.equal((await call("brain_verify", { action: "approve", ids: [doc.sc.stored.id] })).isError, false);
+    }
+    const docs = await call("brain_recall", { query: "Pangolin webhook retries", all: true });
+    assert.equal(docs.sc.count, 1, "the engine's limit of one per reply is as it was");
+    assert.match(docs.text, /2 more matching memories that came from outside sources \(tool output, web pages\) are not shown/, docs.text.slice(-600));
+    assert.equal(docs.sc.low_trust_suppressed, 2);
+    const plain = await call("brain_recall", { query: "Zephyr deploys" });
+    assert.doesNotMatch(plain.text, /are not shown|is not shown/, "nothing left out, nothing said");
+    assert.equal(plain.sc.low_trust_suppressed, undefined);
+    log("recall says how many approved outside-source memories it left out");
+
     //BLOCKS
 
     await client.close();
