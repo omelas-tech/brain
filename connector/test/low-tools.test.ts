@@ -94,6 +94,23 @@ async function main() {
     assert.ok(lines.some((l) => /result brain_memorize .* outcome=refused:empty-content/.test(l)), "and the journal has a word for it");
     log("content of spaces only: refused as empty, nothing stored");
 
+    // A date recall cannot read is answered with the tool's argument names, not the engine's flags.
+    for (const [args, argument, says] of [
+      [{ query: "Zephyr", as_of: "last March" }, "as_of", /Invalid as_of value: "last March" — expected an ISO date \(e\.g\. 2026-03-01\)\./],
+      [{ query: "Zephyr", as_known_of: "soon" }, "as_known_of", /Invalid as_known_of value: "soon"/],
+      [{ query: "Zephyr", from: "2026-12-25", to: "2026-12-01" }, "from", /Invalid from value: "2026-12-25" is after to "2026-12-01"\./],
+      [{ query: "Zephyr", to: "yesterday" }, "to", /Invalid to value: "yesterday"/],
+    ] as const) {
+      const r = await call("brain_recall", args);
+      assert.equal(r.isError, true);
+      assert.match(r.text, /^Nothing was searched\. /, r.text);
+      assert.match(r.text, says, r.text);
+      assert.doesNotMatch(r.text, /--|recall\.js|Command failed|\{/, "no flag, no command, no raw output");
+      assert.ok(lines.some((l) => l.includes(`result brain_recall`) && l.includes(`outcome=error:input.${argument} `)), `the journal word is the one it was: error:input.${argument}`);
+    }
+    assert.equal((await call("brain_recall", { query: "Zephyr", as_of: "2026-12-31" })).isError, false, "a date it can read works as before");
+    log("a date recall cannot read: answered with as_of / as_known_of / from / to, not with flags");
+
     //BLOCKS
 
     await client.close();

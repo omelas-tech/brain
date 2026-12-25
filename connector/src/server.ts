@@ -187,6 +187,21 @@ async function withIds<R extends object>(ids: string[], run: () => Promise<R>): 
   }
 }
 
+/**
+ * The engine turned a recall down for a date it was given (`Invalid --as-of value: …`).
+ * The same sentence with the tool's argument names in place of the flags.
+ */
+function badDateArgument(e: unknown): string | undefined {
+  const stderr = (e as { stderr?: unknown } | null)?.stderr;
+  if (typeof stderr !== "string") return undefined;
+  let said: unknown;
+  try { said = JSON.parse(stderr.trim().split("\n").pop() ?? "").error; } catch { return undefined; }
+  if (typeof said !== "string") return undefined;
+  if (!/^Invalid --(as-of|as-known-of|from|to) value: /.test(said)) return undefined;
+  const named = said.replace(/--(as-known-of|as-of|from|to)\b/g, (_f, flag: string) => flag.replace(/-/g, "_"));
+  return `Nothing was searched. ${named}.`;
+}
+
 function scopeError(tool: string): ReturnType<typeof memoryResult> & { isError: true } {
   return {
     ...memoryResult(
@@ -864,9 +879,21 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
         }, "empty-query");
       }
       await ensureFresh();
-      return recallReply(await recall(session.brainDir, query, {
-        top: limit, project, asOf: as_of, asKnownOf: as_known_of, also, all, order, from, to,
-      }), as_of || as_known_of ? { as_of, as_known_of } : {});
+      let found: RecallHits;
+      try {
+        found = await recall(session.brainDir, query, {
+          top: limit, project, asOf: as_of, asKnownOf: as_known_of, also, all, order, from, to,
+        });
+      } catch (e) {
+        // A date the engine cannot read. Its message names command-line flags
+        // the app does not have: say it with the tool's own argument names.
+        // Thrown as before, with the engine's output on it, so the journal line
+        // stays `error:input.<argument>` (src/activity.ts).
+        const text = badDateArgument(e);
+        if (!text) throw e;
+        throw Object.assign(new Error(text), { stderr: (e as { stderr?: unknown }).stderr });
+      }
+      return recallReply(found, as_of || as_known_of ? { as_of, as_known_of } : {});
     },
   );
 
