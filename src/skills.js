@@ -75,6 +75,16 @@ function addSkill(projectRoot, skill) {
 function addSkillUnlocked(projectRoot, skill) {
   const name = slug(skill && skill.name);
   if (!name) return { error: 'Skill name required' };
+  // Checked before anything is written, so a refused skill leaves no folder.
+  for (const field of ['description', 'body']) {
+    if (skill[field] != null && typeof skill[field] !== 'string') return { error: `Skill ${field} must be text` };
+  }
+  if (skill.triggers != null && !(Array.isArray(skill.triggers) && skill.triggers.every((t) => typeof t === 'string'))) {
+    return { error: 'Skill triggers must be a list of texts, such as ["deploy", "release"]' };
+  }
+  if (skill.strength != null && !(typeof skill.strength === 'number' && skill.strength >= 0 && skill.strength <= 1)) {
+    return { error: 'Skill strength must be a number from 0 to 1' };
+  }
 
   const brainDir = getBrainDir(projectRoot);
   const dir = path.join(brainDir, SKILLS_DIR, name);
@@ -268,13 +278,17 @@ function removeSkillUnlocked(projectRoot, name) {
   // below would delete every skill.
   if (!n) return { error: 'Skill name required (letters or digits).' };
   const dir = path.join(getBrainDir(projectRoot), SKILLS_DIR, n);
+  // Removed only when there was something to remove: a folder or an index entry.
   let removedDir = false;
-  try { fs.rmSync(dir, { recursive: true, force: true }); removedDir = true; } catch (_) { /* ignore */ }
+  try {
+    removedDir = fs.existsSync(dir);
+    fs.rmSync(dir, { recursive: true, force: true });
+  } catch (_) { removedDir = false; }
 
   const idx = readSkillsIndex(projectRoot);
   const before = idx.skills.length;
   idx.skills = idx.skills.filter((s) => s.name !== n);
-  writeSkillsIndex(idx, projectRoot);
+  if (before !== idx.skills.length) writeSkillsIndex(idx, projectRoot);
 
   return { name: n, removed: removedDir || before !== idx.skills.length };
 }

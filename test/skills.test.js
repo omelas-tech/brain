@@ -251,3 +251,31 @@ describe('showSkill / exportSkill / removeSkill edges', () => {
     assert.ok(listSkills(tmpDir).find((s) => s.name === 'keep'));
   });
 });
+
+describe('skill add and remove: what is refused and what is reported', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  it('add refuses a field of the wrong kind and leaves no folder behind', () => {
+    for (const [name, bad] of [
+      ['t1', { triggers: 'deploy' }], ['t2', { triggers: [1] }], ['t3', { strength: 99 }], ['t4', { strength: '0.8' }],
+      ['t5', { description: { a: 1 } }], ['t6', { body: 7 }],
+    ]) {
+      const r = addSkill(tmpDir, { name, ...bad });
+      assert.ok(r.error, name);
+      assert.ok(!fs.existsSync(path.join(getBrainDir(tmpDir), '_skills', name)), name);
+    }
+    assert.deepEqual(listSkills(tmpDir), []);
+    assert.equal(addSkill(tmpDir, { name: 'ok', description: 'd', triggers: ['a'], strength: 0, body: 'b' }).added, true);
+  });
+
+  it('remove says removed only when the skill existed, and needs no brain to say no', () => {
+    assert.equal(removeSkill(tmpDir, 'never-existed').removed, false);
+    addSkill(tmpDir, { name: 'foo', description: 'd' });
+    assert.equal(removeSkill(tmpDir, 'foo').removed, true);
+    assert.equal(removeSkill(tmpDir, 'foo').removed, false);
+    fs.rmSync(path.join(tmpDir, '.brain'), { recursive: true, force: true });
+    assert.equal(removeSkill(tmpDir, 'x').removed, false);
+    assert.ok(!fs.existsSync(path.join(tmpDir, '.brain')));
+  });
+});
