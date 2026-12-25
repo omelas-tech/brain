@@ -69,4 +69,17 @@ describe('the Team page: another account, and the Escape key', { skip: found.ski
     await page.until(`!!document.getElementById('t-brains')`, 'the Team page again');
     assert.deepEqual(page.errors, []);
   });
+
+  it('Escape closes a confirmation, changes nothing, and gives the focus back', async () => {
+    const id = (await api.c.json('POST', '/api/team/brains', { name: 'Keys' })).data.id;
+    await page.js(`location.hash = '#/brain/${id}'`);
+    await page.until(`!!document.getElementById('b-entries')`, 'the shared brain');
+    await page.click('Close…');
+    await page.until(`!!document.querySelector('.notice.warn')`, 'the confirmation');
+    await page.js(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+    await page.until(`!document.querySelector('.notice.warn')`, 'the confirmation closed');
+    assert.equal(await page.js('document.activeElement.textContent'), 'Close…');
+    assert.equal((await api.c.json('GET', '/api/team')).data.brains.find((b) => b.id === id).state, 'active');
+    assert.deepEqual(page.errors, []);
+  });
 });

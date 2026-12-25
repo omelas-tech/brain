@@ -176,11 +176,15 @@
   function askNow(trigger, slot, question, label, run) {
     const yes = button('btn-danger sm', label);
     const no = button('btn-ghost sm', 'Cancel');
-    no.addEventListener('click', () => { slot.replaceChildren(); trigger.focus(); });
+    const cancel = () => { slot.replaceChildren(); trigger.focus(); };
+    no.addEventListener('click', cancel);
     yes.addEventListener('click', act(yes, run));
-    slot.replaceChildren(h('div', { class: 'notice warn', role: 'group', 'aria-label': 'Confirm' },
+    const box = h('div', { class: 'notice warn', role: 'group', 'aria-label': 'Confirm' },
       h('p', {}, question),
-      h('div', { class: 'team-actions' }, yes, no)));
+      h('div', { class: 'team-actions' }, yes, no));
+    // Escape backs out, unless the answer is already on its way.
+    box.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !yes.disabled) cancel(); });
+    slot.replaceChildren(box);
     no.focus();
   }
 
