@@ -75,7 +75,7 @@ These need `brain.read` and change nothing.
 | Tool | What it does |
 |---|---|
 | `brain_recall` | Searches the person's memories and returns the ones most relevant to a query. For questions about time it lists them in the order they were saved, for a project, a topic, or a day or period. With `id` and `offset` it reads on in a memory that is longer than one result. |
-| `brain_status` | Says how many memories are stored, when they last changed, and which of the account's brains is in use. |
+| `brain_status` | Says how many memories are stored, when they last changed, and which of the account's brains is in use. It also lists the person's open [reminders](/docs/commands/remind#in-a-chat-app): those due now, then the next upcoming ones, each with its id. |
 | `brain_review` | Lists maintenance proposals, such as duplicates and memories a newer one probably replaced. It only proposes. |
 | `brain_pending` | Lists memories that wait for the person's review before they can be recalled. |
 | `team_recall` | Searches a shared brain the person belongs to. |
@@ -91,6 +91,7 @@ These need `brain.write`.
 | `brain_pin` | Marks a memory to load at the start of every session. | Yes: unpin it. |
 | `brain_unpin` | Removes that mark. | Yes: pin it again. |
 | `brain_forget` | Moves a memory to the archive, so recall no longer returns it. It is not permanently deleted. | Yes: the memory can be recovered from the archive. |
+| `brain_remind` | Sets a [reminder](/docs/commands/remind#in-a-chat-app), or marks one done, moves it to a later date, cancels it or reopens it. It sets one only when the person asks for it. A date is an ISO date, which is the start of that day in UTC, or an ISO date-time with a zone offset. It does not list reminders: `brain_status` does. | Yes: a finished or cancelled reminder can be reopened, and a new one can be cancelled. |
 | `brain_verify` | Approves or rejects memories that wait for review. Rejecting archives them. | Yes |
 | `brain_use` | Switches which of the account's brains the connector reads and writes. Nothing is copied. | Yes: switch back. |
 | `team_suggest` | Puts a suggested entry in the person's own inbox for a shared brain. Teammates see it only after the person shares it themselves. Where the person switched on [sharing without review](/docs/advanced/shared-brains#sharing-without-review), it can become an entry at once. | Yes: the person can discard it, or erase an entry shared without review. |

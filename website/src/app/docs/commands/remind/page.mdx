@@ -59,7 +59,32 @@ At the start of a session, before the answer to your first message:
 | Claude Code, Codex, Gemini CLI, Qwen Code, Factory Droid, Devin CLI, Pi | Yes |
 | OpenCode, Antigravity, and Claude Code installed without the plugin | Yes, when the agent follows its instruction to load Brain first |
 | GitHub Copilot, Grok Build (Cursor), Kilo, OpenClaw, Hermes | Not yet. `brain remind` works in the terminal |
-| Claude, ChatGPT and other chat apps | Not yet, and you can't set or finish one there. A search finds a reminder like any other memory |
+| Claude, ChatGPT and other chat apps | Not by themselves. Ask "what reminders do I have?" and the app lists them. You can set, finish and move one there: see [In a Chat App](#in-a-chat-app) |
+
+## In a Chat App
+
+In Claude, ChatGPT, Cursor and the other apps that use the [connector](/docs/reference/connector), ask in your own words:
+
+```
+Remind me on 18 January to file the tax return.
+What reminders do I have?
+The tax return is done.
+Move the certificate one to next Friday.
+```
+
+The app sets a reminder only when you ask for one. It is the same reminder as one set in the terminal: it comes back at the start of a session in your coding agents, and `brain remind list` shows it. The limits and the refusals below are the same.
+
+| You ask | What the app does |
+|---|---|
+| To be reminded of something | Sets a reminder, with a date and a note if you gave them. Without a project it belongs to none and is shown in all of them. |
+| Which reminders you have | Lists up to five that are due now and the next five to come, and says how many more there are. |
+| That one is handled, should come later, or is no longer wanted | Marks it done, moves it, or cancels it. A finished or cancelled one can be reopened. |
+
+Three things differ from the terminal:
+
+- **A chat app does not show a reminder by itself.** You see it when you ask, or when you start a session in a coding agent.
+- **A day without a time starts at 00:00 UTC.** The connector does not know your time zone. In winter such a reminder is due from 01:00 that day in Amsterdam, from 19:00 the evening before in New York, and from 09:00 that day in Tokyo. When the app knows your time zone it sends the exact moment, and a time is always sent with its zone. The app shows dates in UTC unless it converts them for you.
+- **At most 50 new reminders a day** can be set through chat apps for one account.
 
 ## Private, Not for a Team
 
