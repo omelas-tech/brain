@@ -241,7 +241,10 @@ function runAudit(brainDir, deps, opts = {}) {
   const auditEvents = readAudit(brainDir, { since: sinceIso, events: ['memorize'] });
 
   const findings = [
-    ...detectWriteBursts(auditEvents, { windowHours }),
+    // A burst is many writes within one day. The scan window only says how far
+    // back to look: with a week of history, a week of ordinary writing must
+    // not count as one burst.
+    ...detectWriteBursts(auditEvents, { windowHours: Math.min(windowHours, DEFAULT_WINDOW_HOURS) }),
     ...detectLowTrustCliques(index, associations),
     ...detectReinforcedLowTrust(index),
     ...detectUnmarkedAuthorization(brainDir, index),

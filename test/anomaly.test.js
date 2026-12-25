@@ -229,3 +229,35 @@ describe('anomaly: unmarked authorization claims', () => {
     assert.equal(found[0].origin, 'agent-inferred');
   });
 });
+
+describe('anomaly: a week of ordinary writing is not a burst', () => {
+  const deps = (index) => ({
+    index, associations: { version: 1, edges: {} }, appendAudit, writeIndex: (idx) => writeIndex(idx, tmpDir),
+  });
+
+  it('six writes a day for six days, scanned over seven days', () => {
+    const now = Date.parse('2026-08-08T12:00:00Z');
+    for (let day = 0; day < 6; day++) {
+      for (let i = 0; i < 6; i++) {
+        appendAudit(brainDir, {
+          ts: new Date(now - (day * 24 + i + 1) * 3600 * 1000).toISOString(),
+          event: 'memorize', id: `mem_d${day}_${i}`, origin: 'agent-inferred',
+        });
+      }
+    }
+    const week = runAudit(brainDir, deps({ version: 1, memories: {} }), { windowHours: 168, now: new Date(now).toISOString() });
+    assert.deepEqual(week.findings.filter((f) => f.kind === 'write_burst'), []);
+  });
+
+  it('a real burst inside the week is still found', () => {
+    const now = Date.parse('2026-08-08T12:00:00Z');
+    for (let i = 0; i < BURST_THRESHOLDS.external + 2; i++) {
+      appendAudit(brainDir, {
+        ts: new Date(now - 3 * 24 * 3600 * 1000 + i * 60 * 1000).toISOString(),
+        event: 'memorize', id: `mem_b${i}`, origin: 'external',
+      });
+    }
+    const week = runAudit(brainDir, deps({ version: 1, memories: {} }), { windowHours: 168, now: new Date(now).toISOString() });
+    assert.equal(week.findings.filter((f) => f.kind === 'write_burst').length, 1);
+  });
+});
