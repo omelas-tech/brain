@@ -88,7 +88,7 @@ describe('the header of a memory file', () => {
     const evil = 'x\nid: mem_20200101_evil00';
     for (const over of [{ cognitive_type: evil }, { pinned: true, pin_priority: evil, pin_scope: evil }, { salience: evil }, { confidence: evil }, { valid_from: '2026-01-01 (x"\nid: mem_20200101_evil00\nz: ")' }]) {
       const r = b.add({ ...over, title: JSON.stringify(over), path: `work/${made}-${Object.keys(over)[0]}.md` });
-      if (r.status) { assert.match(r.json.error, /Invalid valid_from/); continue; }
+      if (r.status) { assert.match(r.json.error, /Invalid valid_from|"(salience|confidence)" must be a number/); continue; }
       assert.equal(fieldsOf(b.text(r.json.stored[0].id)).id, r.json.stored[0].id, JSON.stringify(over));
     }
     const { id } = b.add({ title: 'agent' }, { BRAIN_AGENT: evil }).json.stored[0];
