@@ -348,14 +348,26 @@ export async function flushPending(brainDir: string): Promise<SyncResult & { las
     const push = () => syncBack({ brainDir, brainId: s.brainId, idToken: s.idToken });
     let sync: SyncResult = await push();
     let last: unknown;
+    // How many of the waiting writes the upload that succeeded holds.
+    let covered = ops.length;
     if (sync.conflict) {
       purgeBrain(brainDir, { replaying: true });
       await ensureUserBrain({ userId: s.userId, brainDir, idToken: s.idToken, refresh: true });
-      for (const op of ops) last = await op();
+      // Apply again every write that waits, not only those that waited when
+      // the upload started: one that arrived while it was on the wire was
+      // applied to the copy just thrown away, and would reach neither the
+      // store nor this copy. The queue can still grow while this runs.
+      let done = 0;
+      while (done < p.ops.length) {
+        const result = await p.ops[done]();
+        if (done === ops.length - 1) last = result;
+        done++;
+      }
+      covered = done;
       sync = await push();
     }
     if (sync.pushed) {
-      p.ops.splice(0, ops.length); // keep any write that arrived during the upload
+      p.ops.splice(0, covered); // keep any write that arrived during the upload
       p.failures = 0;
       if (p.ops.length === 0) pendingSync.delete(brainDir);
       else scheduleFlush(brainDir, pushWaitMs(brainDir));
