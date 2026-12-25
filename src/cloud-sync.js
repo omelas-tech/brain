@@ -953,7 +953,7 @@ async function pushLocked(brainDir, opts) {
     // damaged local index than an intention. --force says it is intended.
     const shared = readBase(brainDir);
     if (!opts.force) merge.checkLocalRemovals(manifest, shared, opts.allowDeletions);
-    unnote = planPurge(brainDir, config, manifest, shared);
+    unnote = planPurge(brainDir, config, manifest, shared, !opts.force && config.base_checksum ? config.base_checksum : null);
 
     // Pack ~/.brain/ into tar.gz
     tarPath = packBrain(brainDir);
@@ -995,8 +995,9 @@ async function pushLocked(brainDir, opts) {
       if (result.checksum) c.base_checksum = result.checksum;
     });
     writeBase(brainDir, manifest, result.checksum, { uploaded: true });
+    keepPurged(brainDir, config, result.checksum || null);
 
-    return { ...result, local_size: tarSize, ...(await purgeRestorePoints(brainDir, config, token)) };
+    return { ...result, local_size: tarSize, ...(await purgeRestorePoints(brainDir, config, token, result.checksum)) };
   } finally {
     // Clean up temp file
     rmTmp(tarPath);
@@ -1094,6 +1095,7 @@ function writeBase(brainDir, manifest, checksum, opts = {}) {
 
 /** A full local copy of the brain as it is now, kept beside the state of the sync that made it. */
 function backupBrain(brainDir, prefix, stateDir = CLOUD_DIR) {
+  if (stateDir === CLOUD_DIR) keepPurged(brainDir, readConfig(brainDir)); // this copy holds whatever the brain holds now
   const dir = path.join(brainDir, stateDir, BACKUP_DIR);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = path.join(dir, `${prefix}-${new Date().toISOString().replace(/[:.]/g, '')}.tar.gz`);
@@ -1127,24 +1129,34 @@ function backupTime(name) {
  *
  * Only `/brain:forget --deep` counts. An ordinary forget is meant to be undoable.
  *
+ * When what the store holds is not known, every erasure counts as still in it,
+ * with one exception: the upload replaces exactly the archive that this
+ * device's record names as holding none of them (see readPurged).
+ *
  * @param {Object|null} shared manifest of what the store holds now, null when unknown
+ * @param {string|null} [replaces] checksum of the archive this upload replaces
+ *   and no other (`If-Match`); null when it replaces whatever is there
  * @returns {(() => void)|null} takes the note back when this call wrote it; null when it wrote none
  */
-function planPurge(brainDir, config, manifest, shared) {
+function planPurge(brainDir, config, manifest, shared, replaces = null) {
   const erased = merge.erasedIds(brainDir);
   if (erased.size === 0) return null;
   const has = (o, id) => !!o && Object.prototype.hasOwnProperty.call(o, id);
-  const gone = [...erased].some((id) => {
-    if (manifest && (has(manifest.memories, id) || has(manifest.archive, id))) return false;
-    return !shared || has(shared.memories, id) || has(shared.archive, id);
-  });
+  // Erased, and not in what is about to be uploaded.
+  const out = [...erased].filter((id) => !(manifest && (has(manifest.memories, id) || has(manifest.archive, id))));
+  let gone;
+  if (shared) gone = out.some((id) => has(shared.memories, id) || has(shared.archive, id));
+  else {
+    const seen = replaces ? readPurged(brainDir, config) : null;
+    gone = out.length > 0 && !(seen && seen.checksum === replaces && out.every((id) => seen.erasures.includes(id)));
+  }
   if (!gone) return null;
   // A note that is already waiting for this brain stays as it is.
   const file = path.join(resolvePaths(brainDir).cloudDir, PURGE_FILE);
   let earlier = null;
   try { earlier = fs.readFileSync(file, 'utf8'); } catch { /* none */ }
   try { if (earlier !== null && JSON.parse(earlier).brain_id === config.brain_id) return null; } catch { /* not a note */ }
-  notePurge(brainDir, config);
+  notePurge(brainDir, config, out);
   return () => {
     try {
       if (earlier === null) fs.rmSync(file, { force: true });
@@ -1153,9 +1165,115 @@ function planPurge(brainDir, config, manifest, shared) {
   };
 }
 
-function notePurge(brainDir, config) {
+/** @param {string[]} [ids] the erasures the coming upload leaves out, for the record made when the deletion is through */
+function notePurge(brainDir, config, ids) {
   const { cloudDir } = resolvePaths(brainDir);
-  fs.writeFileSync(path.join(cloudDir, PURGE_FILE), JSON.stringify({ brain_id: config.brain_id, at: new Date().toISOString() }), { mode: 0o600 });
+  fs.writeFileSync(path.join(cloudDir, PURGE_FILE), JSON.stringify({ brain_id: config.brain_id, at: new Date().toISOString(), ...(ids ? { ids } : {}) }), { mode: 0o600 });
+}
+
+// ---------------------------------------------------------------------------
+// The record of erasures already seen through
+// ---------------------------------------------------------------------------
+//
+// `purged` in .cloud/config.json, one entry per brain: the erasures for which
+// the store confirmed that its restore points are gone and this device's
+// backups were deleted, and the checksum of an archive known to hold none of
+// them (the upload that deletion followed, then each later upload of this
+// device). It is only ever used to decide that an upload which replaces exactly
+// that archive has nothing to delete. It is part of the login: it never leaves
+// this device, and a logout or a new login drops it.
+
+function allPurged(config) {
+  const all = config && config.purged;
+  return all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+}
+
+/**
+ * The record for the linked brain, or null. Null also when anything about it
+ * does not match: another store, another account, another brain, no list.
+ *
+ * @returns {{api_url: string, user_email: string, brain_id: string, erasures: string[], checksum: string}|null}
+ */
+function readPurged(brainDir, config) {
+  if (!config || !config.brain_id || !config.api_url || typeof config.user_email !== 'string' || !config.user_email) return null;
+  const all = allPurged(readConfig(brainDir));
+  const r = Object.prototype.hasOwnProperty.call(all, config.brain_id) ? all[config.brain_id] : null;
+  if (!r || typeof r !== 'object' || r.brain_id !== config.brain_id || r.api_url !== config.api_url || r.user_email !== config.user_email) return null;
+  if (typeof r.checksum !== 'string' || !r.checksum) return null;
+  if (!Array.isArray(r.erasures) || r.erasures.length === 0 || !r.erasures.every((id) => typeof id === 'string')) return null;
+  return r;
+}
+
+/**
+ * Write, or with `erasures` empty remove, the record for the linked brain.
+ * Nothing is written when the login is gone or is another one by now.
+ */
+function writePurged(brainDir, config, erasures, checksum) {
+  const fresh = readConfig(brainDir);
+  if (!fresh || fresh.brain_id !== config.brain_id || fresh.api_url !== config.api_url || fresh.user_email !== config.user_email) return;
+  const all = { ...allPurged(fresh) };
+  const had = Object.prototype.hasOwnProperty.call(all, config.brain_id);
+  if (erasures.length > 0 && checksum) {
+    all[config.brain_id] = { api_url: config.api_url, user_email: config.user_email, brain_id: config.brain_id, erasures, checksum };
+  } else if (had) delete all[config.brain_id];
+  else if (fresh.purged === undefined) return;
+  if (Object.keys(all).length === 0) delete fresh.purged; else fresh.purged = all;
+  writeConfig(brainDir, fresh);
+}
+
+/** The ids this device holds now, in use or forgotten. */
+function heldIds(brainDir) {
+  const ids = new Set();
+  for (const rel of ['index.json', path.join('_archived', 'index.json')]) {
+    try {
+      const { memories } = JSON.parse(fs.readFileSync(path.join(brainDir, rel), 'utf8'));
+      if (memories && typeof memories === 'object') for (const id of Object.keys(memories)) ids.add(id);
+    } catch { /* none */ }
+  }
+  return ids;
+}
+
+/**
+ * Keep the record true. An erasure whose memory is on this device again is
+ * taken off it: copies made from now on can hold it. With `checksum`, the
+ * archive of that checksum is the one this device just uploaded, without any
+ * of them. When in doubt the record goes: deleting again is the safe side.
+ *
+ * @param {string|null} [checksum] of the upload that just succeeded; undefined when nothing was uploaded
+ */
+function keepPurged(brainDir, config, checksum) {
+  try {
+    if (!config || !Object.prototype.hasOwnProperty.call(allPurged(readConfig(brainDir)), config.brain_id)) return;
+    const seen = readPurged(brainDir, config);
+    if (!seen) { writePurged(brainDir, config, [], null); return; }
+    const held = heldIds(brainDir);
+    const erasures = seen.erasures.filter((id) => !held.has(id));
+    const sum = checksum === undefined ? seen.checksum : checksum;
+    if (erasures.length !== seen.erasures.length || sum !== seen.checksum) writePurged(brainDir, config, erasures, sum);
+  } catch {
+    try { patchConfig(brainDir, (c) => { delete c.purged; }); } catch { /* nothing more to do */ }
+  }
+}
+
+/**
+ * Put on the record that the deletion a note asked for is through.
+ *
+ * @param {Object} note the purge note: `ids` are the erasures it was written for
+ * @param {string|null} checksum of the archive the store holds now, which holds none of them
+ */
+function recordPurged(brainDir, config, note, checksum) {
+  try {
+    if (!checksum || !Array.isArray(note.ids) || typeof config.user_email !== 'string' || !config.user_email) return;
+    const { cloudDir } = resolvePaths(brainDir);
+    // Only with this device's own copies gone as well.
+    if (fs.existsSync(path.join(cloudDir, BACKUP_DIR)) || fs.readdirSync(cloudDir).some((n) => n.startsWith('pre-restore-'))) return;
+    const held = heldIds(brainDir);
+    const erased = merge.erasedIds(brainDir);
+    const seen = readPurged(brainDir, config);
+    const ids = new Set(seen ? seen.erasures : []);
+    for (const id of note.ids) if (typeof id === 'string') ids.add(id);
+    writePurged(brainDir, config, [...ids].filter((id) => erased.has(id) && !held.has(id)), checksum);
+  } catch { /* no record: the next such upload deletes again */ }
 }
 
 /**
@@ -1163,9 +1281,10 @@ function notePurge(brainDir, config) {
  * and this device's own sync backups. Never fails a sync that already succeeded;
  * what could not be done is retried by the next one.
  *
+ * @param {string|null} [checksum] of the archive the store holds now, as this device left or found it
  * @returns {Promise<{restore_points?: 'purged'|'unsupported'|'pending'}>}
  */
-async function purgeRestorePoints(brainDir, config, token) {
+async function purgeRestorePoints(brainDir, config, token, checksum) {
   const file = path.join(resolvePaths(brainDir).cloudDir, PURGE_FILE);
   let note;
   try { note = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return {}; }
@@ -1179,6 +1298,7 @@ async function purgeRestorePoints(brainDir, config, token) {
     const res = await request(`${config.api_url}/api/brains/${config.brain_id}/versions`, { method: 'DELETE', headers });
     if (res.status === 200 || res.status === 204) {
       fs.rmSync(file, { force: true });
+      recordPurged(brainDir, config, note, checksum);
       return done('purged');
     }
     if (res.status === 404 || res.status === 405 || res.status === 501) {
@@ -1610,7 +1730,7 @@ async function syncLocked(brainDir, opts) {
       if (mine && merge.sameContent(mine, base)) {
         return {
           status: downloaded ? 'downloaded' : 'in_sync', report, checksum: remoteChecksum, backup, conflicts_dir: conflictsDir, reindexed,
-          ...(await purgeRestorePoints(brainDir, config, token)),
+          ...(await purgeRestorePoints(brainDir, config, token, remoteChecksum)),
         };
       }
       expect = remoteChecksum;
@@ -1660,10 +1780,11 @@ async function syncLocked(brainDir, opts) {
         if (result.checksum) c.base_checksum = result.checksum;
       });
       writeBase(brainDir, manifest, result.checksum, { uploaded: true });
+      keepPurged(brainDir, config, result.checksum || null);
       return {
         status: downloaded ? 'merged' : 'uploaded', report, checksum: result.checksum || null,
         size_bytes: result.size_bytes, file_count: result.file_count, backup, conflicts_dir: conflictsDir, reindexed,
-        ...(await purgeRestorePoints(brainDir, config, token)),
+        ...(await purgeRestorePoints(brainDir, config, token, result.checksum)),
       };
     } finally {
       rmTmp(tarPath);
@@ -1749,6 +1870,7 @@ async function restoreVersionLocked(brainDir, version) {
     // succeeded, so a failure past this point can always be rolled forward).
     const { cloudDir } = resolvePaths(brainDir);
     fs.mkdirSync(cloudDir, { recursive: true });
+    keepPurged(brainDir, config); // the copy made here holds whatever the brain holds now
     const backupName = `pre-restore-${new Date().toISOString().replace(/[:.]/g, '')}.tar.gz`;
     const backupPath = path.join(cloudDir, backupName);
     const packed = packBrain(brainDir);
