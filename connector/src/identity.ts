@@ -35,6 +35,9 @@ export interface LoginPageOpts {
   clientName?: string;
   scope?: string;
   origin?: string;
+  /** The app's registered id and where it sends the person back: shown, so a look-alike name can be told apart. */
+  clientId?: string;
+  redirectUri?: string;
 }
 
 export interface VerifiedLogin {

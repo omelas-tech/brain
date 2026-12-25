@@ -364,6 +364,8 @@ export function registerOAuthRoutes(app: Express): void {
       clientName: client.name,
       scope: params.scope,
       origin: req.get("host"),
+      clientId: params.clientId,
+      redirectUri: params.redirectUri,
     }));
   });
 

@@ -57,6 +57,10 @@ async function beginLogin(base: string, clientId: string, redirect = redirectUri
   assert.ok(loginId, "login page carries the login id");
   assert.match(html, /name="store_token"/);
   assert.doesNotMatch(html, /https?:\/\/(?!127\.0\.0\.1|localhost)/, "login page loads nothing from other hosts");
+  // Which app this is: where it sends the person back, and its registered id.
+  const back = new URL(redirect);
+  assert.ok(html.includes(`sent back to <code>${back.protocol === "https:" ? back.host + back.pathname : redirect}</code>`), "the page says where the app sends the person back");
+  assert.ok(html.includes(`Client ID: <code>${clientId}</code>`), "and names the registered client id");
   return { loginId: loginId!, verifier, clientId, frame: res.headers.get("x-frame-options") };
 }
 

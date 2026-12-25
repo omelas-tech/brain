@@ -64,6 +64,8 @@ export function staticLoginPageHtml(opts: {
   clientName?: string;
   scope?: string;
   origin?: string;
+  clientId?: string;
+  redirectUri?: string;
 }): string {
   const client = esc(opts.clientName || "An MCP client");
   const scopes = (opts.scope || "brain.read brain.write").split(/\s+/).filter(Boolean);
@@ -71,6 +73,15 @@ export function staticLoginPageHtml(opts: {
   const host = esc(opts.origin || "this connector");
   let storeHost = storeApi();
   try { storeHost = new URL(storeApi()).host; } catch { /* shown as configured */ }
+  // Anyone may register an app under any name. Where it sends the person back
+  // is what tells one app from another, so it is shown before the token is typed.
+  // A web address is shown as host and path, anything else (an app on this machine) whole.
+  let back = opts.redirectUri ?? "";
+  try { const u = new URL(back); if (u.protocol === "https:") back = u.host + u.pathname; } catch { /* shown as registered */ }
+  const app = opts.redirectUri
+    ? `<p class="app">After you connect you are sent back to <code>${esc(back)}</code>` +
+      `${opts.clientId ? `<br>Client ID: <code>${esc(opts.clientId)}</code>` : ""}</p>`
+    : "";
 
   return `<!doctype html>
 <html lang="en">
@@ -99,12 +110,14 @@ export function staticLoginPageHtml(opts: {
   #msg { min-height:1.5em; margin:12px 0 0; color:var(--bad); }
   small { display:block; margin-top:18px; color:var(--muted); }
   code { font:13px ui-monospace,SFMono-Regular,Menlo,monospace; }
+  .app { font-size:14px; overflow-wrap:anywhere; }
 </style>
 </head>
 <body>
 <main>
   <h1>${esc(opts.title)}</h1>
   <p><strong>${client}</strong> is asking to ${verb} your memories, held in the store at <code>${esc(storeHost)}</code>.</p>
+  ${app}
   <form id="f" autocomplete="off">
     <label for="t">Store token</label>
     <input id="t" name="store_token" type="password" required autofocus spellcheck="false" autocapitalize="off" placeholder="bst_…">
