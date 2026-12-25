@@ -62,13 +62,30 @@ function archiveMemory(brainDir, id, opts = {}) {
 function archiveMemoryUnlocked(brainDir, id, opts) {
   const { force = false, reason = 'forget' } = opts;
 
-  const index = readIndex();
+  // Every file the archival needs is read before the first write, so a
+  // damaged one stops the command with nothing changed.
+  const files = {};
+  for (const [name, read] of [
+    ['index.json', () => readIndex()],
+    ['_archived/index.json', () => readArchiveIndex()],
+    ['associations.json', () => readAssociations()],
+    ['review-queue.json', () => readReviewQueue()],
+    ['search-index.json', () => readSearchIndex(brainDir)],
+  ]) {
+    try {
+      files[name] = read();
+    } catch (err) {
+      return { error: `Corrupt ${name} in ~/.brain/ — ${err.message}. Fix the JSON manually or restore from sync/backup. Nothing was changed.` };
+    }
+  }
+  const index = files['index.json'];
   if (!index) return { error: 'Brain not initialized.' };
-  const entry = index.memories[id];
+  if (!index.memories || typeof index.memories !== 'object') index.memories = {};
+  const entry = Object.hasOwn(index.memories, id) ? index.memories[id] : undefined;
   if (!entry) {
     // Archiving is repeatable: a second call for a memory already in the
     // archive (a retried or replayed tool call) reports the state it asked for.
-    const archivedEntry = (readArchiveIndex() || { memories: {} }).memories[id];
+    const archivedEntry = ((files['_archived/index.json'] || {}).memories || {})[id];
     if (archivedEntry) {
       return {
         archived: true,
@@ -119,7 +136,8 @@ function archiveMemoryUnlocked(brainDir, id, opts) {
   }
 
   // 2. Record in the archive index.
-  const arch = readArchiveIndex() || { version: 1, archived_count: 0, memories: {} };
+  const arch = files['_archived/index.json'] || { version: 1, archived_count: 0, memories: {} };
+  if (!arch.memories || typeof arch.memories !== 'object') arch.memories = {};
   arch.memories[id] = {
     path: entry.path, archived_path: archivedPath, title: entry.title, type: entry.type,
     cognitive_type: entry.cognitive_type, strength: entry.strength, salience: entry.salience,
@@ -138,19 +156,19 @@ function archiveMemoryUnlocked(brainDir, id, opts) {
   writeIndex(index);
 
   // 4. Remove association edges.
-  const assoc = readAssociations() || { version: 1, edges: {} };
+  const assoc = files['associations.json'] || { version: 1, edges: {} };
   removeEdgesForMemory(assoc, id);
   writeAssociations(assoc);
 
   // 5. Remove from the review queue.
-  const queue = readReviewQueue();
+  const queue = files['review-queue.json'];
   if (queue) {
     removeFromReviewQueue(queue, id);
     writeReviewQueue(queue);
   }
 
   // 6. Remove from the search index (so it stops being recalled).
-  const searchIndex = readSearchIndex(brainDir);
+  const searchIndex = files['search-index.json'];
   if (searchIndex) {
     removeDocument(searchIndex, id);
     writeSearchIndex(brainDir, searchIndex);

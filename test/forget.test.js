@@ -244,3 +244,29 @@ describe('forget CLI: several ids and unknown flags', () => {
     assert.ok(!fs.existsSync(path.join(brainDir, '_archived', 'professional', 'x', 'one.md')));
   });
 });
+
+describe('forget CLI: a damaged file stops it before anything is changed', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  it('leaves the memory in place when associations.json cannot be read', () => {
+    initBrain();
+    const id = seed([baseMem()]).stored[0].id;
+    fs.writeFileSync(path.join(brainDir, 'associations.json'), '{broken');
+    const r = forget([id]);
+    assert.equal(r.status, 1);
+    assert.match(r.json.error, /associations\.json/);
+    assert.match(r.json.error, /Nothing was changed/);
+    assert.ok(readJson('index.json').memories[id], 'still in the index');
+    assert.ok(fs.existsSync(path.join(brainDir, 'professional/notes/learn.md')), 'file not moved');
+    assert.ok(!fs.existsSync(path.join(brainDir, '_archived', 'index.json')), 'no archive record');
+  });
+
+  it('answers a damaged index.json with an error, not a stack trace', () => {
+    initBrain();
+    fs.writeFileSync(path.join(brainDir, 'index.json'), '{"version": "2.0", "memor');
+    const r = forget(['mem_x']);
+    assert.equal(r.status, 1);
+    assert.match(r.json.error, /Corrupt index\.json/);
+  });
+});
