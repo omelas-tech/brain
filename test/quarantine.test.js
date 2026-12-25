@@ -447,3 +447,50 @@ describe('quarantine: authorization claims', () => {
     assert.match(hit.receipt, /⚠ authorization/);
   });
 });
+
+describe('verify: a sensitive memory hidden after opting out', () => {
+  const SESSION_START = path.join(__dirname, '..', 'bin', 'session-start.js');
+  const setOptIn = (on) => fs.writeFileSync(path.join(brainDir, 'config.json'), JSON.stringify({ sensitive_topics: on }));
+  const storeThenOptOut = () => {
+    setOptIn(true);
+    const id = memorize(externalMem({
+      origin: 'user', title: 'Clinic schedule', path: 'personal/health/clinic.md',
+      content: 'Physio appointments are on Tuesdays.', sensitivity: 'sensitive',
+    })).stored[0].id;
+    assert.equal(readIndex(tmpDir).memories[id].quarantined, undefined);
+    setOptIn(false);
+    return id;
+  };
+
+  it('is listed and counted as waiting, and approve brings it back without --force', () => {
+    const id = storeThenOptOut();
+    const list = verify(['list']).json;
+    assert.equal(list.total, 1);
+    assert.equal(list.pending[0].id, id);
+    assert.deepEqual(list.pending[0].reasons, ['sensitive_opt_out']);
+    const start = JSON.parse(execFileSync('node', [SESSION_START], { env: env(), encoding: 'utf-8' }));
+    assert.equal(start.pending_verification, 1);
+    assert.ok(!JSON.stringify(start).includes('Clinic schedule'));
+
+    const res = verify(['approve', id]);
+    assert.equal(res.status, 0);
+    assert.deepEqual(res.json.approved, [id]);
+    assert.equal(readIndex(tmpDir).memories[id].vetted, true);
+    assert.match(fs.readFileSync(path.join(brainDir, 'personal/health/clinic.md'), 'utf-8'), /vetted: true/);
+    assert.equal(verify(['list']).json.total, 0);
+    const stdout = execFileSync('node', [RECALL, 'physio appointments'], { env: env(), encoding: 'utf-8' });
+    assert.ok(JSON.parse(stdout).some((r) => r.id === id));
+  });
+
+  it('can be rejected without --force', () => {
+    const id = storeThenOptOut();
+    assert.deepEqual(verify(['reject', id]).json.rejected, [id]);
+  });
+
+  it('is not listed while the user is opted in', () => {
+    storeThenOptOut();
+    setOptIn(true);
+    assert.equal(verify(['list']).json.total, 0);
+  });
+});
+

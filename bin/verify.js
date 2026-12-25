@@ -47,6 +47,16 @@ const { setFrontmatterFields } = require('../src/pinning');
 const { rebaseline } = require('../src/integrity');
 const { staleDerivatives } = require('../src/derived');
 const { archiveMemory } = require('./forget');
+const { isSensitiveHidden, SENSITIVE_OPT_OUT_REASON } = require('../src/sensitivity');
+
+/**
+ * A sensitive memory stored while the user allowed sensitive topics, hidden
+ * since they turned that off. It carries no pending flag, yet it waits for the
+ * user's consent like one that does: listed, approved and rejected the same way.
+ */
+function awaitsConsent(entry, config) {
+  return Boolean(entry) && !entry.quarantined && entry.sensitivity === 'sensitive' && isSensitiveHidden(entry, config);
+}
 
 function fail(message) {
   console.error(JSON.stringify({ error: message }));
@@ -87,7 +97,11 @@ function main(argv) {
 
   if (sub === 'list' || sub === undefined) {
     const index = loadIndex();
+    const config = readConfig();
     const pending = listPending(index).map(({ id, entry }) => pendingItem(id, entry));
+    for (const [id, entry] of Object.entries(index.memories || {})) {
+      if (awaitsConsent(entry, config)) pending.push({ ...pendingItem(id, entry), reasons: [SENSITIVE_OPT_OUT_REASON] });
+    }
     console.log(JSON.stringify({ pending, total: pending.length }, null, 2));
     return;
   }
@@ -108,6 +122,7 @@ function main(argv) {
   if (sub === 'approve') {
     if (ids.length === 0) fail('Usage: brain verify approve <id> [<id>...] [--force]');
     const index = loadIndex();
+    const config = readConfig();
     const now = new Date().toISOString();
     const approved = [];
     const supersededOnApproval = [];
@@ -115,13 +130,19 @@ function main(argv) {
     for (const id of ids) {
       const entry = index.memories[id];
       if (!entry) { errors.push({ id, error: 'not found' }); continue; }
-      if (!entry.quarantined && !force) {
+      const consent = awaitsConsent(entry, config);
+      if (!entry.quarantined && !consent && !force) {
         errors.push({ id, error: 'not pending verification (--force to vet anyway)' });
         continue;
       }
       if (entry.quarantined) {
         const r = approveQuarantine(brainDir, index, id, now);
         if (r.error) { errors.push({ id, error: r.error }); continue; }
+      } else if (consent) {
+        // Consent for this one memory: kept in the file too, as an approval is.
+        entry.vetted = true;
+        entry.vetted_at = now;
+        setFrontmatterFields(brainDir, entry.path, { vetted: true, vetted_at: now });
       } else {
         entry.vetted = true;
         entry.vetted_at = now;
@@ -178,12 +199,13 @@ function main(argv) {
     const rejected = [];
     const errors = [];
     const index = loadIndex();
+    const config = readConfig();
     for (const id of ids) {
       // Reject answers a review. A memory that is not waiting for one is left
       // alone: archiving it is `brain forget`. (An id no longer in the index
       // goes on, so a repeated reject still reports the archived memory.)
       const entry = index.memories[id];
-      if (entry && !entry.quarantined && !force) {
+      if (entry && !entry.quarantined && !awaitsConsent(entry, config) && !force) {
         errors.push({ id, error: 'not pending verification (brain forget archives it; --force to reject anyway)' });
         continue;
       }

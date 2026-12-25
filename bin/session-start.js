@@ -512,7 +512,10 @@ function computeSessionStart(projectRoot, args = {}) {
 
   // Counts may include hidden records. Diagnostic details may only name
   // memories already admitted to this session's context by all read gates.
-  const pendingCount = Object.values(index.memories).filter(entry => entry.quarantined).length;
+  // A sensitive memory hidden since the user turned sensitive topics off waits
+  // for consent too (`brain verify list` shows it).
+  const pendingCount = Object.values(index.memories)
+    .filter(entry => entry.quarantined || (entry.sensitivity === 'sensitive' && isSensitiveHidden(entry, config))).length;
   const pendingItems = [];
   const low_confidence_alerts = [];
   for (const { id } of [...pinned, ...context_recall]) {
