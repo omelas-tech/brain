@@ -317,6 +317,9 @@ interface PendingSync {
   timer: ReturnType<typeof setTimeout> | null;
   inflight: Promise<FlushResult> | null;
   failures: number;
+  // Why the last upload failed, when the store did not just ask to wait (429).
+  // Cleared by the next upload that goes through.
+  failed?: string;
   retryAt?: number; // when the scheduled upload runs
 }
 const pendingSync = new Map<string, PendingSync>();
@@ -412,6 +415,7 @@ export async function flushPending(brainDir: string): Promise<FlushResult> {
       if (!pulled || !fs.existsSync(path.join(brainDir, "index.json"))) {
         // No fresh copy to apply the writes to: they stay waiting, and are tried again.
         p.failures++;
+        p.failed = "the store's brain could not be pulled after a conflict";
         console.error(`[connector] ${p.ops.length} waiting write(s) for ${path.basename(path.dirname(brainDir))} kept: the store's brain could not be pulled after a conflict; trying again`);
         scheduleFlush(brainDir, Math.max(backoff(), pushWaitMs(brainDir)));
         return { pushed: false, error: "the store's brain could not be pulled after a conflict" };
@@ -456,10 +460,12 @@ export async function flushPending(brainDir: string): Promise<FlushResult> {
     if (sync.pushed) {
       p.ops.splice(0, covered); // keep any write that arrived during the upload
       p.failures = 0;
+      p.failed = undefined;
       if (p.ops.length === 0) pendingSync.delete(brainDir);
       else scheduleFlush(brainDir, pushWaitMs(brainDir));
     } else if (!sync.conflict) {
       p.failures++;
+      p.failed = sync.retryInMs == null ? sync.error ?? "the upload failed" : undefined;
       const wait = sync.retryInMs ?? backoff();
       scheduleFlush(brainDir, Math.max(wait, pushWaitMs(brainDir)));
     } else {
@@ -487,6 +493,12 @@ async function queueWrite(session: Session, op: QueuedWrite): Promise<FlushResul
   if (wait > 0 || p.inflight) {
     markUnsynced(dir); // a TTL re-pull must not overwrite it before the upload
     if (!p.timer) scheduleFlush(dir, wait);
+    // The last upload failed and the store has not taken one since: "uploads
+    // within Ns" would promise what just did not happen.
+    if (p.failed) {
+      const inMs = Math.max(wait, (p.retryAt ?? 0) - Date.now(), 1000);
+      return { pushed: false, error: `the last upload failed: ${p.failed}; it is tried again in ${Math.ceil(inMs / 1000)}s` };
+    }
     return { pushed: false, deferredMs: Math.max(wait, 1000) };
   }
   return flushPending(dir);

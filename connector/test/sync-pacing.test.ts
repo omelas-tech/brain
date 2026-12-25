@@ -40,7 +40,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // The store: one brain, a conditional PUT (If-Match / If-None-Match → 412), and a
 // switch to answer the next uploads with 429.
-const cloud = { archive: null as Buffer | null, checksum: null as string | null, version: 0, puts: 0, limited: 0, limitNext: 0, second: false };
+const cloud = { archive: null as Buffer | null, checksum: null as string | null, version: 0, puts: 0, limited: 0, limitNext: 0, second: false, down: false };
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (url: any, init?: any) => {
   const u = String(url);
@@ -54,6 +54,7 @@ globalThis.fetch = (async (url: any, init?: any) => {
     ]);
   }
   if (method === "PUT") {
+    if (cloud.down) return new Response('{"error":"unavailable"}', { status: 503 });
     if (cloud.limitNext > 0) {
       cloud.limitNext--; cloud.limited++;
       return new Response('{"error":"too many requests"}', { status: 429, headers: { "Retry-After": "1" } });
@@ -236,7 +237,26 @@ async function main() {
     assert.equal(getBrainChoice("brain_switcher"), "b2", "a switch that happened is remembered");
     log("⑤ switch refused while a write waits out a 429: no choice saved; once uploaded, the switch goes through");
 
+    // ⑥ The store is down: a write that arrives after a failed upload is not told
+    //    that it uploads within seconds.
+    const outage = await connect(port, "brain_outage");
+    assert.match((await save(outage, "Mike")).content[0].text, /— synced/);
+    await sleep(INTERVAL + 50);
+    cloud.down = true;
+    assert.match((await save(outage, "November")).content[0].text, /NOT synced to Brain Cloud, kept on the connector only \(sync upload 503\)/);
+    const during = (await save(outage, "Oscar")).content[0].text;
+    assert.match(during, /NOT synced to Brain Cloud, kept on the connector only \(the last upload failed: sync upload 503; it is tried again in \d+s\)/, during);
+    assert.doesNotMatch(during, /it uploads to Brain Cloud within/);
+    cloud.down = false;
+    await sleep(INTERVAL + 50);
+    await outage.callTool({ name: "brain_status", arguments: {} }); // any later call is a chance to upload
+    assert.equal(pendingWriteCount(resolveBrainDir("brain_outage")), 0, "once the store is back, both go up");
+    const after = (await save(outage, "Papa")).content[0].text;
+    assert.doesNotMatch(after, /NOT synced/, "and the next write reads as before");
+    log("⑥ store down: the next write says the last upload failed and when it is tried again, not 'uploads within'");
+
     await c.close();
+    await outage.close();
     await capped.close();
     await switcher.close();
     realLog("\n✅ SYNC PACING: bursts share uploads, 429s are waited out, conflicts re-apply every waiting write, daily cap holds, a refused switch changes nothing.");
