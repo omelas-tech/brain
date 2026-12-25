@@ -519,4 +519,22 @@ describe('codex adapter', () => {
       if (saved === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = saved;
     }
   });
+
+  it('leaves credentials out of the prompts it returns', () => {
+    const home = path.join(tmpDir, '.codex');
+    const saved = process.env.CODEX_HOME;
+    process.env.CODEX_HOME = home;
+    try {
+      const secrets = ['hunter2hunter2', 'ghp_abcdefghijklmnopqrstuvwxyz0123456789', 'AKIAABCDEFGHIJKLMNOP'];
+      writeRollout('rollout-2026-09-03T14-05-12-thread-9.jsonl', [META,
+        userMsg(`My password: ${secrets[0]} and token=${secrets[1]} for the deploy, the AWS key is ${secrets[2]}`),
+        userMsg('please set up the deploy script with these')], home);
+      const text = JSON.stringify(harvest({ source: 'codex', projectRoot: tmpDir }).sessions);
+      for (const s of secrets) assert.ok(!text.includes(s), s);
+      assert.match(text, /\[redacted\]/);
+      assert.match(text, /set up the deploy script/);
+    } finally {
+      if (saved === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = saved;
+    }
+  });
 });

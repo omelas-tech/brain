@@ -661,12 +661,15 @@ function harvest(opts = {}) {
     if (sessions.length >= limit) { budgetTruncated = true; break; }
 
     const { session, prompts, project } = candidate;
+    // Credentials are taken out as they are for episodes, before the cut so
+    // one is never left half-shown. (Required here: episodes.js requires this file.)
+    const { redact } = require('./episodes');
     const selected = selectPrompts(prompts, DEFAULTS.maxPromptsPerSession)
-      .map((p) => truncate(p, DEFAULTS.maxPromptChars));
+      .map((p) => truncate(redact(p), DEFAULTS.maxPromptChars));
 
     const entry = {
       session_id: session.session_id,
-      title: session.title || null,
+      title: session.title ? redact(session.title) : null,
       project,
       cwd: session.cwd,
       git_branch: session.git_branch || null,
