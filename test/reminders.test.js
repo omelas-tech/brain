@@ -100,6 +100,16 @@ describe('reminders: reading a date', () => {
       day: '2027-03-27T23:00:00.000Z', missing: '2027-03-28T01:30:00.000Z',
     });
   });
+
+  it('a zone may follow a space, in the T form as in the space form', () => {
+    const now = new Date('2026-12-25T10:00:00.000Z');
+    for (const text of ['2027-01-04T14:30:00 +02:00', '2027-01-04 14:30:00 +02:00', '2027-01-04T14:30:00+02:00', '2027-01-04t14:30 +0200']) {
+      assert.equal(R.parseWhen(text, { now }).toISOString(), '2027-01-04T12:30:00.000Z', text);
+    }
+    for (const text of ['2027-01-04T14:30:00 Z', '2027-01-04 14:30:00 z', '2027-01-04T14:30:00Z']) {
+      assert.equal(R.parseWhen(text, { now }).toISOString(), '2027-01-04T14:30:00.000Z', text);
+    }
+  });
 });
 
 describe('reminders: state', () => {

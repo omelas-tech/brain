@@ -167,7 +167,8 @@ function parseWhen(text, opts = {}) {
   let date;
   if (m[7]) {
     if (!localDate(year, month, day, 12, 0)) throw noSuch();
-    date = new Date(input.replace(' ', 'T').replace(/\s/g, '').toUpperCase().replace(/([+-]\d{2})(\d{2})$/, '$1:$2'));
+    // The space before the zone goes first: in the T form it is the only one.
+    date = new Date(input.replace(/\s(?=(?:Z|[+-]\d{2}:?\d{2})$)/i, '').replace(' ', 'T').toUpperCase().replace(/([+-]\d{2})(\d{2})$/, '$1:$2'));
     if (!Number.isFinite(date.getTime())) throw noSuch();
   } else {
     date = localDate(year, month, day, hour, minute, second);
