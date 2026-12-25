@@ -287,6 +287,27 @@ describe('pull', () => {
     assert.deepEqual(readIndex(brainDir2).memories, {});
     assert.equal(fs.readFileSync(path.join(brainDir2, 'note.md'), 'utf8'), 'secret data');
   });
+
+  it('a file that is not text arrives byte for byte through encrypted sync', () => {
+    const passphrase = 'roundtrip-secret';
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0xfe, 0x00, 0xc3, 0x28, 0x80, 0xbf]);
+
+    writeBrainFile('index.json', indexText());
+    fs.mkdirSync(path.join(brainDir, 'professional'), { recursive: true });
+    fs.writeFileSync(path.join(brainDir, 'professional', 'pic.png'), bytes);
+    writeSyncConfig(brainDir, { type: 'git', remote: bareRemote, branch: 'main', encrypt: true });
+    initSyncRepo(brainDir);
+    configureRemote(brainDir, bareRemote);
+    push(brainDir, 'encrypted push', passphrase);
+
+    const brainDir2 = path.join(tmpDir, '.brain2');
+    fs.mkdirSync(brainDir2, { recursive: true });
+    writeSyncConfig(brainDir2, { type: 'git', remote: bareRemote, branch: 'main', encrypt: true });
+    initSyncRepo(brainDir2);
+    configureRemote(brainDir2, bareRemote);
+    pull(brainDir2, passphrase);
+    assert.deepEqual(fs.readFileSync(path.join(brainDir2, 'professional', 'pic.png')), bytes);
+  });
 });
 
 // ===========================================================================

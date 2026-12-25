@@ -122,7 +122,44 @@ describe('importBrain', () => {
     assert.equal(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf8'), '{"encrypted":true}');
   });
 
+  it('a file that is not text comes back byte for byte, plain and encrypted', () => {
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0xfe, 0x00, 0xc3, 0x28, 0x80, 0xbf]);
+    writeBrainFile('index.json', '{"memories":{}}');
+    writeBrainFile('professional/note.md', 'héllo text');
+    fs.writeFileSync(path.join(brainDir, 'professional', 'pic.png'), bytes);
+    for (const pass of [null, 'secret']) {
+      exportBrain(brainDir, exportPath, pass);
+      const target = path.join(tmpDir, pass ? '.brain-enc' : '.brain-plain');
+      importBrain(exportPath, target, pass);
+      assert.deepEqual(fs.readFileSync(path.join(target, 'professional', 'pic.png')), bytes);
+      assert.equal(fs.readFileSync(path.join(target, 'professional', 'note.md'), 'utf8'), 'héllo text');
+    }
+  });
+
+  it('an export still carries every file as text, so an older version reads it as before', () => {
+    const bytes = Buffer.from([0xff, 0xfe, 0x00, 0x41]);
+    writeBrainFile('note.md', 'text');
+    fs.writeFileSync(path.join(brainDir, 'pic.png'), bytes);
+    exportBrain(brainDir, exportPath);
+    const payload = JSON.parse(fs.readFileSync(exportPath, 'utf8'));
+    assert.equal(payload.version, 1);
+    assert.equal(payload.files['note.md'], 'text');
+    assert.equal(payload.files['pic.png'], bytes.toString('utf8'));
+    assert.deepEqual(Object.keys(payload.binary), ['pic.png']);
+  });
+
+  it('an export without the exact bytes, or with bad ones, imports as text', () => {
+    fs.writeFileSync(exportPath, JSON.stringify({ version: 1, exportedAt: new Date().toISOString(),
+      files: { 'a.md': 'alpha', 'b.md': 'beta' }, binary: { 'a.md': 42, 'c.md': 'AAAA', '__proto__': 'AAAA' } }));
+    const target = path.join(tmpDir, '.brain-old');
+    importBrain(exportPath, target);
+    assert.equal(fs.readFileSync(path.join(target, 'a.md'), 'utf8'), 'alpha');
+    assert.equal(fs.readFileSync(path.join(target, 'b.md'), 'utf8'), 'beta');
+    assert.ok(!fs.existsSync(path.join(target, 'c.md')), 'a path that is not among the files is never written');
+  });
+
   it('throws with wrong passphrase', () => {
+
     writeBrainFile('index.json', '{}');
     exportBrain(brainDir, exportPath, 'correct');
 

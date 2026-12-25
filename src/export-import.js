@@ -43,9 +43,17 @@ function exportBrain(brainDir, outputPath, passphrase) {
   }
 
   const files = {};
-  collectFiles(brainDir, brainDir, files);
+  const binary = {};
+  collectFiles(brainDir, brainDir, files, binary);
 
-  const payload = JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), files });
+  // `files` holds every file as text, as it always did, so an older version
+  // imports this export exactly as before. A file that is not text (an image
+  // in a skill folder) does not survive that, so its exact bytes are carried
+  // beside it.
+  const payload = JSON.stringify({
+    version: 1, exportedAt: new Date().toISOString(), files,
+    ...(Object.keys(binary).length ? { binary } : {}),
+  });
 
   if (passphrase) {
     const encrypted = encrypt(payload, passphrase);
@@ -64,7 +72,7 @@ function exportBrain(brainDir, outputPath, passphrase) {
  * @param {string} brainDir - Root ~/.brain/ directory
  * @param {Object} files - Accumulator object
  */
-function collectFiles(dir, brainDir, files) {
+function collectFiles(dir, brainDir, files, binary) {
   const entries = fs.readdirSync(dir, { withFileTypes: true });
   for (const entry of entries) {
     const rel = path.relative(brainDir, path.join(dir, entry.name));
@@ -77,11 +85,13 @@ function collectFiles(dir, brainDir, files) {
     // export that may be transferred or synced.
     if (entry.isSymbolicLink()) continue;
     if (entry.isDirectory()) {
-      collectFiles(fullPath, brainDir, files);
+      collectFiles(fullPath, brainDir, files, binary);
     } else {
       // Normalize path separators to forward slash for portability
       const key = rel.split(path.sep).join('/');
-      files[key] = fs.readFileSync(fullPath, 'utf8');
+      const bytes = fs.readFileSync(fullPath);
+      files[key] = bytes.toString('utf8');
+      if (binary && !Buffer.from(files[key], 'utf8').equals(bytes)) binary[key] = bytes.toString('base64');
     }
   }
 }
@@ -172,7 +182,7 @@ function importBrain(inputPath, brainDir, passphrase, options = {}) {
   withBrainLock(brainDir, () => {
     const reminders = holdReminders(brainDir);
     const localBefore = readIndexFile(path.join(brainDir, 'index.json'));
-    for (const { ignored, destPath, content } of planImport(payload.files, brainDir)) {
+    for (const { ignored, relPath, destPath, content } of planImport(payload.files, brainDir)) {
       if (ignored) {
         skipped++;
         continue;
@@ -190,7 +200,9 @@ function importBrain(inputPath, brainDir, passphrase, options = {}) {
       }
 
       fs.mkdirSync(path.dirname(destPath), { recursive: true });
-      fs.writeFileSync(destPath, content, 'utf8');
+      const exact = exactBytes(payload, relPath);
+      if (exact) fs.writeFileSync(destPath, exact);
+      else fs.writeFileSync(destPath, content, 'utf8');
       imported++;
     }
     // Overwrite puts the exported copy back as it was: a memory made since is
@@ -201,6 +213,16 @@ function importBrain(inputPath, brainDir, passphrase, options = {}) {
   });
 
   return { fileCount: imported, skipped, ...(keptLocal ? { memories_kept: keptLocal } : {}) };
+}
+
+/** The exact bytes of a file that is not text, when the export carries them. */
+function exactBytes(payload, relPath) {
+  const binary = payload.binary;
+  if (!binary || typeof binary !== 'object' || Array.isArray(binary)) return null;
+  if (!Object.prototype.hasOwnProperty.call(binary, relPath)) return null;
+  const encoded = binary[relPath];
+  if (typeof encoded !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) return null;
+  return Buffer.from(encoded, 'base64');
 }
 
 function parseIndex(text) {

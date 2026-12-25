@@ -23,7 +23,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { encrypt, decrypt } = require('./crypto');
+const { decrypt, encryptBuffer, decryptBuffer } = require('./crypto');
 const { withBrainLock } = require('./brain-lock');
 const { atomicWriteSync } = require('./index-manager');
 const merge = require('./cloud-merge');
@@ -253,7 +253,9 @@ function copyDir(srcDir, destDir, brainDir, passphrase) {
     } else {
       const content = fs.readFileSync(srcPath);
       if (passphrase) {
-        fs.writeFileSync(destPath, encrypt(content.toString('utf8'), passphrase));
+        // The bytes as they are: read as text, a file that is not text (an
+        // image in a skill folder) would arrive damaged on the other device.
+        fs.writeFileSync(destPath, encryptBuffer(content, passphrase));
       } else {
         fs.writeFileSync(destPath, content);
       }
@@ -306,7 +308,7 @@ function copyRepoDir(srcDir, destDir, repoDir, passphrase) {
       } catch (_) { /* destination doesn't exist */ }
       const content = fs.readFileSync(srcPath);
       if (passphrase) {
-        fs.writeFileSync(destPath, decrypt(content, passphrase));
+        fs.writeFileSync(destPath, decryptBuffer(content, passphrase));
       } else {
         fs.writeFileSync(destPath, content);
       }
@@ -489,7 +491,7 @@ function readCommit(repoDir, commit, destDir, passphrase) {
     at = eol + 1 + size + 1;
     const dest = path.join(destDir, ...rel.split('/'));
     fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.writeFileSync(dest, passphrase ? decrypt(content, passphrase) : content);
+    fs.writeFileSync(dest, passphrase ? decryptBuffer(content, passphrase) : content);
   }
 }
 
