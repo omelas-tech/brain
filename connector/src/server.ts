@@ -581,17 +581,24 @@ async function beginSwitch(brainDir: string): Promise<() => void> {
 // A person saving by hand, even in a long session, stays far below this. A client
 // stuck in a loop would not. In memory: it resets when the connector restarts.
 const writesToday = new Map<string, { day: string; count: number }>();
+// Forget, unpin and reject are counted apart, with a cap of the same size: a
+// person at the write cap can still clean up what was written, and a client
+// stuck in a loop of removals is stopped as well.
+const cleanupsToday = new Map<string, { day: string; count: number }>();
+type DailyKind = "write" | "cleanup";
+const dailyCounter = (kind: DailyKind) => (kind === "cleanup" ? cleanupsToday : writesToday);
 function dailyWriteCap(): number {
   const v = Number(process.env.CONNECTOR_DAILY_WRITE_CAP ?? 500);
   return Number.isFinite(v) && v > 0 ? v : 500;
 }
 /** Count one write for a user; false once they are over today's cap (UTC day). */
-function takeDailyWrite(userId: string): boolean {
+function takeDailyWrite(userId: string, kind: DailyKind = "write"): boolean {
   const day = new Date().toISOString().slice(0, 10);
-  let w = writesToday.get(userId);
-  if (!w || w.day !== day) { w = { day, count: 0 }; writesToday.set(userId, w); }
+  const counts = dailyCounter(kind);
+  let w = counts.get(userId);
+  if (!w || w.day !== day) { w = { day, count: 0 }; counts.set(userId, w); }
   if (w.count >= dailyWriteCap()) {
-    if (w.count === dailyWriteCap()) console.error(`[connector] daily write cap (${dailyWriteCap()}) reached for ${userId}`);
+    if (w.count === dailyWriteCap()) console.error(`[connector] daily ${kind === "cleanup" ? "clean-up" : "write"} cap (${dailyWriteCap()}) reached for ${userId}`);
     w.count++;
     return false;
   }
@@ -600,16 +607,20 @@ function takeDailyWrite(userId: string): boolean {
 }
 /** The day's writes are used up: nothing was written. Answered as a refusal, with its own word in the journal. */
 class DailyCapReached extends Error {
-  constructor() { super(`Daily limit of ${dailyWriteCap()} memory writes reached for this account.`); }
+  constructor(readonly kind: DailyKind = "write") {
+    super(kind === "cleanup"
+      ? `Daily limit of ${dailyWriteCap()} removals (forget, unpin, reject) reached for this account.`
+      : `Daily limit of ${dailyWriteCap()} memory writes reached for this account.`);
+  }
 }
 const dailyCapResult = (e: DailyCapReached, nothing: "saved" | "changed") =>
   refusedBecause({
-    ...memoryResult(`${e.message} Nothing was ${nothing}; writes are accepted again tomorrow (UTC).`),
+    ...memoryResult(`${e.message} Nothing was ${nothing}; ${e.kind === "cleanup" ? "they" : "writes"} are accepted again tomorrow (UTC).`),
     isError: true as const,
-  }, "daily-cap");
+  }, e.kind === "cleanup" ? "daily-cap-cleanup" : "daily-cap");
 /** Give back a write that was counted and then turned down by the engine: nothing was written. */
-function returnDailyWrite(userId: string): void {
-  const w = writesToday.get(userId);
+function returnDailyWrite(userId: string, kind: DailyKind = "write"): void {
+  const w = dailyCounter(kind).get(userId);
   if (w && w.day === new Date().toISOString().slice(0, 10) && w.count > 0) w.count--;
 }
 
@@ -1182,8 +1193,9 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
   // start from the store's current brain, apply the SAME writes again, and upload
   // once more. Re-running on a fresh copy (instead of unpacking the newer archive
   // over this one) is what keeps the index and the memory files consistent.
-  const writeThenSync = async <T>(op: (ids: CurrentId) => Promise<T>) => {
-    if (!takeDailyWrite(session.userId)) throw new DailyCapReached();
+  // `kind`: forget, unpin and reject count against the clean-up cap, not the write cap.
+  const writeThenSync = async <T>(op: (ids: CurrentId) => Promise<T>, kind: DailyKind = "write") => {
+    if (!takeDailyWrite(session.userId, kind)) throw new DailyCapReached(kind);
     // Held until the write is in the upload queue: see beginSwitch.
     const queuedForUpload = await beginWrite(session.brainDir);
     // It may have waited here for a switch made in another app. Then it is not
@@ -1200,7 +1212,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     } catch (e) {
       // A pin of a memory that does not exist wrote nothing: it does not use up the day's writes.
       // Nor does a save the engine refused, or one it had no room to run.
-      if (turnedDown(e) || saveRefused(e) || e instanceof EngineBusyError) returnDailyWrite(session.userId);
+      if (turnedDown(e) || saveRefused(e) || e instanceof EngineBusyError) returnDailyWrite(session.userId, kind);
       written();
       throw e;
     } finally {
@@ -1413,7 +1425,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       id = id.trim(); // a copied id often carries a space or a line end
       return withIds([id], async () => {
         await ensureFresh();
-        const { result: res, sync } = await writeThenSync((now) => unpin(session.brainDir, now(id)));
+        const { result: res, sync } = await writeThenSync((now) => unpin(session.brainDir, now(id)), "cleanup");
         return memoryResult(`Unpinned ${id}${syncNote(sync)}`, { ...res, synced: sync.pushed });
       });
     },
@@ -1434,7 +1446,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       id = id.trim(); // a copied id often carries a space or a line end
       return withIds([id], async () => {
         await ensureFresh();
-        const { result: res, sync } = await writeThenSync((now) => forget(session.brainDir, now(id)));
+        const { result: res, sync } = await writeThenSync((now) => forget(session.brainDir, now(id)), "cleanup");
         const verb = res?.already_archived ? "Already archived" : "Archived";
         return memoryResult(`${verb} ${id}${syncNote(sync)}`, { ...res, synced: sync.pushed });
       });
@@ -1502,7 +1514,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
           const applied = (action === "approve" ? out.approved : out.rejected) as string[] | undefined;
           if (!applied?.length) throw new NothingApplied(action, out.errors ?? []);
           return { out, applied };
-        });
+        }, action === "reject" ? "cleanup" : "write");
         // The engine applies the action id by id: say which ids it did not apply to, and why.
         const left = res.out.errors?.length
           ? `. Not ${action === "approve" ? "approved" : "rejected"}: ${verifyErrorList(res.out.errors)}.`

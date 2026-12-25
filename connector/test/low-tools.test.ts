@@ -156,6 +156,8 @@ async function main() {
 
     // The daily cap counts writes that happened. Past it, the reply fits the call and the journal names the cap.
     process.env.CONNECTOR_DAILY_WRITE_CAP = "3";
+    const realError = console.error, capNotes: string[] = [];
+    console.error = (...a: unknown[]) => { const l = a.join(" "); if (/daily .* cap/.test(l)) capNotes.push(l); else realError(...a); };
     const cappedUser = "brain_lowtools_cap";
     const cappedToken = issueToken(cappedUser, resolveBrainDir(cappedUser), { aud: `http://localhost:${port}/mcp`, scope: "brain.read brain.write" });
     const capped = new Client({ name: "low-tools-cap", version: "0.0.1" });
@@ -172,18 +174,42 @@ async function main() {
     }
     const first = await cappedCall("brain_memorize", { content: "Otter release one.", origin: "user" });
     assert.equal(first.isError, false, `six refused saves used none of the day's writes: ${first.text}`);
-    assert.equal((await cappedCall("brain_memorize", { content: "Otter release two.", origin: "user" })).isError, false);
-    assert.equal((await cappedCall("brain_memorize", { content: "Otter release three.", origin: "user" })).isError, false);
+    const second = await cappedCall("brain_memorize", { content: "Otter release two.", origin: "user" });
+    assert.equal(second.isError, false);
+    const third = await cappedCall("brain_memorize", { content: "Otter release three, as a page said.", origin: "external" });
+    assert.equal(third.isError, false);
+    assert.ok(third.sc.stored.quarantine_pending, "the third waits for review");
     const over = await cappedCall("brain_memorize", { content: "Otter release four.", origin: "user" });
     assert.equal(over.isError, true);
     assert.match(over.text, /^Daily limit of 3 memory writes reached for this account\. Nothing was saved;/);
-    const overForget = await cappedCall("brain_forget", { id: first.sc.stored.id });
-    assert.match(overForget.text, /^Daily limit of 3 memory writes reached for this account\. Nothing was changed;/, "a call that saves nothing is not told 'nothing was saved'");
-    assert.ok(lines.some((l) => l.includes(`result brain_forget ${cappedUser}`) && l.includes("outcome=refused:daily-cap ")), "the journal names the cap");
+    const overPin = await cappedCall("brain_pin", { id: first.sc.stored.id });
+    assert.match(overPin.text, /^Daily limit of 3 memory writes reached for this account\. Nothing was changed;/, "a call that saves nothing is not told 'nothing was saved'");
+    assert.ok(lines.some((l) => l.includes(`result brain_pin ${cappedUser}`) && l.includes("outcome=refused:daily-cap ")), "the journal names the cap");
+    assert.match((await cappedCall("brain_verify", { action: "approve", ids: [third.sc.stored.id] })).text, /^Daily limit of 3 memory writes reached for this account\. Nothing was changed;/, "approving adds to the brain: it counts as a write");
+    // Cleaning up has a limit of its own, of the same size: at the write limit a
+    // person can still reject, unpin and forget what a looping client wrote.
+    const reject = await cappedCall("brain_verify", { action: "reject", ids: [third.sc.stored.id] });
+    assert.equal(reject.isError, false, reject.text);
+    assert.match(reject.text, /^Rejected /);
+    const forgotten = await cappedCall("brain_forget", { id: first.sc.stored.id });
+    assert.equal(forgotten.isError, false, forgotten.text);
+    assert.match(forgotten.text, /^Archived /);
+    // An unpin of a memory that is not pinned changes nothing and uses none of it.
+    for (let i = 0; i < 4; i++) await cappedCall("brain_unpin", { id: "mem_20260101_nosuch" });
+    assert.equal((await cappedCall("brain_forget", { id: second.sc.stored.id })).isError, false);
+    const overForget = await cappedCall("brain_forget", { id: second.sc.stored.id });
+    assert.equal(overForget.isError, true, "the fourth clean-up of 3 allowed is refused");
+    assert.match(overForget.text, /^Daily limit of 3 removals \(forget, unpin, reject\) reached for this account\. Nothing was changed; they are accepted again tomorrow \(UTC\)\.$/);
+    assert.ok(lines.some((l) => l.includes(`result brain_forget ${cappedUser}`) && l.includes("outcome=refused:daily-cap-cleanup ")), "the journal names the second cap");
+    assert.match((await cappedCall("brain_unpin", { id: first.sc.stored.id })).text, /^Daily limit of 3 removals/);
+    assert.match((await cappedCall("brain_verify", { action: "reject", ids: [third.sc.stored.id] })).text, /^Daily limit of 3 removals/);
+    assert.match((await cappedCall("brain_memorize", { content: "Otter release five.", origin: "user" })).text, /^Daily limit of 3 memory writes reached/, "and saving is still over its own");
+    assert.equal(capNotes.filter((l) => l.includes(`daily clean-up cap (3) reached for ${cappedUser}`)).length, 1, "said once in the journal");
+    console.error = realError;
     assert.ok(!lines.some((l) => l.includes(cappedUser) && l.includes("outcome=error:engine")), "and no longer files it under engine errors");
     delete process.env.CONNECTOR_DAILY_WRITE_CAP;
     await capped.close();
-    log("daily cap: refused saves are not counted; past it the reply fits the call and the journal says daily-cap");
+    log("daily cap: refused saves are not counted; past it the reply fits the call and the journal says daily-cap; forget, unpin and reject have a cap of their own");
 
     // Arguments a tool does not have are still left out, and the reply now names them.
     const guessed = await call("brain_recall", { query: "Zephyr", top: 1, foo: "bar" });
