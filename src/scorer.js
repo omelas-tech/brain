@@ -53,31 +53,37 @@ function computeRecencyBonus(lastAccessed) {
 }
 
 /**
- * Compute the composite recall score for a memory (v4 formula).
+ * Compute the composite recall score for a memory.
  *
- * Weights: relevance 0.38, decayed_strength 0.18, recency 0.08,
- *          spreading_bonus 0.14, context_match 0.14, salience 0.08
+ * Base: relevance 0.38, decayed_strength 0.18, recency 0.08 and, when the
+ * memory has one, salience 0.08, renormalized to sum to 1.
  *
- * Falls back gracefully when newer fields are absent by
- * renormalizing weights to available terms.
+ * A context match and a spreading bonus are added on top of the base, each
+ * with weight 0.14, as a share of what the base leaves below 1:
+ *
+ *   score = base + (1 - base) * (0.14 * spreading + 0.14 * context)
+ *
+ * So a memory that matches the current context, or is linked to what was
+ * found, never scores below the same memory without it, and a memory with
+ * neither scores as it always did. (Before, these two were averaged in with
+ * the base terms: a partial match of 0.3 pulled a strong memory down.)
  *
  * @param {number} relevance - Query relevance (0.0-1.0)
  * @param {number} decayedStrength - Effective strength after decay
  * @param {number} recencyBonus - Recency bonus
- * @param {Object} [extras] - Optional v2-v4 scoring components
+ * @param {Object} [extras] - Optional scoring components
  * @param {number} [extras.spreadingBonus] - Spreading activation bonus (0.0-1.0)
  * @param {number} [extras.contextMatch] - Context match score (0.0-1.0)
  * @param {number} [extras.salience] - Emotional/motivational salience (0.0-1.0)
  * @returns {number} Composite score
  */
+const BONUS_WEIGHT = 0.14;
+
 function computeRecallScore(relevance, decayedStrength, recencyBonus, extras = {}) {
-  // Full v4 weights
   const weights = {
     relevance: 0.38,
     decayedStrength: 0.18,
     recencyBonus: 0.08,
-    spreadingBonus: 0.14,
-    contextMatch: 0.14,
     salience: 0.08,
   };
 
@@ -86,10 +92,6 @@ function computeRecallScore(relevance, decayedStrength, recencyBonus, extras = {
     decayedStrength,
     recencyBonus,
   };
-
-  // Add optional components if provided
-  if (extras.spreadingBonus != null) values.spreadingBonus = extras.spreadingBonus;
-  if (extras.contextMatch != null) values.contextMatch = extras.contextMatch;
   if (extras.salience != null) values.salience = extras.salience;
 
   // Renormalize weights to available terms
@@ -98,12 +100,14 @@ function computeRecallScore(relevance, decayedStrength, recencyBonus, extras = {
     totalWeight += weights[key];
   }
 
-  let score = 0;
+  let base = 0;
   for (const key of Object.keys(values)) {
-    score += (weights[key] / totalWeight) * values[key];
+    base += (weights[key] / totalWeight) * values[key];
   }
 
-  return score;
+  const unit = (x) => (Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0);
+  const bonus = BONUS_WEIGHT * unit(extras.spreadingBonus) + BONUS_WEIGHT * unit(extras.contextMatch);
+  return base + Math.max(0, 1 - base) * bonus;
 }
 
 // --- Phase 1: Spreading Activation ---

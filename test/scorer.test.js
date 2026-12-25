@@ -768,3 +768,41 @@ describe('computeSpreadingActivationBatch', () => {
     assert.deepEqual(computeSpreadingActivationBatch([{ id: 'a', score: 0.9 }], null), {});
   });
 });
+
+describe('computeRecallScore: a context match or a link never lowers the score', () => {
+  const GRID = [0, 0.1, 0.3, 0.5, 0.8, 1];
+
+  it('rises with context match and with spreading bonus, for every base score', () => {
+    for (const rel of GRID) for (const str of GRID) for (const sal of [undefined, 0.2, 0.9]) {
+      const extras = sal === undefined ? {} : { salience: sal };
+      const plain = computeRecallScore(rel, str, 0.5, extras);
+      let lastCtx = plain;
+      let lastSpread = plain;
+      for (const v of GRID.slice(1)) {
+        const ctx = computeRecallScore(rel, str, 0.5, { ...extras, contextMatch: v });
+        const spread = computeRecallScore(rel, str, 0.5, { ...extras, spreadingBonus: v });
+        assert.ok(ctx >= lastCtx - 1e-12, `context ${v} at rel ${rel} str ${str}`);
+        assert.ok(spread >= lastSpread - 1e-12, `spreading ${v} at rel ${rel} str ${str}`);
+        assert.ok(ctx <= 1 + 1e-12 && spread <= 1 + 1e-12);
+        lastCtx = ctx;
+        lastSpread = spread;
+      }
+    }
+  });
+
+  it('a zero extra scores the same as an absent one', () => {
+    const plain = computeRecallScore(0.7, 0.6, 0.4, { salience: 0.5 });
+    assert.equal(computeRecallScore(0.7, 0.6, 0.4, { salience: 0.5, contextMatch: 0, spreadingBonus: 0 }), plain);
+  });
+
+  it('of two equal memories, the one from the current project ranks first', () => {
+    const now = new Date().toISOString();
+    const mem = (id, project) => ({
+      id, title: 'Checkout retry policy', type: 'decision', strength: 0.85, decay_rate: 0.995,
+      last_accessed: now, created: now, salience: 0.5, relevance: 1,
+      encoding_context: { project },
+    });
+    const ranked = rankMemories([mem('mem_beta', 'beta'), mem('mem_alpha', 'alpha')], (m) => m.relevance, { recallContext: { project: 'alpha' } });
+    assert.equal(ranked[0].id, 'mem_alpha', JSON.stringify(ranked.map((m) => [m.id, m.score, m.context_match])));
+  });
+});
