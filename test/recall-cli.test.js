@@ -304,6 +304,27 @@ describe('recall CLI: every result says when it was saved', () => {
   });
 });
 
+describe('recall CLI: options it does not know', () => {
+  beforeEach(() => { setup(); initBrain(); seed(THREE_MEMORIES); });
+  afterEach(teardown);
+
+  it('refuses an unknown option and names the ones it has', () => {
+    for (const args of [['database', '--since', '7d'], ['database', '--type', 'learning'], ['database', '--limit', '3']]) {
+      const r = recall(args);
+      assert.equal(r.status, 1, args.join(' '));
+      assert.match(r.json.error, new RegExp(`^Unknown option ${args[1]}\\. `), args.join(' '));
+      assert.match(r.json.error, /--top/);
+    }
+  });
+
+  it('refuses a --top below zero', () => {
+    const r = recall(['database', '--top', '-1']);
+    assert.equal(r.status, 1);
+    assert.match(r.json.error, /^Invalid --top value/);
+    assert.equal(recall(['database', '--top', '1']).json.length, 1);
+  });
+});
+
 describe('recall CLI: "--" ends the options', () => {
   beforeEach(() => { setup(); initBrain(); seed(THREE_MEMORIES); });
   afterEach(teardown);

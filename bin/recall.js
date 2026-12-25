@@ -173,8 +173,24 @@ function relevanceFor(searchIndex, phrasings) {
   return merged;
 }
 
+const OPTIONS = ['--project', '--task', '--topics', '--top', '--context', '--also', '--all', '--newest', '--oldest',
+  '--from', '--to', '--as-of', '--as-known-of', '--excerpts', '--reindex'];
+
 function main() {
   const args = parseArgs(process.argv.slice(2));
+
+  // An option recall does not have is refused: dropping it left its value in
+  // the query, which weakened the match without a word.
+  if (args.unknown.length) {
+    console.error(JSON.stringify({
+      error: `Unknown option ${args.unknown[0]}. Options: ${OPTIONS.join(', ')}. To search for text that starts with "--", put it after "--".`,
+    }));
+    process.exit(1);
+  }
+  if (args.top < 0) {
+    console.error(JSON.stringify({ error: `Invalid --top value: ${args.top} — expected a number of results, 1 or more` }));
+    process.exit(1);
+  }
 
   const brainDir = getBrainDir();
 
@@ -532,6 +548,7 @@ function parseArgs(argv) {
     from: null,
     to: null,
     excerpts: false,
+    unknown: [],
   };
 
   const positional = [];
@@ -593,6 +610,8 @@ function parseArgs(argv) {
       default:
         if (!argv[i].startsWith('--')) {
           positional.push(argv[i]);
+        } else {
+          args.unknown.push(argv[i]);
         }
         break;
     }
