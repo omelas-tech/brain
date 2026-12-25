@@ -612,6 +612,32 @@ try {
     assert.equal(posts().length, 0);
     ok("without review: only when the tool says so, compared first, never over something close, and per shared brain");
 
+    // What the personal brain refuses or holds back (an ID number, a conviction, visa
+    // status, health) is never shared without review: the user reads it first. The
+    // store here would share whatever asks for it, so it is the connector that does not ask.
+    for (const text of [
+      "Dana Example's social security number is 078-05-1120, needed for the payroll form.",
+      "Dana Example was convicted of fraud in 2019.",
+      "Dana Example overstayed their visa last spring.",
+      "Dana Example has epilepsy and works from home on Fridays.",
+    ]) {
+      serve(direct(), { [STUDIO]: studio }, shared);
+      seen = [];
+      const r = await tool(person(), "team_suggest", { title: "About Dana", text, needs_review: false, recommend: "share" });
+      const sent = posts()[0].body;
+      assert.ok(!("auto_share" in sent), `not asked to share without review: ${text}`);
+      assert.ok(sent.warnings.includes("sensitive"), `flagged for the store: ${text}`);
+      serve(direct(), { [STUDIO]: studio });
+      seen = [];
+      const held = await tool(person(), "team_suggest", { title: "About Dana", text, needs_review: false });
+      assert.match(held.text, /nobody else can see it\. It was not shared without review: it is about a person's health, beliefs, identity or record/, held.text);
+      // On the review path too the store is told, so the inbox can show it.
+      seen = [];
+      await tool(person(), "team_suggest", { title: "About Dana", text });
+      assert.deepEqual(posts()[0].body.warnings, ["sensitive"]);
+    }
+    ok("without review: never for text about a person's health, identity or record");
+
     // Readers are told which entries nobody read.
     serve(overview(), { [STUDIO]: { version: "l", entries: [entry("a1", "Tags", "Tags are cut on Thursdays.", { auto_shared: true }), entry("a2", "Tags by hand", "Tags are cut by hand.")] } });
     const r = await tool(person(), "team_recall", { query: "tags cut" });

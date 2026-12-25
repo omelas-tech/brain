@@ -32,6 +32,10 @@ const { createSearchIndex, addDocument, bm25Search, tokenize } = require("../../
   tokenize: (text: string) => string[];
 };
 const { redact } = require("../../src/episodes.js") as { redact: (text: string) => string };
+// The personal brain's own classifier (it takes an object: a bare string reads as standard).
+const { classifySensitivity } = require("../../src/sensitivity.js") as {
+  classifySensitivity: (mem: { title?: string; content?: string }) => { level: "standard" | "sensitive" | "blocked"; categories: string[] };
+};
 const { lintMemoryContent } = require("../../src/content-lint.js") as {
   lintMemoryContent: (m: { title: string; content: string }) => { flags: Array<{ severity: string }> };
 };
@@ -412,6 +416,7 @@ const DIRECT_ARGS = {
 /** Why the store kept a suggestion for the user although sharing was asked for. */
 const HELD: Record<string, string> = {
   warnings: "it reads like instructions or a permission",
+  sensitive: "it is about a person's health, beliefs, identity or record, and the user reads such an entry first",
   similar: "it resembles an entry that is already there",
   off: "sharing without review is switched off here now",
   advice: "you did not advise sharing it",
@@ -614,6 +619,10 @@ export function registerTeamTools(
         ...(severities.some((s) => s === "injection" || s === "suspect") ? ["instructions"] : []),
         ...(severities.includes("authorization") ? ["permission"] : []),
       ];
+      // What the personal brain refuses or holds back for the user's approval is
+      // read by the user before a team sees it: flagged, and never shared without review.
+      const sensitive = classifySensitivity({ title, content: text }).level !== "standard";
+      if (sensitive) warnings.push("sensitive");
       // Only a help for the reviewer: without it the suggestion still goes through.
       const copy = await entriesOf(session, b.id).catch(() => undefined);
       const close = copy ? similarTo(copy, whole) : [];
@@ -625,7 +634,7 @@ export function registerTeamTools(
       const wanted = !!surface.direct && sharesDirectly(b) && needs_review === false;
       // Checked here as well as in the store: one that does not know about advice would share it.
       const against = wanted && recommend !== undefined && recommend !== "share";
-      const direct = wanted && !against && !!copy && !copy.unreadable;
+      const direct = wanted && !against && !sensitive && !!copy && !copy.unreadable;
       const compared = direct && warnings.length === 0 && !close.some((c) => c.share >= SIMILAR_HOLD);
       if (compared) {
         const some = close.slice(0, MAX_TO_COMPARE);
@@ -656,8 +665,8 @@ export function registerTeamTools(
       const first = res.status === "already_suggested"
         ? `This is already in the user's inbox for "${name}".`
         : `Suggested for "${name}". It is in the user's inbox and nobody else can see it.`;
-      const held = against ? "advice" : res.held ?? "";
-      const reason = (direct || against) && res.status === "pending" ? ` It was not shared without review: ${HELD[held] ?? "the shared brain asks for a review of this one"}.` : "";
+      const held = against ? "advice" : wanted && sensitive ? "sensitive" : res.held ?? "";
+      const reason = (direct || against || (wanted && sensitive)) && res.status === "pending" ? ` It was not shared without review: ${HELD[held] ?? "the shared brain asks for a review of this one"}.` : "";
       return memoryResult(`${first}${reason} They can share, edit or dismiss it at ${at}`, structured);
     }),
   );
