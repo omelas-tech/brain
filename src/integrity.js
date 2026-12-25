@@ -152,4 +152,32 @@ function rebaseline(brainDir, index, ids) {
   return { baselined, unreadable };
 }
 
-module.exports = { contentHash, hashMemoryFile, detectContentDrift, rebaseline };
+/**
+ * Run one of brain's own rewrites of a memory file and carry its baseline along.
+ *
+ * The baseline moves only when the file matched it just before the write: then
+ * the only change is brain's own, and it is not drift. A file that had already
+ * drifted, or was never baselined, is left as it was, so an edit made outside
+ * brain stays visible after an approve, a pin or a recall. Mutates the index
+ * entry in place; the caller writes the index.
+ *
+ * @param {string} brainDir - Absolute path to ~/.brain/
+ * @param {Object} index - Parsed index.json (mutated)
+ * @param {string} id - Memory id
+ * @param {Function} write - The rewrite; its return value is passed through
+ * @returns {*} whatever `write` returned
+ */
+function keepBaseline(brainDir, index, id, write) {
+  const before = index && index.memories && index.memories[id];
+  const clean = Boolean(before && before.content_hash
+    && hashMemoryFile(brainDir, before.path) === before.content_hash);
+  const result = write();
+  const after = clean && index.memories[id];
+  if (after) {
+    const h = hashMemoryFile(brainDir, after.path);
+    if (h !== null) after.content_hash = h;
+  }
+  return result;
+}
+
+module.exports = { contentHash, hashMemoryFile, detectContentDrift, rebaseline, keepBaseline };

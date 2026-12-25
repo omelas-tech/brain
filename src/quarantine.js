@@ -32,6 +32,7 @@ const { isLowTrust } = require('./provenance');
 const { setFrontmatterFields } = require('./pinning');
 const { headerList } = require('./file-header');
 const { SENSITIVE_OPT_OUT_REASON } = require('./sensitivity');
+const { keepBaseline } = require('./integrity');
 
 const QUARANTINE_MODES = new Set(['off', 'flag', 'enforce']);
 const DEFAULT_QUARANTINE_MODE = 'enforce';
@@ -121,11 +122,12 @@ function applyQuarantine(brainDir, index, id, reasons, now) {
   entry.quarantined = true;
   entry.quarantine_reasons = reasons;
   entry.quarantine_flagged = now;
-  setFrontmatterFields(brainDir, entry.path, {
+  // Brain's own write: the content baseline moves with it (src/integrity.js).
+  keepBaseline(brainDir, index, id, () => setFrontmatterFields(brainDir, entry.path, {
     quarantined: true,
     quarantine_reasons: headerList(reasons),
     quarantine_flagged: now,
-  }, { raw: ['quarantine_reasons'] });
+  }, { raw: ['quarantine_reasons'] }));
   return { id, quarantined: true, reasons };
 }
 
@@ -142,13 +144,13 @@ function approveQuarantine(brainDir, index, id, now) {
   delete entry.quarantine_flagged;
   entry.vetted = true;
   entry.vetted_at = now;
-  setFrontmatterFields(brainDir, entry.path, {
+  keepBaseline(brainDir, index, id, () => setFrontmatterFields(brainDir, entry.path, {
     quarantined: null,
     quarantine_reasons: null,
     quarantine_flagged: null,
     vetted: true,
     vetted_at: now,
-  });
+  }));
   return { id, vetted: true };
 }
 
@@ -180,8 +182,10 @@ function requeueQuarantine(brainDir, index, id, now, config) {
   ];
   delete entry.vetted;
   delete entry.vetted_at;
-  setFrontmatterFields(brainDir, entry.path, { vetted: null, vetted_at: null });
-  return applyQuarantine(brainDir, index, id, reasons, now);
+  return keepBaseline(brainDir, index, id, () => {
+    setFrontmatterFields(brainDir, entry.path, { vetted: null, vetted_at: null });
+    return applyQuarantine(brainDir, index, id, reasons, now);
+  });
 }
 
 module.exports = {

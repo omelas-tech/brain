@@ -162,3 +162,56 @@ describe('integrity: audit integration', () => {
     assert.deepEqual(result.proposed_quarantine, []);
   });
 });
+
+describe("integrity: brain's own writes are not drift", () => {
+  const { applyQuarantine, approveQuarantine, requeueQuarantine } = require('../src/quarantine');
+  const { keepBaseline } = require('../src/integrity');
+  const NOW = '2026-12-25T10:00:00.000Z';
+  const drift = (index) => detectContentDrift(brainDir, index).filter((f) => f.kind === 'content_drift');
+  const edit = (index, id, text) => fs.appendFileSync(path.join(brainDir, index.memories[id].path), text);
+
+  it('quarantine, approve and requeue leave no drift on a clean memory', () => {
+    const index = indexOf({ mem_a: seedMemory('mem_a', 'from a web page', { origin: 'external' }) });
+    rebaseline(brainDir, index);
+
+    applyQuarantine(brainDir, index, 'mem_a', ['origin:external'], NOW);
+    assert.match(fs.readFileSync(path.join(brainDir, index.memories.mem_a.path), 'utf-8'), /quarantined: true/);
+    assert.deepEqual(drift(index), []);
+
+    approveQuarantine(brainDir, index, 'mem_a', NOW);
+    assert.deepEqual(drift(index), []);
+
+    requeueQuarantine(brainDir, index, 'mem_a', NOW, {});
+    assert.deepEqual(drift(index), []);
+  });
+
+  it('an edit made outside brain is still reported after each of them', () => {
+    const index = indexOf({
+      mem_a: seedMemory('mem_a', 'original', { origin: 'external', quarantined: true }),
+      mem_b: seedMemory('mem_b', 'original', { origin: 'external' }),
+      mem_c: seedMemory('mem_c', 'original', { origin: 'external', vetted: true }),
+    });
+    rebaseline(brainDir, index);
+    for (const id of ['mem_a', 'mem_b', 'mem_c']) edit(index, id, 'changed by another program\n');
+
+    approveQuarantine(brainDir, index, 'mem_a', NOW);
+    applyQuarantine(brainDir, index, 'mem_b', ['origin:external'], NOW);
+    requeueQuarantine(brainDir, index, 'mem_c', NOW, {});
+    assert.deepEqual(drift(index).map((f) => f.id).sort(), ['mem_a', 'mem_b', 'mem_c']);
+  });
+
+  it('an edit made after one of them is reported', () => {
+    const index = indexOf({ mem_a: seedMemory('mem_a', 'original', { origin: 'external', quarantined: true }) });
+    rebaseline(brainDir, index);
+    approveQuarantine(brainDir, index, 'mem_a', NOW);
+    edit(index, 'mem_a', 'changed by another program\n');
+    assert.equal(drift(index).length, 1);
+  });
+
+  it('keepBaseline never gives a baseline to a memory that had none', () => {
+    const index = indexOf({ mem_a: seedMemory('mem_a', 'original') });
+    const out = keepBaseline(brainDir, index, 'mem_a', () => { edit(index, 'mem_a', 'x\n'); return 7; });
+    assert.equal(out, 7);
+    assert.equal(index.memories.mem_a.content_hash, undefined);
+  });
+});
