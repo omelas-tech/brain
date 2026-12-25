@@ -82,6 +82,17 @@ describe('brain sleep begin', () => {
     assert.throws(() => sleepRun.begin(brainDir), /not initialized/);
     assert.ok(!fs.existsSync(path.join(brainDir, '.local', 'sleep-backups')));
   });
+
+  it('refuses a brain whose index cannot be read, and keeps the backups it has', () => {
+    for (let day = 1; day <= 3; day++) sleepRun.begin(brainDir, { now: new Date(`2026-12-0${day}T10:00:00.000Z`) });
+    const before = sleepRun.listBackups(brainDir).map((b) => b.name);
+    for (const damaged of ['{"version": "2.0", "memor', '']) {
+      fs.writeFileSync(path.join(brainDir, 'index.json'), damaged);
+      assert.throws(() => sleepRun.begin(brainDir, { now: new Date('2026-12-09T10:00:00.000Z') }), /cannot be read/);
+    }
+    assert.deepEqual(sleepRun.listBackups(brainDir).map((b) => b.name), before);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(brainDir, '.local', 'sleep-run.json'), 'utf-8')).backup, before[0]);
+  });
 });
 
 describe('brain sleep end', () => {

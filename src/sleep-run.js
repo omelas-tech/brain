@@ -78,6 +78,11 @@ function begin(brainDir, opts = {}) {
     if (!fs.existsSync(path.join(brainDir, 'index.json'))) {
       throw Object.assign(new Error('Brain not initialized.'), { code: 'NO_BRAIN' });
     }
+    // A backup is what `undo` goes back to: a brain whose index cannot be
+    // read is not copied over the backups that can still be restored.
+    if (readJson(path.join(brainDir, 'index.json')) === null) {
+      throw Object.assign(new Error('index.json cannot be read, so no backup was made and nothing was changed. Fix the JSON or restore it (brain sleep undo, or sync) before a sleep cycle.'), { code: 'BAD_INDEX' });
+    }
     const name = stamp(now);
     const dest = path.join(brainDir, BACKUP_DIR, name);
     const partial = `${dest}.partial`;
