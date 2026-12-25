@@ -370,13 +370,22 @@ export async function listCloudBrains(idToken: string, signupClient?: string): P
   });
 }
 
+/**
+ * A self-hosted connector (people sign in with a store token or their own OpenID
+ * provider): there is no Google account and no Brain Cloud app to send them to.
+ */
+const selfHosted = () => ["static", "oidc"].includes((process.env.CONNECTOR_IDP || "").toLowerCase());
+const SELF_HOSTED_FIRST_BRAIN = "run `brain cloud push` with the brain CLI on a machine that has your memories, then reconnect";
+
 /** Map a cloud brain count to the user-facing identity-hygiene signal. */
 export function describeIdentity(brainCount: number, served?: CloudBrain): IdentityInfo {
   if (brainCount === 0) {
     return {
       status: "no-cloud-brain",
       brainCount,
-      note:
+      note: selfHosted()
+        ? `This account has no brain in the store yet. The first brain comes from the brain CLI: ${SELF_HOSTED_FIRST_BRAIN}.`
+        :
         "This Google account has no brain in Brain Cloud yet. If your memories live " +
         "under a different Google account, disconnect and reconnect with that one — " +
         "otherwise new memories will start a fresh brain under this account.",
@@ -503,7 +512,12 @@ export async function syncBack(opts: { brainDir: string; brainId?: string; idTok
     // Signed in, but the account has no brain in the store (its only brain was
     // deleted). The write cannot go anywhere, and saying nothing would lose it.
     console.error(`[connector] sync-back skipped for ${who}: the account has no brain in the store`);
-    return { pushed: false, error: "this account has no brain in Brain Cloud — create one in the Brain Cloud app, then reconnect" };
+    return {
+      pushed: false,
+      error: selfHosted()
+        ? `this account has no brain in the store — ${SELF_HOSTED_FIRST_BRAIN}`
+        : "this account has no brain in Brain Cloud — create one in the Brain Cloud app, then reconnect",
+    };
   }
   // Pack into a private random temp dir (not a predictable /tmp name — defeats a
   // pre-planted-symlink swap on a shared host).

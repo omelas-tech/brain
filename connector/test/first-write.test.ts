@@ -165,6 +165,22 @@ async function main() {
     assert.ok(logged.some((l) => /sync-back skipped for brain_nobrain/.test(l)));
     log("⑥ account without a brain: the write is reported as not synced, and logged");
 
+    // The same on a self-hosted connector: no Google account, no app to be sent to.
+    process.env.CONNECTOR_IDP = "static";
+    try {
+      const own = await connect(port, "brain_nobrain_selfhost", "tok-none");
+      const told: any = await own.callTool({
+        name: "brain_memorize",
+        arguments: { content: "Prefers spaces over tabs.", title: "Indentation again", origin: "user" },
+      });
+      assert.match(told.content[0].text, /NOT synced.*this account has no brain in the store — run `brain cloud push` with the brain CLI/);
+      const st: any = await own.callTool({ name: "brain_status", arguments: {} });
+      assert.match(st.structuredContent.note, /^This account has no brain in the store yet\. .*`brain cloud push`/);
+      for (const text of [told.content[0].text, st.structuredContent.note]) assert.doesNotMatch(text, /Google|Brain Cloud app/);
+      await own.close();
+    } finally { delete process.env.CONNECTOR_IDP; }
+    log("⑦ self-hosted, account without a brain: sent to `brain cloud push`, not to a Google account or an app");
+
     // A body that is not JSON.
     logged.length = 0;
     const bad = await realFetch(`http://localhost:${port}/mcp`, {
