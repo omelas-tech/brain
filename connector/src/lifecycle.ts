@@ -8,7 +8,8 @@
 //     socket's queue for the new process instead of being refused (which nginx
 //     answers with 502).
 //   • Draining. On SIGTERM the process stops taking new connections and lets the
-//     requests it already has finish, within a bound, before it exits.
+//     requests it already has finish, within a bound, before it exits. A request
+//     that still arrives on a connection it already had is answered 503.
 
 import type { Server, ServerResponse } from "node:http";
 import type { RequestHandler } from "express";
@@ -36,6 +37,21 @@ export function inheritedListener(env: NodeJS.ProcessEnv = process.env, pid = pr
 // is a long-lived stream (a client holding a subscription open), not work that a
 // restart should wait for.
 const inflight = new Map<object, number>();
+
+// True from the stop signal on: this process serves nothing new.
+let stopping = false;
+
+/**
+ * Express middleware, before every other: once the process was told to stop, a
+ * request that still reaches it (on a connection opened before the signal) is
+ * answered 503 with Retry-After, and the connection is closed, so the caller's
+ * next try goes to the next process. It is not started: a write accepted now
+ * could miss the upload of waiting writes that shutdown runs once.
+ */
+export const refuseWhileStopping: RequestHandler = (_req, res, next) => {
+  if (!stopping) return next();
+  res.set("Retry-After", "2").set("Connection", "close").status(503).json({ error: "restarting" });
+};
 
 /** Express middleware: track each request from arrival until its response closes. */
 export const trackInflight: RequestHandler = (_req, res, next) => {
@@ -89,6 +105,13 @@ export interface DrainOpts {
   streamAfterMs?: number;
   /** Runs after the requests are done and before the connections are closed (e.g. upload waiting writes). */
   beforeExit?: () => Promise<unknown>;
+  /**
+   * Longest `beforeExit` may take, counted from when the requests are done. Without
+   * it, `beforeExit` gets what is left of `graceMs` (1s at least).
+   */
+  exitMs?: number;
+  /** Runs when a second signal ends the drain at once, just before the exit. Must not wait. */
+  onCutShort?: () => void;
   log?: (line: string) => void;
 }
 
@@ -102,6 +125,7 @@ export async function drain(server: Server, opts: DrainOpts = {}): Promise<void>
   const graceMs = opts.graceMs ?? 10_000;
   const streamAfterMs = opts.streamAfterMs ?? 35_000;
   const deadline = Date.now() + graceMs;
+  stopping = true;
   server.close(() => undefined);
   server.closeIdleConnections();
   while (pendingRequests(streamAfterMs) > 0 && Date.now() < deadline) {
@@ -111,11 +135,13 @@ export async function drain(server: Server, opts: DrainOpts = {}): Promise<void>
   const left = pendingRequests(streamAfterMs);
   if (left > 0) opts.log?.(`[connector] shutdown: ${left} request(s) still running after ${graceMs}ms, closing them`);
   if (opts.beforeExit) {
-    const remaining = Math.max(1_000, deadline - Date.now());
+    const remaining = opts.exitMs ?? Math.max(1_000, deadline - Date.now());
+    let timer: NodeJS.Timeout | undefined;
     await Promise.race([
       opts.beforeExit().catch((e) => opts.log?.(`[connector] shutdown: ${(e as Error).message}`)),
-      new Promise((r) => setTimeout(r, remaining)),
+      new Promise((r) => { timer = setTimeout(r, remaining); }),
     ]);
+    clearTimeout(timer);
   }
   server.closeAllConnections();
 }
@@ -124,7 +150,11 @@ export async function drain(server: Server, opts: DrainOpts = {}): Promise<void>
 export function drainOnSignal(server: Server, opts: DrainOpts = {}): void {
   let draining = false;
   const onSignal = (signal: NodeJS.Signals) => {
-    if (draining) process.exit(1);
+    if (draining) {
+      opts.log?.(`[connector] ${signal} again: exiting now`);
+      try { opts.onCutShort?.(); } catch { /* the exit must not wait on it */ }
+      process.exit(1);
+    }
     draining = true;
     opts.log?.(`[connector] ${signal}: draining`);
     void drain(server, opts).then(() => process.exit(0));

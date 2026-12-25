@@ -14,7 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { recall, attachContent, type RecallHits, status, review, warmEngine, stopEngine } from "./engine.js";
-import { inheritedListener, drainOnSignal, trackInflight, notWaitedFor, keepStreamAlive } from "./lifecycle.js";
+import { inheritedListener, drainOnSignal, trackInflight, notWaitedFor, keepStreamAlive, refuseWhileStopping, type DrainOpts } from "./lifecycle.js";
 import {
   authenticate,
   bearerToken,
@@ -288,7 +288,9 @@ function syncNote(sync: SyncResult): string {
   const queuedMs = sync.deferredMs ?? sync.retryInMs;
   if (queuedMs != null) {
     // Saved, and an upload is already scheduled: nothing for the user to do.
-    return ` — saved; it uploads to Brain Cloud within ${Math.max(1, Math.ceil(queuedMs / 1000))}s`;
+    // "saved on the connector": until that upload it is not in Brain Cloud, and the reply must not pass for more.
+    const seconds = Math.max(1, Math.ceil(queuedMs / 1000));
+    return ` — saved on the connector, and it reaches Brain Cloud within ${seconds} second${seconds === 1 ? "" : "s"}`;
   }
   return sync.error ? ` — NOT synced to Brain Cloud, kept on the connector only (${sync.error})` : "";
 }
@@ -324,21 +326,91 @@ interface PendingSync {
 }
 const pendingSync = new Map<string, PendingSync>();
 
-/** Writes waiting for an upload, for a working copy (0 when none). */
+/**
+ * How long shutdown may spend uploading waiting writes. The whole stop (requests
+ * in flight: CONNECTOR_SHUTDOWN_GRACE_MS, 10s; then this; then the engine
+ * workers, 1s) has to fit inside the service's stop timeout with room to spare:
+ * deploy/brain-connector.service gives 30s before the process is killed.
+ */
+export function shutdownUploadMs(): number {
+  const v = Number(process.env.CONNECTOR_SHUTDOWN_UPLOAD_MS);
+  return Number.isFinite(v) && v > 0 ? v : 12_000;
+}
+
+/** Writes still waiting for an upload, over every working copy. A count only. */
+function waitingWrites(): { copies: number; writes: number } {
+  let copies = 0, writes = 0;
+  for (const p of pendingSync.values()) if (p.ops.length > 0) { copies++; writes += p.ops.length; }
+  return { copies, writes };
+}
+
+/** For a shutdown that was cut short: say how many waiting writes go with the process. */
+export function reportWaitingWritesLost(): void {
+  const left = waitingWrites();
+  if (left.writes > 0) console.error(`[connector] shutdown: ${left.writes} write(s) in ${left.copies} working ${left.copies === 1 ? "copy" : "copies"} were NOT uploaded and are lost with this process`);
+}
+
 /**
  * Upload every working copy's waiting writes now. For shutdown: the working
  * copies do not survive the process, so a write still waiting would be lost.
+ * The pacing interval is not waited for. A store that asked to wait (429) is
+ * given that wait when it ends inside `budgetMs`, and is not asked before; a
+ * conflict is worked through as always. At `budgetMs` this returns whatever is
+ * still on its way. What was not uploaded is said as a count, never as content.
  */
-export async function flushAllPending(): Promise<void> {
+export async function flushAllPending(opts: { budgetMs?: number } = {}): Promise<void> {
   const dirs = [...pendingSync.keys()];
   if (dirs.length === 0) return;
-  const results = await Promise.allSettled(dirs.map((d) => flushPending(d)));
-  const failed = results.filter((r) => r.status === "rejected" || !r.value.pushed).length;
-  console.log(`[connector] shutdown: uploaded waiting writes for ${dirs.length - failed} of ${dirs.length} working ${dirs.length === 1 ? "copy" : "copies"}`);
+  const deadline = Date.now() + (opts.budgetMs ?? shutdownUploadMs());
+  const uploaded = new Set<string>();
+  const one = async (dir: string): Promise<void> => {
+    // Bounded: each round is one upload the store counts.
+    for (let round = 0; round < 5 && Date.now() < deadline; round++) {
+      if (pendingWriteCount(dir) === 0) { uploaded.add(dir); return; }
+      const asked = pushWaitMs(dir, { ignoreInterval: true }); // what the store asked for, not our own pacing
+      if (asked > 0) {
+        if (Date.now() + asked + 500 > deadline) return; // it would answer 429 again before then
+        await new Promise((r) => setTimeout(r, asked + 50));
+      }
+      const r: FlushResult = await flushPending(dir).catch(() => ({ pushed: false, error: "upload failed" }));
+      if (r.pushed || (!r.error && !r.conflict)) {
+        if (pendingWriteCount(dir) === 0) { uploaded.add(dir); return; }
+        continue;
+      }
+      // Tried again after a conflict, or after the wait a 429 asked for. Anything
+      // else (the store is down or refused the upload) is not hammered at exit.
+      if (!r.conflict && r.retryInMs == null) return;
+    }
+  };
+  let timer: NodeJS.Timeout | undefined;
+  const all = Promise.allSettled(dirs.map(one));
+  const inTime = await Promise.race([
+    all.then(() => true),
+    new Promise<boolean>((r) => { timer = setTimeout(() => r(false), Math.max(0, deadline - Date.now())); }),
+  ]);
+  clearTimeout(timer);
+  console.log(`[connector] shutdown: uploaded waiting writes for ${uploaded.size} of ${dirs.length} working ${dirs.length === 1 ? "copy" : "copies"}`);
+  if (!inTime) console.error(`[connector] shutdown: the time limit for uploads was reached`);
   // What could not be uploaded goes with the working copies. Said as an error, with
   // the count, so a loss is in the journal and not only missing from the store.
-  const lost = dirs.reduce((n, d) => n + (pendingSync.get(d)?.ops.length ?? 0), 0);
-  if (lost > 0) console.error(`[connector] shutdown: ${lost} write(s) in ${failed} working ${failed === 1 ? "copy" : "copies"} were NOT uploaded and are lost with this process`);
+  reportWaitingWritesLost();
+}
+
+/**
+ * What the entry point does on SIGTERM / SIGINT, for drainOnSignal: requests in
+ * flight finish, then the sign-in state is saved (quick, and a sign-in page that
+ * is open must still work after the restart), waiting writes are uploaded and the
+ * engine workers are stopped. A second signal ends it at once.
+ */
+export function shutdownSteps(): Pick<DrainOpts, "graceMs" | "exitMs" | "beforeExit" | "onCutShort" | "log"> {
+  const uploadMs = shutdownUploadMs();
+  return {
+    graceMs: Number(process.env.CONNECTOR_SHUTDOWN_GRACE_MS) || undefined,
+    exitMs: uploadMs + 2_000, // the uploads end themselves at uploadMs; this is the backstop
+    beforeExit: async () => { saveOAuthState(); await flushAllPending({ budgetMs: uploadMs }); await stopEngine(); },
+    onCutShort: reportWaitingWritesLost,
+    log: (line) => console.log(line),
+  };
 }
 
 /**
@@ -1563,7 +1635,8 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
 export function createApp() {
   const app = express();
   app.disable("x-powered-by");
-  app.use(trackInflight); // first, so a restart can wait for every request in flight
+  app.use(refuseWhileStopping); // told to stop: nothing new is started
+  app.use(trackInflight); // before any work, so a restart can wait for every request in flight
   app.use(securityHeaders);
   // Behind a TLS-terminating proxy (nginx / Cloudflare tunnel), trust
   // X-Forwarded-Proto so issuer/resource URLs are https (Claude requires it).
@@ -1866,10 +1939,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const server = inherited
     ? app.listen(inherited, () => { console.log("  listening on the socket systemd holds (restarts refuse no connection)"); onListening(); })
     : app.listen(port, host, onListening);
-  drainOnSignal(server, {
-    graceMs: Number(process.env.CONNECTOR_SHUTDOWN_GRACE_MS) || undefined,
-    // The state first: it is quick, and a sign-in page that is open must still work after the restart.
-    beforeExit: async () => { saveOAuthState(); await flushAllPending(); await stopEngine(); },
-    log: (line) => console.log(line),
-  });
+  drainOnSignal(server, shutdownSteps());
 }

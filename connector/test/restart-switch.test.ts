@@ -173,7 +173,7 @@ async function main() {
     assert.deepEqual(await active(c), { name: "Empty", count: 0 }, "no choice yet: the oldest brain");
     assert.ok(!(await use(c, "Home")).isError);
     assert.match(text(await save(c, "Garden plan")), /— synced/);
-    assert.match(text(await save(c, "Fence repair")), /— saved; it uploads to Brain Cloud within \d+s/);
+    assert.match(text(await save(c, "Fence repair")), /— saved on the connector, and it reaches Brain Cloud within \d+ seconds?$/);
     assert.deepEqual(await stored("home"), ["Garden plan", "Sourdough starter"], "Fence repair has not been uploaded yet");
     await c.close();
     assert.equal(await stop(p), 0, "a clean exit");
@@ -193,7 +193,7 @@ async function main() {
     // ③ Stop the process while a switch is in flight (its download is slow), with a write waiting.
     await sleep(INTERVAL + 100);
     assert.match(text(await save(c, "Shed key")), /— synced/);
-    assert.match(text(await save(c, "Rain gauge")), /— saved; it uploads/);
+    assert.match(text(await save(c, "Rain gauge")), /— saved on the connector, and it reaches Brain Cloud within/);
     control.slowDownloadOf = "work"; control.slowMs = 1_500;
     const switching = use(c, "Work");
     await sleep(400);
@@ -243,7 +243,7 @@ async function main() {
     p = await start(false); procs.push(p);
     c = await connect(token);
     assert.match(text(await save(c, "Compost bin")), /— synced/);
-    assert.match(text(await save(c, "Water butt")), /— saved; it uploads/);
+    assert.match(text(await save(c, "Water butt")), /— saved on the connector, and it reaches Brain Cloud within/);
     control.limitPuts = 99; // the store keeps answering 429, as inside its one-minute window
     const refused = await use(c, "Work");
     assert.match(text(refused), /^Not switched: recent memories are still uploading to the current brain\. Try again in 60s\./);

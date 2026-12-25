@@ -3,7 +3,8 @@
 // brain_memorize every few seconds) ran into 429s within a minute, and each reply
 // told the user the memory was "NOT synced". This proves:
 //   • a burst of writes goes up in one upload per pacing window, not one each,
-//     and the reply says the memory is saved and uploading, not that it failed;
+//     and the reply says the memory is saved on the connector and when it reaches
+//     Brain Cloud, not that it failed;
 //   • a 429 is waited out for the store's Retry-After, with no upload on every
 //     call in between, and the waiting writes then go up by themselves;
 //   • if another device pushed while writes waited, the store's brain is pulled
@@ -125,7 +126,7 @@ async function main() {
     assert.match(first.content[0].text, /— synced/);
     const burst = [await save(c, "Bravo"), await save(c, "Charlie"), await save(c, "Delta")];
     for (const r of burst) {
-      assert.match(r.content[0].text, /— saved; it uploads to Brain Cloud within \d+s/);
+      assert.match(r.content[0].text, /— saved on the connector, and it reaches Brain Cloud within \d+ seconds?$/);
       assert.doesNotMatch(r.content[0].text, /NOT synced/);
       assert.equal(r.structuredContent.synced, false);
     }
@@ -137,7 +138,7 @@ async function main() {
     assert.equal(pendingWriteCount(dir), 0);
     assert.ok(!hasUnsyncedWrite(dir));
     assert.deepEqual(await cloudTitles(), ["Alpha", "Bravo", "Charlie", "Delta"]);
-    log("① 4 writes → 2 uploads; the waiting replies say 'saved, uploading', not 'NOT synced'");
+    log("① 4 writes → 2 uploads; the waiting replies say 'saved on the connector, reaches Brain Cloud within Ns', not 'NOT synced'");
 
     // ② The store answers 429: wait out its Retry-After, don't retry on every call.
     await sleep(INTERVAL + 50);
@@ -145,7 +146,7 @@ async function main() {
     logged.length = 0;
     const limited = await save(c, "Echo");
     assert.equal(cloud.limited, 1);
-    assert.match(limited.content[0].text, /— saved; it uploads to Brain Cloud within 1s/);
+    assert.match(limited.content[0].text, /— saved on the connector, and it reaches Brain Cloud within 1 second$/);
     assert.ok(logged.some((l) => /sync-back rate-limited for brain_pacer: upload answered 429, next upload in 1s/.test(l)));
     const putsAt429 = cloud.puts;
     const health = async (headers: Record<string, string> = {}) => (await fetch(`http://localhost:${port}/health`, { headers })).json() as Promise<any>;
@@ -239,7 +240,7 @@ async function main() {
     log("⑤ switch refused while a write waits out a 429: no choice saved; once uploaded, the switch goes through");
 
     // ⑥ The store is down: a write that arrives after a failed upload is not told
-    //    that it uploads within seconds.
+    //    that it reaches Brain Cloud within seconds.
     const outage = await connect(port, "brain_outage");
     assert.match((await save(outage, "Mike")).content[0].text, /— synced/);
     await sleep(INTERVAL + 50);
@@ -247,14 +248,14 @@ async function main() {
     assert.match((await save(outage, "November")).content[0].text, /NOT synced to Brain Cloud, kept on the connector only \(sync upload 503\)/);
     const during = (await save(outage, "Oscar")).content[0].text;
     assert.match(during, /NOT synced to Brain Cloud, kept on the connector only \(the last upload failed: sync upload 503; it is tried again in \d+s\)/, during);
-    assert.doesNotMatch(during, /it uploads to Brain Cloud within/);
+    assert.doesNotMatch(during, /it reaches Brain Cloud within/);
     cloud.down = false;
     await sleep(INTERVAL + 50);
     await outage.callTool({ name: "brain_status", arguments: {} }); // any later call is a chance to upload
     assert.equal(pendingWriteCount(resolveBrainDir("brain_outage")), 0, "once the store is back, both go up");
     const after = (await save(outage, "Papa")).content[0].text;
     assert.doesNotMatch(after, /NOT synced/, "and the next write reads as before");
-    log("⑥ store down: the next write says the last upload failed and when it is tried again, not 'uploads within'");
+    log("⑥ store down: the next write says the last upload failed and when it is tried again, not 'reaches Brain Cloud within'");
 
     // ⑦ A write waits after a failed upload, and the store token of the sign-in
     //    that wrote it runs out. A call from the renewed sign-in uploads it.
@@ -280,7 +281,7 @@ async function main() {
     const leaving = await connect(port, "brain_leaving");
     const ldir = resolveBrainDir("brain_leaving");
     assert.match((await save(leaving, "Sierra")).content[0].text, /— synced/);
-    assert.match((await save(leaving, "Tango")).content[0].text, /it uploads to Brain Cloud within/);
+    assert.match((await save(leaving, "Tango")).content[0].text, /it reaches Brain Cloud within/);
     assert.equal(pendingWriteCount(ldir), 1);
     for (const s of liveSessions()) if (s.brainDir === ldir) s.exp = Date.now() - 1; // the token's hour is over
     logged.length = 0;
