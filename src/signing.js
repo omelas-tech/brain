@@ -54,6 +54,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { readMemoryFile, memoryBody } = require('./memory-file');
+const { withBrainLock } = require('./brain-lock');
 
 const SIG_VERSION = 1;
 const LOCAL_DIR = '.local';
@@ -155,18 +156,23 @@ function trustSigner(brainDir, publicKeyBase64, label = '') {
   }
   if (pub.asymmetricKeyType !== 'ed25519') return { error: 'Only Ed25519 keys are accepted' };
   const keyId = keyIdOf(pub);
-  const keys = readTrust(brainDir);
-  keys[keyId] = { public_key: publicKeyB64(pub), label: String(label || '').slice(0, 80), added: new Date().toISOString() };
-  writeTrust(brainDir, keys);
-  return { key_id: keyId, label: keys[keyId].label };
+  // Read and written under the brain's lock, so two calls at once both land.
+  return withBrainLock(brainDir, () => {
+    const keys = readTrust(brainDir);
+    keys[keyId] = { public_key: publicKeyB64(pub), label: String(label || '').slice(0, 80), added: new Date().toISOString() };
+    writeTrust(brainDir, keys);
+    return { key_id: keyId, label: keys[keyId].label };
+  });
 }
 
 function untrustSigner(brainDir, keyId) {
-  const keys = readTrust(brainDir);
-  if (!keys[keyId]) return { error: `Not a trusted signer: ${keyId}` };
-  delete keys[keyId];
-  writeTrust(brainDir, keys);
-  return { key_id: keyId, removed: true };
+  return withBrainLock(brainDir, () => {
+    const keys = readTrust(brainDir);
+    if (!Object.hasOwn(keys, keyId)) return { error: `Not a trusted signer: ${keyId}` };
+    delete keys[keyId];
+    writeTrust(brainDir, keys);
+    return { key_id: keyId, removed: true };
+  });
 }
 
 /** The exact bytes a signature covers. Field order is fixed. */

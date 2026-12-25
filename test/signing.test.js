@@ -138,6 +138,23 @@ describe('signed provenance', () => {
     assert.equal(signing.verifyEntry(brainDir, r.id, entry), 'untrusted-signer');
   });
 
+  it('untrust answers "not a trusted signer" for a name every object has', () => {
+    for (const name of ['__proto__', 'constructor', 'toString']) {
+      assert.match(signing.untrustSigner(brainDir, name).error, /Not a trusted signer/);
+    }
+  });
+
+  it('keys trusted at the same moment are all kept', async () => {
+    const { spawn } = require('child_process');
+    const N = 12;
+    const pubs = Array.from({ length: N }, () => crypto.generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'der' }).toString('base64'));
+    const codes = await Promise.all(pubs.map((pub, k) => new Promise((resolve) => {
+      spawn('node', [path.join(BIN, 'keys.js'), 'trust', pub, '--label', `k${k}`], { env: env(), stdio: 'ignore' }).on('close', resolve);
+    })));
+    assert.deepEqual(codes, Array(N).fill(0));
+    assert.equal(Object.keys(signing.readTrust(brainDir)).length, N);
+  });
+
   it('sign-existing adopts unsigned memories and refuses to bless an edited one', () => {
     const a = memorize({ title: 'Old one', path: 'professional/a.md', content: 'Pre-signing memory.' });
     const b = memorize({ title: 'Tampered', path: 'professional/b.md', content: 'Original text.' });
