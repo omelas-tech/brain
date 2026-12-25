@@ -100,7 +100,14 @@ async function main() {
   // ④ the real server: its engine worker is gone by the time it exits.
   const srv = spawn(process.execPath, ["--import", "tsx", "src/server.ts"], {
     cwd: path.resolve(HERE, ".."),
-    env: { ...process.env, PORT: String(port), NODE_ENV: "test", CONNECTOR_STATE_DIR: "" },
+    // Started as the entry point, the server reads connector/.env and takes from
+    // it every variable that is not set here. Set empty, a developer's own store
+    // and identity settings stay out of the test, as in restart-login.test.ts.
+    env: {
+      ...process.env, PORT: String(port), NODE_ENV: "test", CONNECTOR_STATE_DIR: "",
+      CONNECTOR_IDP: "", CONNECTOR_DEV_AUTH: "", CONNECTOR_STORE: "", DEV_LOCAL_BRAIN: "",
+      FIREBASE_API_KEY: "", FIREBASE_AUTH_DOMAIN: "", FIREBASE_PROJECT_ID: "",
+    },
     stdio: ["ignore", "pipe", "inherit"],
   });
   await new Promise<void>((r) => srv.stdout!.on("data", (d) => { if (String(d).includes("MCP:")) r(); }));
