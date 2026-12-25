@@ -276,6 +276,8 @@ const FORGIVEN_ON_WRITE: Record<string, Forgiven> = {
   },
 };
 
+const STRICT_ON_WRITE: Forgiven = { only: true, listed: {} };
+
 type SyncResult = { pushed: boolean; error?: string; conflict?: boolean; retryInMs?: number; deferredMs?: number };
 /** `last`: the result of the last write if it was applied again; `lastFailed`: why it could not be. */
 type FlushResult = SyncResult & { last?: unknown; lastFailed?: unknown };
@@ -658,8 +660,10 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     const adjusted = new WeakMap<object, Adjustment[]>();
     const register = server.registerTool.bind(server) as (...args: unknown[]) => RegisteredTool;
     server.registerTool = ((name: string, config: any, handler: (...args: any[]) => unknown) => {
-      const forgiven = FORGIVEN_ON_WRITE[name];
-      if ((config?.annotations?.readOnlyHint !== true && !forgiven) || !config.inputSchema) return register(name, config, handler);
+      if (!config?.inputSchema) return register(name, config, handler);
+      // Any other tool that writes: nothing is adjusted. It only learns which
+      // arguments it was sent that it does not have, and says so.
+      const forgiven = FORGIVEN_ON_WRITE[name] ?? (config.annotations?.readOnlyHint === true ? undefined : STRICT_ON_WRITE);
       const inputSchema = lenientSchema(config.inputSchema, (validated, adjustments) => {
         adjusted.set(validated, adjustments);
         opts.onAdjusted?.(name, adjustments.map((a) => a.log));

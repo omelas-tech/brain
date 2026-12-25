@@ -45,6 +45,29 @@ export interface Adjustment {
   quiet?: boolean;
   /** A listed value that was left out, not a limit that was passed. */
   listed?: boolean;
+  /** Arguments the tool does not have: left out, as before, and now said. */
+  unknown?: boolean;
+}
+
+/**
+ * Arguments that are not in the tool's schema. The validator drops them without
+ * a word, so a model that guessed a name (`top` for `limit`) believed it took
+ * effect. Names are the caller's own text: only plain ones are repeated, a few.
+ */
+export function unknownArguments(sent: unknown, validated: unknown, adjusted: Adjustment[] = []): Adjustment | undefined {
+  if (!sent || typeof sent !== "object" || Array.isArray(sent) || !validated || typeof validated !== "object") return undefined;
+  // An argument of the tool that was left out for its value (see `listed`) is not unknown.
+  const own = new Set(adjusted.map((a) => a.log.split(".")[0]));
+  const extra = Object.keys(sent).filter((k) => !(k in (validated as object)) && !own.has(k));
+  if (extra.length === 0) return undefined;
+  const plain = extra.filter((k) => /^[A-Za-z_][A-Za-z0-9_-]{0,31}$/.test(k)).slice(0, 6);
+  const rest = extra.length - plain.length;
+  const names = [...plain, ...(rest > 0 ? [`${plain.length ? `${rest} more` : `${rest} sent`}`] : [])].join(", ");
+  return {
+    note: `this tool has no argument named ${names}: what was sent under ${extra.length === 1 ? "that name" : "those names"} was ignored`,
+    log: `arguments.unknown:${count(extra.length)}`,
+    unknown: true,
+  };
 }
 
 /** The first path segment, if it is one of our own argument names. */
@@ -176,12 +199,15 @@ export function validateLeniently(validate: (v: unknown) => unknown, args: unkno
 
 /** The line added to a tool result when its call was adjusted. */
 export function adjustmentNote(adjustments: Adjustment[]): string {
-  const said = adjustments.filter((a) => !a.quiet);
-  if (said.length === 0) return "";
-  if (said.every((a) => a.listed)) return `Note: ${said.map((a) => a.note).join("; ")}.`;
+  const ignored = adjustments.filter((a) => a.unknown);
+  const said = adjustments.filter((a) => !a.quiet && !a.unknown);
+  const plain = (list: Adjustment[]) => `Note: ${list.map((a) => a.note).join("; ")}.`;
+  if (said.length === 0) return ignored.length ? plain(ignored) : "";
+  if (said.every((a) => a.listed)) return plain([...said, ...ignored]);
   adjustments = said;
   return "Note: this call went over a limit of the tool's input schema. It was adjusted, not refused: " +
-    adjustments.map((a) => a.note).join("; ") + ". Stay inside the limits on the next call.";
+    adjustments.map((a) => a.note).join("; ") + ". Stay inside the limits on the next call." +
+    (ignored.length ? ` ${plain(ignored)}` : "");
 }
 
 /**
@@ -197,8 +223,11 @@ export function lenientSchema<S extends object>(schema: S, seen: (validated: obj
       enumerable: true,
       value: (v: unknown) => {
         const { result, adjustments } = validateLeniently(std.validate!.bind(std), v, forgiven);
-        const value = (result as Validated | undefined)?.value;
-        if (adjustments.length && value && typeof value === "object") seen(value, adjustments);
+        const answer = result as Validated | undefined;
+        const value = answer?.value;
+        const extra = answer && !answer.issues?.length ? unknownArguments(v, value, adjustments) : undefined;
+        const all = extra ? [...adjustments, extra] : adjustments;
+        if (all.length && value && typeof value === "object") seen(value, all);
         return result;
       },
     },

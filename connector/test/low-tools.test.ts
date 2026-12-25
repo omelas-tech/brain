@@ -183,6 +183,25 @@ async function main() {
     await capped.close();
     log("daily cap: refused saves are not counted; past it the reply fits the call and the journal says daily-cap");
 
+    // Arguments a tool does not have are still left out, and the reply now names them.
+    const guessed = await call("brain_recall", { query: "Zephyr", top: 1, foo: "bar" });
+    assert.equal(guessed.isError, false);
+    assert.match(guessed.text, /Note: this tool has no argument named top, foo: what was sent under those names was ignored\.$/, guessed.text.slice(-300));
+    const extra = await call("brain_memorize", { content: "Narwhal is the code name of the importer.", origin: "user", pinned: true });
+    assert.match(extra.text, /^Stored "Narwhal is the code name of the importer\."/, "the save itself is as before");
+    assert.match(extra.text, /Note: this tool has no argument named pinned: what was sent under that name was ignored\.$/);
+    assert.equal(index()[extra.sc.stored.id].pinned ?? false, false, "and it did not take effect");
+    const both = await call("brain_memorize", { content: "Narwhal imports run nightly.", type: "fact", salience: 1 });
+    assert.match(both.text, /Note: type was not one of the memory types, so "learning" was used; this tool has no argument named salience: /, both.text);
+    const odd = await call("brain_pin", { id: extra.sc.stored.id, "a name with <spaces>": 1, scope: "x" });
+    assert.match(odd.text, /no argument named scope, 1 more: /, "a name that is not a plain word is counted, not repeated");
+    assert.doesNotMatch(odd.text, /<spaces>/);
+    const strict = await call("brain_verify", { action: "Approve", ids: [extra.sc.stored.id], note: "x" });
+    assert.equal(strict.isError, true, "a tool that writes is as strict about its own arguments as before");
+    assert.doesNotMatch((await call("brain_recall", { query: "Narwhal" })).text, /Note:/, "a call with only its own arguments gets no note");
+    assert.ok(lines.some((l) => /adjusted brain_recall \S+ app=\S+ what=arguments\.unknown:2$/.test(l)), "the journal has the count, never a name");
+    log("arguments a tool does not have: still ignored, and the reply names them");
+
     //BLOCKS
 
     await client.close();
