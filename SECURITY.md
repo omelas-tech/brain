@@ -68,6 +68,12 @@ including through symlinks (realpath checks); sync/import/export refuse `..`
 traversal and never follow symlinks out of the tree; cloud snapshots are
 extracted through a staging directory that drops symlink members.
 
+**File permissions.** The brain folder and the memory files in it are created
+with the system's default permissions. On many systems that lets other user
+accounts on the same computer read them, though not change them. The audit log
+and the signing key are created readable by their owner only. To keep the whole
+folder to your own account on macOS or Linux, run `chmod 700 ~/.brain` once.
+
 Anything that arrives from a remote is untrusted input:
 
 - **Device state never comes in.** A downloaded archive, a Git pull and an
