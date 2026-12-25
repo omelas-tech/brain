@@ -428,7 +428,9 @@ class Team {
     if (!['', 'auto', 'ask'].includes(mode)) throw fail(400, 'invalid_mode', 'choose auto or ask');
     if (enabled && !mode) throw fail(400, 'choose_mode', 'choose when your AI tools may suggest');
     const p = this.person(userId);
-    p.settings = { enabled, ...(mode ? { suggest_mode: mode } : {}) };
+    // Switching off says nothing about the mode: the one chosen before is kept.
+    const kept = mode || (!enabled && p.settings.suggest_mode) || '';
+    p.settings = { enabled, ...(kept ? { suggest_mode: kept } : {}) };
     this.savePerson(userId, p);
   }
 

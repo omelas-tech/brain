@@ -414,6 +414,15 @@ describe('shared brains: on disk, over time, and when an account is removed', ()
     team.closeBrain(id.a, brain);
   });
 
+  it('switching team memory off keeps the suggestion mode that was chosen', () => {
+    team.setSettings(id.c, { enabled: true, suggest_mode: 'auto' });
+    team.setSettings(id.c, { enabled: false });
+    assert.deepEqual(team.overview(id.c).settings, { enabled: false, suggest_mode: 'auto' });
+    assert.throws(() => team.setSettings(id.c, { enabled: true }), { code: 'choose_mode' });
+    team.setSettings(id.c, { enabled: true, suggest_mode: 'ask' });
+    assert.deepEqual(team.overview(id.c).settings, { enabled: true, suggest_mode: 'ask' });
+  });
+
   it('an invitation ends after 7 days and a suggestion after 14', () => {
     const brain = team.createBrain(id.a, 'Dates');
     const token = team.invite(id.a, brain, { email: s.people.b.email, role: 'contributor' });
