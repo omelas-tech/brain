@@ -353,7 +353,7 @@ that was not advised `share` out of any way to share several at once.
 | `DELETE /api/team/brains/{id}/members/{member}` | owner | Removes the member |
 | `POST /api/team/brains/{id}/leave` | member | `409` `owner_cannot_leave` for the owner |
 | `PUT /api/team/brains/{id}/transfer` `{ "user_id": "…" }` | owner | Offers ownership to a member. An empty `user_id` withdraws the offer |
-| `POST /api/team/brains/{id}/transfer/accept` | the member it was offered to | Becomes the owner. `403` `not_offered` |
+| `POST /api/team/brains/{id}/transfer/accept` | the member it was offered to | Becomes the owner. `403` `not_offered`. `409` `brains_full` when an owner offered it and the member already owns as many as allowed |
 
 Invitations:
 

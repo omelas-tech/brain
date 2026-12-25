@@ -991,6 +991,13 @@ class Team {
     const offered = brain.transfer_to === userId;
     const claimable = !this.hasOwner(brain) && role === 'contributor';
     if (!offered && !claimable) throw fail(403, 'not_offered', 'ownership of this shared brain was not offered to you');
+    // An offer counts against how many one person may own. A brain whose owner is gone can still be taken.
+    if (this.hasOwner(brain)) {
+      const owned = [...this.brains.values()].filter((b) => b.members.some((m) => m.user_id === userId && m.role === 'owner')).length;
+      if (owned >= this.limits.owned) {
+        throw fail(409, 'brains_full', `you can own ${this.limits.owned} shared brains. Close one or hand it over first`);
+      }
+    }
     for (const m of brain.members) {
       if (m.role === 'owner') m.role = 'contributor';
       if (m.user_id === userId) m.role = 'owner';

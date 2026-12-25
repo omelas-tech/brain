@@ -442,6 +442,40 @@ describe('shared brains: on disk, over time, and when an account is removed', ()
     team.closeBrain(id.a, other);
   });
 
+  it('an offered shared brain is refused by someone who already owns as many as allowed; one without an owner can still be taken', () => {
+    const fresh = (key) => {
+      const user = s.store.users.upsertOidc(s.idp.issuer, { sub: `full-${key}`, email: `full-${key}@example.test`, email_verified: true, name: key }).user;
+      return user.id;
+    };
+    const giver = fresh('giver');
+    const taker = fresh('taker');
+    const leaving = fresh('leaving');
+    const own = team.createBrain(taker, 'Own');
+    const offered = team.createBrain(giver, 'Offered');
+    team.acceptInvite(taker, team.invite(giver, offered, { email: 'full-taker@example.test', role: 'contributor' }));
+    const orphan = team.createBrain(leaving, 'Orphan');
+    team.acceptInvite(taker, team.invite(leaving, orphan, { email: 'full-taker@example.test', role: 'contributor' }));
+    team.offerOwnership(giver, offered, taker);
+    team.limits.owned = 1;
+    try {
+      assert.throws(() => team.takeOwnership(taker, offered), { status: 409, code: 'brains_full' });
+      assert.equal(team.brain(giver, offered).transfer_to, taker, 'the offer stays');
+      assert.equal(team.overview(giver).brains.find((b) => b.id === offered).role, 'owner');
+
+      s.store.users.remove(leaving);
+      team.sweep();
+      team.takeOwnership(taker, orphan);
+      assert.equal(team.overview(taker).brains.find((b) => b.id === orphan).role, 'owner');
+
+      team.limits.owned = 3;
+      team.takeOwnership(taker, offered);
+      assert.equal(team.overview(taker).brains.find((b) => b.id === offered).role, 'owner');
+    } finally {
+      team.limits.owned = 50;
+    }
+    for (const b of [own, offered, orphan]) team.closeBrain(taker, b);
+  });
+
   it('an invitation ends after 7 days and a suggestion after 14', () => {
     const brain = team.createBrain(id.a, 'Dates');
     const token = team.invite(id.a, brain, { email: s.people.b.email, role: 'contributor' });
