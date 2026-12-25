@@ -926,13 +926,14 @@ async function pushLocked(brainDir, opts) {
   const release = lockBrain(brainDir); // the record and the archive must describe the same brain
   let manifest;
   let tarPath;
+  let unnote = null;
   try {
     manifest = localManifest(brainDir);
     // An ordinary push that would empty most of the store is more likely a
     // damaged local index than an intention. --force says it is intended.
     const shared = readBase(brainDir);
     if (!opts.force) merge.checkLocalRemovals(manifest, shared, opts.allowDeletions);
-    planPurge(brainDir, config, manifest, shared);
+    unnote = planPurge(brainDir, config, manifest, shared);
 
     // Pack ~/.brain/ into tar.gz
     tarPath = packBrain(brainDir);
@@ -956,6 +957,9 @@ async function pushLocked(brainDir, opts) {
     if (res.status === 412) {
       let remote = null;
       try { remote = JSON.parse(res.body).current_checksum; } catch { /* body is advisory */ }
+      // Nothing was uploaded, so this push took nothing out of the store. The
+      // sync that follows sees what the store holds and notes what it removes.
+      if (unnote) unnote();
       throw new PushConflictError(remote, config.base_checksum);
     }
 
@@ -1104,16 +1108,29 @@ function backupTime(name) {
  * Only `/brain:forget --deep` counts. An ordinary forget is meant to be undoable.
  *
  * @param {Object|null} shared manifest of what the store holds now, null when unknown
+ * @returns {(() => void)|null} takes the note back when this call wrote it; null when it wrote none
  */
 function planPurge(brainDir, config, manifest, shared) {
   const erased = merge.erasedIds(brainDir);
-  if (erased.size === 0) return;
+  if (erased.size === 0) return null;
   const has = (o, id) => !!o && Object.prototype.hasOwnProperty.call(o, id);
   const gone = [...erased].some((id) => {
     if (manifest && (has(manifest.memories, id) || has(manifest.archive, id))) return false;
     return !shared || has(shared.memories, id) || has(shared.archive, id);
   });
-  if (gone) notePurge(brainDir, config);
+  if (!gone) return null;
+  // A note that is already waiting for this brain stays as it is.
+  const file = path.join(resolvePaths(brainDir).cloudDir, PURGE_FILE);
+  let earlier = null;
+  try { earlier = fs.readFileSync(file, 'utf8'); } catch { /* none */ }
+  try { if (earlier !== null && JSON.parse(earlier).brain_id === config.brain_id) return null; } catch { /* not a note */ }
+  notePurge(brainDir, config);
+  return () => {
+    try {
+      if (earlier === null) fs.rmSync(file, { force: true });
+      else fs.writeFileSync(file, earlier, { mode: 0o600 });
+    } catch { /* the note stays: the next sync deletes what it names */ }
+  };
 }
 
 function notePurge(brainDir, config) {

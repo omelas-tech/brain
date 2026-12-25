@@ -1847,6 +1847,58 @@ describe('sync: devices and a chat app sharing one brain', () => {
     for (const dir of [a, b, app]) assert.equal((await cloud.sync(dir)).status, 'in_sync');
   });
 
+  it('a push the store refused takes nothing out of it, so the restore points stay', async () => {
+    const a = await fresh('a');
+    add(a, 'mem_keep'); add(a, 'mem_secret');
+    await cloud.sync(a);
+    erase(a, 'mem_secret');
+    recordErasure(a, 'mem_secret');
+    assert.equal((await cloud.sync(a)).restore_points, 'purged');
+    add(a, 'mem_b');
+    await cloud.sync(a);
+    add(a, 'mem_c');
+    await cloud.sync(a);
+    const versions = (await cloud.listVersions(a)).length;
+    assert.ok(versions > 0);
+    const note = path.join(a, '.cloud', 'purge.json');
+    assert.ok(!fs.existsSync(note));
+    const kept = path.join(a, '.cloud', 'backups', 'pre-sync-2026-12-24T101500123Z.tar.gz');
+    fs.mkdirSync(path.dirname(kept), { recursive: true });
+    fs.writeFileSync(kept, 'a backup from after the erasure');
+
+    // Away to another brain and back: this device no longer knows what the store holds.
+    const home = cloud.readConfig(a).brain_id;
+    await cloud.useBrain(a, 'elsewhere', { create: true });
+    await cloud.useBrain(a, home);
+    await assert.rejects(cloud.push(a), { code: 'PUSH_CONFLICT' });
+    assert.ok(!fs.existsSync(note), 'nothing was uploaded, so nothing is noted for deletion');
+
+    await cloud.sync(a);
+    add(a, 'mem_d');
+    const synced = await cloud.sync(a);
+    assert.equal(synced.status, 'uploaded');
+    assert.equal(synced.restore_points, undefined);
+    assert.ok((await cloud.listVersions(a)).length >= versions, 'the restore points are still there');
+    assert.ok(fs.existsSync(kept), 'and so are the local backups');
+  });
+
+  it('a refused push leaves a deletion that was already waiting as it was', async () => {
+    const a = await fresh('a');
+    add(a, 'mem_keep'); add(a, 'mem_secret');
+    await cloud.sync(a);
+    erase(a, 'mem_secret');
+    recordErasure(a, 'mem_secret');
+    const note = path.join(a, '.cloud', 'purge.json');
+    const waiting = JSON.stringify({ brain_id: cloud.readConfig(a).brain_id, at: '2026-12-01T00:00:00.000Z' });
+    fs.writeFileSync(note, waiting);
+    const b = await second('b', a);
+    await cloud.sync(b);
+    add(b, 'mem_b');
+    await cloud.sync(b); // the store moves on
+    await assert.rejects(cloud.push(a), { code: 'PUSH_CONFLICT' });
+    assert.equal(fs.readFileSync(note, 'utf8'), waiting);
+  });
+
   it('only a leftover goes: not a memory that was restored, nor a file that merely names one', () => {
     const local = newBrain('l');
     add(local, 'mem_restored'); add(local, 'mem_a');
