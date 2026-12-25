@@ -375,6 +375,140 @@ describe('shared brains: on disk, over time, and when an account is removed', ()
     }
   });
 
+  it('a disagreement marked on an entry is carried over to the entry that replaces it, and can be cleared', () => {
+    const brain = threePeople('Marks');
+    const suggestAs = (who, title, text) => {
+      const made = team.suggest(who, { brain_id: brain, title, text });
+      return { id: made.id, review: team.inbox(who).find((i) => i.id === made.id).review };
+    };
+    /** What AI tools get, and what the page gets on top of it. */
+    const marks = (t = team) => {
+      const tools = t.entries(id.c, brain, { agent: true });
+      assert.ok(!JSON.stringify(tools).includes('carried'), 'the answer for AI tools keeps its shape');
+      const page = new Map(t.entries(id.c, brain).entries.map((e) => [e.id, e]));
+      return Object.fromEntries(tools.entries.map((e) => {
+        assert.deepEqual(page.get(e.id).conflicts_with, e.conflicts_with);
+        return [e.id, [e.conflicts_with, page.get(e.id).conflicts_carried_over]];
+      }));
+    };
+    const log = () => fs.readFileSync(path.join(s.dataDir, 'team', 'brains', brain, 'activity.log'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+
+    const tuesday = shared(id.a, brain, 'Deploy day', 'We deploy on Tuesday.');
+    let s1 = suggestAs(id.b, 'Deploy day, again', 'We deploy on Friday.');
+    const friday = team.share(id.b, s1.id, { review: s1.review, kind: 'disagrees', entry_id: tuesday });
+    // A mark a person just made says nothing about an earlier version, and nobody clears it.
+    assert.deepEqual(marks(), { [tuesday]: [[friday], undefined], [friday]: [[tuesday], undefined] });
+    assert.throws(() => team.clearMark(id.a, brain, tuesday, friday), (err) => err.status === 409 && err.code === 'not_carried_over');
+    assert.throws(() => team.clearMark(id.b, brain, friday, tuesday), { code: 'not_carried_over' });
+
+    s1 = suggestAs(id.b, 'Deploy day, again', 'We deploy on Friday, after standup.');
+    const standup = team.share(id.b, s1.id, { review: s1.review, kind: 'replaces', entry_id: friday });
+    const carried = { [tuesday]: [[standup], [standup]], [standup]: [[tuesday], [tuesday]] };
+    assert.deepEqual(marks(), carried);
+    const page = team.entries(id.a, brain).entries.find((e) => e.id === friday);
+    assert.ok(!('conflicts_with' in page) && !('conflicts_carried_over' in page), 'the replaced version shows no mark');
+
+    // It is on disk, so a restart keeps it; and erasing the earlier version does not take it away.
+    const restarted = () => createStore({
+      dataDir: s.dataDir, encryptionKey: key, sharedBrains: true, publicUrl: s.url,
+      oidc: { issuer: s.idp.issuer, audience: s.idp.clientId },
+    }).team;
+    assert.deepEqual(marks(restarted()), carried);
+    team.erase(id.a, brain, friday);
+    assert.deepEqual(marks(), carried);
+
+    // The other side replaced as well: still one mark between the two current entries.
+    const s2 = suggestAs(id.a, 'Deploy day', 'We deploy on Tuesday morning.');
+    const morning = team.share(id.a, s2.id, { review: s2.review, kind: 'replaces', entry_id: tuesday });
+    assert.deepEqual(marks(), { [morning]: [[standup], [standup]], [standup]: [[morning], [morning]] });
+
+    // Clearing: not a reader, not an entry that does not exist; the owner or either author.
+    const version = () => team.entries(id.c, brain, { agent: true }).version;
+    const before = version();
+    assert.throws(() => team.clearMark(id.c, brain, morning, standup), (err) => err.status === 403 && err.code === 'not_yours');
+    assert.throws(() => team.clearMark(id.a, brain, crypto.randomUUID(), standup), { code: 'not_found' });
+    assert.equal(version(), before);
+    team.clearMark(id.b, brain, morning, standup); // Leo wrote one of the two
+    assert.deepEqual(marks(), { [morning]: [undefined, undefined], [standup]: [undefined, undefined] });
+    assert.notEqual(version(), before, 'AI tools fetch the entries again');
+    assert.deepEqual(log().filter((l) => l.action === 'mark_cleared').map((l) => [l.actor, l.entry_id]), [[id.b, morning]]);
+    // Twice is fine, either way round, and writes nothing more.
+    team.clearMark(id.a, brain, standup, morning);
+    team.clearMark(id.a, brain, morning, crypto.randomUUID());
+    assert.equal(log().filter((l) => l.action === 'mark_cleared').length, 1);
+    assert.ok(log().every((l) => Object.keys(l).every((k) => ['at', 'actor', 'action', 'entry_id'].includes(k))));
+
+    // A cleared mark does not come back on a later version.
+    const s3 = suggestAs(id.b, 'Deploy day, again', 'We deploy on Friday, after the standup.');
+    const later = team.share(id.b, s3.id, { review: s3.review, kind: 'replaces', entry_id: standup });
+    assert.deepEqual(marks(), { [morning]: [undefined, undefined], [later]: [undefined, undefined] });
+    assert.deepEqual(marks(restarted()), { [morning]: [undefined, undefined], [later]: [undefined, undefined] });
+
+    // A mark that was not cleared still ends when one of the two is retired; a closed brain is read-only.
+    team.retire(id.b, brain, later);
+    const s4 = suggestAs(id.b, 'Deploy day, no', 'We deploy on Thursday.');
+    const thursday = team.share(id.b, s4.id, { review: s4.review, kind: 'disagrees', entry_id: morning });
+    const s5 = suggestAs(id.b, 'Deploy day, no', 'We deploy on Thursday at noon.');
+    const noon = team.share(id.b, s5.id, { review: s5.review, kind: 'replaces', entry_id: thursday });
+    assert.deepEqual(marks(), { [morning]: [[noon], [noon]], [noon]: [[morning], [morning]] });
+    team.closeBrain(id.a, brain);
+    assert.throws(() => team.clearMark(id.a, brain, morning, noon), (err) => err.status === 409 && err.code === 'read_only');
+  });
+
+  it('clearing a carried-over mark needs a person\'s sign-in, not a tool\'s token', async () => {
+    const brain = team.createBrain(id.a, 'Marks by hand');
+    const one = shared(id.a, brain, 'Lunch', 'Lunch is at noon.');
+    const made = team.suggest(id.a, { brain_id: brain, title: 'Lunch, no', text: 'Lunch is at one.' });
+    const two = team.share(id.a, made.id, { review: team.inbox(id.a).find((i) => i.id === made.id).review, kind: 'disagrees', entry_id: one });
+    const again = team.suggest(id.a, { brain_id: brain, title: 'Lunch, no', text: 'Lunch is at one sharp.' });
+    const three = team.share(id.a, again.id, { review: team.inbox(id.a).find((i) => i.id === again.id).review, kind: 'replaces', entry_id: two });
+    const at = `/api/team/brains/${brain}/entries/${one}/conflicts/${three}`;
+    const tool = await client(s.url, s.people.a.agentToken).json('DELETE', at);
+    assert.deepEqual([tool.status, tool.data.code], [403, 'person_only']);
+    const stranger = await client(s.url, s.people.b.personToken).json('DELETE', at);
+    assert.deepEqual([stranger.status, stranger.data.code], [404, 'not_found']);
+    assert.equal(team.entries(id.a, brain).entries.find((e) => e.id === one).conflicts_carried_over.length, 1);
+    const person = client(s.url, s.people.a.personToken);
+    assert.deepEqual((await person.json('DELETE', at)).data, { ok: true });
+    assert.deepEqual((await person.json('DELETE', at)).data, { ok: true });
+    assert.ok(!('conflicts_with' in team.entries(id.a, brain).entries.find((e) => e.id === one)));
+    assert.equal((await person.json('DELETE', `/api/team/brains/${brain}/entries/${one}/conflicts/not-an-id`)).status, 404);
+    team.closeBrain(id.a, brain);
+  });
+
+  it('entries written before marks were carried over are read as before', () => {
+    const brain = team.createBrain(id.a, 'Before');
+    const { data } = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'entries-before-carried-marks.json'), 'utf8'));
+    const [tuesday, friday, standup, monday, thursday] = data.entries.map((e) => e.id);
+    team.saveEntries(brain, data);
+
+    const seen = team.entries(id.a, brain, { agent: true }).entries;
+    // The mark on the replaced entry was dropped then, and is not made up now.
+    assert.deepEqual(seen.map((e) => [e.id, e.conflicts_with]), [[tuesday, undefined], [standup, undefined], [monday, [thursday]], [thursday, [monday]]]);
+    assert.ok(!JSON.stringify(seen).includes('carried_over'));
+    assert.deepEqual(team.entries(id.a, brain).entries.map((e) => e.state), ['current', 'replaced', 'current', 'current', 'current']);
+    // Reading changed nothing on disk, and the next write keeps the old pairs as they were.
+    assert.deepEqual(team.loadEntries(brain), data);
+    team.retire(id.a, brain, tuesday);
+    assert.deepEqual(team.loadEntries(brain).conflicts, data.conflicts);
+    assert.ok(friday);
+
+    // What the store writes now is still a list of pairs that start with two entry
+    // ids, which is all the version before this one reads of a mark.
+    const made = team.suggest(id.a, { brain_id: brain, title: 'Release notes', text: 'Release notes go out on Monday at nine.' });
+    team.share(id.a, made.id, { review: team.inbox(id.a).find((i) => i.id === made.id).review, kind: 'replaces', entry_id: monday });
+    const after = team.loadEntries(brain);
+    const ids = new Set(after.entries.map((e) => e.id));
+    assert.equal(after.conflicts.length, 3);
+    for (const pair of after.conflicts) {
+      assert.ok(Array.isArray(pair) && typeof pair[0] === 'string' && typeof pair[1] === 'string');
+      assert.ok(ids.has(pair[0]) && ids.has(pair[1]));
+    }
+    assert.deepEqual(team.entries(id.a, brain).entries.filter((e) => e.conflicts_carried_over).map((e) => e.conflicts_carried_over.length), [1, 1]);
+    assert.deepEqual(Object.keys(after).sort(), ['conflicts', 'entries']);
+    team.closeBrain(id.a, brain);
+  });
+
   it('an invitation accepted when the last place is gone is refused, and stays open', () => {
     const brain = team.createBrain(id.a, 'Last place');
     const token = team.invite(id.a, brain, { email: s.people.b.email, role: 'reader' });

@@ -1,0 +1,16 @@
+{
+  "about": "The entries of one shared brain as the store wrote them before a disagreement was carried over to a replacement: each mark is a pair of two entry ids, and nothing else.",
+  "data": {
+    "entries": [
+      { "id": "11111111-1111-4111-8111-111111111111", "title": "Deploy day", "text": "We deploy on Tuesday.", "author_id": "usr_gone_1", "shared_at": "2026-11-02T09:00:00.000Z", "state": "current", "changed_at": "2026-11-02T09:00:00.000Z", "suggestion_id": "aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+      { "id": "22222222-2222-4222-8222-222222222222", "title": "Deploy day, again", "text": "We deploy on Friday.", "author_id": "usr_gone_2", "shared_at": "2026-11-03T09:00:00.000Z", "state": "replaced", "changed_at": "2026-11-04T09:00:00.000Z", "suggestion_id": "aaaaaaa2-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+      { "id": "33333333-3333-4333-8333-333333333333", "title": "Deploy day, again", "text": "We deploy on Friday, after standup.", "author_id": "usr_gone_2", "shared_at": "2026-11-04T09:00:00.000Z", "state": "current", "changed_at": "2026-11-04T09:00:00.000Z", "suggestion_id": "aaaaaaa3-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "replaces": "22222222-2222-4222-8222-222222222222" },
+      { "id": "44444444-4444-4444-8444-444444444444", "title": "Release notes", "text": "Release notes go out on Monday.", "author_id": "usr_gone_1", "shared_at": "2026-11-05T09:00:00.000Z", "state": "current", "changed_at": "2026-11-05T09:00:00.000Z", "suggestion_id": "aaaaaaa4-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+      { "id": "55555555-5555-4555-8555-555555555555", "title": "Release notes, no", "text": "Release notes go out on Thursday.", "author_id": "usr_gone_2", "shared_at": "2026-11-06T09:00:00.000Z", "state": "current", "changed_at": "2026-11-06T09:00:00.000Z", "suggestion_id": "aaaaaaa5-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }
+    ],
+    "conflicts": [
+      ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"],
+      ["44444444-4444-4444-8444-444444444444", "55555555-5555-4555-8555-555555555555"]
+    ]
+  }
+}

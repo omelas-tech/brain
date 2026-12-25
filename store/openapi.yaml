@@ -522,6 +522,23 @@ paths:
         "200": { $ref: "#/components/responses/TeamOk" }
         default: { $ref: "#/components/responses/TeamRefusal" }
 
+  /api/team/brains/{id}/entries/{entry}/conflicts/{other}:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+      - $ref: "#/components/parameters/EntryId"
+      - { name: other, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [shared-brains-person]
+      summary: Clear a disagreement that was carried over from an earlier version
+      description: >-
+        For the owner, or the author of either entry (`403` `not_yours`). Only
+        a link that was carried over when an entry was replaced: one a person
+        made between these two entries answers `409` `not_carried_over`.
+        Clearing twice, or where there is no link, is a success. A read-only
+        brain answers `409` `read_only`.
+      responses:
+        "200": { $ref: "#/components/responses/TeamOk" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
   /api/team/brains/{id}/auto-share:
     parameters:
       - $ref: "#/components/parameters/BrainId"
@@ -1032,6 +1049,13 @@ components:
               author: { type: string }
               shared_at: { type: string, format: date-time }
               conflicts_with: { type: array, items: { type: string, format: uuid } }
+              conflicts_carried_over:
+                description: >-
+                  List for people only, never on the agent route. The ids, among
+                  those in `conflicts_with`, whose link to this entry was carried
+                  over from an earlier version of either entry. Absent when none was.
+                type: array
+                items: { type: string, format: uuid }
               auto_shared: { type: boolean, description: No person read it before it was shared. Absent otherwise. }
               source: { type: string, description: The trusted source it came from. Absent for an entry of a person. }
             additionalProperties: true

@@ -756,6 +756,13 @@
         `Retire “${e.title}”? AI tools stop finding it. It stays in the history here.${closes}`, 'Retire', run(`/entries/${e.id}/retire`)) : null;
       const erase = e.can_erase ? ask(button('btn-danger sm', 'Erase'), slot,
         `Erase “${e.title}” for everyone? This cannot be undone.${closes} ${STAYS}`, 'Erase for everyone', run(`/entries/${e.id}`, 'DELETE')) : null;
+      // A mark made on an earlier version of either entry: the owner, or the author
+      // of one of the two, may say that the new wording settled it.
+      const carried = (e.conflicts_carried_over || []).map((c) => byId.get(c)).filter(Boolean).map((o) => h('p', { class: 'team-note' },
+        `The mark against “${o.title}” was carried over from the earlier version. `,
+        e.can_change || o.can_change ? ask(button('btn-ghost sm', 'Clear this mark'), slot,
+          `Clear the mark between “${e.title}” and “${o.title}”? AI tools stop showing them as disagreeing. Both entries stay.`,
+          'Clear this mark', run(`/entries/${e.id}/conflicts/${o.id}`, 'DELETE')) : null));
       return h('li', {}, h('article', { class: 'team-item' },
         h('div', { class: 'team-meta' }, `${e.source ? 'from ' : ''}${e.author} · ${longDate(e.shared_at)}`,
           e.auto_shared ? [' · ', h('span', { class: 'badge badge-warning' }, e.source ? 'automatic source, not reviewed' : 'shared by AI, not reviewed')] : null,
@@ -765,6 +772,7 @@
         h('p', { class: 'team-text' }, e.text),
         next ? h('p', { class: 'team-note' }, `Replaced by “${next.title}”.`) : null,
         against.length ? h('p', { class: 'notice warn' }, `Disagrees with ${against.map((t) => `“${t}”`).join(' and ')}. AI tools show both.`) : null,
+        carried,
         retire || erase ? h('div', { class: 'team-actions' }, retire, erase) : null,
         slot));
     };

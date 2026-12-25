@@ -363,6 +363,7 @@ function createTeamHttp(ctx) {
     ['GET', `/brains/${U}/entries`, 'person', (c, [id]) => team.entries(c.userId, id)],
     ['POST', `/brains/${U}/entries/${U}/retire`, 'person', (c, [id, entry]) => (team.retire(c.userId, id, entry.toLowerCase()), ok)],
     ['DELETE', `/brains/${U}/entries/${U}`, 'person', (c, [id, entry]) => (team.erase(c.userId, id, entry.toLowerCase()), ok)],
+    ['DELETE', `/brains/${U}/entries/${U}/conflicts/${U}`, 'person', (c, [id, entry, other]) => (team.clearMark(c.userId, id, entry.toLowerCase(), other.toLowerCase()), ok)],
     ['PUT', `/brains/${U}/auto-share`, 'person', (c, [id], b) => (team.allowAutoShare(c.userId, id, b.allowed), ok)],
     ['PUT', `/brains/${U}/auto-share/mine`, 'person', (c, [id], b) => (team.setAutoShare(c.userId, id, b.on), ok)],
     ['POST', `/brains/${U}/auto-shared/erase`, 'person', (c, [id], b) => ({ erased: team.eraseAutoShared(c.userId, id, b.since) })],

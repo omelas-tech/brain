@@ -216,6 +216,9 @@ searched for them.
 `author` is a display name, or `Former member` when the author's account no
 longer exists. `conflicts_with` lists current entries that a person marked as
 disagreeing with this one. Replaced and retired entries are not returned.
+
+A link stays when one of the two entries is replaced: the new version has it
+(§5.2). The shape of this answer is the same either way.
 `auto_shared: true` marks an entry that no person read before it was shared
 (§5.5). It is absent from every other entry.
 
@@ -334,6 +337,13 @@ that was not advised `share` out of any way to share several at once.
 - `replaces` makes the named entry `replaced` in the same atomic step. If it is
   no longer current: `409` `entry_changed`.
 - `disagrees` keeps both entries and links them (`conflicts_with`).
+- `replaces` carries those links over. For every current entry the replaced
+  one was linked to, the new entry is linked to it in the same atomic step.
+  New wording for one side does not settle a disagreement, and the store
+  cannot tell whether it did. Nothing is carried to or from an entry that is
+  no longer current. A link that was carried over is carried over again at the
+  next replacement, unless it was cleared (§5.3): a cleared link does not come
+  back on a later version.
 - Sharing the same suggestion twice returns the same entry. Two concurrent
   requests create one entry.
 
@@ -344,9 +354,40 @@ that was not advised `share` out of any way to share several at once.
 | `POST /api/team/brains` `{ "name": "…" }` | anyone the store allows | `201` `{ "id": "…" }`. `400` `invalid_name` (1 to 60 characters), `403` `create_not_allowed`, `409` `brains_full`, `409` `brain_name_taken` |
 | `GET /api/team/brains/{id}` | member | The brain of §4.1 with `people`, `current_entries`, and for the owner `invites` and each member's `email` |
 | `DELETE /api/team/brains/{id}` | owner | Closes the brain: read-only for 30 days, then deleted |
-| `GET /api/team/brains/{id}/entries` | member | Every entry, with `state`, `replaces`, `changed_at`, `can_change`, and with §5.5 `can_erase` |
+| `GET /api/team/brains/{id}/entries` | member | Every entry, with `state`, `replaces`, `changed_at`, `can_change`, and with §5.5 `can_erase`. With `conflicts_carried_over` where a link was carried over (below) |
 | `POST /api/team/brains/{id}/entries/{entry}/retire` | its author, or the owner | The entry stops being current. `403` `not_yours` |
 | `DELETE /api/team/brains/{id}/entries/{entry}` | owner; for an `auto_shared` entry also its author | Erases the entry for good. `403` `owner_only` |
+| `DELETE /api/team/brains/{id}/entries/{entry}/conflicts/{other}` | the owner, or the author of either entry | Clears a link that was carried over (below). `403` `not_yours`, `409` `not_carried_over`, `409` `read_only` |
+
+**Links that were carried over.** In the list for people, an entry carries
+`conflicts_carried_over` next to `conflicts_with`: the ids, among those in
+`conflicts_with`, of the entries whose link to this one was made on an earlier
+version of either entry and carried over when that version was replaced
+(§5.2).
+
+```json
+"conflicts_with": ["…"],
+"conflicts_carried_over": ["…"]
+```
+
+It is absent when no link of the entry was carried over, and it is never in
+the answer for AI tools (§4.2), whose shape does not change. A page that does
+not know it shows the link like any other.
+
+`DELETE /api/team/brains/{id}/entries/{entry}/conflicts/{other}` clears the
+link between two entries. It is a person route: a connector's token is refused
+like on every other one (§2).
+
+- The owner may, and so may the author of either entry. Anyone else: `403`
+  `not_yours`. An `entry` that does not exist: `404` `not_found`.
+- Only a link that was carried over can be cleared. One a person made between
+  these two entries themselves answers `409` `not_carried_over`: it ends when
+  one of the two is retired or erased, as it always did.
+- Clearing twice is fine, and so is clearing where there is no link: `200`
+  `{ "ok": true }`, and nothing changes.
+- A brain that is read-only (`closed`, `no_owner`) answers `409` `read_only`.
+- The `version` of §4.2 changes, so clients fetch the entries again, and the
+  record of §6 gets `mark_cleared`.
 
 **Names.** A new shared brain MUST NOT take a name its creator already uses
 for another shared brain they own: `409` `brain_name_taken`, and nothing is
@@ -575,7 +616,7 @@ The others can be shown as they are: `not_found`, `person_only`, `owner_only`,
 `not_yours`, `reader`, `read_only`, `auto_share_off`, `create_not_allowed`, `not_offered`,
 `invite_invalid`, `already_member`, `already_owner`, `already_shared`,
 `owner_role`, `owner_cannot_leave`, `members_full`, `entries_full`,
-`brains_full`, `brain_name_taken`, `daily_limit`, `credential`, `empty`, `too_long`,
+`brains_full`, `brain_name_taken`, `not_carried_over`, `daily_limit`, `credential`, `empty`, `too_long`,
 `invalid_text`, `invalid_name`, `invalid_email`, `invalid_role`,
 `invalid_kind`, `invalid_mode`, `choose_mode`, `invalid_request`,
 `source_key`, `source_blocked`, `sources_full`, `waiting_full`, `name_taken`,

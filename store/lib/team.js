@@ -31,6 +31,7 @@ const MAX_REASON = 300;
 const WARNINGS = ['instructions', 'permission', 'sensitive'];
 const ADVICE = ['share', 'dont_share', 'unsure'];
 const ROLES = ['contributor', 'reader'];
+const CARRIED = 'carried'; // the third element of a mark that came from an earlier version
 const USER_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 const DEFAULT_LIMITS = {
@@ -446,10 +447,13 @@ class Team {
     const data = this.loadEntries(brain.id);
     const current = new Set(data.entries.filter((e) => e.state === 'current').map((e) => e.id));
     const conflicts = new Map();
-    for (const [a, b] of data.conflicts) {
+    const carried = new Map(); // the same, for marks that came from an earlier version
+    for (const [a, b, how] of data.conflicts) {
       if (!current.has(a) || !current.has(b)) continue;
-      conflicts.set(a, [...(conflicts.get(a) || []), b]);
-      conflicts.set(b, [...(conflicts.get(b) || []), a]);
+      for (const [x, y] of [[a, b], [b, a]]) {
+        conflicts.set(x, [...(conflicts.get(x) || []), y]);
+        if (how === CARRIED) carried.set(x, [...(carried.get(x) || []), y]);
+      }
     }
     const ordered = [...data.entries].sort((a, b) => a.shared_at.localeCompare(b.shared_at) || a.id.localeCompare(b.id));
     const shown = (e) => ({
@@ -475,6 +479,8 @@ class Team {
       ...list,
       entries: ordered.map((e) => ({
         ...shown(e),
+        // For people only: the answer for AI tools keeps its shape.
+        ...(carried.has(e.id) ? { conflicts_carried_over: carried.get(e.id) } : {}),
         state: e.state,
         ...(e.replaces ? { replaces: e.replaces } : {}),
         changed_at: e.changed_at,
@@ -504,6 +510,32 @@ class Team {
       this.saveEntries(brain.id, data);
     }
     this.record(brain.id, userId, 'retired', entry.id);
+  }
+
+  /**
+   * Take away a mark that was carried over from an earlier version: the owner,
+   * or the author of either entry. A mark a person made between these two
+   * entries stays. Clearing what is not there is fine.
+   */
+  clearMark(userId, brainId, entryId, otherId) {
+    const { brain, role } = this.member(brainId, userId);
+    const data = this.loadEntries(brain.id);
+    const entry = data.entries.find((e) => e.id === entryId);
+    if (!entry) throw notFound('entry');
+    const other = data.entries.find((e) => e.id === otherId);
+    if (role !== 'owner' && entry.author_id !== userId && !(other && other.author_id === userId)) {
+      throw fail(403, 'not_yours', 'only the author of one of the two entries or the owner can clear this mark');
+    }
+    if (!this.writable(brain)) throw readOnly();
+    const between = (pair) => (pair[0] === entryId && pair[1] === otherId) || (pair[0] === otherId && pair[1] === entryId);
+    const marks = data.conflicts.filter(between);
+    if (!marks.length) return;
+    if (marks.some((pair) => pair[2] !== CARRIED)) {
+      throw fail(409, 'not_carried_over', 'a person marked these two entries as disagreeing. Retire one of them instead');
+    }
+    data.conflicts = data.conflicts.filter((pair) => !between(pair));
+    this.saveEntries(brain.id, data);
+    this.record(brain.id, userId, 'mark_cleared', entry.id);
   }
 
   /** Delete an entry's text for good. Works in a closed brain: erasure cannot wait 30 days. */
@@ -784,10 +816,25 @@ class Team {
       target.state = 'replaced';
       target.changed_at = entry.shared_at;
       entry.replaces = target.id;
+      this.carryMarks(data, target, entry);
     }
     if (kind === 'disagrees') data.conflicts.push([entry.id, target.id].sort());
     this.commit(userId, p, s, brain, data, entry);
     return entry.id;
+  }
+
+  /**
+   * A person marked that `target` disagrees with other entries. New wording for
+   * one side does not settle that, so `entry`, which replaces it, takes the marks
+   * over. A carried mark is a pair with a third element: a store from before
+   * this reads the first two and so still shows the mark.
+   */
+  carryMarks(data, target, entry) {
+    const current = new Set(data.entries.filter((e) => e.state === 'current').map((e) => e.id));
+    for (const [a, b] of [...data.conflicts]) {
+      const other = a === target.id ? b : b === target.id ? a : null;
+      if (other && current.has(other)) data.conflicts.push([...[entry.id, other].sort(), CARRIED]);
+    }
   }
 
   // -- shared brains (§5.3) ---------------------------------------------------

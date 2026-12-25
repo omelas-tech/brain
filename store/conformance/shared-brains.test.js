@@ -582,6 +582,18 @@ describe('shared brains', () => {
       assert.ok(!list.find((e) => e.id === third).conflicts_with || list.find((e) => e.id === third).conflicts_with.length === 0);
     });
 
+    when('a disagreement stays when one side is replaced: the new version carries the link', async () => {
+      const id = fine(await suggest(people.a, brain, `Refunds v2b ${run}`, 'Refunds go through the ledger service, within a day.'), 201).id;
+      const item = await inboxItem(people.a, id);
+      const newer = fine(await people.a.page.json('POST', `/api/team/suggestions/${id}/share`, { review: item.review, kind: 'replaces', entry_id: fourth })).entry_id;
+      const list = fine(await agentEntries(people.c, brain)).entries;
+      assert.ok(!list.some((e) => e.id === fourth));
+      assert.deepEqual(list.find((e) => e.id === newer).conflicts_with, [second]);
+      assert.deepEqual(list.find((e) => e.id === second).conflicts_with, [newer]);
+      assert.ok(!list.find((e) => e.id === third).conflicts_with || list.find((e) => e.id === third).conflicts_with.length === 0);
+      fourth = newer;
+    });
+
     when('the page marks what the caller may change', async () => {
       const forB = fine(await people.b.page.json('GET', `/api/team/brains/${brain}/entries`)).entries;
       assert.equal(forB.find((e) => e.id === second).can_change, true);

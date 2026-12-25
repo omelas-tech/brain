@@ -256,6 +256,28 @@ describe('the Team page', { skip: found.skip, timeout: 180000 }, () => {
     await page.sees('Shared with Similar.');
     await openBrain(id);
     await page.sees('Disagrees with “Retries again”. AI tools show both.');
+
+    // New wording for one side does not settle it: the mark moves to the new version, and says so.
+    const marked = (await entriesOf(id)).find((e) => e.title === 'Retries by Leo, again').id;
+    const reworded = await suggest('b', id, 'Retries by Leo, reworded', 'One try only.', { similar_to: [marked] });
+    const item = (await api.b.person.json('GET', '/api/team/inbox')).data.suggestions.find((i) => i.id === reworded.id);
+    assert.equal((await api.b.person.json('POST', `/api/team/suggestions/${reworded.id}/share`, { review: item.review, kind: 'replaces', entry_id: marked })).status, 200);
+    await reload();
+    await page.sees('Disagrees with “Retries by Leo, reworded”. AI tools show both.');
+    await page.sees('The mark against “Retries again” was carried over from the earlier version.');
+    await page.sees('The mark against “Retries by Leo, reworded” was carried over from the earlier version.');
+    assert.equal(await page.js(`document.body.innerText.includes('“Retries by Leo, again”')`), false);
+    // Leo wrote one of the two, so he may say the new wording settled it. It asks first.
+    await page.click('Clear this mark');
+    await page.sees('AI tools stop showing them as disagreeing. Both entries stay.');
+    await page.click('Cancel', dialog);
+    assert.equal((await entriesOf(id)).filter((e) => e.conflicts_with).length, 2);
+    await page.click('Clear this mark');
+    await page.click('Clear this mark', dialog);
+    await page.until(`!document.body.innerText.includes('Disagrees with')`, 'the mark is gone');
+    assert.equal(await page.hasButton('Clear this mark'), false);
+    assert.deepEqual((await entriesOf(id)).filter((e) => e.state === 'current').map((e) => [e.title, e.conflicts_with]),
+      [['Timeouts', undefined], ['Retries again', undefined], ['Retries by Leo, reworded', undefined]]);
     await api.b.person.json('DELETE', `/api/team/suggestions/${against.id}`);
     assert.ok(theirs);
     quiet();
