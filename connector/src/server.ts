@@ -105,7 +105,7 @@ function toolCalls(body: unknown): { tool: string; args: unknown }[] {
 }
 import { INSPECTOR_URI, INSPECTOR_MIME, INSPECTOR_TOOL_META, inspectorHtml } from "./inspector.js";
 import { attachSkills, brainSkillCatalog } from "./skills.js";
-import { MCP_MAX_BATCH, MCP_RATE_PER_IP_ANON, MCP_RATE_PER_IP_AUTHED, MCP_RATE_PER_USER, type EngineTime } from "./limits.js";
+import { EngineBusyError, MCP_MAX_BATCH, MCP_RATE_PER_IP_ANON, MCP_RATE_PER_IP_AUTHED, MCP_RATE_PER_USER, type EngineTime } from "./limits.js";
 
 /**
  * A tool result the client MUST NOT act on because the token lacks the write
@@ -181,6 +181,7 @@ async function withIds<R extends object>(ids: string[], run: () => Promise<R>): 
         isError: true as const,
       }, kind);
     }
+    if (e instanceof DailyCapReached) return dailyCapResult(e, "changed");
     const why = engineRefusal(e);
     if (!why) throw e;
     return refusedBecause({ ...memoryResult(ID_REFUSALS[why](ids[0])), isError: true as const }, why);
@@ -549,6 +550,15 @@ function takeDailyWrite(userId: string): boolean {
   w.count++;
   return true;
 }
+/** The day's writes are used up: nothing was written. Answered as a refusal, with its own word in the journal. */
+class DailyCapReached extends Error {
+  constructor() { super(`Daily limit of ${dailyWriteCap()} memory writes reached for this account.`); }
+}
+const dailyCapResult = (e: DailyCapReached, nothing: "saved" | "changed") =>
+  refusedBecause({
+    ...memoryResult(`${e.message} Nothing was ${nothing}; writes are accepted again tomorrow (UTC).`),
+    isError: true as const,
+  }, "daily-cap");
 /** Give back a write that was counted and then turned down by the engine: nothing was written. */
 function returnDailyWrite(userId: string): void {
   const w = writesToday.get(userId);
@@ -1099,12 +1109,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
   // once more. Re-running on a fresh copy (instead of unpacking the newer archive
   // over this one) is what keeps the index and the memory files consistent.
   const writeThenSync = async <T>(op: (ids: CurrentId) => Promise<T>) => {
-    if (!takeDailyWrite(session.userId)) {
-      throw new Error(
-        `Daily limit of ${dailyWriteCap()} memory writes reached for this account. ` +
-        `Nothing was saved; writes are accepted again tomorrow (UTC).`,
-      );
-    }
+    if (!takeDailyWrite(session.userId)) throw new DailyCapReached();
     // Held until the write is in the upload queue: see beginSwitch.
     const queuedForUpload = await beginWrite(session.brainDir);
     // It may have waited here for a switch made in another app. Then it is not
@@ -1120,7 +1125,8 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       queued = queueWrite(session, { run: op, ...(typeof made === "string" ? { made } : {}) }); // queued before its first await
     } catch (e) {
       // A pin of a memory that does not exist wrote nothing: it does not use up the day's writes.
-      if (turnedDown(e)) returnDailyWrite(session.userId);
+      // Nor does a save the engine refused, or one it had no room to run.
+      if (turnedDown(e) || saveRefused(e) || e instanceof EngineBusyError) returnDailyWrite(session.userId);
       written();
       throw e;
     } finally {
@@ -1231,6 +1237,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
           agent: opts.app,
         }));
       } catch (e) {
+        if (e instanceof DailyCapReached) return dailyCapResult(e, "saved");
         if (!saveRefused(e)) throw e;
         return refusedBecause({ ...memoryResult(e.message), isError: true as const }, "not-accepted");
       }

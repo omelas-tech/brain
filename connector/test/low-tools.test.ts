@@ -152,6 +152,37 @@ async function main() {
     assert.equal(plain.sc.low_trust_suppressed, undefined);
     log("recall says how many approved outside-source memories it left out");
 
+    // The daily cap counts writes that happened. Past it, the reply fits the call and the journal names the cap.
+    process.env.CONNECTOR_DAILY_WRITE_CAP = "3";
+    const cappedUser = "brain_lowtools_cap";
+    const cappedToken = issueToken(cappedUser, resolveBrainDir(cappedUser), { aud: `http://localhost:${port}/mcp`, scope: "brain.read brain.write" });
+    const capped = new Client({ name: "low-tools-cap", version: "0.0.1" });
+    await capped.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${port}/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${cappedToken}` } },
+    }));
+    const cappedCall = async (name: string, args: Record<string, unknown>) => {
+      const r: any = await capped.callTool({ name, arguments: args });
+      return { isError: r.isError === true, text: String(r.content?.[0]?.text ?? ""), sc: r.structuredContent ?? {} };
+    };
+    for (let i = 0; i < 3; i++) {
+      assert.match((await cappedCall("brain_memorize", { content: "Otter passport number is on file.", sensitivity: "blocked" })).text, /^Refused: content classified "blocked"/);
+      assert.match((await cappedCall("brain_memorize", { content: "Otter starts soon.", valid_from: "tomorrow" })).text, /^Invalid valid_from/);
+    }
+    const first = await cappedCall("brain_memorize", { content: "Otter release one.", origin: "user" });
+    assert.equal(first.isError, false, `six refused saves used none of the day's writes: ${first.text}`);
+    assert.equal((await cappedCall("brain_memorize", { content: "Otter release two.", origin: "user" })).isError, false);
+    assert.equal((await cappedCall("brain_memorize", { content: "Otter release three.", origin: "user" })).isError, false);
+    const over = await cappedCall("brain_memorize", { content: "Otter release four.", origin: "user" });
+    assert.equal(over.isError, true);
+    assert.match(over.text, /^Daily limit of 3 memory writes reached for this account\. Nothing was saved;/);
+    const overForget = await cappedCall("brain_forget", { id: first.sc.stored.id });
+    assert.match(overForget.text, /^Daily limit of 3 memory writes reached for this account\. Nothing was changed;/, "a call that saves nothing is not told 'nothing was saved'");
+    assert.ok(lines.some((l) => l.includes(`result brain_forget ${cappedUser}`) && l.includes("outcome=refused:daily-cap ")), "the journal names the cap");
+    assert.ok(!lines.some((l) => l.includes(cappedUser) && l.includes("outcome=error:engine")), "and no longer files it under engine errors");
+    delete process.env.CONNECTOR_DAILY_WRITE_CAP;
+    await capped.close();
+    log("daily cap: refused saves are not counted; past it the reply fits the call and the journal says daily-cap");
+
     //BLOCKS
 
     await client.close();
