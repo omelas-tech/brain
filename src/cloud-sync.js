@@ -53,6 +53,45 @@ function httpError(message, status, headers) {
   return err;
 }
 
+/** The store's own words for a refusal: the `error` of a JSON body, or the body. */
+function storeText(body) {
+  const text = String(body || '').trim();
+  try {
+    const { error } = JSON.parse(text);
+    if (typeof error === 'string' && error) return error;
+  } catch { /* not JSON */ }
+  return text;
+}
+
+/**
+ * What the user can do about a refusal from the store, to follow its message.
+ * Empty when there is nothing better to say than the store said.
+ *
+ * @param {number} status
+ * @param {string} text the store's words
+ * @param {number} [uploadBytes] size of the upload that was refused
+ */
+function nextStep(status, text, uploadBytes) {
+  if (status === 404 && /version not found/i.test(text)) return ' Run `brain restore --list --from cloud` to see the versions there are.';
+  if (status === 404 && /archive not found/i.test(text)) return ' Nothing has been uploaded to this brain yet, so there is nothing to download. `brain cloud push` uploads the memories of this device.';
+  if (status === 404 && /brain not found/i.test(text)) return ' This brain no longer exists in the cloud. Run `brain cloud brains` to choose one.';
+  if (status === 413 && uploadBytes > 0) return ` The upload is ${sizeText(uploadBytes)}, more than the store accepts. Free up space there or raise its limit, then sync again.`;
+  return '';
+}
+
+function sizeText(bytes) {
+  const units = ['B', 'KB', 'MB', 'GB'];
+  const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+  return `${(bytes / 1024 ** i).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+}
+
+/** `Push failed (413): too big` and, where there is one, the next step. */
+function refusal(what, status, body, uploadBytes) {
+  const text = storeText(body);
+  const step = nextStep(status, text, uploadBytes);
+  return `${what} (${status}): ${text}${step && !/[.!?]$/.test(text) ? '.' : ''}${step}`;
+}
+
 /**
  * Make an HTTP(S) request. Returns { status, headers, body }.
  *
@@ -205,7 +244,7 @@ function downloadFile(url, destPath, token, _redirectCount = 0) {
         const chunks = [];
         res.on('data', (c) => chunks.push(c));
         res.on('end', () => {
-          reject(httpError(`Download failed (${res.statusCode}): ${Buffer.concat(chunks).toString()}`, res.statusCode, res.headers));
+          reject(httpError(refusal('Download failed', res.statusCode, Buffer.concat(chunks).toString()), res.statusCode, res.headers));
         });
         return;
       }
@@ -791,10 +830,16 @@ function packBrain(brainDir) {
 function unpackBrain(tarPath, brainDir, opts = {}) {
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-extract-'));
   try {
-    execFileSync('tar', ['xzf', tarPath, '-C', staging], {
-      stdio: 'pipe',
-      timeout: 120000,
-    });
+    try {
+      execFileSync('tar', ['xzf', tarPath, '-C', staging], {
+        stdio: 'pipe',
+        timeout: 120000,
+      });
+    } catch (err) {
+      if (err.killed || err.code === 'ETIMEDOUT' || err.code === 'ENOENT') throw err; // not about the archive
+      // Unpacked beside the brain first: nothing of it has reached the brain yet.
+      throw new Error('The downloaded copy cannot be read as an archive: it may have arrived incomplete. Nothing of it was written to this brain; try again.');
+    }
     copyExtracted(staging, brainDir, true, opts.skipTop ? new Set(opts.skipTop) : null);
   } finally {
     try { fs.rmSync(staging, { recursive: true, force: true }); } catch { /* ignore */ }
@@ -914,9 +959,7 @@ async function pushLocked(brainDir, opts) {
     }
 
     if (res.status !== 200) {
-      let message = res.body;
-      try { message = JSON.parse(res.body).error || res.body; } catch { /* not JSON */ }
-      throw httpError(`Push failed (${res.status}): ${message}`, res.status, res.headers);
+      throw httpError(refusal('Push failed', res.status, res.body, tarSize), res.status, res.headers);
     }
 
     const result = JSON.parse(res.body);
@@ -1389,9 +1432,7 @@ async function syncLocked(brainDir, opts) {
       const res = await uploadFile(url, tarPath, token, expect ? { 'If-Match': `"${expect}"` } : { 'If-None-Match': '*' });
       if (res.status === 412) continue; // the store moved while we merged: go round again
       if (res.status !== 200) {
-        let message = res.body;
-        try { message = JSON.parse(res.body).error || res.body; } catch { /* not JSON */ }
-        throw httpError(`Sync upload failed (${res.status}): ${message}`, res.status, res.headers);
+        throw httpError(refusal('Sync upload failed', res.status, res.body, fs.statSync(tarPath).size), res.status, res.headers);
       }
       const result = JSON.parse(res.body);
       saveLinked(brainDir, config, (c) => {

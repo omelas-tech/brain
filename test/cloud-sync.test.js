@@ -497,6 +497,78 @@ describe('cloud-sync: pull', () => {
   });
 });
 
+describe('cloud-sync: a refusal from the store comes with what to do next', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+  const index = () => fs.writeFileSync(path.join(brainDir, 'index.json'), JSON.stringify({ version: 2, memory_count: 0, memories: {} }));
+
+  it('pull from a brain nothing was uploaded to', async () => {
+    cloud.writeConfig(brainDir, loggedInConfig());
+    routes['GET /api/brains/:id/sync'] = (req, res) => send(res, 404, { error: 'brain archive not found' });
+    for (const opts of [{}, { overwrite: true }]) {
+      await assert.rejects(cloud.pull(brainDir, opts), (err) => {
+        assert.match(err.message, /^Download failed \(404\): brain archive not found\. /);
+        assert.match(err.message, /nothing to download.*`brain cloud push`/);
+        assert.equal(err.status, 404);
+        return true;
+      });
+    }
+  });
+
+  it('a version that is not in the list', async () => {
+    cloud.writeConfig(brainDir, loggedInConfig());
+    routes['GET /api/brains/:id/sync'] = (req, res) => send(res, 404, { error: 'version not found' });
+    await assert.rejects(cloud.restoreVersion(brainDir, 'nosuch'), /^Error: Download failed \(404\): version not found\. .*`brain restore --list --from cloud`/);
+  });
+
+  it('a brain that was deleted in the store: push and sync', async () => {
+    index();
+    cloud.writeConfig(brainDir, loggedInConfig());
+    routes['GET /api/brains/:id'] = (req, res) => send(res, 404, { error: 'brain not found' });
+    routes['GET /api/brains/:id/sync'] = (req, res) => send(res, 404, { error: 'brain not found' });
+    routes['PUT /api/brains/:id/sync'] = (req, res) => send(res, 404, { error: 'brain not found' });
+    await assert.rejects(cloud.push(brainDir), /^Error: Push failed \(404\): brain not found\. .*`brain cloud brains`/);
+    await assert.rejects(cloud.sync(brainDir), (err) => {
+      assert.match(err.message, /^Sync upload failed \(404\): brain not found\. .*`brain cloud brains`/);
+      assert.equal(err.status, 404);
+      return true;
+    });
+  });
+
+  it('an upload the store finds too large says how large it was', async () => {
+    index();
+    cloud.writeConfig(brainDir, loggedInConfig());
+    routes['GET /api/brains/:id'] = (req, res) => send(res, 200, { brain: { id: 'brain-123', checksum: null } });
+    routes['PUT /api/brains/:id/sync'] = (req, res) => send(res, 413, { error: 'request body too large' });
+    await assert.rejects(cloud.push(brainDir), /^Error: Push failed \(413\): request body too large\. The upload is \d+(\.\d)? (B|KB), more than the store accepts/);
+    await assert.rejects(cloud.sync(brainDir), /^Error: Sync upload failed \(413\): request body too large\. The upload is \d+(\.\d)? (B|KB), more than the store accepts/);
+  });
+
+  it('an error the store gives no way round stays as it was', async () => {
+    index();
+    cloud.writeConfig(brainDir, loggedInConfig());
+    routes['PUT /api/brains/:id/sync'] = (req, res) => send(res, 500, { error: 'boom' });
+    await assert.rejects(cloud.push(brainDir), (err) => err.message === 'Push failed (500): boom');
+  });
+
+  it('an archive that arrived damaged is said in words, not as a tar command', async () => {
+    index();
+    cloud.writeConfig(brainDir, loggedInConfig());
+    routes['GET /api/brains/:id/sync'] = (req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/gzip', 'x-checksum': 'sum-1' });
+      res.end(Buffer.from('this is not a gzip archive at all'));
+    };
+    for (const opts of [{}, { overwrite: true }]) {
+      await assert.rejects(cloud.pull(brainDir, opts), (err) => {
+        assert.match(err.message, /cannot be read as an archive/);
+        assert.doesNotMatch(err.message, /Command failed|tar xzf/);
+        return true;
+      });
+      assert.deepEqual(JSON.parse(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf8')).memories, {});
+    }
+  });
+});
+
 describe('cloud-sync: versions & restore', () => {
   beforeEach(setup);
   afterEach(teardown);
