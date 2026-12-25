@@ -677,3 +677,44 @@ describe('memorize: a refused memory in a batch', () => {
     assert.doesNotMatch(fs.readFileSync(path.join(brain(), 'professional/batch/old.md'), 'utf-8'), /superseded_by/);
   });
 });
+
+describe('memorize: the path of a memory', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  const brain = () => path.join(tmpDir, '.brain');
+
+  it('refuses a path the reading side would not read, and names it', () => {
+    initBrain();
+    for (const bad of [
+      'professional/notes/nomd', 'professional/notes/x.txt', 'professional/notes/',
+      'professional/.drafts/x.md', '_archived/professional/notes/a.md', '/tmp/x.md',
+    ]) {
+      const r = run({ memories: [baseMem({ path: bad })] });
+      assert.notEqual(r.status, 0, bad);
+      assert.match(r.json.error, /Invalid path/, bad);
+      assert.ok(r.json.error.includes(JSON.stringify(bad)), bad);
+    }
+    assert.equal(Object.keys(readIndex(tmpDir).memories).length, 0);
+    assert.deepEqual(fs.readdirSync(brain()).filter((n) => n !== '.local').sort(), ['index.json']);
+  });
+
+  it("refuses brain's own files and folders, and leaves them as they were", () => {
+    initBrain();
+    fs.writeFileSync(path.join(brain(), 'config.json'), '{"quarantine_mode":"flag"}\n');
+    for (const bad of ['config.json', 'pinned.json', '_erased.json', 'index.json', '.cloud/config.json', '.sync/config.json', '.cloud/x.md']) {
+      const r = run({ memories: [baseMem({ path: bad })] });
+      assert.notEqual(r.status, 0, bad);
+      assert.match(r.json.error, /Invalid path/, bad);
+    }
+    assert.equal(fs.readFileSync(path.join(brain(), 'config.json'), 'utf-8'), '{"quarantine_mode":"flag"}\n');
+    assert.deepEqual(fs.readdirSync(brain()).filter((n) => n !== '.local').sort(), ['config.json', 'index.json']);
+  });
+
+  it('still stores an ordinary path, at any depth', () => {
+    initBrain();
+    const r = run({ memories: [baseMem({ path: 'note.md' }), baseMem({ title: 'B', path: 'professional/a/b/c/Deep Note.md', content: 'Other.' })] });
+    assert.equal(r.status, 0);
+    assert.deepEqual(r.json.stored.map((s) => s.path), ['note.md', 'professional/a/b/c/Deep Note.md']);
+  });
+});

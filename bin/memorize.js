@@ -103,6 +103,7 @@ const { ORIGIN_POLICY, DEFAULT_ORIGIN } = require('../src/provenance');
 const { cleanSources, staleDerivatives } = require('../src/derived');
 const { sensitivityDecision, SENSITIVE_OPT_OUT_REASON, isSensitiveHidden } = require('../src/sensitivity');
 const { headerText, headerList } = require('../src/file-header');
+const { isMemoryPath } = require('../src/memory-file');
 const { LIMITS, isReminder, prepareReminder, refusalOf, readReminders, readStateFiles, stateOf } = require('../src/reminders');
 
 // --- Args ---
@@ -710,6 +711,15 @@ function storeLocked(brainDir, input) {
 
     // A traversal attempt is refused, here and not at the write.
     validateBrainPath(path.join(brainDir, mem.path), brainDir);
+    // The same rule the reading side applies (src/memory-file.js): anything
+    // else would be stored and then never read back, or land on one of
+    // brain's own files.
+    if (!isMemoryPath(mem.path)) {
+      refuse({
+        error: `Invalid path ${JSON.stringify(mem.path)}: a memory path is relative to the brain, ends in .md and has no ` +
+               `folder or file name starting with a dot (for example "professional/notes/title.md") — memory: ${JSON.stringify(rawMem.title)}`,
+      });
+    }
 
     const hash = bodyHash(mem.content);
     const sameWrite = (p) => p.hash === hash && p.origin === origin &&

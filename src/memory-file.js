@@ -59,4 +59,4 @@ function readMemoryFile(brainDir, id, relativePath) {
   }
 }
 
-module.exports = { readMemoryFile, memoryBody };
+module.exports = { readMemoryFile, memoryBody, isMemoryPath };
