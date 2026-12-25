@@ -75,3 +75,44 @@ describe('reinforce: recall history', () => {
     assert.equal(parsed.length, 1);
   });
 });
+
+describe('updating the header of a file written by hand', () => {
+  const { updateMemoryFile } = require('../src/reinforce');
+
+  it('keeps the next line when a field has no value, and replaces a list written over several lines', () => {
+    const rel = 'personal/hand.md';
+    fs.mkdirSync(path.join(brainDir, 'personal'), { recursive: true });
+    fs.writeFileSync(path.join(brainDir, rel), [
+      '---',
+      'id: mem_20260101_aaaaaa',
+      'access_count:',
+      'strength: 0.8',
+      'recall_history:',
+      '  - at: 2026-01-01T00:00:00.000Z',
+      '    days_since_last: 2',
+      'tags:',
+      '- one',
+      'decay_rate: 0.99',
+      '---',
+      '',
+      'Body with strength: 0.1 in it.',
+      '',
+    ].join('\n'));
+    const history = [{ at: '2026-02-01T00:00:00.000Z', days_since_last: 31 }];
+    updateMemoryFile(brainDir, rel, { strength: 0.85, access_count: 1, recall_history: history });
+    assert.equal(fs.readFileSync(path.join(brainDir, rel), 'utf-8'), [
+      '---',
+      'id: mem_20260101_aaaaaa',
+      'access_count: 1',
+      'strength: 0.85',
+      `recall_history: ${JSON.stringify(history)}`,
+      'tags:',
+      '- one',
+      'decay_rate: 0.99',
+      '---',
+      '',
+      'Body with strength: 0.1 in it.',
+      '',
+    ].join('\n'));
+  });
+});

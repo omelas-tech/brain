@@ -49,13 +49,16 @@ function updateMemoryFile(brainDir, memPath, updates) {
     if (!span) return;
     let frontmatter = content.slice(...span);
     for (const [key, value] of Object.entries(updates)) {
-      const regex = new RegExp(`^(${key}:\\s*).*$`, 'm');
+      // The value on the key's own line, and the indented or "- " lines under
+      // it when the value was written over several lines (by hand, or by an
+      // older version). Never the line of the next field.
+      const regex = new RegExp(`^(${key}:)[ \\t]*.*$(?:\\r?\\n(?:[ \\t]+|-[ \\t]).*$)*`, 'm');
       // Arrays/objects are JSON-encoded (JSON is a YAML subset); String() would
       // render an array of objects as "[object Object]".
       const formatted = typeof value === 'string'
         ? headerText(value)
         : (value !== null && typeof value === 'object' ? JSON.stringify(value) : String(value));
-      if (regex.test(frontmatter)) frontmatter = frontmatter.replace(regex, (_, name) => name + formatted);
+      if (regex.test(frontmatter)) frontmatter = frontmatter.replace(regex, (_, name) => `${name} ${formatted}`);
     }
     content = content.slice(0, span[0]) + frontmatter + content.slice(span[1]);
     fs.writeFileSync(fullPath, content);
