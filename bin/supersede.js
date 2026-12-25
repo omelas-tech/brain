@@ -23,6 +23,7 @@
 const {
   readIndex,
   writeIndex,
+  readConfig,
   readAssociations,
   writeAssociations,
   reinforceEdge,
@@ -34,6 +35,7 @@ const { setFrontmatterFields } = require('../src/pinning');
 const { headerList } = require('../src/file-header');
 const { appendAudit } = require('../src/audit');
 const { staleDerivatives } = require('../src/derived');
+const { isSensitiveHidden } = require('../src/sensitivity');
 
 function parseArgs(argv) {
   const args = { olds: [], by: null, validUntil: undefined, dryRun: false };
@@ -67,6 +69,11 @@ function main() {
   if (!index) fail('Brain not initialized.');
   const successor = index.memories[args.by];
   if (!successor) fail(`Unknown successor id: ${args.by}`);
+  // A memory nobody has reviewed yet replaces nothing: memorize holds the
+  // same intent back until `brain verify approve`.
+  if (successor.quarantined || isSensitiveHidden(successor, readConfig())) {
+    fail(`Successor is pending verification — approve it first: brain verify approve ${args.by}`);
+  }
 
   let validUntil = supersessionInstant(successor);
   if (args.validUntil !== undefined) {
