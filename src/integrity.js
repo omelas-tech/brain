@@ -171,6 +171,13 @@ function keepBaseline(brainDir, index, id, write) {
   const before = index && index.memories && index.memories[id];
   const clean = Boolean(before && before.content_hash
     && hashMemoryFile(brainDir, before.path) === before.content_hash);
+  // Before the rewrite renews the file's time: a text edit made outside brain
+  // is dated by that time (see noteTextEdits). A text brain has not seen yet is
+  // noted only when the file matches its baseline, so nothing is taken for seen
+  // that may be an edit.
+  if (before && (clean || typeof before.text_seen === 'string')) {
+    try { noteTextEdits(brainDir, index, { ids: [id] }); } catch { /* the stamp is advisory */ }
+  }
   const result = write();
   const after = clean && index.memories[id];
   if (after) {
@@ -180,4 +187,91 @@ function keepBaseline(brainDir, index, id, write) {
   return result;
 }
 
-module.exports = { contentHash, hashMemoryFile, detectContentDrift, rebaseline, keepBaseline };
+// ---------------------------------------------------------------------------
+// The edit stamp: when a memory's text was last changed
+// ---------------------------------------------------------------------------
+//
+// Three optional fields of an index entry, all ignored by versions from before
+// them. None of them touches `content_hash`, so drift is reported as before.
+//
+//   updated       when the text was last written (memorize) or found changed
+//   updated_hash  the text `updated` was taken for; the stamp counts in a merge
+//                 only while the text still has this hash (src/cloud-merge.js)
+//   text_seen     the text brain last saw on this device. It says nothing
+//                 about time, and it is not part of what a merge compares.
+
+/** The text below the front matter, as a merge compares it. Mirrors bodyOf in cloud-merge.js. */
+function textOf(raw) {
+  const m = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(raw);
+  return (m ? raw.slice(m[0].length) : raw).trim();
+}
+
+/** SHA-256 of a memory's text without its front matter: the same value a merge calls its body hash. */
+function textHash(raw) {
+  return crypto.createHash('sha256').update(textOf(raw)).digest('hex');
+}
+
+/**
+ * Date the text edits made outside brain. A memory whose text is no longer the
+ * one brain last saw was edited (by hand, by an agent, by a sleep cycle): its
+ * `updated` becomes the file's modification time, never later than now. The
+ * front matter is not part of the text, so a recall, a pin or a review moves
+ * nothing. Reminders carry no stamp.
+ *
+ * A memory brain has not seen yet (written by a version from before the stamp)
+ * is dated only when `opts.sharedText` proves the edit: the text hashes of the
+ * state last shared with the other side. Without that proof it gets no stamp.
+ *
+ * Reads the files, never writes them. Mutates `index` in place; the caller
+ * writes it when the return value is above 0.
+ *
+ * @param {string} brainDir
+ * @param {Object} index - Parsed index.json (mutated)
+ * @param {Object} [opts]
+ * @param {string[]} [opts.ids] - Restrict to these ids
+ * @param {Object} [opts.sharedText] - id → text hash at the last shared state
+ * @param {boolean} [opts.adopt] - The files were just written over by a copy from
+ *   elsewhere: a text that differs from the one noted is taken as seen, not dated
+ * @param {number} [opts.now] - ms
+ * @returns {number} how many entries changed
+ */
+function noteTextEdits(brainDir, index, opts = {}) {
+  const now = opts.now || Date.now();
+  const shared = opts.sharedText || null;
+  let changed = 0;
+  for (const [id, entry] of Object.entries((index && index.memories) || {})) {
+    if (opts.ids && !opts.ids.includes(id)) continue;
+    if (!entry || typeof entry !== 'object' || typeof entry.path !== 'string' || entry.type === 'reminder') continue;
+    let raw;
+    let mtime;
+    try {
+      const file = path.join(brainDir, entry.path);
+      const st = fs.lstatSync(file);
+      if (!st.isFile()) continue;
+      raw = fs.readFileSync(file, 'utf-8');
+      mtime = st.mtimeMs;
+    } catch { continue; }
+    const h = textHash(raw);
+    if (entry.text_seen === h) continue;
+    let seen = typeof entry.text_seen === 'string' ? entry.text_seen : null;
+    if (opts.adopt) {
+      if (seen !== null) { entry.text_seen = h; changed++; }
+      continue;
+    }
+    if (seen === null) {
+      const was = shared && Object.prototype.hasOwnProperty.call(shared, id) ? shared[id] : null;
+      if (typeof was === 'string' && was !== h) seen = was; // edited since both sides agreed
+      else if (opts.ids) { entry.text_seen = h; changed++; continue; } // brain is writing this entry anyway
+      else continue; // nothing known: left as it is
+    }
+    if (seen !== h) {
+      entry.updated = new Date(Math.min(mtime, now)).toISOString();
+      entry.updated_hash = h;
+    }
+    entry.text_seen = h;
+    changed++;
+  }
+  return changed;
+}
+
+module.exports = { contentHash, hashMemoryFile, detectContentDrift, rebaseline, keepBaseline, textHash, noteTextEdits };

@@ -939,6 +939,7 @@ async function pushLocked(brainDir, opts) {
   let tarPath;
   let unnote = null;
   try {
+    noteEdits(brainDir, readBase(brainDir));
     manifest = localManifest(brainDir);
     // An ordinary push that would empty most of the store is more likely a
     // damaged local index than an intention. --force says it is intended.
@@ -1180,6 +1181,36 @@ async function purgeRestorePoints(brainDir, config, token) {
   return done('pending');
 }
 
+/**
+ * Before the two sides are compared: date the text edits made outside brain
+ * since it last saw each memory (see noteTextEdits in integrity.js). Only the
+ * index is written, and only when an entry changed. Never fails a sync.
+ *
+ * @param {Object|null} base manifest of the last shared state, or null
+ * @param {Object} [opts] passed on (`adopt`)
+ */
+function noteEdits(brainDir, base, opts = {}) {
+  try {
+    withBrainLock(brainDir, () => {
+      const file = path.join(brainDir, 'index.json');
+      const index = JSON.parse(fs.readFileSync(file, 'utf-8'));
+      if (!index || typeof index.memories !== 'object' || index.memories === null || Array.isArray(index.memories)) return;
+      let sharedText = null;
+      if (merge.validBase(base)) {
+        sharedText = {};
+        for (const id of Object.keys(base.memories)) {
+          const m = base.memories[id];
+          if (m && typeof m.b === 'string') sharedText[id] = m.b;
+        }
+      }
+      const { noteTextEdits } = require('./integrity');
+      if (noteTextEdits(brainDir, index, { ...opts, sharedText }) > 0) {
+        require('./index-manager').atomicWriteSync(file, JSON.stringify(index, null, 2) + '\n');
+      }
+    });
+  } catch { /* the stamp is advisory: without it the merge decides as before */ }
+}
+
 function rebuildSearchIndex(brainDir) {
   try {
     const index = require('./index-manager').setAsideDamaged(JSON.parse(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf-8')));
@@ -1217,6 +1248,7 @@ function mergeCopy(brainDir, { remoteDir, base, tombs, backupPrefix, allowDeleti
   let backup = null;
   const release = lockBrain(brainDir);
   try {
+    noteEdits(brainDir, base);
     for (let attempt = 0; ; attempt++) {
       plan = merge.planMerge({ localDir: brainDir, remoteDir, base, opts: { allowDeletions: !!allowDeletions, tombs, erased, wording } });
       if (extend) extend(plan);
@@ -1351,6 +1383,8 @@ async function pullLocked(brainDir, opts) {
       unpackBrain(tmpFile, brainDir, { skipTop: ['_archived', 'config.json'] });
       removedLocal = dropLeftBehind(brainDir, before, reminders.active);
       keepReminders(reminders, brainDir);
+      noteEdits(brainDir, null, { adopt: true }); // written just now: not an edit made here
+
     });
 
     // Update config, and remember which archive this brain is now based on.
@@ -1512,6 +1546,7 @@ async function syncLocked(brainDir, opts) {
     }
 
     const { manifest, tarPath } = withBrainLock(brainDir, () => {
+      noteEdits(brainDir, readBase(brainDir));
       const mine = localManifest(brainDir);
       // Every upload passes this, including the one that skips the merge because
       // the store has not moved.
@@ -1741,6 +1776,7 @@ module.exports = {
   useBrain,
   matchBrain,
   mergeCopy,
+  noteEdits,
   // Internal — exported for testing
   requestDeviceCode,
   pollDeviceCode,

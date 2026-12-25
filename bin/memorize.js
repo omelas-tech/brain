@@ -40,7 +40,7 @@ const { withBrainLock } = require('../src/brain-lock');
 const { addDocument, bm25Search, createSearchIndex, readSearchIndex, writeSearchIndex } = require('../src/tfidf');
 const { appendAudit, contentFields } = require('../src/audit');
 const { lintMemoryContent } = require('../src/content-lint');
-const { contentHash } = require('../src/integrity');
+const { contentHash, textHash } = require('../src/integrity');
 const { proposeSupersessions } = require('../src/contradiction');
 const { quarantineDecision, isAuthorizationClaim, hidesPending } = require('../src/quarantine');
 const { loadOrCreateKey, signFields, signatureMode } = require('../src/signing');
@@ -992,6 +992,9 @@ function storeLocked(brainDir, input) {
     indexEntry.content_hash = contentHash(fileContent);
     // The content alone, so a repeat of this write can be recognised.
     indexEntry.body_hash = hash;
+    // The text the edit stamp belongs to, and the text brain last saw here: an
+    // edit made outside brain is told from them (src/integrity.js).
+    if (indexEntry.updated) indexEntry.updated_hash = indexEntry.text_seen = textHash(fileContent);
     if (mem.sig) indexEntry.sig = mem.sig;
     addMemory(index, id, indexEntry);
 

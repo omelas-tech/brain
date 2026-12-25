@@ -27,7 +27,7 @@ const { decrypt, encryptBuffer, decryptBuffer } = require('./crypto');
 const { withBrainLock } = require('./brain-lock');
 const { atomicWriteSync } = require('./index-manager');
 const merge = require('./cloud-merge');
-const { mergeCopy } = require('./cloud-sync');
+const { mergeCopy, noteEdits } = require('./cloud-sync');
 const { holdReminders, keepReminders } = require('./reminders');
 
 const SYNC_DIR = '.sync';
@@ -414,6 +414,16 @@ function push(brainDir, message, passphrase) {
 
   // What is already there must open with this passphrase.
   checkPassphrase(repoDir, commitOf(repoDir, 'HEAD'), pass);
+
+  // A text edited outside brain since the last commit is dated before it
+  // leaves, so the device that merges it can tell the later of two edits.
+  const last = commitOf(repoDir, 'HEAD');
+  if (last) {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-git-'));
+    try { noteEdits(brainDir, sharedState(repoDir, last, path.join(tmp, 'last'), pass)); } catch { /* the stamp is advisory */ } finally {
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }
 
   // Copy brain files into repo
   copyBrainToRepo(brainDir, repoDir, pass);

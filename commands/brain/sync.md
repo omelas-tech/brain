@@ -179,9 +179,10 @@ How the merge decides:
   the next syncs, the archive on the other devices.
 - If both sides changed the same memory, one version is kept. If both edited its
   text, the other version is kept in `~/.brain/.cloud/conflicts/`. When both
-  versions carry an edit time (`updated`, written when brain stores or replaces
-  a memory), the later edit is the one kept; otherwise it can be either, so do
-  not say the newer text was kept.
+  versions carry an edit time (`updated`: written when brain stores a memory,
+  and set to the time of the file when a sync finds the text edited by hand or
+  by an agent), the later edit is the one kept; otherwise it can be either, so
+  do not say the newer text was kept.
 - A backup of the local brain is written to `~/.brain/.cloud/backups/` before
   anything local changes.
 

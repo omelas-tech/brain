@@ -166,9 +166,9 @@ function memoryIdOf(text) {
   return id ? id[1] : null;
 }
 
-function entryTime(entry) {
+function entryTime(entry, keys = ['last_accessed', 'updated', 'modified', 'created']) {
   let t = 0;
-  for (const key of ['last_accessed', 'updated', 'modified', 'created']) {
+  for (const key of keys) {
     const v = Date.parse(entry && entry[key]);
     if (Number.isFinite(v) && v > t) t = v;
   }
@@ -176,13 +176,41 @@ function entryTime(entry) {
 }
 
 /**
- * The edit stamp of an index entry: when its text was last written through
- * brain (`updated`), or 0 when the entry has none. A memory written by a
- * version from before the stamp has none.
+ * The edit stamp of one side's memory: when its text was last written or found
+ * edited (`updated`), or 0 when it has none that counts. It counts only while
+ * the text is the one it was taken for (`updated_hash`): a version from before
+ * the stamp edits the text and leaves both fields as they were, and that must
+ * read as "no stamp", not as an old edit. See src/integrity.js.
  */
-function editStamp(entry) {
-  const v = entry && typeof entry.updated === 'string' ? Date.parse(entry.updated) : NaN;
+function editStamp(m) {
+  const entry = m && m.entry;
+  if (!entry || typeof entry.updated !== 'string' || typeof entry.updated_hash !== 'string' || entry.updated_hash !== m.b) return 0;
+  const v = Date.parse(entry.updated);
   return Number.isFinite(v) && v > 0 ? v : 0;
+}
+
+/**
+ * The hash a merge compares entries by. `text_seen` is each device's own note
+ * of the text it last saw (src/integrity.js): two entries that differ in
+ * nothing else are the same entry. An entry without it hashes as it always did.
+ */
+function entryHash(entry) {
+  if (!isPlainObject(entry) || !Object.prototype.hasOwnProperty.call(entry, 'text_seen')) return hashOf(entry);
+  const { text_seen: _own, ...rest } = entry;
+  return hashOf(rest);
+}
+
+/**
+ * The entry taken from the other side, with this device's note of the text
+ * that comes with it where the file written for it could otherwise be taken
+ * for an edit made here: when the entry carries a note for another text, or
+ * when the last shared state (`was`) had another text.
+ */
+function seenAs(entry, body, was) {
+  if (isReminder(entry) || typeof body !== 'string' || entry.text_seen === body) return entry;
+  const noted = typeof entry.text_seen === 'string';
+  if (!noted && (typeof was !== 'string' || was === body)) return entry;
+  return { ...entry, text_seen: body };
 }
 
 /** Every regular file under dir, as sorted forward-slash relative paths. Symlinks are not followed. */
@@ -252,7 +280,7 @@ function loadSide(dir, opts = {}) {
       seenPaths.add(fold(entry.path));
       let body = null;
       if (fileHash) body = sha(bodyOf(fs.readFileSync(path.join(dir, entry.path), 'utf-8')));
-      memories.set(id, { entry, e: hashOf(entry), f: fileHash, b: body, p: entry.path });
+      memories.set(id, { entry, e: entryHash(entry), f: fileHash, b: body, p: entry.path });
     }
   }
   return { dir, files, folded, index, memories, opaque, invalid, invalidIds };
@@ -281,7 +309,7 @@ const skillsOf = (dir) => { const j = readJSON(path.join(dir, SKILLS_FILE)); ret
 function manifestOf(side) {
   const memories = {};
   for (const [id, m] of side.memories) memories[id] = { e: m.e, f: m.f, b: m.b, p: m.p };
-  for (const [id, entry] of side.opaque || []) memories[id] = { e: hashOf(entry), f: null, b: null, p: isPlainObject(entry) && typeof entry.path === 'string' ? entry.path : null };
+  for (const [id, entry] of side.opaque || []) memories[id] = { e: entryHash(entry), f: null, b: null, p: isPlainObject(entry) && typeof entry.path === 'string' ? entry.path : null };
   const files = {};
   for (const [rel, hash] of side.files) {
     // Structured files are rewritten by a merge (key order, timestamps), so
@@ -719,13 +747,16 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
       if (lEdited && !rEdited) takeRemote = false;
       else if (rEdited && !lEdited) takeRemote = true;
       else {
-        // Rewritten on both sides. When both carry the edit stamp, the later
-        // edit wins, whichever side recalled the memory last. Without it on
-        // either side, or with the same stamp on both, the times of the
-        // entries decide, as they did before the stamp existed.
-        const lAt = editStamp(l.entry);
-        const rAt = editStamp(r.entry);
-        takeRemote = lAt && rAt && lAt !== rAt ? rAt > lAt : newer(r, l);
+        // Rewritten on both sides. When both carry an edit stamp that counts,
+        // the later edit wins, whichever side recalled the memory last.
+        // Without one on either side the times of the entries decide, as they
+        // did before the stamp existed; with the same stamp on both, the same
+        // times without the stamp, which says nothing then.
+        const lAt = editStamp(l);
+        const rAt = editStamp(r);
+        const touched = (m) => entryTime(m.entry, ['last_accessed', 'modified', 'created']);
+        if (lAt && rAt) takeRemote = lAt !== rAt ? rAt > lAt : touched(r) > touched(l);
+        else takeRemote = newer(r, l);
         report.conflicts++;
         if (!takeRemote) conflicts.push({ rel: r.p, from: path.join(remoteDir, r.p) });
         else conflicts.push({ rel: l.p, from: path.join(localDir, l.p) });
@@ -745,7 +776,8 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
     if (finalPath !== l.p) { moves.push({ from: l.p, to: finalPath }); memoryPaths.add(finalPath); }
 
     const chosen = takeRemote ? r : l;
-    claim(id, chosen.entry.path === finalPath ? chosen.entry : { ...chosen.entry, path: finalPath });
+    const kept = takeRemote ? seenAs(r.entry, r.b, b ? b.b : null) : l.entry;
+    claim(id, kept.path === finalPath ? kept : { ...kept, path: finalPath });
     if (takeRemote) {
       if (l.f !== r.f) writes.push({ rel: finalPath, from: path.join(remoteDir, r.p) });
       report.from_cloud_updated++;
@@ -759,7 +791,7 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
     if (local.memories.has(id) || local.opaque.has(id)) continue;
     const b = inBase(baseMem, id);
     if ((b && !isReminder(r.entry)) || forgotten.has(id)) { report.removed_in_cloud++; continue; } // removed here: stays removed
-    let entry = r.entry;
+    let entry = seenAs(r.entry, r.b, b ? b.b : null);
     const here = local.files.get(entry.path);
     const occupied = pathOwner.has(fold(entry.path)) || (here !== undefined && here !== r.f) || (here === undefined && local.folded.has(fold(entry.path)));
     if (occupied) {
