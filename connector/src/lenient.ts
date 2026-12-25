@@ -31,7 +31,8 @@ type Issue = { code?: unknown; path?: unknown; origin?: unknown; maximum?: unkno
  * argument name → the default the tool uses when it is left out, and what the
  * list is called in the note. With `only`, nothing else is adjusted (a tool that writes).
  * `refused`: values that are still turned down, because storing the call under
- * the default would pass for doing what was asked.
+ * the default would pass for doing what was asked. The tool does that itself: it
+ * finds the value in the adjustments of its call, and must not go on.
  */
 export interface Forgiven { only?: boolean; listed: Record<string, { fallback: string; of: string; refused?: string[] }> }
 type Validated = { value?: unknown; issues?: readonly Issue[] };
@@ -47,6 +48,8 @@ export interface Adjustment {
   listed?: boolean;
   /** Arguments the tool does not have: left out, as before, and now said. */
   unknown?: boolean;
+  /** A listed argument carried this value, which the tool turns down itself (`Forgiven.refused`). */
+  refused?: string;
 }
 
 /**
@@ -132,7 +135,12 @@ function adjust(args: unknown, issue: Issue, forgiven?: Forgiven): Adjustment | 
       parent[key] = word;
       return { note: "", log: `${name}.spelling`, quiet: true };
     }
-    if (rule.refused?.includes(word)) return undefined;
+    // Left out so that the call reaches its tool, which turns it down in its own
+    // words: the validator's refusal names the list and nothing the model can do next.
+    if (rule.refused?.includes(word)) {
+      delete parent[key];
+      return { note: "", log: `${name}.refused`, quiet: true, refused: word };
+    }
     delete parent[key]; // left out: the tool's own default applies. Never a guess.
     return { note: `${name} was not one of the ${rule.of}, so "${rule.fallback}" was used`, log: `${name}.unlisted`, listed: true };
   }

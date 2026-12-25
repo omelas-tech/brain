@@ -23,7 +23,7 @@ const BIN = path.join(REPO_ROOT, "bin");
 const RECALL_BIN = path.join(BIN, "recall.js");
 const REVIEW_BIN = path.join(BIN, "review.js");
 /** The write commands a worker may also run (see write.ts). */
-export const WRITE_SCRIPTS = ["memorize.js", "pin.js", "unpin.js", "forget.js", "verify.js"] as const;
+export const WRITE_SCRIPTS = ["memorize.js", "pin.js", "unpin.js", "forget.js", "verify.js", "remind.js"] as const;
 const WORKER_SCRIPTS = [RECALL_BIN, REVIEW_BIN, ...WRITE_SCRIPTS.map((f) => path.join(BIN, f))];
 const WORKER = path.join(HERE, "engine-worker.cjs");
 
@@ -320,6 +320,18 @@ export function status(brainDir: string): {
     last_updated: idx.last_updated,
     version: idx.version,
   };
+}
+
+/**
+ * Whether the brain holds a memory of type `reminder` at all, read from
+ * index.json. Says nothing about which of them may be shown: that is the engine's
+ * (src/reminders.js), asked only when this is true.
+ */
+export function hasReminder(brainDir: string): boolean {
+  try {
+    const idx = JSON.parse(readFileSync(path.join(brainDir, "index.json"), "utf-8"));
+    return Object.values(idx?.memories ?? {}).some((m: any) => m?.type === "reminder");
+  } catch { return false; }
 }
 
 /** Deterministic maintenance proposals for a user's brain (bin/review.js). Read-only. */

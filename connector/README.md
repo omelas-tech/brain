@@ -16,7 +16,7 @@ engine, two faces.
 Deployed at **`https://mcp.brainmemory.ai/mcp`** (Node service on the VPS beside brain-cloud;
 systemd + nginx + certbot, behind a Cloudflare Worker — see `deploy/README.md`). Added at claude.ai and verified on **Claude web +
 iPhone**. Tools: `brain_recall`, `brain_review`, `brain_status`, `brain_pending` (read) + `brain_memorize`,
-`brain_pin`, `brain_unpin`, `brain_forget`, `brain_verify` (write — writes sync back to brain-cloud;
+`brain_pin`, `brain_unpin`, `brain_forget`, `brain_remind`, `brain_verify` (write — writes sync back to brain-cloud;
 hosts gate them behind confirmation) + `brain_use` (switch between the account's brains).
 
 Two things to know in production:
@@ -58,7 +58,7 @@ matching real clients):
 ③ Dynamic Client Registration (RFC 7591)
 ④ authorize → code (iss + state validated, RFC 9207)
 ⑤ token → audience-bound Bearer (PKCE verified, RFC 8707)
-⑥ MCP initialize + tools/list → [brain_recall, brain_review, brain_status, brain_use, brain_memorize, brain_pin, brain_unpin, brain_forget, brain_pending, brain_verify]  (official SDK)
+⑥ MCP initialize + tools/list → [brain_recall, brain_review, brain_status, brain_use, brain_memorize, brain_pin, brain_unpin, brain_forget, brain_remind, brain_pending, brain_verify]  (official SDK)
 ⑦ brain_recall(query) → the brain's REAL scored results (relevance + decayed
    strength + spreading activation), identical to the CLI
 ```
@@ -84,15 +84,16 @@ npm start         # serve MCP on http://localhost:8788
 |------|------|-------------|
 | `brain_recall` | read (`readOnlyHint`) | Ranked recall for a query, scored by the brain engine. Each result carries the memory's stored text in `content` (up to 1,600 characters per memory and 12,000 per reply, marked `content_truncated` when shortened). Takes `as_of` / `as_known_of` for dated questions, `also` (up to 8 other phrasings, merged by best score) for broad ones, and `all` (every match above the relevance floor, up to 50) for questions about a whole set. `order` (`newest` / `oldest`), `from` and `to` list by save date instead, for a `project`, a query or the whole brain: "what did I last do on X", "what changed on 2 December". Without them the ranking is the engine's own. |
 | `brain_review` | read (`readOnlyHint`) | Maintenance proposals: duplicates, likely supersessions, faded memories and signature problems. Changes nothing. |
-| `brain_status` | read (`readOnlyHint`) | Memory count + last-updated for the user's brain, and the account's brains with the one in use marked `active`. |
+| `brain_status` | read (`readOnlyHint`) | Memory count + last-updated for the user's brain, and the account's brains with the one in use marked `active`. When the brain has open reminders, also those: up to 5 that are due now, then the next 5 upcoming, each with its id, and counts of the rest. A brain without open reminders gets the reply it always got. |
 | `brain_use` | write (`idempotentHint`) | Switch which of the account's brains the connector serves, by name or id. Remembered across sessions; copies nothing between brains. |
 | `brain_memorize` | write (`destructiveHint`) | Store the **explicit content** provided (never the conversation); immediately recallable. |
 | `brain_pin` / `brain_unpin` | write (`destructiveHint`, `idempotentHint`) | Move a memory into or out of the always-present tier. |
 | `brain_forget` | write (`destructiveHint`) | Archive a memory (recoverable — moved to `_archived/`, not hard-deleted). |
+| `brain_remind` | write | One tool for every change to a reminder, by `action`: `set` (`title`, optional `note`, `due`, `project`), `done`, `snooze` (`id` + `due`), `cancel`, `reopen` (`id`). It runs `brain remind` itself, so the checks are the terminal's: one line of 160 characters, a note of 4,000, 200 open reminders, ten years ahead, and text that reads as an instruction or a permission is refused. `due` is an ISO date, read as the start of that day in UTC wherever the connector runs, or an ISO date-time with a zone offset; a time without an offset is refused. No action removes anything (`destructiveHint: false`): `reopen` brings a finished or cancelled reminder back. It does not list reminders: that is a read, and lives in `brain_status`. At most 50 new reminders a day per account (`CONNECTOR_DAILY_REMINDER_CAP`); `set`, `snooze` and `reopen` count as writes, `done` and `cancel` as clean-ups. |
 | `brain_pending` | read (`readOnlyHint`) | List memories pending verification, with origin and the reason each was held. |
 | `brain_verify` | write (`destructiveHint`) | Approve pending memories by id, or reject them into the archive. Listing is `brain_pending`: a tool that both reads and writes cannot carry one honest hint. |
 
-Writes reuse the deterministic CLIs (`memorize.js` / `pin.js` / `unpin.js` / `forget.js`) and then
+Writes reuse the deterministic CLIs (`memorize.js` / `pin.js` / `unpin.js` / `forget.js` / `remind.js`) and then
 `syncBack()` to brain-cloud.
 
 With `CONNECTOR_ENABLE_SKILLS=1` the connector also serves the brain's verified skills over the MCP

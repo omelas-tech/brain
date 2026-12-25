@@ -1,13 +1,16 @@
 // Reminders on two computers, with the real connector between them in front of the
-// real reference store. The connector has no tool for reminders: it finds them like
-// any memory, and must carry them and their state files along unchanged.
+// real reference store. The connector finds reminders like any memory, must carry
+// them and their state files along unchanged, and sets and finishes them with
+// brain_remind (test/remind-tool.test.ts has that tool's own cases).
 //
 // Proves ① a reminder set in the terminal shows at session start on the other
 // computer and is found through MCP, ② done, moved and new ones cross over while an
 // app writes through MCP in between, and the state files stay as they were written,
 // ③ one finished in the terminal is no longer current for MCP, ④ an older copy
 // forced into the store neither loses one nor opens a finished one again, ⑤ one
-// forgotten through MCP is gone on both computers, ⑥ MCP cannot create or pin one,
+// forgotten through MCP is gone on both computers, ⑥ brain_memorize cannot create
+// one and none is pinned, ⑥c one set through MCP shows at session start on both
+// computers, and one finished through MCP is finished there,
 // ⑦ what a store plants (another origin, an odd id, text that breaks out) is not shown.
 //
 // Run: npm test   (from connector/)
@@ -158,14 +161,15 @@ async function main() {
     for (const dir of [laptop, desktop]) { await cloud.sync(dir); assert.ok(!("Look at the numbers" in statuses(dir))); }
     log("⑤ forgotten through MCP: gone on both computers");
 
-    // ⑥ only the terminal sets one
+    // ⑥ a save sets none
     const refused: any = await app.callTool({ name: "brain_memorize", arguments: { title: "x", content: "y", type: "reminder", origin: "user" } as any }).catch((e) => ({ isError: true, content: String(e) }));
-    assert.ok(refused.isError, "MCP must not create a reminder");
-    assert.ok(!(await app.listTools()).tools.some((t) => /remind/.test(t.name)));
+    assert.ok(refused.isError, "brain_memorize must not create a reminder");
+    assert.match(JSON.stringify(refused.content), /Nothing was stored: brain_memorize does not set reminders/);
+    assert.deepEqual((await app.listTools()).tools.filter((t) => /remind/.test(t.name)).map((t) => t.name), ["brain_remind"]);
     const pinned: any = await app.callTool({ name: "brain_pin", arguments: { id: cert.id } }).catch((e) => ({ isError: true, content: String(e) }));
     assert.ok(pinned.isError, "a reminder cannot be pinned");
     assert.doesNotMatch(JSON.stringify(pinned.content), /\.js:\d+|node:internal/);
-    log("⑥ MCP cannot create or pin one");
+    log("⑥ brain_memorize cannot create one, and none is pinned");
 
     // ⑥b a save that names a reminder to replace: said as it is, and the reminder stays
     const open = remind(laptop, "list").reminders.find((r: any) => r.title === "Set after the copy");
@@ -182,6 +186,27 @@ async function main() {
     await cloud.sync(laptop);
     assert.equal(statuses(laptop)["Set after the copy"], "open");
     log("⑥b a save that names a reminder to replace says it is a reminder and leaves it open");
+
+    // ⑥c set and finished through MCP: both computers follow
+    const viaApp = await tool("brain_remind", { action: "set", title: "Set from the chat app", note: "Asked for in a chat." });
+    assert.equal(viaApp.synced, true);
+    for (const dir of [laptop, desktop]) {
+      await cloud.sync(dir);
+      assert.equal(statuses(dir)["Set from the chat app"], "open");
+      assert.ok(shown(dir).includes("Set from the chat app"), "shown when a session starts");
+    }
+    assert.ok((await tool("brain_status", {})).reminders.due.some((r: any) => r.id === viaApp.reminder.id));
+    remind(laptop, "snooze", viaApp.reminder.id, "--in", "2d");
+    await cloud.sync(laptop);
+    assert.ok((await tool("brain_status", {})).reminders.upcoming.some((r: any) => r.id === viaApp.reminder.id), "moved in the terminal: upcoming for the app");
+    assert.equal((await tool("brain_remind", { action: "done", id: viaApp.reminder.id })).reminder.status, "done");
+    for (const dir of [desktop, laptop]) {
+      await cloud.sync(dir);
+      assert.equal(statuses(dir)["Set from the chat app"], "done");
+      assert.ok(!shown(dir).includes("Set from the chat app"));
+    }
+    assert.deepEqual(stateFiles(laptop), stateFiles(desktop));
+    log("⑥c set through MCP: shown at session start on both computers; moved in the terminal and finished through MCP, and both agree");
 
     // ⑦ a store that holds what no `brain remind` made
     const evil = path.join(work, "evil");

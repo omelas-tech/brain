@@ -177,3 +177,67 @@ export async function verifyApprove(brainDir: string, ids: string[]): Promise<{ 
 export async function verifyReject(brainDir: string, ids: string[]): Promise<{ rejected?: string[]; errors?: VerifyError[]; [k: string]: unknown }> {
   return run("verify.js", ["reject", ...ids], brainDir, undefined, perIdErrors);
 }
+
+// ---- Reminders ---------------------------------------------------------------
+//
+// A reminder is a memory of type `reminder`, and the engine has one way to make
+// one: the input `brain remind "<title>"` gives it (bin/remind.js). src/reminders.js
+// checks it (title, note, date, origin) and the engine reads its text before it is
+// kept. The connector sends that same input and nothing more: no path, no
+// strength, nothing a reminder decides for itself. Changes run `brain remind
+// done|snooze|cancel|reopen` itself.
+
+export interface ReminderInput {
+  title: string;
+  note?: string;
+  /** A full instant, as `toISOString` writes it. Its zone was settled by the caller (reminders.ts). */
+  due?: string;
+  project?: string;
+  sensitive?: boolean;
+  agent?: string;
+}
+
+/**
+ * Set a reminder: the input of `brain remind "<title>" [--at …] [--note …] [--project … | --global]`.
+ * Origin `user`, as that command gives it: the engine makes a reminder under no
+ * other, and shows none that has another.
+ */
+export async function setReminder(brainDir: string, r: ReminderInput): Promise<any> {
+  const payload = {
+    type: "reminder",
+    title: r.title,
+    content: r.note ?? "",
+    origin: "user",
+    ...(r.due ? { due: r.due } : {}),
+    ...(r.sensitive ? { sensitivity: "sensitive" } : {}),
+    encoding_context: { project: r.project ?? "" },
+  };
+  const agent = r.agent && r.agent !== "other" ? { agent: r.agent } : {};
+  const res = await run("memorize.js", [], brainDir, JSON.stringify({ ...agent, memories: [payload] }));
+  return res?.stored?.[0] ?? res;
+}
+
+export type ReminderChange = "done" | "snooze" | "cancel" | "reopen";
+
+/** A reminder as `brain remind` prints it. */
+export interface ReminderView {
+  id: string; title: string; due: string | null; project: string | null; repository?: string;
+  status: "open" | "done" | "cancelled" | "replaced"; is_due?: boolean; closed?: string; changed?: boolean;
+}
+// `due_local` is written in the connector's own time zone, which is not the user's: not passed on.
+function viewOf(v: any): ReminderView {
+  const { due_local: _serverZone, setting_warning: _terminalOnly, ...rest } = v ?? {};
+  return rest as ReminderView;
+}
+
+/** `brain remind done|snooze|cancel|reopen <id>`. `until`: a full instant, for snooze. */
+export async function changeReminder(brainDir: string, action: ReminderChange, id: string, until?: string): Promise<ReminderView> {
+  const res = await run("remind.js", [action, id, ...(action === "snooze" && until ? ["--at", until] : [])], brainDir);
+  return viewOf(action === "done" ? res?.reminders?.[0] : res);
+}
+
+/** `brain remind list`: every open reminder that may be shown, the due ones marked and first. Read-only. */
+export async function openReminders(brainDir: string): Promise<ReminderView[]> {
+  const res = await run("remind.js", ["list"], brainDir);
+  return (Array.isArray(res?.reminders) ? res.reminders : []).map(viewOf);
+}
