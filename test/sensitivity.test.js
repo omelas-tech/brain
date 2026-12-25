@@ -146,3 +146,96 @@ describe('isSensitiveHidden (read-side gate)', () => {
     assert.equal(isSensitiveHidden({ sensitivity: 'blocked', vetted: true }, { sensitive_topics: true }), true);
   });
 });
+
+describe('classifySensitivity: ordinary sentences and the cases next to them', () => {
+  const level = (content, extra = {}) => classifySensitivity({ title: 'note', content, ...extra }).level;
+
+  it('leaves engineering and design sentences standard', () => {
+    for (const text of [
+      'The cost estimate is conservative and leaves headroom.',
+      'This is a conservative estimate of the load.',
+      'The parser is liberal in what it accepts.',
+      'Body text is white on a dark card; the icon is black.',
+      'The team voted for Kubernetes at the planning meeting.',
+      'Our ethnicity field in the survey schema is optional.',
+      'The union membership table joins on user id.',
+      'We came out as the fastest team in the benchmark.',
+      'The build came out as expected after the cache fix.',
+    ]) assert.equal(level(text), 'standard', text);
+  });
+
+  it('still flags the same words said about a person', () => {
+    for (const [text, category] of [
+      ['He is conservative and votes in every election.', 'politics'],
+      ['Sarah is liberal.', 'politics'],
+      ['My manager is a conservative.', 'politics'],
+      ['The candidate is a liberal from the north.', 'politics'],
+      ['User is a registered Democrat.', 'politics'],
+      ['She is a socialist.', 'politics'],
+      ['I voted for Labour.', 'politics'],
+      ['My father always votes for the Tories.', 'politics'],
+      ['Voted against the Republicans again.', 'politics'],
+      ['The village voted for independence in the referendum.', 'politics'],
+      ['Half the office voted for the Greens.', 'politics'],
+      ['She is Black.', 'race'],
+      ['I am white and grew up in Leeds.', 'race'],
+      ['My wife is black.', 'race'],
+      ['User identifies as white.', 'race'],
+      ['Her ethnicity is Kurdish.', 'ethnicity'],
+      ['Ethnicity: Tamil', 'ethnicity'],
+      ['His ethnic background matters to him.', 'ethnicity'],
+      ['Her union membership is a secret at work.', 'trade_union'],
+      ['Union membership since 2019.', 'trade_union'],
+      ['He came out as gay last year.', 'gender_identity'],
+      ['She came out as a trans woman.', 'gender_identity'],
+      ['Sam came out as non-binary to the team.', 'gender_identity'],
+      ['He came out as the first openly gay player in the league.', 'gender_identity'],
+    ]) {
+      const r = classifySensitivity({ title: 'note', content: text });
+      assert.equal(r.level, 'sensitive', text);
+      assert.ok(r.categories.includes(category), `${text}: ${r.categories.join(',')}`);
+    }
+  });
+
+  it('does not read a date, a phone number or "sin" with a number as an identification number', () => {
+    for (const text of [
+      'My passport expires 2031-04-18, renew six months before.',
+      'renew passport 2031-04-18',
+      'Passport renewal appointment on 18-04-2031 at the consulate.',
+      'Nino can be reached on 06 1234 5678 for the garden work.',
+      'The DSP fixture feeds a sin wave at 440000 Hz into the filter.',
+      'The loop computed sin 314159265 times in the benchmark.',
+    ]) assert.equal(level(text), 'standard', text);
+  });
+
+  it('still blocks identification numbers', () => {
+    for (const text of [
+      'Passport number 123456789',
+      'My passport expires 2031-04-18, number 12345678.',
+      'passport 2031-04-18 X1234567 8',
+      'SIN 046 454 286',
+      'My SIN is 046-454-286',
+      'my sin is 046454286',
+      'sin number 046454286',
+      'NINO: 12 34 56 78',
+      'her nino no. 12345678',
+      'BSN 123456782',
+      'social security 078051120',
+      'SSN 078-05-1120',
+    ]) {
+      const r = classifySensitivity({ title: 'note', content: text });
+      assert.equal(r.level, 'blocked', text);
+      assert.deepEqual(r.categories, ['government_id'], text);
+    }
+  });
+
+  it('reads cues, tags and source for blocked content too', () => {
+    assert.equal(level('Travel papers', { cues: ['ssn 123-45-6789'] }), 'blocked');
+    assert.equal(level('Travel papers', { tags: ['passport-number-98765432'] }), 'blocked');
+    assert.equal(level('Travel papers', { source: 'passport number 98765432' }), 'blocked');
+    assert.equal(level('Travel papers', { cues: ['does he have a criminal record?'] }), 'blocked');
+    assert.equal(level('Travel papers', { cues: ['when does it expire?'], tags: ['travel', 'passport'], source: 'chat 2026-12-25' }), 'standard');
+    // Malformed fields are ignored, not thrown on.
+    assert.equal(level('Travel papers', { cues: 'x', tags: null, source: { a: 1 } }), 'standard');
+  });
+});
