@@ -71,6 +71,10 @@ describe('an erased memory leaves the history too', () => {
 
     const r = sent(git.push(a));
     assert.equal(r.history, 'replaced');
+    // What a host does with the commits that were replaced is not in this tool's hands.
+    assert.match(r.message, /The history of the repository was replaced/);
+    assert.match(r.message, /host may keep the earlier commits/);
+    assert.doesNotMatch(r.message, /earlier commits no longer hold/);
     assert.equal(commits(remote).length, 1);
     assert.ok(!remoteHolds(SECRET), 'the remote no longer hands it out');
     assert.ok(!repoHolds(a, SECRET), 'and no object is left here');

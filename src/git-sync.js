@@ -449,7 +449,7 @@ function push(brainDir, message, passphrase) {
   writeConfig(configPath, config);
 
   const about = {
-    replaced: ' The history of the repository was replaced, so earlier commits no longer hold what was erased.',
+    replaced: ' The history of the repository was replaced, so its branch no longer holds what was erased. The Git host may keep the earlier commits for a while, reachable by their id: if that matters, delete the repository there or ask the host to clean it up.',
     pending: ' The remote did not accept a new history, so its earlier commits still hold what was erased. Allow force pushes to main there and push again, or start a new repository.',
   };
   return {
