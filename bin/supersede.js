@@ -37,10 +37,12 @@ const { staleDerivatives } = require('../src/derived');
 
 function parseArgs(argv) {
   const args = { olds: [], by: null, validUntil: undefined, dryRun: false };
+  // A flag at the end, or followed by another flag, has no value.
+  const value = (i) => (argv[i] === undefined || argv[i].startsWith('--') ? null : argv[i]);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--by') args.by = argv[++i];
-    else if (a === '--valid-until') args.validUntil = argv[++i];
+    if (a === '--by') { args.by = value(++i); if (args.by === null) args.missing = '--by'; }
+    else if (a === '--valid-until') { args.validUntil = value(++i); if (args.validUntil === null) args.missing = '--valid-until'; }
     else if (a === '--dry-run') args.dryRun = true;
     else if (!a.startsWith('--')) args.olds.push(a);
   }
@@ -54,6 +56,7 @@ function fail(msg) {
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
+  if (args.missing) fail(`${args.missing} needs a value`);
   if (!args.by || !args.olds.length) {
     fail('Usage: brain supersede <old_id> [<old_id>...] --by <new_id> [--valid-until ISO] [--dry-run]');
   }
@@ -72,26 +75,51 @@ function main() {
     validUntil = new Date(t).toISOString();
   }
 
+  // Everything the successor is itself replaced by, directly or further on:
+  // replacing any of those with it would close a circle with no current fact.
+  const chain = new Set();
+  for (let next = successor.superseded_by; next && !chain.has(next); next = (index.memories[next] || {}).superseded_by) {
+    chain.add(next);
+  }
+  // A date given on the command line replaces an automatic end date; one the
+  // author set on the memory is kept, and the answer says so.
+  const explicitUntil = args.validUntil !== undefined;
+  const keepsOwnUntil = (entry) => Boolean(entry.valid_until) && !entry.valid_until_auto;
+  const startsAtOrAfter = (entry, until) => {
+    const from = parseInstant(entry.valid_from);
+    return from != null && parseInstant(until) <= from;
+  };
+
   const skipped = [];
   const targets = [];
   for (const id of new Set(args.olds)) {
     const entry = index.memories[id];
     if (!entry) skipped.push({ id, reason: 'unknown id' });
     else if (id === args.by) skipped.push({ id, reason: 'cannot supersede itself' });
-    else if (successor.superseded_by === id) skipped.push({ id, reason: 'would form a cycle' });
-    else targets.push(id);
+    else if (chain.has(id)) skipped.push({ id, reason: 'would form a cycle' });
+    else if (explicitUntil && !keepsOwnUntil(entry) && startsAtOrAfter(entry, validUntil)) {
+      skipped.push({ id, reason: `--valid-until (${validUntil}) must be after its valid_from (${entry.valid_from})` });
+    } else targets.push(id);
   }
 
   if (args.dryRun) {
     console.log(JSON.stringify({
       dry_run: true,
       successor: { id: args.by, title: successor.title },
-      would_supersede: targets.map((id) => ({ id, title: index.memories[id].title, valid_until: index.memories[id].valid_until || validUntil })),
+      would_supersede: targets.map((id) => ({ id, title: index.memories[id].title, valid_until: (explicitUntil && !keepsOwnUntil(index.memories[id]) ? null : index.memories[id].valid_until) || validUntil })),
       skipped,
     }, null, 2));
     return;
   }
 
+  const kept = new Set();
+  if (explicitUntil) {
+    for (const id of targets) {
+      const entry = index.memories[id];
+      if (keepsOwnUntil(entry)) kept.add(id);
+      else delete entry.valid_until; // stamped again below, with the given date
+    }
+  }
   const applied = applySupersession(brainDir, index, args.by, targets, { validUntil });
 
   if (applied.length) {
@@ -120,7 +148,11 @@ function main() {
 
   console.log(JSON.stringify({
     successor: { id: args.by, title: successor.title },
-    superseded: applied.map((a) => ({ ...a, valid_until: index.memories[a.id].valid_until })),
+    superseded: applied.map((a) => ({
+      ...a,
+      valid_until: index.memories[a.id].valid_until,
+      ...(kept.has(a.id) ? { valid_until_kept: true } : {}),
+    })),
     ...(stale.length ? { stale_derivatives: stale } : {}),
     skipped,
   }, null, 2));
