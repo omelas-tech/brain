@@ -774,7 +774,11 @@ function copyExtracted(srcDir, destDir, top = true, skipTop = null) {
     if (top && NEVER_EXTRACTED.has(merge.fold(entry.name))) continue;
     if (top && skipTop && skipTop.has(merge.fold(entry.name))) continue;
     const srcPath = path.join(srcDir, entry.name);
-    const destPath = path.join(destDir, entry.name);
+    // tar on macOS extracts an accented name in its decomposed form ("e" plus
+    // an accent), while index.json spells the path composed. Written as it
+    // came out, the file and its index entry would not match, and the memory
+    // would be dropped as an entry without a file.
+    const destPath = path.join(destDir, entry.name.normalize('NFC'));
     if (entry.isSymbolicLink()) continue;
     if (entry.isDirectory()) {
       copyExtracted(srcPath, destPath, false);

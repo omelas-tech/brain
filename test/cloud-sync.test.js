@@ -157,6 +157,26 @@ describe('cloud-sync: packBrain / unpackBrain', () => {
     }
   });
 
+  it('a memory with accents in its path arrives under the spelling index.json uses', () => {
+    const rel = 'personal/toplant\u0131-notlar\u0131-caf\u00e9-\u00fc.md'; // composed (NFC)
+    fs.mkdirSync(path.join(brainDir, 'personal'), { recursive: true });
+    fs.writeFileSync(path.join(brainDir, rel), '---\nid: mem_accent\n---\nbody');
+    fs.writeFileSync(path.join(brainDir, 'index.json'), JSON.stringify({ version: 1, memory_count: 1, memories: { mem_accent: { path: rel, title: 't', type: 'learning' } } }));
+    const tar = cloud.packBrain(brainDir);
+    const dest = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-unpack-'));
+    try {
+      cloud.unpackBrain(tar, dest);
+      const names = fs.readdirSync(path.join(dest, 'personal'));
+      assert.deepEqual(names, [path.basename(rel)], 'the file name is the composed spelling');
+      const side = require('../src/cloud-merge').loadSide(dest, { untrusted: true });
+      assert.deepEqual(side.invalid, []);
+      assert.ok(side.memories.has('mem_accent'));
+    } finally {
+      fs.rmSync(dest, { recursive: true, force: true });
+      cloud.rmTmp ? cloud.rmTmp(tar) : fs.rmSync(path.dirname(tar), { recursive: true, force: true });
+    }
+  });
+
   it('unpackBrain throws on a missing tar file', () => {
     assert.throws(() => cloud.unpackBrain(path.join(brainDir, 'nope.tar.gz'), brainDir));
   });
