@@ -1808,6 +1808,55 @@ describe('sync: devices and a chat app sharing one brain', () => {
     assert.ok(!execFileSync('tar', ['tzf', '-'], { input: raw, encoding: 'utf8' }).includes('mem_secret'), 'gone from the store');
   });
 
+  it('a recorded erasure is carried out on the next device at once: no archived copy, no backup, nothing uploaded', async () => {
+    const a = await fresh('a');
+    add(a, 'mem_keep'); add(a, 'mem_secret', { body: 'Zeta private note Quokka' });
+    await cloud.sync(a);
+    const b = await second('b', a);
+    await cloud.sync(b);
+    await cloud.sync(a);
+
+    erase(a, 'mem_secret');
+    recordErasure(a, 'mem_secret');
+    await cloud.sync(a);
+    await cloud.sync(b);
+
+    assert.deepEqual(ids(b), ['mem_keep']);
+    assert.ok(!fs.existsSync(path.join(b, '_archived', 'professional', 'mem_secret.md')), 'no archived copy on b');
+    assert.ok(!readJSON(path.join(b, '_archived', 'index.json')).memories.mem_secret);
+    const holding = [];
+    const visit = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const file = path.join(dir, entry.name);
+        if (entry.isDirectory()) visit(file);
+        else if (fs.readFileSync(file).includes('Quokka')) holding.push(path.relative(b, file));
+      }
+    };
+    visit(b);
+    assert.deepEqual(holding, [], 'the text is in no file of b');
+    const backups = path.join(b, '.cloud', 'backups');
+    assert.ok(!fs.existsSync(backups) || fs.readdirSync(backups).length === 0, 'b kept no backup from before the erasure');
+    const raw = ref.store.storage.readArchive(ref.store.users.find('conformance-a').id, cloud.readConfig(a).brain_id);
+    assert.ok(!execFileSync('tar', ['tzf', '-'], { input: raw, encoding: 'utf8' }).includes('mem_secret'), 'b uploaded nothing of it');
+    assert.equal((await cloud.sync(a)).status, 'in_sync');
+  });
+
+  it('a recorded erasure of a large share of the brain is not carried out without a yes', async () => {
+    const a = await fresh('a');
+    for (let i = 0; i < 10; i++) add(a, `mem_${i}`);
+    await cloud.sync(a);
+    const b = await second('b', a);
+    await cloud.sync(b);
+    await cloud.sync(a);
+    for (let i = 0; i < 7; i++) { erase(a, `mem_${i}`); recordErasure(a, `mem_${i}`); }
+    await cloud.sync(a, { allowDeletions: true });
+
+    await assert.rejects(() => cloud.sync(b), (err) => err.code === 'MASS_DELETION');
+    assert.equal(ids(b).length, 10, 'b still holds everything');
+    await cloud.sync(b, { allowDeletions: true });
+    assert.equal(ids(b).length, 3);
+  });
+
   it('the file of an erased memory that an app left in the store is not taken, and leaves the store', async () => {
     const a = await fresh('a');
     add(a, 'mem_keep'); add(a, 'mem_secret');

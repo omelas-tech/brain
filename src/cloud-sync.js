@@ -1296,6 +1296,54 @@ function mergeCopy(brainDir, { remoteDir, base, tombs, backupPrefix, allowDeleti
   } finally { release(); }
 }
 
+const ARCHIVE_INDEX_FILE = '_archived/index.json';
+
+function indexEntries(dir, rel) {
+  try {
+    const { memories } = JSON.parse(fs.readFileSync(path.join(dir, rel), 'utf8'));
+    return memories && typeof memories === 'object' ? memories : {};
+  } catch { return {}; }
+}
+
+/** Remove erased memories from the archive of forgotten ones: the entry and the file. */
+function eraseArchived(brainDir, ids) {
+  withBrainLock(brainDir, () => {
+    const file = path.join(brainDir, ARCHIVE_INDEX_FILE);
+    const held = ids.filter((id) => Object.hasOwn(indexEntries(brainDir, ARCHIVE_INDEX_FILE), id));
+    if (held.length === 0) return;
+    const index = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const files = held.map((id) => index.memories[id] && index.memories[id].archived_path);
+    for (const id of held) delete index.memories[id];
+    index.archived_count = Object.keys(index.memories).length;
+    require('./index-manager').atomicWriteSync(file, JSON.stringify(index, null, 2) + '\n');
+    for (const rel of files) {
+      if (typeof rel !== 'string') continue;
+      const clean = rel.split(path.sep).join('/');
+      if (clean.startsWith('_archived/') && merge.safeRelPath(clean)) fs.rmSync(path.join(brainDir, clean), { force: true });
+    }
+  });
+}
+
+/** This device's sync backups, and the set-aside versions of erased memories. */
+function dropLocalCopies(brainDir, ids) {
+  const { cloudDir } = resolvePaths(brainDir);
+  const erased = new Set(ids);
+  fs.rmSync(path.join(cloudDir, BACKUP_DIR), { recursive: true, force: true });
+  try {
+    for (const name of fs.readdirSync(cloudDir)) if (name.startsWith('pre-restore-')) fs.rmSync(path.join(cloudDir, name), { force: true });
+  } catch { /* no state folder */ }
+  const visit = (dir) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) { visit(file); continue; }
+      if (erased.has(merge.memoryIdOf(fs.readFileSync(file, 'utf8')))) fs.rmSync(file, { force: true });
+    }
+  };
+  visit(path.join(cloudDir, 'conflicts'));
+}
+
 /**
  * Download what the store holds and merge it into the local brain.
  *
@@ -1320,10 +1368,31 @@ async function mergeFromStore(brainDir, config, token, opts = {}) {
     if (!checksum) checksum = require('crypto').createHash('sha256').update(fs.readFileSync(tmpFile)).digest('hex');
     unpackBrain(tmpFile, staging);
     const remoteManifest = merge.manifestOf(merge.loadSide(staging, { untrusted: true }));
+
+    // Erased for good on another device, and not known here yet: this device
+    // lets go of the memory too, with its archived copy and its backups.
+    const tombs = readTombs(brainDir);
+    const known = merge.erasedIds(brainDir);
+    const theirIds = indexEntries(staging, 'index.json');
+    const erased = [...merge.erasedIds(staging)].filter((id) => merge.safeId(id) && !known.has(id) && !tombs.has(id) && !Object.hasOwn(theirIds, id));
+    const active = indexEntries(brainDir, 'index.json');
+    const archived = indexEntries(brainDir, ARCHIVE_INDEX_FILE);
+    const held = erased.filter((id) => Object.hasOwn(active, id) || Object.hasOwn(archived, id));
+    const total = Object.keys(active).length + Object.keys(archived).length;
+    // Unlike the rest of a merge this can not be taken back, so a large share needs a yes.
+    if (!opts.allowDeletions && held.length > 5 && held.length > Math.ceil(total * 0.2)) {
+      throw new merge.MergeError(`This sync would erase ${held.length} of ${total} memories from this device for good, so nothing was changed. If that is intended, run \`brain cloud sync --allow-deletions\`.`, 'MASS_DELETION');
+    }
+
     const merged = mergeCopy(brainDir, {
-      remoteDir: staging, base: readBase(brainDir), tombs: readTombs(brainDir),
+      remoteDir: staging, base: readBase(brainDir), tombs, erased: new Set(erased),
       backupPrefix: 'pre-sync', allowDeletions: opts.allowDeletions,
     });
+    if (held.length) {
+      eraseArchived(brainDir, held);
+      dropLocalCopies(brainDir, held);
+      merged.backup = null; // it held the erased text, and is gone
+    }
     // The store's earlier copies can hold them too; so can the backup just taken.
     if (merged.leftovers) notePurge(brainDir, config);
     return { ...merged, remote_checksum: checksum, remote_manifest: remoteManifest, empty_remote: false, size_bytes: size };
