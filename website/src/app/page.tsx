@@ -286,8 +286,7 @@ export default function Home() {
             ))}
           </div>
           <p className="small-note reveal" style={{ marginTop: 28 }}>
-            Background: <a href="/docs/concepts/ai-agent-memory">what AI agent memory is</a>, its four types and
-            five ways to build it.
+            Background: <a href="/docs/concepts/ai-agent-memory">what AI agent memory is</a>.
           </p>
         </section>
 
@@ -296,10 +295,7 @@ export default function Home() {
           <div className="film-row reveal">
             <div className="copy">
               <h2>Every memory is a Markdown file.</h2>
-              <p>
-                You can read it, edit it and keep it in Git. The file also records the memory&apos;s strength:
-                each recall makes it stronger and slower to fade.
-              </p>
+              <p>Memories can be read, edited and stored in Git. Each recall strengthens them.</p>
             </div>
             <div className="player">
               <figure className="memfile" aria-label="A memory file as Brain Memory stores it">
@@ -327,7 +323,7 @@ mid-scroll. Cursor on (created_at, id) fixed it.`}</pre>
                       <circle cx="100" cy="26" r="3.5" /><circle cx="220" cy="22" r="3.5" /><circle cx="340" cy="16" r="3.5" /><circle cx="450" cy="12" r="3.5" />
                     </g>
                   </svg>
-                  <p>Each dot is a recall. A longer gap gives a larger boost, and the memory then fades more slowly.</p>
+                  <p>Each dot marks a recall. Longer intervals give larger gains and slower decay.</p>
                 </div>
               </figure>
             </div>
@@ -339,12 +335,9 @@ mid-scroll. Cursor on (created_at, id) fixed it.`}</pre>
           <div className="film-row reveal">
             <div className="copy">
               <h2>Shared AI memory for teams.</h2>
-              <p>
-                A shared brain holds what your team has agreed on. An AI tool suggests an entry, you approve
-                it, and every teammate&apos;s tools can recall it. Your own memory stays private.
-              </p>
+              <p>Approved entries are available to every member&apos;s AI tools. Personal memory remains private.</p>
               <p className="small-note">
-                Part of Brain Cloud, free for up to 3 members.{" "}
+                Part of Brain Cloud. Free for up to 3 members.{" "}
                 <a href="/docs/advanced/shared-brains">Set up a shared brain →</a>
               </p>
             </div>
@@ -358,19 +351,19 @@ mid-scroll. Cursor on (created_at, id) fixed it.`}</pre>
         {/* ============ BENCHMARKS ============ */}
         <section className="wrap hm-sec" id="benchmarks">
           <div className="reveal">
-            <h2 className="hm-h2">93.4% on the LongMemEval-S memory benchmark, without embeddings.</h2>
+            <h2 className="hm-h2">93.4% on the <span style={{ whiteSpace: "nowrap" }}>LongMemEval-S</span> memory benchmark.</h2>
             <p className="hm-lede">
-              All 500 questions, with the official prompts and Claude Sonnet 5.5 as reader and judge. The
-              result is in the same range as Mem0, Supermemory and Mastra.
+              500 questions, official prompts, Claude Sonnet 5.5 as reader and judge. The result is in the
+              range of Mem0, Supermemory and Mastra.
             </p>
           </div>
           <div className="rule-grid stats reveal" style={{ marginTop: 36 }}>
-            <div><span className="big">93.4<span className="u">%</span></span><p>of 500 questions answered correctly. GPT-4o with the full history in its prompt scores 60.6%.</p></div>
-            <div><span className="big">97.8<span className="u">%</span></span><p>of questions had every relevant session recalled, from about 48 sessions each.</p></div>
-            <div><span className="big">$0.06</span><p>per question, end to end. The full benchmark costs about $32 to reproduce.</p></div>
+            <div><span className="big">93.4<span className="u">%</span></span><p>of questions answered correctly. GPT-4o with the full history: 60.6%.</p></div>
+            <div><span className="big">97.8<span className="u">%</span></span><p>of questions with every relevant session recalled.</p></div>
+            <div><span className="big">$0.06</span><p>per question. A full run costs about $32.</p></div>
           </div>
           <p className="small-note reveal" style={{ marginTop: 20 }}>
-            The official judge is GPT-4o; ours is Sonnet, so comparisons are approximate.{" "}
+            The official judge is GPT-4o; comparisons are approximate.{" "}
             <a href="/docs/benchmarks/longmemeval">Full report</a> · <a href="/docs/benchmarks">Comparison</a> ·{" "}
             <a href="/benchmarks/longmemeval-s-2026-12-08.json">Raw JSON</a>
           </p>
@@ -378,18 +371,17 @@ mid-scroll. Cursor on (created_at, id) fixed it.`}</pre>
           <div className="reveal" style={{ marginTop: 64 }}>
             <h3 className="hm-h2" style={{ fontSize: "1.6em" }}>LoCoMo-Plus: strong on direct questions, weaker on implied context.</h3>
             <p className="hm-lede">
-              All 2,387 samples, with the official prompts and Sonnet 5.5 as reader and judge. The
-              &ldquo;Cognitive&rdquo; samples test whether a reply takes account of a remark made weeks earlier,
-              without being asked about it.
+              2,387 samples, official prompts, Claude Sonnet 5.5 as reader and judge. Cognitive samples test
+              whether a reply considers an earlier remark unprompted.
             </p>
           </div>
           <div className="rule-grid stats reveal" style={{ marginTop: 36 }}>
-            <div><span className="big">76.6<span className="u">%</span></span><p>on the five original LoCoMo categories (1,986 questions), with a judge that penalises extra detail.</p></div>
-            <div><span className="big">58.4<span className="u">%</span></span><p>on Cognitive samples. GPT-4o and Gemini with full context score 21&ndash;26% in the paper.</p></div>
-            <div><span className="big">99.5<span className="u">%</span></span><p>on Cognitive samples when the earlier remark was recalled, which happened 48% of the time. Improving recall is our next priority.</p></div>
+            <div><span className="big">76.6<span className="u">%</span></span><p>on the five original LoCoMo categories.</p></div>
+            <div><span className="big">58.4<span className="u">%</span></span><p>on Cognitive samples. GPT-4o and Gemini with full context: 21&ndash;26%.</p></div>
+            <div><span className="big">99.5<span className="u">%</span></span><p>on Cognitive samples when the earlier remark was recalled (48% of cases).</p></div>
           </div>
           <p className="small-note reveal" style={{ marginTop: 20 }}>
-            The paper used Gemini-2.5-Flash as judge and older readers, so this comparison is context, not a ranking.{" "}
+            The paper used a different judge and older readers; the comparison is indicative only.{" "}
             <a href="/docs/benchmarks/locomo-plus">Full report</a> ·{" "}
             <a href="/benchmarks/locomo-plus-2026-12-08.json">Raw JSON</a>
           </p>
@@ -532,9 +524,9 @@ const AGENTS = [
 ];
 
 const steps = [
-  { label: "01 · save", title: "Agents save key information", body: "Decisions, conventions and preferences are stored as Markdown files. No database is needed." },
-  { label: "02 · rank", title: "Use determines strength", body: "Unused memories fade over time. Recalled memories become stronger and link to related ones." },
-  { label: "03 · recall", title: "Every agent recalls it", body: "All your AI agents search the same memory and get the same ranking, without embeddings or model calls." },
+  { label: "01 · save", title: "Agents save key information", body: "Decisions, conventions and preferences are stored as Markdown files." },
+  { label: "02 · rank", title: "Use determines strength", body: "Unused memories fade over time. Recalled memories become stronger." },
+  { label: "03 · recall", title: "Every agent recalls it", body: "All agents search the same memory and receive the same ranking." },
 ];
 
 const neuroRows = [
