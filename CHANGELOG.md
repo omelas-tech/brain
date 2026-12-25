@@ -6,6 +6,62 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-25
+
+A release of fixes. A review of every command, the MCP server for chat apps and shared brains found cases where a memory could be lost, a result was wrong, or an error was unclear. Nothing here needs action when you update.
+
+### Added
+- **Chat apps: save under a project, and read a long memory to its end.** `brain_memorize` takes an optional `project`, so the project filter of recall finds the memory. `brain_recall` takes an optional `id` and `offset` to read a memory that is longer than one result.
+- **`brain remind reopen <id>`** brings back a reminder that was replaced.
+- **Import: overwrite takes a backup first.** `brain import --overwrite` saves the brain as it was (`.sync/backups/pre-import-<time>.tar.gz`) and stops if it cannot. The preview and the result name the memories that are here and not in the export.
+
+### Changed
+- **A memory is strengthened at most once per hour.** A second reinforce within the hour leaves it as it is and lists it in `skipped_recent`.
+- **Tags and cues count for sensitive topics.** A new memory whose tags or cues carry sensitive wording is treated as sensitive, as the same words in its text are. Memories already stored keep their state.
+- **Storing a memory no longer replaces a reminder.** `brain supersede` still does.
+- **A reminder set in a subfolder or a Git worktree also comes back at the root of its repository.**
+- **Memorize and recall are stricter about what they are given.** A date must be an ISO date that exists, an option the command does not have is refused with the list of its options, a field of the wrong kind is refused by name, and when one memory of a batch is refused none of the batch is stored.
+- **`brain cloud logout` ends the session on the server too,** and keeps the sync backups and set-aside versions on this device. It says where they are.
+- **The browser login of `brain cloud login` asks for an https address,** unless the store is on this machine or `--allow-http` is given.
+- **A new export file is readable by its owner only.**
+- **`brain cloud push --force`, and a push or sync with `--allow-deletions`, tell the store the upload is meant.** An ordinary or automatic sync does not.
+- **Self-hosted store: a new brain cannot take a name its owner already uses.** Brains that already share a name keep working.
+- **Chat apps: forget, unpin and reject have a daily limit of their own,** so a person at the limit for saving can still clean up.
+
+### Fixed
+- **Recall: a context match or a link raises a memory's score.** It lowered it.
+- **Recall: words joined by a hyphen or an underscore are found by their parts,** and a query with the word "constructor" finds memories again.
+- **Recall: a fact that starts later no longer outranks the one still in force,** and `--as-of` before a replacement returns the older fact.
+- **Recall: the project of a memory matches the current project however the name is written.**
+- **Recall: after an import, a pull that replaces the brain or a restore, a memory is found by the words its file has now.**
+- **Sync: when a memory's text was changed on two devices, the later edit is kept,** whichever device recalled it last. The other version is still set aside. Devices on an older version decide as before.
+- **Sync: a memory replaced on one device stays replaced when another device recalled it.**
+- **Cloud sync: a memory with an accented letter in its path reaches the other Mac.**
+- **Cloud sync: a download that breaks off part way is reported as an error,** and a cloud version that cannot be read leaves the brain as it was.
+- **Cloud sync: a push the store refused no longer leads to restore points and local backups being deleted at the next sync.**
+- **Cloud sync: a recorded erasure is applied on each device as it syncs.**
+- **Git sync: a mistyped passphrase is refused before anything is written or removed.**
+- **Export and encrypted Git sync: a file that is not text arrives byte for byte.**
+- **Import: in merge mode every memory of both sides can be recalled afterwards.**
+- **Skills: removing a skill whose name has no letter or digit no longer deletes every skill.**
+- **Forget: a second memory archived from the same path no longer overwrites the first,** every id given is archived, and a pinned memory also leaves the pinned list.
+- **Forget: a memory erased for good is also taken out of the sleep backups,** and `sleep undo` does not bring it back.
+- **Memorize: a new memory never takes the id of another one,** and a repeated write that adds what it replaces ends the older memory.
+- **Supersede: a memory waiting for review replaces nothing until it is approved.** A circle of replacements is refused.
+- **Session start: one very long memory no longer pushes the others out.**
+- **Audit: a week of ordinary writing is no longer reported as one burst,** and pinning, recalling or approving a memory is no longer reported as content drift.
+- **Consent: notes about estimates, colours, team votes, dates and sine waves are stored as ordinary memories.**
+- **A damaged `index.json` is answered with an error that says how to recover,** in forget, pin, review, verify, read-memory and sleep, where some printed a stack trace or went on.
+- **Verify: `show` prints a memory's file only when it is inside the brain.**
+- **Import from transcripts: prompts and titles in the digest have credentials taken out,** as episodes do.
+- **Chat apps: a save whose type or origin is spelled another way is stored with the default,** and the reply says so. It was refused.
+- **Chat apps: a write made while an upload meets a conflict is no longer lost,** and when the server stops, waiting uploads get time to finish.
+- **Chat apps: clearer replies.** An argument a tool does not have is named, a date that cannot be read is answered with the tool's own argument names, and recall says how many matching memories from outside sources it left out.
+- **Shared brains: an entry about a person's health, identity or record is read by the user before the team sees it.**
+- **Shared brains: an id selects the shared brain that has it,** also when another one is named with that id.
+- **Shared brains, self-hosted store: a mark that two entries disagree stays when one of them is replaced.** The Team page says it was carried over, and it can be cleared.
+- **Team page: an invitation opened with the wrong account is still there after "Use another account",** and Escape closes a confirmation.
+
 ## [0.23.0] - 2026-12-25
 
 ### Added
