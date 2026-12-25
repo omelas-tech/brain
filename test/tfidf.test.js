@@ -677,3 +677,32 @@ describe('words that a plain object inherits', () => {
     assert.equal(tfidf.isSearchIndexStale(idx, index), true);
   });
 });
+
+describe('words joined by a hyphen or an underscore', () => {
+  const tfidf = require('../src/tfidf');
+
+  it('are split into their parts, plus the parts as one word', () => {
+    assert.deepEqual(tfidf.tokenize('rate-limit'), ['rate', 'limit', 'ratelimit']);
+    assert.deepEqual(tfidf.tokenize('snake_case_name'), ['snake', 'case', 'name', 'snakecasenam']);
+    assert.deepEqual(tfidf.tokenize('--force'), ['forc']);
+    assert.deepEqual(tfidf.tokenize('--- ___ -_-'), []);
+    assert.deepEqual(tfidf.tokenize('e-mail'), ['mail', 'email']);
+    assert.deepEqual(tfidf.tokenize('plain words stay'), ['plain', 'word', 'stay']);
+  });
+
+  it('are found with spaces, with the hyphen, and as one word', () => {
+    const idx = tfidf.createSearchIndex();
+    tfidf.addDocument(idx, 'mem_rl', { title: 'API rate-limit for the orders endpoint', content: 'A follow-up e-mail goes to the self-hosted team. See auto_sync.' });
+    tfidf.addDocument(idx, 'mem_other', { title: 'Unrelated note about gardening', content: 'Tomatoes need water.' });
+    for (const q of ['rate limit', 'rate-limit', 'ratelimit', 'self hosted', 'self-hosted', 'email', 'follow up email', 'auto sync', 'autosync', 'sync']) {
+      assert.ok(tfidf.bm25Search(idx, q).mem_rl > 0, `"${q}" finds it`);
+      assert.equal(tfidf.bm25Search(idx, q).mem_other, undefined, `"${q}" does not find the other`);
+    }
+  });
+
+  it('a memory written with a space is found by the hyphenated query', () => {
+    const idx = tfidf.createSearchIndex();
+    tfidf.addDocument(idx, 'mem_sp', { title: 'The rate limit of the orders endpoint', content: 'One hundred per minute.' });
+    assert.ok(tfidf.bm25Search(idx, 'rate-limit').mem_sp > 0);
+  });
+});

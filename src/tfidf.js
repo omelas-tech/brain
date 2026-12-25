@@ -51,14 +51,17 @@ function stem(word) {
 //   2 — Unicode letters, Latin diacritics folded, CJK split into bigrams
 //   3 — Porter2 stemmer (fixes silent-e and 4-letter plurals, stops merging
 //       unrelated words such as metal/met and notes/not)
-const TOKENIZER_VERSION = 3;
+//   4 — words joined by "-" or "_" are indexed by their parts and as one
+//       joined word ("rate-limit" → rate, limit, ratelimit), so "rate limit"
+//       and "ratelimit" both find it; marks such as "---" are dropped
+const TOKENIZER_VERSION = 4;
 
 // Scripts written without spaces between words. Runs of these are split into
 // overlapping character bigrams, which index the same way for a short query
 // and a long body, so an exact title always matches itself.
 const UNSPACED_RUN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u30FC]+/gu;
 const UNSPACED_CHAR = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u30FC]/u;
-const ASCII_WORD = /^[a-z0-9_-]+$/;
+const ASCII_WORD = /^[a-z0-9]+$/;
 
 // Latin letters with no Unicode decomposition, folded to their usual ASCII
 // spelling so "dagitim" finds "dağıtım" and "strasse" finds "straße".
@@ -105,13 +108,25 @@ function tokenize(text) {
     if (!word) continue;
     if (UNSPACED_CHAR.test(word)) {
       tokens.push(...bigrams(word));
-    } else if (ASCII_WORD.test(word)) {
-      if (word.length >= 2 && !STOPWORDS.has(word)) tokens.push(stem(word));
-    } else if (Array.from(word).length >= 2) {
-      tokens.push(word);
+    } else if (word.includes('-') || word.includes('_')) {
+      // "rate-limit", "snake_case_name", "--force": the parts, then the parts
+      // written as one word.
+      const parts = word.split(/[-_]+/).filter(Boolean);
+      for (const part of parts) pushWord(tokens, part);
+      if (parts.length > 1) pushWord(tokens, parts.join(''));
+    } else {
+      pushWord(tokens, word);
     }
   }
   return tokens;
+}
+
+function pushWord(tokens, word) {
+  if (ASCII_WORD.test(word)) {
+    if (word.length >= 2 && !STOPWORDS.has(word)) tokens.push(stem(word));
+  } else if (Array.from(word).length >= 2) {
+    tokens.push(word);
+  }
 }
 
 /**
