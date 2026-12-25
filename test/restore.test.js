@@ -183,3 +183,60 @@ describe('restoreTo', () => {
     assert.ok(fs.existsSync(path.join(brainDir, '.sync', 'config.json')));
   });
 });
+
+// ===========================================================================
+// A mistyped passphrase
+// ===========================================================================
+
+describe('a mistyped passphrase changes nothing', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  function encryptedBrain() {
+    writeSyncConfig(brainDir, { encrypt: true });
+    writeBrainFile('index.json', '{"version":1,"memories":{"mem_a":{"path":"professional/a.md"}}}');
+    writeBrainFile('professional/a.md', 'first text');
+    const first = listRestorePointsAfter(() => push(brainDir, 'first', 'pw-synthetic'));
+    writeBrainFile('professional/a.md', 'second text');
+    writeBrainFile('professional/b.md', 'stored after the last push');
+    return first;
+  }
+  function listRestorePointsAfter(fn) {
+    fn();
+    return listRestorePoints(brainDir)[0].commit;
+  }
+
+  it('restore: the brain is left as it is and no snapshot is written', () => {
+    const first = encryptedBrain();
+    const before = listRestorePoints(brainDir).length;
+    assert.throws(() => restoreTo(brainDir, first, 'typo-passphrase'), /Wrong passphrase/);
+    assert.equal(readBrainFile('professional/a.md'), 'second text');
+    assert.equal(readBrainFile('professional/b.md'), 'stored after the last push');
+    assert.equal(listRestorePoints(brainDir).length, before, 'no commit under the mistyped passphrase');
+    // The right passphrase still works afterwards.
+    restoreTo(brainDir, first, 'pw-synthetic');
+    assert.equal(readBrainFile('professional/a.md'), 'first text');
+  });
+
+  it('push: refused, so the synced copy stays readable', () => {
+    encryptedBrain();
+    const before = listRestorePoints(brainDir).length;
+    assert.throws(() => push(brainDir, 'second', 'another-typo'), /Wrong passphrase/);
+    assert.equal(listRestorePoints(brainDir).length, before);
+    assert.equal(push(brainDir, 'second', 'pw-synthetic').committed, true);
+  });
+
+  it('restore: a restore point that cannot be read leaves the brain as it is', () => {
+    // Encryption turned on after the first push: that commit is plain, and
+    // opening it with a passphrase fails file by file.
+    writeBrainFile('index.json', '{"version":1,"memories":{}}');
+    writeBrainFile('professional/a.md', 'plain text');
+    push(brainDir, 'plain');
+    const plain = listRestorePoints(brainDir)[0].commit;
+    writeSyncConfig(brainDir, { encrypt: true });
+    writeBrainFile('professional/a.md', 'later text');
+    assert.throws(() => restoreTo(brainDir, plain, 'pw-synthetic'), /left as it is/);
+    assert.equal(readBrainFile('professional/a.md'), 'later text');
+    assert.ok(fs.readdirSync(path.join(brainDir, '.sync')).every((n) => !n.startsWith('restore-')), 'staging folder removed');
+  });
+});

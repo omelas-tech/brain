@@ -367,6 +367,33 @@ function getStatus(brainDir) {
  * @returns {{ committed: boolean, pushed: boolean, message: string, history?: string }}
  *   `history` only after an erasure: 'replaced', or 'pending' when earlier commits still hold what was erased
  */
+/**
+ * Refuse a passphrase that does not open what `commit` holds, before anything
+ * is written with it or removed for it. A typo would otherwise encrypt a push
+ * or a safety snapshot under a passphrase nobody knows.
+ *
+ * One file is tried. A commit made before encryption was turned on holds
+ * readable JSON and proves nothing, so it passes.
+ */
+function checkPassphrase(repoDir, commit, passphrase) {
+  if (!passphrase || !commit) return;
+  let content;
+  try {
+    const listed = gitRaw(repoDir, ['ls-tree', '-r', '-z', '--name-only', commit], { maxBuffer: Infinity }).split('\0').filter(Boolean);
+    const file = listed.includes(INDEX_FILE) ? INDEX_FILE : listed[0];
+    if (!file) return;
+    content = gitRaw(repoDir, ['cat-file', 'blob', `${commit}:${file}`], { encoding: 'buffer', maxBuffer: Infinity });
+  } catch {
+    return; // nothing readable to try the passphrase on
+  }
+  try { JSON.parse(content.toString('utf8')); return; } catch { /* not plain JSON: encrypted */ }
+  try {
+    decrypt(content, passphrase);
+  } catch {
+    throw new Error('Wrong passphrase: it does not open the synced copy. Nothing was changed.');
+  }
+}
+
 function push(brainDir, message, passphrase) {
   const { repoDir, configPath } = resolvePaths(brainDir);
   const config = readConfig(configPath);
@@ -382,6 +409,9 @@ function push(brainDir, message, passphrase) {
     initSyncRepo(brainDir);
     if (config.remote) configureRemote(brainDir, config.remote);
   }
+
+  // What is already there must open with this passphrase.
+  checkPassphrase(repoDir, commitOf(repoDir, 'HEAD'), pass);
 
   // Copy brain files into repo
   copyBrainToRepo(brainDir, repoDir, pass);
@@ -699,6 +729,7 @@ function pull(brainDir, passphrase, opts = {}) {
   const theirs = commitOf(repoDir, REMOTE_REF);
   if (!theirs) return { pulled: false, changed: false, message: 'Remote has no commits yet.' };
   const mine = commitOf(repoDir, LOCAL_REF);
+  checkPassphrase(repoDir, theirs, pass);
 
   const done = (result) => {
     config.lastPull = new Date().toISOString();
@@ -844,6 +875,11 @@ function restoreTo(brainDir, ref, passphrase) {
     throw new Error(`Unknown restore point "${ref}". Use --list to see available points.`);
   }
 
+  // The safety snapshot is encrypted with this passphrase and the target is
+  // opened with it: check both before anything is written or removed.
+  checkPassphrase(repoDir, commitOf(repoDir, 'HEAD'), pass);
+  checkPassphrase(repoDir, target, pass);
+
   // Safety snapshot: commit the CURRENT brain state before touching anything,
   // so even unsynced work survives the restore in history.
   copyBrainToRepo(brainDir, repoDir, pass);
@@ -875,13 +911,27 @@ function restoreTo(brainDir, ref, passphrase) {
   let auditTrail = null;
   try { auditTrail = fs.readFileSync(auditPath); } catch { auditTrail = null; }
 
-  withBrainLock(brainDir, () => {
-    const reminders = holdReminders(brainDir);
-    clearBrainDir(brainDir);
-    copyRepoToBrain(repoDir, brainDir, pass);
-    if (auditTrail !== null) fs.writeFileSync(auditPath, auditTrail, { mode: 0o600 });
-    keepReminders(reminders, brainDir);
-  });
+  //
+  // The target is first opened into a staging folder. Only when every file of
+  // it could be read is the live brain cleared: a file that does not open
+  // (wrong passphrase, damaged commit) must not leave an empty brain behind.
+  const staging = fs.mkdtempSync(path.join(resolvePaths(brainDir).syncDir, 'restore-'));
+  try {
+    try {
+      copyRepoDir(repoDir, staging, repoDir, pass);
+    } catch (err) {
+      throw new Error(`The restore point could not be read, so the brain was left as it is (${err.message}).`);
+    }
+    withBrainLock(brainDir, () => {
+      const reminders = holdReminders(brainDir);
+      clearBrainDir(brainDir);
+      fs.cpSync(staging, brainDir, { recursive: true });
+      if (auditTrail !== null) fs.writeFileSync(auditPath, auditTrail, { mode: 0o600 });
+      keepReminders(reminders, brainDir);
+    });
+  } finally {
+    fs.rmSync(staging, { recursive: true, force: true });
+  }
 
   return { restored_to: target, safety_commit: safetyCommit, restore_commit: restoreCommit };
 }
