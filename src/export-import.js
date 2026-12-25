@@ -12,7 +12,13 @@ const fs = require('fs');
 const path = require('path');
 const { encrypt, decrypt } = require('./crypto');
 const { withBrainLock } = require('./brain-lock');
-const { holdReminders, keepReminders } = require('./reminders');
+const { holdReminders, keepReminders, isReminder } = require('./reminders');
+
+// The pre-import backup lies where a Git pull puts its own (.sync/backups/):
+// erasing a memory for good deletes that folder, so no copy outlives it.
+const BACKUP_STATE_DIR = '.sync';
+const BACKUP_PREFIX = 'pre-import';
+const LISTED_MAX = 20; // memories named in a preview or a result; the rest are counted
 
 // Top-level entries that never leave this device in an export: the Git sync
 // state, the Brain Cloud session (tokens, backups) and the signing key.
@@ -140,7 +146,9 @@ function planImport(files, brainDir) {
  * @param {string|null} [passphrase] - Decryption passphrase (if the export is encrypted)
  * @param {Object} [options]
  * @param {string} [options.mode='overwrite'] - 'overwrite' replaces all files; 'merge' only imports newer files
- * @returns {{ fileCount: number, skipped: number }}
+ * @returns {{ fileCount: number, skipped: number }} In overwrite mode also `backup`: the copy of the
+ *   brain taken before anything was written (null when there was nothing to copy), and, when the
+ *   import took memories out of the index, `unlisted`: `{ count, memories: [{ id, title }], more }`.
  */
 function importBrain(inputPath, brainDir, passphrase, options = {}) {
   const mode = options.mode || 'overwrite';
@@ -178,11 +186,15 @@ function importBrain(inputPath, brainDir, passphrase, options = {}) {
   let imported = 0;
   let skipped = 0;
   let keptLocal = 0;
+  let overwrote = null;
 
   withBrainLock(brainDir, () => {
     const reminders = holdReminders(brainDir);
     const localBefore = readIndexFile(path.join(brainDir, 'index.json'));
-    for (const { ignored, relPath, destPath, content } of planImport(payload.files, brainDir)) {
+    const planned = planImport(payload.files, brainDir);
+    // Overwrite puts the exported copy back, so first keep what is here now.
+    const backup = mode === 'merge' ? null : backupBeforeOverwrite(brainDir);
+    for (const { ignored, relPath, destPath, content } of planned) {
       if (ignored) {
         skipped++;
         continue;
@@ -210,9 +222,54 @@ function importBrain(inputPath, brainDir, passphrase, options = {}) {
     const kept = mode === 'merge' ? keepEveryMemoryListed(brainDir, localBefore, parseIndex(payload.files['index.json'])) : 0;
     keepReminders(reminders, brainDir);
     keptLocal = kept;
+    if (mode !== 'merge') {
+      const after = readIndexFile(path.join(brainDir, 'index.json'));
+      const gone = localBefore && after
+        ? Object.entries(localBefore.memories).filter(([id]) => !Object.prototype.hasOwnProperty.call(after.memories, id))
+        : [];
+      overwrote = { backup, ...(gone.length ? { unlisted: listOf(gone) } : {}) };
+    }
   });
 
-  return { fileCount: imported, skipped, ...(keptLocal ? { memories_kept: keptLocal } : {}) };
+  return { fileCount: imported, skipped, ...(keptLocal ? { memories_kept: keptLocal } : {}), ...(overwrote || {}) };
+}
+
+/**
+ * A full copy of the brain as it is, taken the way a sync takes one before it
+ * changes anything (same archive, same rotation, and like a cloud pull only
+ * when there is an index: without one no memory is listed here yet). When the
+ * copy cannot be made the import does not go on.
+ *
+ * @returns {string|null} path of the backup
+ */
+function backupBeforeOverwrite(brainDir) {
+  if (!fs.existsSync(path.join(brainDir, 'index.json'))) return null;
+  try {
+    return require('./cloud-sync').backupBrain(brainDir, BACKUP_PREFIX, BACKUP_STATE_DIR);
+  } catch (err) {
+    throw new Error(`A backup of this brain could not be taken, so nothing was imported: ${err.message}`);
+  }
+}
+
+/** Index entries as a short list for people: the first few by id and title, and how many more. */
+function listOf(entries) {
+  const memories = entries.slice(0, LISTED_MAX).map(([id, entry]) => ({ id, title: entry && typeof entry.title === 'string' ? entry.title : '' }));
+  return { count: entries.length, memories, more: entries.length - memories.length };
+}
+
+/**
+ * The memories an overwrite would take out of the index: listed here and not in
+ * the export. Their files stay, but recall no longer finds them. Reminders are
+ * left out, because an import keeps those. An export without an index leaves
+ * the index here as it is.
+ */
+function notInExport(payload, brainDir) {
+  const local = readIndexFile(path.join(brainDir, 'index.json'));
+  const text = payload.files['index.json'];
+  if (!local || typeof text !== 'string') return listOf([]);
+  const exported = parseIndex(text);
+  return listOf(Object.entries(local.memories).filter(([id, entry]) =>
+    !isReminder(entry) && !(exported && Object.prototype.hasOwnProperty.call(exported.memories, id))));
 }
 
 /** The exact bytes of a file that is not text, when the export carries them. */
@@ -284,7 +341,10 @@ function keepEveryMemoryListed(brainDir, localBefore, fromExport) {
  * @param {string} inputPath - Path to the export file
  * @param {string} brainDir - Absolute path to ~/.brain/
  * @param {string|null} [passphrase] - Decryption passphrase
- * @returns {{ totalFiles: number, newFiles: string[], existingFiles: string[], ignoredFiles: string[], exportedAt: string }}
+ * @returns {{ totalFiles: number, newFiles: string[], existingFiles: string[], ignoredFiles: string[], exportedAt: string,
+ *   notInExport: { count: number, memories: { id: string, title: string }[], more: number } }}
+ *   `notInExport`: memories listed here and not in the export. An import in overwrite mode
+ *   takes them out of the index; one in merge mode keeps them.
  */
 function previewImport(inputPath, brainDir, passphrase) {
   const raw = fs.readFileSync(inputPath);
@@ -334,6 +394,7 @@ function previewImport(inputPath, brainDir, passphrase) {
     existingFiles,
     ignoredFiles,
     exportedAt: payload.exportedAt,
+    notInExport: notInExport(payload, brainDir),
   };
 }
 

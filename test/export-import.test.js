@@ -456,3 +456,142 @@ describe('importBrain merge mode: every memory stays findable', () => {
     assert.deepEqual(listed(), ['mem_exp1', 'mem_local1']);
   });
 });
+
+// ===========================================================================
+describe('importBrain overwrite mode: a backup first, and what would no longer be listed', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  const memFile = (id, body) => `---\nid: ${id}\n---\n\n${body}\n`;
+  function addMemory(id, rel, body, extra = {}) {
+    writeBrainFile(rel, memFile(id, body));
+    const file = path.join(brainDir, 'index.json');
+    const index = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { version: 2, memory_count: 0, memories: {} };
+    index.memories[id] = { title: body, path: rel, type: 'learning', ...extra };
+    index.memory_count = Object.keys(index.memories).length;
+    writeBrainFile('index.json', JSON.stringify(index));
+  }
+  function exportThenReset() {
+    exportBrain(brainDir, exportPath, null);
+    fs.rmSync(brainDir, { recursive: true, force: true });
+    fs.mkdirSync(brainDir, { recursive: true });
+  }
+  const backupsDir = () => path.join(brainDir, '.sync', 'backups');
+  const backups = () => { try { return fs.readdirSync(backupsDir()); } catch { return []; } };
+  function unpack(file) {
+    const out = fs.mkdtempSync(path.join(tmpDir, 'unpacked-'));
+    require('child_process').execFileSync('tar', ['xzf', file, '-C', out]);
+    return out;
+  }
+
+  it('the preview names the memories that are here and not in the export', () => {
+    addMemory('mem_exp1', 'professional/exp1.md', 'Exported one');
+    exportThenReset();
+    addMemory('mem_exp1', 'professional/exp1.md', 'Exported one');
+    addMemory('mem_local1', 'professional/local1.md', 'Local only gem Quasar');
+    addMemory('mem_local2', 'professional/local2.md', 'Local only second Pulsar');
+    const preview = previewImport(exportPath, brainDir, null);
+    assert.equal(preview.notInExport.count, 2);
+    assert.deepEqual(preview.notInExport.memories, [
+      { id: 'mem_local1', title: 'Local only gem Quasar' },
+      { id: 'mem_local2', title: 'Local only second Pulsar' },
+    ]);
+    assert.equal(preview.notInExport.more, 0);
+    assert.deepEqual(backups(), [], 'a preview writes nothing');
+  });
+
+  it('the preview lists at most 20 and says how many more', () => {
+    addMemory('mem_exp1', 'professional/exp1.md', 'Exported one');
+    exportThenReset();
+    for (let i = 0; i < 23; i++) addMemory(`mem_l${i}`, `professional/l${i}.md`, `Local ${i}`);
+    const preview = previewImport(exportPath, brainDir, null);
+    assert.equal(preview.notInExport.count, 23);
+    assert.equal(preview.notInExport.memories.length, 20);
+    assert.equal(preview.notInExport.more, 3);
+  });
+
+  it('the preview of an import into an empty brain, or of an export without an index, lists none', () => {
+    addMemory('mem_exp1', 'professional/exp1.md', 'Exported one');
+    exportThenReset();
+    assert.deepEqual(previewImport(exportPath, brainDir, null).notInExport, { count: 0, memories: [], more: 0 });
+    addMemory('mem_local1', 'professional/local1.md', 'Local one');
+    fs.writeFileSync(exportPath, JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), files: { 'professional/x.md': 'x' } }));
+    assert.deepEqual(previewImport(exportPath, brainDir, null).notInExport, { count: 0, memories: [], more: 0 });
+  });
+
+  it('a reminder made since the export is kept by the import, so it is not listed', () => {
+    addMemory('mem_exp1', 'professional/exp1.md', 'Exported one');
+    exportThenReset();
+    addMemory('mem_rem1', 'professional/rem1.md', 'Call the dentist', { type: 'reminder' });
+    addMemory('mem_local1', 'professional/local1.md', 'Local only gem Quasar');
+    const preview = previewImport(exportPath, brainDir, null);
+    assert.deepEqual(preview.notInExport.memories.map((m) => m.id), ['mem_local1']);
+    const result = importBrain(exportPath, brainDir, null);
+    assert.deepEqual(result.unlisted.memories.map((m) => m.id), ['mem_local1']);
+  });
+
+  it('overwrite takes a backup of the brain as it was, and the result names it and what is no longer listed', () => {
+    addMemory('mem_exp1', 'professional/exp1.md', 'Exported one');
+    exportThenReset();
+    addMemory('mem_local1', 'professional/local1.md', 'Local only gem Quasar');
+    const result = importBrain(exportPath, brainDir, null);
+    assert.equal(backups().length, 1);
+    assert.match(backups()[0], /^pre-import-.*\.tar\.gz$/);
+    assert.equal(result.backup, path.join(backupsDir(), backups()[0]));
+    assert.deepEqual(result.unlisted, { count: 1, memories: [{ id: 'mem_local1', title: 'Local only gem Quasar' }], more: 0 });
+    // The backup holds the brain from before the import: its index lists the local memory.
+    const was = unpack(result.backup);
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(was, 'index.json'), 'utf8')).memories), ['mem_local1']);
+    assert.ok(fs.existsSync(path.join(was, 'professional', 'local1.md')));
+    // And overwrite still puts the exported copy back.
+    assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf8')).memories), ['mem_exp1']);
+  });
+
+  it('overwrite into an empty brain takes no backup', () => {
+    addMemory('mem_exp1', 'professional/exp1.md', 'Exported one');
+    exportThenReset();
+    const result = importBrain(exportPath, brainDir, null);
+    assert.equal(result.backup, null);
+    assert.equal(result.unlisted, undefined);
+    assert.deepEqual(backups(), []);
+  });
+
+  it('when the backup cannot be taken the import stops and nothing is changed', () => {
+    addMemory('mem_exp1', 'professional/exp1.md', 'Exported one');
+    exportThenReset();
+    addMemory('mem_local1', 'professional/local1.md', 'Local only gem Quasar');
+    writeBrainFile('.sync', 'not a directory'); // the backup folder cannot be made
+    const before = fs.readFileSync(path.join(brainDir, 'index.json'), 'utf8');
+    assert.throws(() => importBrain(exportPath, brainDir, null), /backup .*could not be taken.*nothing was imported/i);
+    assert.equal(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf8'), before);
+    assert.ok(!fs.existsSync(path.join(brainDir, 'professional', 'exp1.md')));
+  });
+
+  it('an export with a hostile path is refused before any backup is taken', () => {
+    addMemory('mem_local1', 'professional/local1.md', 'Local one');
+    fs.writeFileSync(exportPath, JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), files: { '../x.md': 'x' } }));
+    assert.throws(() => importBrain(exportPath, brainDir, null), /traversal/);
+    assert.deepEqual(backups(), []);
+  });
+
+  it('erasing a memory for good deletes the backup, which still holds it', () => {
+    addMemory('mem_exp1', 'professional/exp1.md', 'Exported one');
+    exportThenReset();
+    addMemory('mem_local1', 'professional/local1.md', 'Local only gem Quasar');
+    importBrain(exportPath, brainDir, null);
+    assert.equal(backups().length, 1);
+    require('../src/git-sync').dropErased(brainDir, ['mem_local1']); // what `brain audit --erase` runs
+    assert.deepEqual(backups(), []);
+  });
+
+  it('merge mode takes no backup and its result is as before', () => {
+    addMemory('mem_exp1', 'professional/exp1.md', 'Exported one');
+    exportThenReset();
+    addMemory('mem_local1', 'professional/local1.md', 'Merge local gem Nebula');
+    const past = new Date(Date.now() - 86400000);
+    fs.utimesSync(path.join(brainDir, 'index.json'), past, past);
+    const result = importBrain(exportPath, brainDir, null, { mode: 'merge' });
+    assert.deepEqual(result, { fileCount: 2, skipped: 0, memories_kept: 1 });
+    assert.ok(!fs.existsSync(path.join(brainDir, '.sync')));
+  });
+});

@@ -457,14 +457,32 @@ state, signing key).
      New:         <count> (will be created)
      Existing:    <count> (will be overwritten)
      Ignored:     <count> (never imported)
+     Here, not in the export: <notInExport.count> memories
    ```
    `ignoredFiles` are entries under `.cloud/`, `.sync/`, `.local/` or `config.json`.
    An import never writes them, whatever the file holds. If any are listed, say so:
    an ordinary export does not contain the first three.
+   - `notInExport` lists the memories that are in this brain and not in the export
+     (`count`, the first 20 as `memories` with `id` and `title`, and `more`). When
+     `count` is above 0, show the list before asking for the mode, with
+     "… and <more> more" when `more` is above 0:
+   ```
+   ⚠️ <count> memories here are not in the export. Overwrite takes them out of
+      this brain's index: recall no longer finds them (their files stay on disk).
+      Merge keeps them.
+     - "<title>" (<id>)
+     - …
+   ```
+   Reminders are not in this list: an import keeps them in either mode.
 
 2. **Ask for import mode:**
-   - **Overwrite** (default): Replace all matching files with the imported versions.
-   - **Merge**: Only import files newer than local versions.
+   - **Overwrite** (default): Put the exported copy back as it was. Matching files are
+     replaced, and the memories listed above are no longer in the index. A backup of
+     the brain as it is now is taken first; if it cannot be taken, nothing is imported.
+   - **Merge**: Only import files newer than local versions. Every memory stays listed.
+
+   Never run an overwrite when `notInExport.count` is above 0 unless the user has seen
+   that list and chosen overwrite.
 
 3. **If encrypted, ask for passphrase.**
 
@@ -478,6 +496,12 @@ state, signing key).
      Imported: <count> files
      Skipped:  <count> (merge mode, local was newer)
    ```
+   - After an overwrite, also show `backup` when it is not null ("Backup of what was
+     here: <path>", a `.tar.gz` of the brain under `~/.brain/.sync/backups/`) and,
+     when `unlisted` is present, how many memories are no longer listed, with their
+     titles. The backup is the way back: unpack it to get those memories again.
+   - If the import stops with "A backup of this brain could not be taken", nothing
+     was changed. Pass the message on.
 
 ---
 
