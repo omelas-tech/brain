@@ -329,7 +329,90 @@ describe('safety: together with the rest of brain', () => {
     say(['supersede', id, '--by', memorize('Use Postgres')]);
     assert.equal((await b.run('list', '--due')).total, 0);
     assert.equal((await b.run('list', '--all')).reminders[0].status, 'replaced');
-    for (const c of [['done', id], ['cancel', id], ['reopen', id], ['snooze', id, '--in', '3d']]) await b.refuses(/replaced/, ...c);
+    for (const c of [['done', id], ['cancel', id], ['snooze', id, '--in', '3d']]) await b.refuses(/replaced.*brain remind reopen/, ...c);
+  });
+
+  it('a memory stored with `supersedes` leaves a reminder open, replaces the other ids, and says so', async () => {
+    const id = await b.set('Renew the certificate', '--in', '3d');
+    const old = memorize('Use Postgres');
+    const before = b.snapshot();
+    const reminder = b.index().memories[id];
+    const out = JSON.parse(b.cli(['memorize'], { input: JSON.stringify({ memories: [{ type: 'decision', title: 'Use SQLite', content: 'SQLite after all.', path: 'work/use-sqlite.md', origin: 'user', supersedes: [id, old, id] }] }) }).stdout).stored[0];
+    assert.deepEqual(out.superseded.map((t) => t.id), [old]);
+    assert.deepEqual(out.reminders_not_replaced, [id]);
+    assert.match(out.reminders_note, new RegExp(`brain supersede <reminder id> --by ${out.id}`));
+    assert.deepEqual(b.index().memories[id], reminder);
+    assert.equal(b.snapshot()[reminder.path], before[reminder.path]);
+    assert.equal((await b.run('show', id)).status, 'open');
+    // The new memory does not claim what it did not do.
+    assert.deepEqual(b.index().memories[out.id].supersedes, [old]);
+    assert.doesNotMatch(b.snapshot()['work/use-sqlite.md'], new RegExp(id));
+    assert.equal(b.index().memories[old].superseded_by, out.id);
+    // The same write once more, and one that names only the reminder.
+    const again = JSON.parse(b.cli(['memorize'], { input: JSON.stringify({ memories: [{ type: 'decision', title: 'Use SQLite', content: 'SQLite after all.', path: 'work/use-sqlite.md', origin: 'user', supersedes: [id, old] }] }) }).stdout).stored[0];
+    assert.deepEqual([again.duplicate, again.reminders_not_replaced, again.superseded], [true, [id], undefined]);
+    const only = JSON.parse(b.cli(['memorize'], { input: JSON.stringify({ memories: [{ type: 'learning', title: 'Certificate note', content: 'The certificate seems fine.', path: 'work/cert.md', origin: 'user', supersedes: [id] }] }) }).stdout).stored[0];
+    assert.deepEqual([only.reminders_not_replaced, only.superseded, 'supersedes' in b.index().memories[only.id]], [[id], undefined, false]);
+    assert.equal((await b.run('list', '--all')).reminders[0].status, 'open');
+    // Without a reminder among them, the answer is as it always was.
+    const plain = JSON.parse(b.cli(['memorize'], { input: JSON.stringify({ memories: [{ type: 'decision', title: 'Use DuckDB', content: 'DuckDB now.', path: 'work/use-duckdb.md', origin: 'user', supersedes: [out.id] }] }) }).stdout).stored[0];
+    assert.deepEqual(['reminders_not_replaced' in plain, 'reminders_note' in plain, plain.superseded.map((t) => t.id)], [false, false, [out.id]]);
+  });
+
+  it('a memory that waits for review, approved later, leaves a reminder open too', async () => {
+    const id = await b.set('Renew the certificate');
+    const old = memorize('Use Postgres');
+    const store = (title) => JSON.parse(b.cli(['memorize'], { input: JSON.stringify({ memories: [{ type: 'learning', title, content: `${title}, read on a page.`, path: `work/${title.toLowerCase().replace(/\W+/g, '-')}.md`, origin: 'external', supersedes: [id, old] }] }) }).stdout).stored[0];
+    const out = store('From outside');
+    assert.equal(out.quarantine_pending, true);
+    assert.deepEqual([out.supersede_pending, out.reminders_not_replaced], [[old], [id]]);
+    const approved = say(['verify', 'approve', out.id]);
+    assert.deepEqual(approved.superseded[0].superseded.map((t) => t.id), [old]);
+    assert.equal((await b.run('show', id)).status, 'open');
+    // One stored by an earlier version still names the reminder: approving it replaces the memory only.
+    const legacy = store('From an earlier version');
+    b.edit((m) => { m[legacy.id].supersedes = [id]; });
+    assert.equal(say(['verify', 'approve', legacy.id]).superseded, undefined);
+    assert.equal((await b.run('show', id)).status, 'open');
+    assert.equal('superseded_by' in b.index().memories[id], false);
+  });
+
+  it('replaced on purpose, then reopened: open again, the other memory as it was', async () => {
+    const id = await b.set('one');
+    const by = memorize('Use Postgres');
+    const fresh = b.index().memories[id];
+    const file = b.snapshot()[fresh.path];
+    say(['supersede', id, '--by', by]);
+    const successor = b.index().memories[by];
+    const successorFile = b.snapshot()[successor.path];
+    assert.deepEqual([b.index().memories[id].superseded_by, b.index().memories[id].valid_until_auto], [by, true]);
+    const before = b.snapshot();
+    const out = await b.run('reopen', id);
+    assert.deepEqual([out.status, out.changed, out.is_due], ['open', true, true]);
+    assert.deepEqual(b.index().memories[id], fresh);
+    assert.equal(b.snapshot()[fresh.path], file);
+    assert.deepEqual(b.index().memories[by], successor);
+    assert.equal(b.snapshot()[successor.path], successorFile);
+    const diff = changed(before, b.snapshot());
+    assert.deepEqual(diff.map((f) => f.replace(/reopen\.\w+\.json$/, 'reopen.json')).sort(), [`_reminders/${id}.reopen.json`, '_reminders/', 'audit.log', 'index.json', fresh.path].sort());
+    assert.match(b.snapshot()['audit.log'].trim().split('\n').pop(), new RegExp(`"event":"remind_reopen".*"id":"${id}".*"was_replaced_by":"${by}"`));
+    assert.equal((await b.run('list', '--due')).total, 1);
+    assert.match(JSON.stringify(say(['session-start', '--project', 'Shop']).reminders), new RegExp(id));
+    assert.equal((await b.run('reopen', id)).changed, false);
+    assert.deepEqual((await b.run('done', id)).reminders[0].status, 'done');
+    // It can be replaced on purpose once more.
+    await b.run('reopen', id);
+    say(['supersede', id, '--by', by]);
+    assert.equal((await b.run('show', id)).status, 'replaced');
+  });
+
+  it('finished, then replaced, then reopened: open; an end date set by hand is kept', async () => {
+    const id = await b.set('one');
+    await b.run('done', id);
+    b.edit((m) => { m[id].valid_until = '2031-01-01T00:00:00.000Z'; });
+    say(['supersede', id, '--by', memorize('Use Postgres')]);
+    assert.equal((await b.run('show', id)).status, 'replaced');
+    assert.deepEqual([(await b.run('reopen', id)).status, b.index().memories[id].valid_until], ['open', '2031-01-01T00:00:00.000Z']);
   });
 
   it('sent back to review: hidden and counted; approved again: shown again', async () => {

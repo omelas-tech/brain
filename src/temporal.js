@@ -160,20 +160,26 @@ function supersessionInstant(successor) {
  * Mutates `index` in place and mirrors into frontmatter; the caller writes the
  * index. Unknown target ids are skipped silently (they may have been forgotten).
  *
+ * A reminder among the targets is left alone: it is the user's note, open until
+ * the user finishes it, and storing or approving a memory does not end it. Only
+ * `brain supersede`, which names it on purpose, passes `reminders: true`
+ * (`brain remind reopen` undoes that).
+ *
  * @param {string} brainDir
  * @param {Object} index - Live index (mutated)
  * @param {string} successorId
  * @param {string[]} targetIds
- * @param {Object} [opts] - { validUntil: ISO instant the successor starts at }
+ * @param {Object} [opts] - { validUntil: ISO instant the successor starts at, reminders: replace reminders too }
  * @returns {Array<{id: string, title: string}>} Targets actually stamped
  */
 function applySupersession(brainDir, index, successorId, targetIds, opts = {}) {
-  const { validUntil = null } = opts;
+  const { validUntil = null, reminders = false } = opts;
   const applied = [];
 
   for (const targetId of targetIds || []) {
     const target = index.memories[targetId];
     if (!target) continue;
+    if (target.type === 'reminder' && !reminders) continue;
 
     target.superseded_by = successorId;
     const fields = { superseded_by: successorId };
@@ -216,22 +222,46 @@ function clearSupersessionsBy(brainDir, index, successorId) {
 
   for (const [id, entry] of Object.entries((index && index.memories) || {})) {
     if (entry.superseded_by !== successorId) continue;
-
-    delete entry.superseded_by;
-    const fields = { superseded_by: null };
-
-    if (entry.valid_until_auto) {
-      delete entry.valid_until;
-      delete entry.valid_until_auto;
-      fields.valid_until = null;
-      fields.valid_until_auto = null;
-    }
-
-    if (entry.path) setFrontmatterFields(brainDir, entry.path, fields);
+    release(brainDir, entry);
     cleared.push(id);
   }
 
   return cleared;
+}
+
+/** Take the replacement off one entry, in the index and in its file. An end date set by hand stays. */
+function release(brainDir, entry) {
+  delete entry.superseded_by;
+  const fields = { superseded_by: null };
+
+  if (entry.valid_until_auto) {
+    delete entry.valid_until;
+    delete entry.valid_until_auto;
+    fields.valid_until = null;
+    fields.valid_until_auto = null;
+  }
+
+  if (entry.path) setFrontmatterFields(brainDir, entry.path, fields);
+}
+
+/**
+ * Withdraw the replacement of one memory, and leave the memory that replaced it
+ * as it is — used by `brain remind reopen` on a reminder that was replaced.
+ *
+ * Mutates `index` in place and mirrors into frontmatter; the caller writes the
+ * index.
+ *
+ * @param {string} brainDir
+ * @param {Object} index - Live index (mutated)
+ * @param {string} id - The memory that was replaced
+ * @returns {string|null} The id it was replaced by, or null when it was not replaced
+ */
+function clearSupersessionOf(brainDir, index, id) {
+  const entry = index && index.memories && Object.hasOwn(index.memories, id) ? index.memories[id] : null;
+  if (!entry || !entry.superseded_by) return null;
+  const by = entry.superseded_by;
+  release(brainDir, entry);
+  return typeof by === 'string' ? by : null;
 }
 
 module.exports = {
@@ -245,4 +275,5 @@ module.exports = {
   supersessionInstant,
   applySupersession,
   clearSupersessionsBy,
+  clearSupersessionOf,
 };

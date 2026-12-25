@@ -19,10 +19,11 @@
  */
 
 const path = require('path');
-const { getBrainDir, readIndex, readConfig, readArchiveIndex } = require('../src/index-manager');
+const { getBrainDir, readIndex, writeIndex, readConfig, readArchiveIndex } = require('../src/index-manager');
 const { withBrainLock } = require('../src/brain-lock');
 const { appendAudit } = require('../src/audit');
 const { readMemoryFile } = require('../src/memory-file');
+const { clearSupersessionOf } = require('../src/temporal');
 const { storeMemories, detectAgent } = require('./memorize');
 const R = require('../src/reminders');
 
@@ -208,7 +209,11 @@ function show(args) {
 
 /** What `event` still has to add to reach the state asked for, or null when it holds already. */
 function changeFor(event, r, due) {
-  if (r.status === 'replaced') throw new Error(`This reminder was replaced by another memory: ${r.id}`);
+  if (r.status === 'replaced') {
+    // Reopening takes the replacement off the reminder, and whatever closed it before. The other memory stays as it is.
+    if (event === 'reopen') return { event, withdraws: R.closingFiles(r.files).map((f) => f.name), replaced: true };
+    throw new Error(`This reminder was replaced by another memory: ${r.id}. To have it back: brain remind reopen ${r.id}`);
+  }
   if (event === 'done') return r.status === 'done' ? null : { event };
   if (event === 'cancel') return r.status === 'open' ? { event } : null;
   if (event === 'reopen') return r.status === 'open' ? null : { event, withdraws: R.closingFiles(r.files).map((f) => f.name) };
@@ -235,9 +240,12 @@ function change(args) {
     const plans = ids.map((id) => ({ id, plan: changeFor(event, find(before, id), due) }));
     for (const { id, plan } of plans) {
       if (!plan) continue;
-      R.addState(brainDir, id, { ...plan, config: before.config });
+      const { replaced, ...state } = plan;
+      const by = replaced ? clearSupersessionOf(brainDir, before.index, id) : null;
+      if (replaced) writeIndex(before.index);
+      R.addState(brainDir, id, { ...state, config: before.config });
       // The id and the agent only: never the title or the note.
-      appendAudit(brainDir, { event: `remind_${event}`, id, agent: detectAgent() });
+      appendAudit(brainDir, { event: `remind_${event}`, id, agent: detectAgent(), ...(by ? { was_replaced_by: by } : {}) });
     }
     const after = load();
     return plans.map(({ id, plan }) => ({ ...view(find(after, id)), changed: Boolean(plan) }));

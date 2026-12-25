@@ -60,7 +60,7 @@ brain remind show <id>                                 # with its note
 brain remind done <id> [<id>...]                       # handled
 brain remind cancel <id>                               # no longer wanted
 brain remind snooze <id> --at <date>                   # or --in 3d
-brain remind reopen <id>                               # finished by mistake
+brain remind reopen <id>                               # finished or replaced by mistake
 ```
 
 - Finish a reminder when the user says that it is handled, or when you did the work at their request

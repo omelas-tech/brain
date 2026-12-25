@@ -34,7 +34,7 @@ describe('matrix: every command in every state', () => {
   const expected = {
     done: { open: ['done', true], dated: ['done', true], snoozed: ['done', true], done: ['done', false], cancelled: ['done', true], reopened: ['done', true], replaced: /replaced/ },
     cancel: { open: ['cancelled', true], dated: ['cancelled', true], snoozed: ['cancelled', true], done: ['done', false], cancelled: ['cancelled', false], reopened: ['cancelled', true], replaced: /replaced/ },
-    reopen: { open: ['open', false], dated: ['open', false], snoozed: ['open', false], done: ['open', true], cancelled: ['open', true], reopened: ['open', false], replaced: /replaced/ },
+    reopen: { open: ['open', false], dated: ['open', false], snoozed: ['open', false], done: ['open', true], cancelled: ['open', true], reopened: ['open', false], replaced: ['open', true] },
     snooze: { open: ['open', true], dated: ['open', true], snoozed: ['open', false], done: /is done.*Reopen it first/, cancelled: /is cancelled.*Reopen it first/, reopened: ['open', true], replaced: /replaced/ },
   };
   for (const [command, row] of Object.entries(expected)) {

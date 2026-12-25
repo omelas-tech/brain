@@ -844,6 +844,16 @@ function storeLocked(brainDir, input) {
   }
 
   for (const { rawMem, mem, origin, policy, lint, quarantine, sensitivity, cueCheck, pinDropped, hash } of prepared) {
+    // A reminder is the user's note, open until the user finishes it: storing a
+    // memory does not replace one. Its id is taken out of what this memory
+    // replaces, and the answer says so. `brain supersede` does it on purpose.
+    const keptReminders = [...new Set(Array.isArray(mem.supersedes) ? mem.supersedes : [])]
+      .filter((t) => typeof t === 'string' && Object.hasOwn(index.memories, t) && isReminder(index.memories[t]));
+    if (keptReminders.length) mem.supersedes = mem.supersedes.filter((t) => !keptReminders.includes(t));
+    const remindersKept = (id) => (keptReminders.length ? {
+      reminders_not_replaced: keptReminders,
+      reminders_note: `A reminder is not replaced by storing a memory: it is still open. To finish it: brain remind done <reminder id>. To replace it on purpose: brain supersede <reminder id> --by ${id}`,
+    } : {});
     // Replay protection: an identical write that just landed is answered with
     // the memory already stored, not stored again.
     const replayId = findReplay(brainDir, index, mem, origin, hash, now);
@@ -893,6 +903,7 @@ function storeLocked(brainDir, input) {
         ...(replaced.length ? { superseded: replaced } : {}),
         ...(staleAfterReplay.length ? { stale_derivatives: staleAfterReplay } : {}),
         ...(held ? { supersede_not_applied: added, supersede_note: 'This memory waits for review. After `brain verify approve`, run `brain supersede <old_id> --by <this id>`.' } : {}),
+        ...remindersKept(replayId),
       });
       continue;
     }
@@ -1095,6 +1106,7 @@ function storeLocked(brainDir, input) {
       // Held back until verification — surfaced so the agent can tell the user
       // the replacement it asked for has not taken effect yet.
       ...(deferSupersede ? { supersede_pending: targets } : {}),
+      ...remindersKept(id),
       ...(mem.valid_from ? { valid_from: mem.valid_from } : {}),
       ...(mem.valid_until ? { valid_until: mem.valid_until } : {}),
       ...(mem.due ? { due: mem.due } : {}),

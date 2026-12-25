@@ -120,7 +120,8 @@ function main() {
       else delete entry.valid_until; // stamped again below, with the given date
     }
   }
-  const applied = applySupersession(brainDir, index, args.by, targets, { validUntil });
+  // Named on purpose: here a reminder is replaced too (`brain remind reopen` brings it back).
+  const applied = applySupersession(brainDir, index, args.by, targets, { validUntil, reminders: true });
 
   if (applied.length) {
     const list = [...new Set([...(successor.supersedes || []), ...applied.map((a) => a.id)])];
