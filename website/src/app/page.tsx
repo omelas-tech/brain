@@ -108,16 +108,16 @@ const NEWS = [
 ];
 
 export default function Home() {
-  // The line above the menu plays the reminders film in the hero's player. Only
-  // one of the two players that hold this film runs at a time.
-  const heroFilm = useRef<HTMLDivElement>(null);
-  const [heroReminders, setHeroReminders] = useState(false);
-  const [newsPlayer, setNewsPlayer] = useState(0);
+  // "Watch" in the line above the menu goes to the film in "What is new" and plays
+  // it from the start. The count is the key of that player and of the hero's, so a
+  // main film that is running stops instead of talking over it.
+  const newsFilm = useRef<HTMLDivElement>(null);
+  const [watches, setWatches] = useState(0);
 
-  function playRemindersInHero() {
-    setHeroReminders(true);
-    setNewsPlayer((n) => n + 1);
-    heroFilm.current?.scrollIntoView({ block: "nearest" });
+  function watchReminders() {
+    setWatches((n) => n + 1);
+    newsFilm.current?.focus({ preventScroll: true });
+    newsFilm.current?.scrollIntoView({ block: "center" });
   }
 
   useEffect(() => {
@@ -172,7 +172,7 @@ export default function Home() {
         <div className="wrap">
           <span className="long">New: say &ldquo;remind me&rdquo; to your coding agent, and it comes back on the day.</span>
           <span className="short">Reminders in your coding agent</span>
-          <button type="button" onClick={playRemindersInHero} aria-label={`Watch: ${REMINDERS_FILM.title} (${REMINDERS_FILM.length})`}>
+          <button type="button" onClick={watchReminders} aria-label={`Watch: ${REMINDERS_FILM.title} (${REMINDERS_FILM.length})`}>
             <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M7 4.5v15l13-7.5z" fill="currentColor" />
             </svg>
@@ -212,21 +212,9 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="hero-film" ref={heroFilm}>
-            {heroReminders ? (
-              <>
-                <FilmPlayer key="reminders" film={REMINDERS_FILM} startPlaying />
-                <p className="hero-film-note">
-                  Reminders in 37 seconds · <a href="/docs/commands/remind">how reminders work</a> ·{" "}
-                  <button type="button" onClick={() => setHeroReminders(false)}>back to the main film</button>
-                </p>
-              </>
-            ) : (
-              <>
-                <FilmPlayer key="main" eager />
-                <p className="hero-film-note">Brain Memory in one minute · loads from YouTube only when you press play.</p>
-              </>
-            )}
+          <div className="hero-film">
+            <FilmPlayer key={watches} eager />
+            <p className="hero-film-note">Brain Memory in one minute · loads from YouTube only when you press play.</p>
           </div>
         </section>
 
@@ -247,7 +235,9 @@ export default function Home() {
           </div>
           <div className="news-row">
             <article className="lead">
-              <FilmPlayer key={newsPlayer} film={REMINDERS_FILM} onPlay={() => setHeroReminders(false)} />
+              <div className="player" ref={newsFilm} tabIndex={-1}>
+                <FilmPlayer key={watches} film={REMINDERS_FILM} startPlaying={watches > 0} />
+              </div>
               <p className="hero-film-note">Reminders in 37 seconds · loads from YouTube only when you press play.</p>
               <div className="copy">
                 <p className="label"><time dateTime="2026-12-25">25 Dec 2026</time> · version 0.23.0</p>

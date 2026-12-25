@@ -47,19 +47,17 @@ type Film = typeof FILM | typeof SHARED_BRAINS_FILM | typeof REMINDERS_FILM;
 /**
  * Click-to-load: the youtube-nocookie iframe exists only after the visitor
  * presses play, so the page makes no request to YouTube on load (privacy
- * policy, "Cookies & browser storage"). `startPlaying` is for a player that a
- * press on a play button elsewhere on the page puts there; never set it on load.
+ * policy, "Cookies & browser storage"). `startPlaying` is for a press on a play
+ * button elsewhere on the page; never set it on load.
  */
 export default function FilmPlayer({
   film = FILM,
   eager = false,
   startPlaying = false,
-  onPlay,
 }: {
   film?: Film;
   eager?: boolean;
   startPlaying?: boolean;
-  onPlay?: () => void;
 }) {
   const [playing, setPlaying] = useState(startPlaying);
   return (
@@ -72,7 +70,7 @@ export default function FilmPlayer({
           allowFullScreen
         />
       ) : (
-        <button type="button" onClick={() => { setPlaying(true); onPlay?.(); }} aria-label={`Play: ${film.title} (${film.length})`}>
+        <button type="button" onClick={() => setPlaying(true)} aria-label={`Play: ${film.title} (${film.length})`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={film.poster} alt={`Video: ${film.title}`} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : "auto"} width={1280} height={720} />
           <span className="film-play">
