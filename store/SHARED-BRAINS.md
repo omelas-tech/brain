@@ -139,6 +139,12 @@ them, because a person can edit the text on the page.
 | Texts of one source that wait for the owner | 20 | `409` `waiting_full` |
 | Life of a source's text that waits for the owner | 14 days | it disappears |
 
+The limit on shared brains one person owns has one exemption. A contributor who
+takes over a brain that has no owner (§6) MUST NOT be refused with `brains_full`,
+even when they already own as many as allowed: otherwise the team's entries
+would be deleted after 30 days because of a limit. Creating a brain, and
+accepting ownership that an owner offered, stay refused at the limit.
+
 A store MAY set lower limits, and MAY let its operator choose the two daily ones
 and the number of current entries, also higher. The codes stay the same. An open invitation
 counts as a member, and a closed brain counts as owned until it is deleted.
@@ -519,7 +525,7 @@ does not know `source` still shows it as not reviewed. `POST …/auto-shared/era
 |---|---|
 | A member leaves or is removed | Keep their entries, with their name. Delete their undecided suggestions. Refuse their next request for that brain |
 | A member's account is deleted | The same, and show the author as `Former member` |
-| The owner's account is deleted | Make the brain read-only (`no_owner`) at once. Any contributor may take ownership within 30 days. After that the brain is deleted |
+| The owner's account is deleted | Make the brain read-only (`no_owner`) at once. Any contributor may take ownership within 30 days, whatever number of shared brains they already own (§3, Limits). After that the brain is deleted |
 | The owner closes the brain | Make it read-only (`closed`) for 30 days, then delete it |
 
 Deleting an account MUST NOT fail because of a shared brain, and MUST NOT

@@ -869,6 +869,10 @@ paths:
     post:
       tags: [shared-brains-person]
       summary: Become the owner, when offered, or as a contributor of a brain with no owner
+      description: >-
+        An offer from an owner is refused with `409` `brains_full` when the member already owns
+        as many shared brains as allowed. Taking over a brain with no owner is never refused for
+        that reason.
       responses:
         "200": { $ref: "#/components/responses/TeamOk" }
         default: { $ref: "#/components/responses/TeamRefusal" }
