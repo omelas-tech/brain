@@ -228,7 +228,7 @@ describe('git pull with encryption', () => {
     add(a, 'mem_from_a');
     sent(git.push(a, null, opts.passphrase));
     const before = fs.readFileSync(path.join(b, 'index.json'), 'utf8');
-    assert.throws(() => git.pull(b, 'wrong'));
+    assert.throws(() => git.pull(b, 'wrong'), /^Error: Wrong passphrase: it does not open the synced copy\. Nothing was changed\.$/);
     assert.equal(fs.readFileSync(path.join(b, 'index.json'), 'utf8'), before);
   });
 
