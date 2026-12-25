@@ -30,15 +30,38 @@ export const SHARED_BRAINS_FILM = {
   uploadDate: "2026-12-20",
 } as const;
 
-type Film = typeof FILM | typeof SHARED_BRAINS_FILM;
+/** "Brain Memory reminders: say 'remind me' to your AI coding agent", on the same channel. */
+export const REMINDERS_FILM = {
+  youtubeId: "i2neeBXJx6M",
+  poster: "/film/reminders.jpg",
+  title: "Reminders in your coding agent",
+  description:
+    "Ask your coding agent to remind you on a day. It shows the reminder when you start a session, from that day on, until you say it is done.",
+  duration: "PT37S",
+  length: "0:37",
+  uploadDate: "2026-12-25",
+} as const;
+
+type Film = typeof FILM | typeof SHARED_BRAINS_FILM | typeof REMINDERS_FILM;
 
 /**
  * Click-to-load: the youtube-nocookie iframe exists only after the visitor
  * presses play, so the page makes no request to YouTube on load (privacy
- * policy, "Cookies & browser storage").
+ * policy, "Cookies & browser storage"). `startPlaying` is for a player that a
+ * press on a play button elsewhere on the page puts there; never set it on load.
  */
-export default function FilmPlayer({ film = FILM, eager = false }: { film?: Film; eager?: boolean }) {
-  const [playing, setPlaying] = useState(false);
+export default function FilmPlayer({
+  film = FILM,
+  eager = false,
+  startPlaying = false,
+  onPlay,
+}: {
+  film?: Film;
+  eager?: boolean;
+  startPlaying?: boolean;
+  onPlay?: () => void;
+}) {
+  const [playing, setPlaying] = useState(startPlaying);
   return (
     <div className="film-frame">
       {playing ? (
@@ -49,7 +72,7 @@ export default function FilmPlayer({ film = FILM, eager = false }: { film?: Film
           allowFullScreen
         />
       ) : (
-        <button type="button" onClick={() => setPlaying(true)} aria-label={`Play: ${film.title} (${film.length})`}>
+        <button type="button" onClick={() => { setPlaying(true); onPlay?.(); }} aria-label={`Play: ${film.title} (${film.length})`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={film.poster} alt={`Video: ${film.title}`} loading={eager ? "eager" : "lazy"} fetchPriority={eager ? "high" : "auto"} width={1280} height={720} />
           <span className="film-play">

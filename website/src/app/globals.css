@@ -286,6 +286,28 @@ p { margin: 0; }
 
 .hero-film { flex: 1.25 1 507px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .hero-film-note { font-family: var(--mono); font-size: 12px; color: var(--fg-3); }
+.hero-film-note a, .hero-film-note button { color: var(--accent-text); }
+.hero-film-note a:hover, .hero-film-note button:hover { color: var(--fg); }
+.hero-film-note button { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.hero-film { scroll-margin-block: calc(var(--nav-h) + 16px) 16px; }
+
+/* One line of news above the menu (home page only) */
+.news-line { background: #0E1418; color: #FFFFFF; font-size: 15px; line-height: 1.4; }
+.news-line .wrap { min-height: 48px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; column-gap: 20px; }
+.news-line button, .news-line a { display: inline-flex; align-items: center; min-height: 44px; color: #46C6FF; font-weight: 500; white-space: nowrap; }
+.news-line button { gap: 8px; padding: 0; border: 0; background: none; font: 500 15px var(--sans); cursor: pointer; }
+.news-line button:hover, .news-line a:hover { color: #FFFFFF; }
+.news-line button:focus-visible, .news-line a:focus-visible { outline: 2px solid #46C6FF; outline-offset: -2px; }
+.news-line .short { display: none; }
+@media (max-width: 860px) {
+  .news-line { font-size: 14px; }
+  .news-line .long { display: none; }
+  .news-line .short { display: inline; }
+}
+@media (max-width: 360px) {
+  .news-line { font-size: 13px; }
+  .news-line .wrap { column-gap: 12px; }
+}
 .player .memfile { width: 100%; }
 .memfile { flex: 1 1 460px; min-width: 0; margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
 .memfile .mf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--border-subtle); font-family: var(--mono); font-size: 12.5px; color: var(--fg-3); flex-wrap: wrap; }
@@ -309,6 +331,22 @@ p { margin: 0; }
 .hm-split { display: flex; flex-wrap: wrap; gap: 48px; }
 .hm-split > .hm-h2 { flex: 1 1 300px; }
 .hm-split > .body { flex: 2 1 560px; min-width: 0; }
+
+/* "What is new": the latest feature with its film, smaller dated items beside it */
+.news { padding-top: 72px; }
+.news-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 24px; }
+.news-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 48px; margin-top: 32px; }
+.news-row .lead { flex: 2 1 560px; min-width: 0; }
+.news-row .film-frame { background: var(--surface-2); }  /* light poster: no dark edge at the corners */
+.news-row .lead .hero-film-note { margin-top: 10px; }
+.news-row .lead .copy { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 18px; }
+.news-row .lead h3 { font-size: 26px; line-height: 1.2; }
+.news-row .lead .copy > p:not(.label) { font-size: 16px; line-height: 1.6; color: var(--fg-2); max-width: 640px; }
+.news-row ul { flex: 1 1 300px; min-width: 0; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
+.news-row li a { display: flex; flex-direction: column; gap: 6px; padding: 18px 0 20px; border-bottom: 1px solid var(--border); color: var(--fg); }
+.news-row li strong { font-size: 18px; font-weight: 600; letter-spacing: -0.015em; line-height: 1.35; transition: color .15s; }
+.news-row li a:hover strong { color: var(--accent-text); }
+.news-row li a > span { font-size: 15px; line-height: 1.55; color: var(--fg-2); }
 
 /* hairline grid: ink top rule, columns separated by space */
 .rule-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); border-top: 1px solid var(--rule); }
@@ -379,6 +417,12 @@ p { margin: 0; }
 .film-play .disc svg { width: 12px; height: 12px; }
 .film-frame button:hover .disc { transform: scale(1.08); }
 @media (prefers-reduced-motion: reduce) { .film-play .disc { transition: none; } }
+/* On a phone the full-size pill hides the days on this poster's timeline. */
+@media (max-width: 560px) {
+  .news .film-play { left: 10px; bottom: 9px; height: 34px; padding: 0 13px 0 5px; gap: 8px; font-size: 13px; }
+  .news .film-play .disc { width: 24px; height: 24px; }
+}
+@media (max-width: 360px) { .news .film-play { bottom: 6px; height: 30px; } }
 
 /* ============================================================
    PAGE SHELLS (blog, legal, support, 404)

@@ -1,9 +1,9 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
-import FilmPlayer, { FILM, SHARED_BRAINS_FILM } from "./components/FilmPlayer";
+import FilmPlayer, { FILM, REMINDERS_FILM, SHARED_BRAINS_FILM } from "./components/FilmPlayer";
 import { ChatGPTMark, ClaudeMark, GrokMark } from "./components/AgentMarks";
 import { changelog } from "../lib/changelog-data";
 
@@ -69,7 +69,57 @@ const sharedBrainsFilmStructuredData = {
   contentUrl: `https://www.youtube.com/watch?v=${SHARED_BRAINS_FILM.youtubeId}`,
 };
 
+const remindersFilmStructuredData = {
+  "@context": "https://schema.org",
+  "@type": "VideoObject",
+  name: REMINDERS_FILM.title,
+  description: REMINDERS_FILM.description,
+  thumbnailUrl: `https://brainmemory.ai${REMINDERS_FILM.poster}`,
+  uploadDate: REMINDERS_FILM.uploadDate,
+  duration: REMINDERS_FILM.duration,
+  embedUrl: `https://www.youtube-nocookie.com/embed/${REMINDERS_FILM.youtubeId}`,
+  contentUrl: `https://www.youtube.com/watch?v=${REMINDERS_FILM.youtubeId}`,
+};
+
+// The smaller items of "What is new", newest first. The large one beside them is
+// the latest feature with a film. Change both at a release that has news.
+const NEWS = [
+  {
+    date: "2026-12-23",
+    day: "23 Dec 2026",
+    title: "Recall by date",
+    body: "Ask what you last did on a project, or what changed on a certain day.",
+    href: "/docs/commands/remember",
+  },
+  {
+    date: "2026-12-23",
+    day: "23 Dec 2026",
+    title: "Two-factor sign-in",
+    body: "Optional, for Brain Cloud accounts. Turn it on under Settings.",
+    href: "/docs/advanced/two-factor-sign-in",
+  },
+  {
+    date: "2026-12-20",
+    day: "20 Dec 2026",
+    title: "Four more coding agents",
+    body: "Brain Memory installs in Pi, Qwen Code, Factory Droid and Devin CLI.",
+    href: "/docs/getting-started/other-agents",
+  },
+];
+
 export default function Home() {
+  // The line above the menu plays the reminders film in the hero's player. Only
+  // one of the two players that hold this film runs at a time.
+  const heroFilm = useRef<HTMLDivElement>(null);
+  const [heroReminders, setHeroReminders] = useState(false);
+  const [newsPlayer, setNewsPlayer] = useState(0);
+
+  function playRemindersInHero() {
+    setHeroReminders(true);
+    setNewsPlayer((n) => n + 1);
+    heroFilm.current?.scrollIntoView({ block: "nearest" });
+  }
+
   useEffect(() => {
     const io = new IntersectionObserver(
       (entries) => {
@@ -109,6 +159,28 @@ export default function Home() {
           __html: JSON.stringify(sharedBrainsFilmStructuredData).replace(/</g, "\\u003c"),
         }}
       />
+      <script
+        type="application/ld+json"
+        // eslint-disable-next-line react/no-danger
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(remindersFilmStructuredData).replace(/</g, "\\u003c"),
+        }}
+      />
+
+      {/* One line of news, on this page only. Remove it some weeks after the release. */}
+      <aside className="news-line" aria-label="Announcement">
+        <div className="wrap">
+          <span className="long">New: say &ldquo;remind me&rdquo; to your coding agent, and it comes back on the day.</span>
+          <span className="short">Reminders in your coding agent</span>
+          <button type="button" onClick={playRemindersInHero} aria-label={`Watch: ${REMINDERS_FILM.title} (${REMINDERS_FILM.length})`}>
+            <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M7 4.5v15l13-7.5z" fill="currentColor" />
+            </svg>
+            Watch<span className="long">· {REMINDERS_FILM.length}</span>
+          </button>
+          <a className="long" href="/docs/commands/remind">How it works →</a>
+        </div>
+      </aside>
       <Header />
 
       <main id="top">
@@ -140,9 +212,21 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="hero-film">
-            <FilmPlayer eager />
-            <p className="hero-film-note">Brain Memory in one minute · loads from YouTube only when you press play.</p>
+          <div className="hero-film" ref={heroFilm}>
+            {heroReminders ? (
+              <>
+                <FilmPlayer key="reminders" film={REMINDERS_FILM} startPlaying />
+                <p className="hero-film-note">
+                  Reminders in 37 seconds · <a href="/docs/commands/remind">how reminders work</a> ·{" "}
+                  <button type="button" onClick={() => setHeroReminders(false)}>back to the main film</button>
+                </p>
+              </>
+            ) : (
+              <>
+                <FilmPlayer key="main" eager />
+                <p className="hero-film-note">Brain Memory in one minute · loads from YouTube only when you press play.</p>
+              </>
+            )}
           </div>
         </section>
 
@@ -152,6 +236,40 @@ export default function Home() {
             <span className="label">Works with</span>
             {AGENTS.map((a) => <span key={a}>{a}</span>)}
             <a className="more" href="/docs/getting-started/other-agents">and any MCP client →</a>
+          </div>
+        </section>
+
+        {/* ============ WHAT IS NEW ============ */}
+        <section className="wrap hm-sec news" id="new">
+          <div className="news-head">
+            <h2 className="hm-h2">What is new.</h2>
+            <a className="link-arrow" href="/docs/reference/changelog">All updates →</a>
+          </div>
+          <div className="news-row">
+            <article className="lead">
+              <FilmPlayer key={newsPlayer} film={REMINDERS_FILM} onPlay={() => setHeroReminders(false)} />
+              <p className="hero-film-note">Reminders in 37 seconds · loads from YouTube only when you press play.</p>
+              <div className="copy">
+                <p className="label"><time dateTime="2026-12-25">25 Dec 2026</time> · version 0.23.0</p>
+                <h3>Reminders in your coding agent</h3>
+                <p>
+                  Say &ldquo;remind me on Monday&rdquo;. Your agent shows it when you start a session, from that
+                  day on, until you say it is done. Not in the Claude and ChatGPT apps yet.
+                </p>
+                <a className="link-arrow" href="/docs/commands/remind">How reminders work →</a>
+              </div>
+            </article>
+            <ul>
+              {NEWS.map((n) => (
+                <li key={n.title}>
+                  <a href={n.href}>
+                    <time className="label" dateTime={n.date}>{n.day}</time>
+                    <strong>{n.title}</strong>
+                    <span>{n.body}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
 
