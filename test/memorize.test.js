@@ -634,3 +634,46 @@ describe('memorize: cues (anticipatory search phrases)', () => {
     assert.notEqual(dirty.severity, 'none');
   });
 });
+
+describe('memorize: a refused memory in a batch', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  const brain = () => path.join(tmpDir, '.brain');
+  const good = () => baseMem({ title: 'Batch good one', path: 'professional/batch/good.md', content: 'Quokka service uses port 7001.' });
+
+  for (const [name, bad] of [
+    ['an unknown type', baseMem({ title: 'Bad', type: 'bogus', path: 'professional/batch/bad.md' })],
+    ['no content', { title: 'Bad', type: 'learning', path: 'professional/batch/bad.md' }],
+    ['a blocked topic', baseMem({ title: 'Bad', path: 'professional/batch/bad.md', sensitivity: 'blocked' })],
+    ['a path outside the brain', baseMem({ title: 'Bad', path: '../../outside.md' })],
+  ]) {
+    it(`leaves nothing of the batch behind: ${name}`, () => {
+      initBrain();
+      const r = run({ memories: [good(), bad] });
+      assert.notEqual(r.status, 0);
+      assert.ok(r.json && r.json.error);
+      assert.equal(fs.existsSync(path.join(brain(), 'professional')), false, 'no file, no folder');
+      assert.equal(Object.keys(readIndex(tmpDir).memories).length, 0);
+      const audit = fs.existsSync(path.join(brain(), 'audit.log')) ? fs.readFileSync(path.join(brain(), 'audit.log'), 'utf-8') : '';
+      assert.doesNotMatch(audit, /"event":"memorize"/);
+
+      const again = run({ memories: [good()] });
+      assert.equal(again.status, 0);
+      assert.equal(again.json.stored[0].path, 'professional/batch/good.md', 'the retry takes the path it asked for');
+    });
+  }
+
+  it('does not replace an older memory when a later memory of the batch is refused', () => {
+    initBrain();
+    const first = run({ memories: [baseMem({ title: 'Old fact', path: 'professional/batch/old.md', content: 'Deploys go out on Fridays.' })] });
+    const oldId = first.json.stored[0].id;
+    const r = run({ memories: [
+      baseMem({ title: 'New fact', path: 'professional/batch/new.md', content: 'Deploys go out on Mondays.', supersedes: [oldId] }),
+      baseMem({ title: 'Bad', type: 'bogus', path: 'professional/batch/bad.md' }),
+    ] });
+    assert.notEqual(r.status, 0);
+    assert.equal(readIndex(tmpDir).memories[oldId].superseded_by, undefined);
+    assert.doesNotMatch(fs.readFileSync(path.join(brain(), 'professional/batch/old.md'), 'utf-8'), /superseded_by/);
+  });
+});

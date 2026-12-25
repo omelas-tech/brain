@@ -598,6 +598,10 @@ function storeLocked(brainDir, input) {
   const auditErrors = [];
   let signingKey = null;
 
+  // Every memory of the input is checked before the first one is written, so
+  // a refused memory never leaves the ones before it half stored.
+  const prepared = [];
+  let openReminders = null;
   for (const given of input.memories) {
     // A reminder decides its own place and first line, and cannot fade (src/reminders.js).
     let rawMem = given;
@@ -704,9 +708,28 @@ function storeLocked(brainDir, input) {
     if (pinDropped) mem.pinned = false;
     mem.pin_priority = Number.isFinite(Number(mem.pin_priority)) ? Number(mem.pin_priority) : 0;
 
+    // A traversal attempt is refused, here and not at the write.
+    validateBrainPath(path.join(brainDir, mem.path), brainDir);
+
+    const hash = bodyHash(mem.content);
+    const sameWrite = (p) => p.hash === hash && p.origin === origin &&
+      p.mem.title === mem.title && p.mem.type === mem.type && p.mem.path === mem.path;
+    if (isReminder(mem) && !findReplay(brainDir, index, mem, origin, hash, now) && !prepared.some(sameWrite)) {
+      if (openReminders == null) {
+        openReminders = readReminders(brainDir, { index, config }).reminders.filter((x) => x.status === 'open').length;
+      }
+      if (openReminders >= LIMITS.open) {
+        refuse({ error: `There are ${LIMITS.open} open reminders already. Finish or cancel some first (brain remind list)` });
+      }
+      openReminders++;
+    }
+
+    prepared.push({ rawMem, mem, origin, policy, lint, quarantine, sensitivity, cueCheck, pinDropped, hash });
+  }
+
+  for (const { rawMem, mem, origin, policy, lint, quarantine, sensitivity, cueCheck, pinDropped, hash } of prepared) {
     // Replay protection: an identical write that just landed is answered with
     // the memory already stored, not stored again.
-    const hash = bodyHash(mem.content);
     const replayId = findReplay(brainDir, index, mem, origin, hash, now);
     if (replayId) {
       const prior = index.memories[replayId];
@@ -730,10 +753,6 @@ function storeLocked(brainDir, input) {
         ...(prior.due ? { due: prior.due } : {}),
       });
       continue;
-    }
-
-    if (isReminder(mem) && readReminders(brainDir, { index, config }).reminders.filter((x) => x.status === 'open').length >= LIMITS.open) {
-      refuse({ error: `There are ${LIMITS.open} open reminders already. Finish or cancel some first (brain remind list)` });
     }
 
     // Generate ID
