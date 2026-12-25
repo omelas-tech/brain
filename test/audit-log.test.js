@@ -50,6 +50,15 @@ describe('audit: append/read round-trip', () => {
     assert.equal(records[0].id, 'a');
   });
 
+  it('starts the next record on a new line after a torn one', () => {
+    appendAudit(brainDir, { ts: '2026-01-01T00:00:00Z', event: 'memorize', id: 'a' });
+    fs.appendFileSync(path.join(brainDir, 'audit.log'), '{"ts":"2026-01-02T00:');
+    appendAudit(brainDir, { ts: '2026-01-03T00:00:00Z', event: 'erase', id: 'b' });
+    appendAudit(brainDir, { ts: '2026-01-04T00:00:00Z', event: 'memorize', id: 'c' });
+    assert.deepEqual(readAudit(brainDir).map((r) => r.id), ['a', 'b', 'c']);
+    assert.equal(fs.readFileSync(path.join(brainDir, 'audit.log'), 'utf-8').split('\n').length, 5, 'no blank lines added');
+  });
+
   it('filters by since and events, and limits to most recent', () => {
     appendAudit(brainDir, { ts: '2026-01-01T00:00:00Z', event: 'memorize', id: 'a' });
     appendAudit(brainDir, { ts: '2026-02-01T00:00:00Z', event: 'memorize', id: 'b' });

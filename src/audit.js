@@ -26,11 +26,28 @@ const AUDIT_FILE = 'audit.log';
  */
 function appendAudit(brainDir, record) {
   const rec = record.ts ? record : { ts: new Date().toISOString(), ...record };
-  fs.appendFileSync(
-    path.join(brainDir, AUDIT_FILE),
-    JSON.stringify(rec) + '\n',
-    { mode: 0o600 }
-  );
+  const file = path.join(brainDir, AUDIT_FILE);
+  fs.appendFileSync(file, (endsMidLine(file) ? '\n' : '') + JSON.stringify(rec) + '\n', { mode: 0o600 });
+}
+
+/**
+ * Whether the log ends without a newline: a write that was cut short leaves
+ * half a line, and the next record must start on a line of its own to be read.
+ */
+function endsMidLine(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const { size } = fs.fstatSync(fd);
+    if (size === 0) return false;
+    const last = Buffer.alloc(1);
+    fs.readSync(fd, last, 0, 1, size - 1);
+    return last[0] !== 0x0a;
+  } catch (_) {
+    return false; // no log yet
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
 }
 
 /**
