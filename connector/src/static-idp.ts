@@ -85,7 +85,8 @@ export function staticLoginPageHtml(opts: {
   * { box-sizing: border-box; }
   body { margin:0; min-height:100vh; display:grid; place-items:center; padding:16px; background:var(--bg); color:var(--ink);
          font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
-  main { width:100%; max-width:420px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:28px; }
+  main { width:100%; max-width:420px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:28px;
+         overflow-wrap:anywhere; /* an app's name is its own text, of any length: it stays inside the card */ }
   h1 { font-size:20px; margin:0 0 8px; }
   p { margin:0 0 16px; color:var(--muted); }
   label { display:block; font-weight:600; margin-bottom:6px; }

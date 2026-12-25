@@ -323,6 +323,7 @@ svg { display: block; }
 .node .tag {
   position: absolute; top: calc(100% + 9px); left: 50%; transform: translateX(-50%);
   font-family: var(--mono); font-size: 0.62rem; letter-spacing: 0.04em; color: var(--fg-3); white-space: nowrap;
+  max-width: 150px; overflow: hidden; text-overflow: ellipsis; /* an app's name of any length stays by its icon */
 }
 .wire { width: 70px; height: 28px; position: relative; }
 .wire svg { width: 100%; height: 100%; overflow: visible; }
@@ -335,7 +336,7 @@ svg { display: block; }
   color: var(--fg-3); margin-bottom: 12px;
 }
 .lede h1 { margin: 0; font-size: 1.42rem; font-weight: 600; letter-spacing: -0.02em; }
-.lede p { margin: 10px auto 0; max-width: 320px; color: var(--fg-2); font-size: 0.94rem; }
+.lede p { margin: 10px auto 0; max-width: 320px; color: var(--fg-2); font-size: 0.94rem; overflow-wrap: anywhere; }
 .lede p b { color: var(--fg); font-weight: 500; }
 .lede .hint b { color: var(--fg); font-weight: 500; }
 .lede .hint { margin-top: 12px; font-family: var(--mono); font-size: 0.72rem; line-height: 1.5; color: var(--fg-2); }

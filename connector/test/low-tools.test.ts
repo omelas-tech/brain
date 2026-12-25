@@ -16,6 +16,8 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { createApp, pendingWriteCount, uploadsHeld } from "../src/server.js";
 import { issueToken } from "../src/auth.js";
 import { resolveBrainDir } from "../src/oauth.js";
+import { staticLoginPageHtml } from "../src/static-idp.js";
+import { loginPageHtml } from "../src/firebase.js";
 
 const execFileAsync = promisify(execFile);
 const RECALL_BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "bin", "recall.js");
@@ -206,6 +208,15 @@ async function main() {
     assert.equal(pendingWriteCount(brainDir), 0, "no write waits");
     assert.deepEqual(uploadsHeld(), { copies: 0, writes: 0, wait_ms: 0 }, "and none is reported as held");
     log("local store: writes are not queued for an upload that cannot happen");
+
+    // An app's name of any length stays inside the sign-in card (seen in a browser; here: the rules are there).
+    const longName = "N".repeat(120);
+    const storePage = staticLoginPageHtml({ action: "/authorize/complete", loginId: "login_x", title: "Connect your brain", clientName: longName });
+    assert.match(storePage, /main \{[^}]*overflow-wrap:anywhere/, "store-token page: the card wraps a long name");
+    const hostedPage = loginPageHtml({ action: "/authorize/complete", loginId: "login_x", title: "Connect your brain", clientName: longName });
+    assert.match(hostedPage, /\.lede p \{[^}]*overflow-wrap: anywhere/, "hosted page: the sentence wraps a long name");
+    assert.match(hostedPage, /\.node \.tag \{[^}]*text-overflow: ellipsis/, "hosted page: the label under the icon is cut");
+    log("sign-in pages: a long app name wraps or is cut inside the card");
 
     //BLOCKS
 
