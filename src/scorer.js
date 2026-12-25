@@ -35,7 +35,9 @@ function computeDecayedStrength(baseStrength, decayRate, lastAccessed, exempt = 
   if (exempt) return baseStrength;
   const lastDate = new Date(lastAccessed);
   const now = new Date();
-  const daysElapsed = (now - lastDate) / (1000 * 60 * 60 * 24);
+  // A date ahead of this device's clock (a memory synced from a device whose
+  // clock runs fast) counts as now: decay never adds strength.
+  const daysElapsed = Math.max(0, (now - lastDate) / (1000 * 60 * 60 * 24));
   return baseStrength * Math.pow(decayRate, daysElapsed);
 }
 

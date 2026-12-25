@@ -806,3 +806,15 @@ describe('computeRecallScore: a context match or a link never lowers the score',
     assert.equal(ranked[0].id, 'mem_alpha', JSON.stringify(ranked.map((m) => [m.id, m.score, m.context_match])));
   });
 });
+
+describe('a last access in the future', () => {
+  const ahead = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString();
+
+  it('never gives more than the base strength', () => {
+    assert.equal(computeDecayedStrength(0.4, 0.95, ahead), 0.4);
+  });
+
+  it('counts as accessed now for recency', () => {
+    assert.equal(computeRecencyBonus(ahead), 1);
+  });
+});
