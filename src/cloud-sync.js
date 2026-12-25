@@ -76,6 +76,8 @@ function request(url, opts = {}, _redirectCount = 0) {
       path: parsed.pathname + parsed.search,
       headers: opts.headers || {},
     };
+    // A connection of its own, not one kept open from an earlier request.
+    if (opts.fresh) reqOpts.agent = false;
 
     const req = mod.request(reqOpts, (res) => {
       // Follow redirects
@@ -153,8 +155,12 @@ async function uploadFile(url, filePath, token, extraHeaders) {
   const footer = Buffer.from(`\r\n--${boundary}--\r\n`);
   const body = Buffer.concat([header, fileContent, footer]);
 
+  // An upload follows a merge that can take longer than the server keeps an
+  // idle connection open, and a request written to a connection the server has
+  // already closed fails with ECONNRESET or EPIPE.
   return request(url, {
     method: 'PUT',
+    fresh: true,
     headers: {
       'Content-Type': `multipart/form-data; boundary=${boundary}`,
       'Content-Length': body.length.toString(),

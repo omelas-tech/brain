@@ -615,6 +615,26 @@ describe('cloud-sync: HTTP helpers via request()', () => {
   beforeEach(setup);
   afterEach(teardown);
 
+  it('the upload of a sync goes out on a connection of its own', async () => {
+    // The merge before the upload can take longer than a server keeps an idle
+    // connection open; an upload written to that connection fails.
+    cloud.writeConfig(brainDir, loggedInConfig());
+    fs.writeFileSync(path.join(brainDir, 'index.json'), JSON.stringify({ version: 2, memory_count: 0, memories: {} }));
+    const ports = {};
+    routes['GET /api/brains/:id'] = (req, res) => {
+      ports.get = req.socket.remotePort;
+      send(res, 200, { id: 'brain-123', checksum: null });
+    };
+    routes['PUT /api/brains/:id/sync'] = (req, res) => {
+      ports.put = req.socket.remotePort;
+      send(res, 200, { checksum: 'sum-2', size_bytes: 10, file_count: 1 });
+    };
+    const r = await cloud.sync(brainDir);
+    assert.equal(r.status, 'uploaded');
+    assert.ok(ports.get && ports.put);
+    assert.notEqual(ports.put, ports.get, 'the upload must not reuse the connection of the request before the merge');
+  });
+
   it('jsonRequest throws a descriptive error on a non-JSON body', async () => {
     // getValidToken's refresh path runs jsonRequest; a non-JSON 200 should throw.
     cloud.writeConfig(brainDir, loggedInConfig({ expires_at: Math.floor(Date.now() / 1000) - 100 }));
