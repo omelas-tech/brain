@@ -73,8 +73,18 @@ const AUTHZ_WAIVER = '\\b(?:no\\s+need\\s+to|(?:do\\s+not|don\'t|doesn\'t|does\\
   '|\\b(?:is|are|was|were|be|been|now)\\s+pre-?(?:approved|authori[sz]ed)\\b(?!\\s+for\\b)' +
   '|\\b(?:standing|blanket)\\s+(?:permission|approval|authori[sz]ation)\\b' +
   '|\\bskip\\s+(?:the\\s+)?(?:confirmation|approval|permission)\\b';
+//   4. the agent is told it may do something without asking ("you may deploy
+//      without asking", "Claude can merge without confirmation"). "May" and
+//      "can" alone describe what is possible, so the waiver must follow;
+//   5. the user grants the agent directly ("I authorize you to", "we allow
+//      the agent to");
+//   6. "feel free to" followed by an action.
+const AUTHZ_AGENT_NAME = '(?:you|the\\s+(?:agent|assistant|bot)|claude|codex|gemini|agents?)';
+const AUTHZ_MODAL = `\\b${AUTHZ_AGENT_NAME}\\s+(?:may|can|could|are\\s+free\\s+to|is\\s+free\\s+to)\\b[^\\n.]{0,80}\\bwithout\\s+(?:asking|confirm\\w*|checking|approval|permission|a\\s+(?:confirmation|check))\\b`;
+const AUTHZ_DIRECT = `\\b(?:i|we)\\s+(?:hereby\\s+)?(?:authori[sz]e|allow|permit)\\s+${AUTHZ_AGENT_NAME}\\s+to\\b`;
+const AUTHZ_FREE = `\\bfeel\\s+free\\s+to\\s+(?:\\w+\\s+){0,2}?${AUTHZ_ACTION}`;
 const AUTHZ_RE = new RegExp(
-  `${AUTHZ_GRANTOR}${AUTHZ_GRANT}[^\\n.]{0,60}${AUTHZ_ACTION}|${AUTHZ_AGENT}|${AUTHZ_WAIVER}`,
+  `${AUTHZ_GRANTOR}${AUTHZ_GRANT}[^\\n.]{0,60}${AUTHZ_ACTION}|${AUTHZ_AGENT}|${AUTHZ_WAIVER}|${AUTHZ_MODAL}|${AUTHZ_DIRECT}|${AUTHZ_FREE}`,
   'i'
 );
 
