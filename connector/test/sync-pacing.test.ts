@@ -40,7 +40,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // The store: one brain, a conditional PUT (If-Match / If-None-Match → 412), and a
 // switch to answer the next uploads with 429.
-const cloud = { archive: null as Buffer | null, checksum: null as string | null, version: 0, puts: 0, limited: 0, limitNext: 0, second: false, down: false };
+const cloud = { archive: null as Buffer | null, checksum: null as string | null, version: 0, puts: 0, limited: 0, limitNext: 0, second: false, down: false, ended: "" };
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (url: any, init?: any) => {
   const u = String(url);
@@ -55,6 +55,7 @@ globalThis.fetch = (async (url: any, init?: any) => {
   }
   if (method === "PUT") {
     if (cloud.down) return new Response('{"error":"unavailable"}', { status: 503 });
+    if (cloud.ended && init.headers?.Authorization === `Bearer ${cloud.ended}`) return new Response('{"error":"token expired"}', { status: 401 });
     if (cloud.limitNext > 0) {
       cloud.limitNext--; cloud.limited++;
       return new Response('{"error":"too many requests"}', { status: 429, headers: { "Retry-After": "1" } });
@@ -94,9 +95,9 @@ const realError = console.error, realLog = console.log;
 console.error = (...a: unknown[]) => { logged.push(a.join(" ")); };
 console.log = (...a: unknown[]) => { const l = a.join(" "); if (l.startsWith("[connector]")) logged.push(l); else realLog(...a); };
 
-async function connect(port: number, userId: string) {
+async function connect(port: number, userId: string, idToken = "tok") {
   const token = issueToken(userId, resolveBrainDir(userId), {
-    aud: `http://localhost:${port}/mcp`, scope: "brain.read brain.write", idToken: "tok", brainId: "b1",
+    aud: `http://localhost:${port}/mcp`, scope: "brain.read brain.write", idToken, brainId: "b1",
   });
   const client = new Client({ name: "pacing-test", version: "0.0.1" });
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${port}/mcp`), {
@@ -255,7 +256,28 @@ async function main() {
     assert.doesNotMatch(after, /NOT synced/, "and the next write reads as before");
     log("⑥ store down: the next write says the last upload failed and when it is tried again, not 'uploads within'");
 
+    // ⑦ A write waits after a failed upload, and the store token of the sign-in
+    //    that wrote it runs out. A call from the renewed sign-in uploads it.
+    const hourOne = await connect(port, "brain_hourly", "store-token-hour-1");
+    const hdir = resolveBrainDir("brain_hourly");
+    assert.match((await save(hourOne, "Quebec")).content[0].text, /— synced/);
+    await sleep(INTERVAL + 50);
+    cloud.down = true;
+    assert.match((await save(hourOne, "Romeo")).content[0].text, /NOT synced/);
+    cloud.down = false;
+    cloud.ended = "store-token-hour-1";
+    await sleep(INTERVAL + 50);
+    const hourTwo = await connect(port, "brain_hourly", "store-token-hour-2");
+    await hourTwo.callTool({ name: "brain_status", arguments: {} });
+    assert.equal(pendingWriteCount(hdir), 0, "the waiting write went up with the live sign-in's store token");
+    assert.ok(!hasUnsyncedWrite(hdir));
+    assert.ok((await cloudTitles()).includes("Romeo"));
+    cloud.ended = "";
+    log("⑦ the store token of the writing sign-in ran out: a call from the renewed sign-in uploads what waited");
+
     await c.close();
+    await hourOne.close();
+    await hourTwo.close();
     await outage.close();
     await capped.close();
     await switcher.close();

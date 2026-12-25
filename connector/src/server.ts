@@ -362,6 +362,16 @@ export function pendingWriteCount(brainDir: string): number {
   return pendingSync.get(brainDir)?.ops.length ?? 0;
 }
 
+/**
+ * A call from a newer sign-in of the same working copy: its store token uploads
+ * what waits. The store token of the session that wrote runs out within the
+ * hour, and a retry with it is refused for as long as nothing new is written.
+ */
+function useForUploads(session: Session): void {
+  const p = pendingSync.get(session.brainDir);
+  if (p && session.idToken && p.session !== session && session.exp > p.session.exp) p.session = session;
+}
+
 function scheduleFlush(brainDir: string, inMs: number): void {
   const p = pendingSync.get(brainDir);
   if (!p) return;
@@ -760,6 +770,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     // A write whose upload failed lives only in this working copy, which is purged
     // when idle. Every later call is a chance to get it into the store, as long as
     // the pacing allows: a call inside the wait would be one more upload refused.
+    useForUploads(session);
     if (hasUnsyncedWrite(session.brainDir) && pushWaitMs(session.brainDir) === 0) {
       if (pendingWriteCount(session.brainDir) > 0) await flushPending(session.brainDir);
       else await syncBack({ brainDir: session.brainDir, brainId: session.brainId, idToken: session.idToken });
