@@ -74,12 +74,29 @@ export function sessionOf(input) {
   return typeof id === "string" && id ? id : null;
 }
 
-export function projectFromInput(input, fallbackCwd = process.cwd(), env = process.env) {
+/** The folder a session runs in: the event's cwd, falling back to process cwd. */
+function folderFromInput(input, fallbackCwd, env) {
   const record = input && typeof input === "object" ? input : {};
   // Devin CLI documents no `cwd` in its hook input; it names the project in DEVIN_PROJECT_DIR.
   const named = typeof env.DEVIN_PROJECT_DIR === "string" && env.DEVIN_PROJECT_DIR.trim() ? env.DEVIN_PROJECT_DIR : null;
-  const cwd = typeof record.cwd === "string" && record.cwd.trim() ? record.cwd : (named || fallbackCwd);
-  return path.basename(String(cwd).replace(/[\\/]+$/, "")) || "unknown";
+  return String(typeof record.cwd === "string" && record.cwd.trim() ? record.cwd : (named || fallbackCwd));
+}
+
+export function projectFromInput(input, fallbackCwd = process.cwd(), env = process.env) {
+  return path.basename(folderFromInput(input, fallbackCwd, env).replace(/[\\/]+$/, "")) || "unknown";
+}
+
+/**
+ * The name of the repository the session's folder lies in, or null. For
+ * reminders only: one set in a subfolder or a linked worktree is also shown at
+ * the root of its repository. The project of a session stays the folder name.
+ */
+export function repositoryFromInput(input, fallbackCwd = process.cwd(), env = process.env) {
+  try {
+    return loadModule("src/reminders.js").repositoryName(folderFromInput(input, fallbackCwd, env));
+  } catch {
+    return null;
+  }
 }
 
 /** Read all of stdin; "" when nothing is piped. */

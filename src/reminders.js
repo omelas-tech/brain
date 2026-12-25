@@ -21,6 +21,7 @@
  */
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { retryBusy } = require('./fs-retry');
@@ -477,10 +478,60 @@ function keepReminders(held, brainDir) {
 
 // --- Reading -----------------------------------------------------------------
 
-const projectOf = (entry) => {
-  const p = ((entry && entry.encoding_context) || {}).project;
+const nameIn = (entry, field) => {
+  const p = ((entry && entry.encoding_context) || {})[field];
   return typeof p === 'string' && p ? p : null;
 };
+const projectOf = (entry) => nameIn(entry, 'project');
+// The second name of a reminder: the root of the repository it was set in, kept
+// in `encoding_context.repository` when it differs from the folder. Only
+// reminders have it, and one without it has the one name it always had.
+const repositoryOf = (entry) => nameIn(entry, 'repository');
+
+const sameFolder = (a, b) => {
+  const real = (p) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
+  return real(a) === real(b);
+};
+
+/**
+ * The name of the repository a folder lies in: the folder that holds `.git`,
+ * and for a linked Git worktree the main checkout, since a worktree is thrown
+ * away when its task is done. Null outside a repository. Read from the files;
+ * no program is started.
+ *
+ * The home folder never counts: with dotfiles kept in Git there, every folder
+ * below it would belong to one project.
+ *
+ * @param {string} cwd
+ * @param {string} [home]
+ * @returns {string|null}
+ */
+function repositoryName(cwd, home = os.homedir()) {
+  const nameOf = (dir) => (home && sameFolder(dir, home) ? null : path.basename(dir) || null);
+  try {
+    let dir = path.resolve(String(cwd));
+    for (let depth = 0; depth < 100; depth++) {
+      const dot = path.join(dir, '.git');
+      let stat = null;
+      try { stat = fs.statSync(dot); } catch { /* none here */ }
+      if (stat && stat.isDirectory()) return nameOf(dir);
+      if (stat && stat.isFile()) {
+        // A linked worktree: `.git` names its own folder inside the main checkout's `.git`.
+        try {
+          const m = stat.size <= 4096 ? /^gitdir:[ \t]*(.+?)\s*$/m.exec(fs.readFileSync(dot, 'utf-8')) : null;
+          const own = m ? path.resolve(dir, m[1]) : null;
+          const common = own ? path.resolve(own, fs.readFileSync(path.join(own, 'commondir'), 'utf-8').trim()) : null;
+          if (common && path.basename(common) === '.git') return nameOf(path.dirname(common));
+        } catch { /* a submodule, or a worktree whose main checkout is gone: the folder itself */ }
+        return nameOf(dir);
+      }
+      const up = path.dirname(dir);
+      if (up === dir) return null;
+      dir = up;
+    }
+  } catch { /* a folder that cannot be read lies in no repository */ }
+  return null;
+}
 
 /**
  * Every reminder that may be shown, with its state. Left out and counted in
@@ -504,7 +555,7 @@ function readReminders(brainDir, { index, config = {} }) {
         (enforce && verifyEntry(brainDir, id, entry, ctx) !== 'valid')) { hidden++; continue; }
     const files = state.byId.get(id) || [];
     reminders.push({
-      id, title: String(entry.title || ''), project: projectOf(entry), created: entry.created, path: entry.path,
+      id, title: String(entry.title || ''), project: projectOf(entry), repository: repositoryOf(entry), created: entry.created, path: entry.path,
       ...stateOf(entry, files), files,
     });
   }
@@ -517,6 +568,14 @@ const isDue = (r, now = new Date()) => r.status === 'open' && (!r.due || Date.pa
 // `é` can be one character or two: macOS keeps a folder name the way it was made.
 const projectKey = (name) => visible(String(name || '')).normalize('NFC').trim().toLowerCase();
 const sameProject = (a, b) => projectKey(a) === projectKey(b);
+/**
+ * True when a reminder belongs where a session runs: one of its names (the
+ * folder it was set in, the root of its repository) is one of the session's.
+ */
+function inProject(r, ...names) {
+  const session = names.filter(Boolean).map(projectKey).filter(Boolean);
+  return [r.project, r.repository].filter(Boolean).some((n) => session.includes(projectKey(n)));
+}
 
 /** Those with a date first, the oldest due first; then those without, the oldest first. */
 function byDue(a, b) {
@@ -533,7 +592,9 @@ const isScripted = (env = process.env) => /^sdk\b/.test(env.CLAUDE_CODE_ENTRYPOI
 /**
  * The reminders to show when a session starts, and how many more are due.
  *
- * Its own project and those without a project. One of another project shows only
+ * Its own project and those without a project. A project has two names here: the
+ * folder the session runs in (`project`) and the root of its repository
+ * (`repository`); a reminder set under either is its own. One of another project shows only
  * when it is long overdue: its folder may be renamed, or nobody opens it any
  * more. Without a date that never applies, since nothing says it is late.
  *
@@ -541,13 +602,13 @@ const isScripted = (env = process.env) => /^sdk\b/.test(env.CLAUDE_CODE_ENTRYPOI
  * answer, nor when a session goes on after its history was shortened.
  *
  * @param {string} brainDir
- * @param {{index: Object, config?: Object, project?: string|null, now?: Date, headless?: boolean, source?: string|null}} opts
+ * @param {{index: Object, config?: Object, project?: string|null, repository?: string|null, now?: Date, headless?: boolean, source?: string|null}} opts
  */
-function dueReminders(brainDir, { index, config = {}, project = null, now = new Date(), headless = false, source = null }) {
+function dueReminders(brainDir, { index, config = {}, project = null, repository = null, now = new Date(), headless = false, source = null }) {
   if (config.reminders_show === false || headless || source === 'compact') return { show: [], more: 0 };
   const due = readReminders(brainDir, { index, config }).reminders
     .filter((r) => isDue(r, now))
-    .filter((r) => !r.project || sameProject(r.project, project) || (r.due && now.getTime() - Date.parse(r.due) >= SHOWN.elsewhere))
+    .filter((r) => !r.project || inProject(r, project, repository) || (r.due && now.getTime() - Date.parse(r.due) >= SHOWN.elsewhere))
     .sort(byDue);
   return { show: due.slice(0, SHOWN.max), more: Math.max(0, due.length - SHOWN.max) };
 }
@@ -672,9 +733,13 @@ function prepareReminder(raw, { now, config = {} }) {
 
   const given = (raw.encoding_context || {}).project;
   const project = typeof given === 'string' ? visible(given).trim() : '';
-  if (LINE_BREAKING.test(project) || /["\\]/.test(project) || project.length > 120) {
+  const unusable = (name) => LINE_BREAKING.test(name) || /["\\]/.test(name) || name.length > 120;
+  if (unusable(project)) {
     throw new Error(`This cannot be the name of a project: ${JSON.stringify(project.slice(0, 60))}. Give another with --project, or use --global`);
   }
+  // Nobody typed this one: a name that cannot be kept is left out, and the reminder has its folder only.
+  const root = (raw.encoding_context || {}).repository;
+  const repository = project && typeof root === 'string' && !unusable(visible(root).trim()) && !sameProject(root, project) ? visible(root).trim() : '';
 
   const set = `Set on ${dayOf(now)}`;
   const first = due ? `${set} for ${dayOf(due)}${startsDay(due) ? '' : `, ${clockOf(due)}`} (${timeZone()}).` : `${set}, no date.`;
@@ -690,7 +755,7 @@ function prepareReminder(raw, { now, config = {} }) {
     ...(Array.isArray(raw.tags) ? { tags: raw.tags.filter((t) => typeof t === 'string' && /^[\p{L}\p{N} ._-]{1,60}$/u.test(t)) } : {}),
     ...(raw.sensitivity != null ? { sensitivity: raw.sensitivity } : {}),
     source: 'remind',
-    encoding_context: { project, task_type: 'reminder' },
+    encoding_context: { project, ...(repository ? { repository } : {}), task_type: 'reminder' },
   };
 }
 
@@ -724,5 +789,5 @@ module.exports = {
   USABLE_ID, toPrintable, isReminder, stateFileId, isInstant, parseWhen, parseDuration, localTime, dueTime, dayOf, clockOf,
   parseState, byOf, readStateFiles, closingFiles, stateOf, addState, dropState,
   holdReminders, keepReminders,
-  readReminders, isDue, sameProject, byDue, SHOWN, isScripted, dueReminders, reminderLine, sessionReminders, forRecall, prepareReminder, refusalOf,
+  readReminders, isDue, sameProject, inProject, repositoryName, byDue, SHOWN, isScripted, dueReminders, reminderLine, sessionReminders, forRecall, prepareReminder, refusalOf,
 };

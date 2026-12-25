@@ -67,7 +67,7 @@ const { envSession, recordSurfaced, usageSummary } = require('../src/surfaced');
 const { isSensitiveHidden } = require('../src/sensitivity');
 const { quarantineMode: resolveQuarantineMode } = require('../src/quarantine');
 const { authorizationPinnable } = require('../src/pinning');
-const { isReminder, isScripted, sessionReminders } = require('../src/reminders');
+const { isReminder, isScripted, sessionReminders, repositoryName } = require('../src/reminders');
 const { screenRanked, signatureMode, verifyEntry, trustContext } = require('../src/signing');
 
 function parseArgs(argv) {
@@ -142,7 +142,8 @@ function buildContextQuery(args) {
  * it is directly unit-testable.
  *
  * @param {string} [projectRoot] - Filesystem root whose .brain/ to read
- * @param {Object} [args] - { project, topics, task, top, budget, headless, source }; the last two only matter for reminders
+ * @param {Object} [args] - { project, topics, task, top, budget, headless, source, folder, repository }; the last four only matter
+ *   for reminders: `folder` stands in for a project that was not named, `repository` is the root of the repository the session runs in
  * @returns {Object} The session-start payload
  */
 // --- Maintenance signals -------------------------------------------------
@@ -341,7 +342,7 @@ function computeSessionStart(projectRoot, args = {}) {
   // --- Reminders that are due: first, since somebody asked for them on time ---
   let dueNow = null;
   try {
-    dueNow = sessionReminders(brainDir, { index, config, project: args.project, headless: args.headless, source: args.source, cap });
+    dueNow = sessionReminders(brainDir, { index, config, project: args.project || args.folder || null, repository: args.repository || null, headless: args.headless, source: args.source, cap });
   } catch (_) { /* a damaged one must not cost the session its memory */ }
   const reminderTokens = dueNow ? dueNow.tokens : 0;
 
@@ -595,10 +596,18 @@ function recordSessionStart(payload, session, projectRoot) {
   });
 }
 
+/** Where this session runs, for its reminders only: the folder, and the repository the folder lies in. */
+function sessionFolder() {
+  try {
+    const cwd = process.cwd();
+    return { folder: path.basename(cwd.replace(/[\\/]+$/, '')) || null, repository: repositoryName(cwd) };
+  } catch { return {}; } // the folder is gone: the project that was named is all there is
+}
+
 function main(argv) {
   const args = parseArgs(argv || process.argv.slice(2));
   try {
-    const payload = computeSessionStart(undefined, { ...args, headless: isScripted() });
+    const payload = computeSessionStart(undefined, { ...args, headless: isScripted(), ...sessionFolder() });
     recordSessionStart(payload, envSession());
     console.log(JSON.stringify(payload, null, 2));
   } catch (err) {

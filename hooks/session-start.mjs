@@ -12,7 +12,7 @@
  * already capped by `working_memory_budget_tokens` in ~/.brain/config.json.
  */
 
-import { autoSync, contextOutput, detectHost, eventNameOf, hasBrain, isMain, loadModule, projectFromInput, quoteNote, runHook, safeJson, sessionOf, shownLine } from "./lib.mjs";
+import { autoSync, contextOutput, detectHost, eventNameOf, hasBrain, isMain, loadModule, projectFromInput, quoteNote, repositoryFromInput, runHook, safeJson, sessionOf, shownLine } from "./lib.mjs";
 
 /**
  * Codex cuts hook context at about 2,500 tokens. The rules and the JSON keys
@@ -134,7 +134,7 @@ export async function handleSessionStart(input, options = {}) {
   const project = projectFromInput(input);
   const host = detectHost(env);
   const payload = computeSessionStart(undefined, {
-    project, topics: null, task: null, top: 5, headless: isScripted(env), source: input && input.source,
+    project, repository: repositoryFromInput(input), topics: null, task: null, top: 5, headless: isScripted(env), source: input && input.source,
     ...(host === "codex" ? { budget: CODEX_PAYLOAD_BUDGET } : {}),
   });
   // Citation lock: the Stop hook checks this session's receipts against it.

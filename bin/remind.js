@@ -93,11 +93,16 @@ function defaultTimeNote(args, config) {
   return { setting_warning: `reminders_default_time in config.json is not a time brain can read (write HH:MM, such as 09:00), so this day starts at ${R.DEFAULT_TIME}` };
 }
 
-/** The project as the session hooks name it: the name of the current folder. */
+/**
+ * The project as the session hooks name it, which is the name of the current
+ * folder, and the name of the repository that folder lies in (null outside one).
+ * A reminder keeps both and comes back under either, so one set in a subfolder
+ * or in a linked worktree is shown at the root of its repository.
+ */
 function currentProject() {
   let cwd;
   try { cwd = process.cwd(); } catch { throw new Error('The current folder no longer exists. Give --project <name> or --global'); }
-  return path.basename(cwd.replace(/[\\/]+$/, '')) || null;
+  return { project: path.basename(cwd.replace(/[\\/]+$/, '')) || null, repository: R.repositoryName(cwd) };
 }
 
 function view(r, now = new Date()) {
@@ -107,6 +112,7 @@ function view(r, now = new Date()) {
     due: r.due,
     due_local: r.due ? R.dueTime(new Date(r.due)) : null,
     project: r.project,
+    ...(r.repository ? { repository: r.repository } : {}),
     status: r.status,
     ...(r.status === 'open' ? { is_due: R.isDue(r, now) } : {}),
     ...(r.closed ? { closed: r.closed } : {}),
@@ -144,14 +150,16 @@ function add(args, note) {
   if (args.words.length !== 1) throw new Error(args.words.length ? `Put the title in quotes. ${USAGE}` : USAGE);
   const { config } = load(); // before anything is written: is there a brain to write to
   const due = momentOf(args, new Date(), config);
-  const project = args.global ? '' : args.project !== undefined ? args.project.trim() : currentProject() || '';
+  // A project that was named has that one name; the folder it was named from says nothing about it.
+  const here = args.global || args.project !== undefined ? null : currentProject();
+  const project = args.global ? '' : here ? here.project || '' : args.project.trim();
   if (args.project !== undefined && !project) throw new Error('--project needs a name. For every project, use --global');
   const { stored: [s] } = storeMemories({
     memories: [{
       type: R.REMINDER_TYPE, title: args.words[0], content: note, origin: 'user',
       ...(due ? { due: due.toISOString() } : {}),
       ...(args.sensitive ? { sensitivity: 'sensitive' } : {}),
-      encoding_context: { project },
+      encoding_context: { project, ...(here && here.repository ? { repository: here.repository } : {}) },
     }],
   });
   const state = load();
@@ -172,7 +180,7 @@ function list(args) {
   const shown = state.reminders
     .filter((r) => args.all || r.status === 'open')
     .filter((r) => !args.due || R.isDue(r, now))
-    .filter((r) => args.project === undefined || R.sameProject(r.project, args.project));
+    .filter((r) => args.project === undefined || R.inProject(r, args.project));
   const open = shown.filter((r) => r.status === 'open').sort(R.byDue);
   const finished = shown.filter((r) => r.status !== 'open').sort((a, b) => String(b.closed).localeCompare(String(a.closed)) || (a.id < b.id ? -1 : 1));
   return {

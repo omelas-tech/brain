@@ -35,10 +35,13 @@ in one line and wait for the answer.
      `3d` or `2w`, where `m` is minutes: for months, work out the date and use `--at`. Leave both
      out for no date.
    - For a long note, use `--note -` and pass the text on stdin.
-   - The project is the name of the folder the command runs in. In a subfolder, or for another
-     project, pass `--project <name>`, spelled as session start names it: without a date, a reminder
-     only comes back in its own project. `--global` is for one that belongs to no project, such as
-     something private.
+   - The project is the name of the folder the command runs in. Inside a Git repository the
+     reminder also keeps the name of the repository's root (for a linked worktree: the main
+     checkout), so one set in a subfolder or a worktree comes back at the root too. Without a date,
+     a reminder only comes back where one of those two names is the session's folder or the root of
+     its repository. For another project, pass `--project <name>`, spelled as session start names
+     it; the reminder then has that one name. `--global` is for one that belongs to no project,
+     such as something private.
    - Add `--sensitive` when it is about health, religion, politics, sexual orientation, ethnicity,
      union membership or the like. It is refused unless the user has allowed such topics.
 5. **Tell the user** the title, the project and the exact date from `due_local`, so that a wrong date
