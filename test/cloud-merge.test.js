@@ -308,6 +308,54 @@ describe('merge: memories', () => {
     assert.equal(applied.conflicts_dir, null);
   });
 
+  /** `old` was replaced by `by`: the index entry and the file both say so. */
+  function supersede(dir, old, by, at) {
+    const index = indexOf(dir);
+    const e = index.memories[old];
+    e.superseded_by = by;
+    e.valid_until = at;
+    const file = path.join(dir, e.path);
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf-8').replace('---\n\n', `superseded_by: ${by}\nvalid_until: ${at}\n---\n\n`));
+    writeJSON(path.join(dir, 'index.json'), index);
+  }
+
+  for (const where of ['here', 'elsewhere']) {
+    it(`a memory replaced ${where} stays replaced when the other side recalled it later`, () => {
+      const local = newBrain('l');
+      add(local, 'mem_old');
+      const remote = copyBrain(local, 'r');
+      const base = baseOf(local);
+      const [ender, recaller] = where === 'here' ? [local, remote] : [remote, local];
+      add(ender, 'mem_new', { at: '2026-07-01T00:00:00.000Z' });
+      supersede(ender, 'mem_old', 'mem_new', '2026-07-01T00:00:00.000Z');
+      reinforce(recaller, 'mem_old', '2026-07-01T00:00:02.000Z'); // two seconds later
+      mergeInto(local, remote, base);
+      const entry = indexOf(local).memories.mem_old;
+      assert.equal(entry.superseded_by, 'mem_new');
+      assert.equal(entry.valid_until, '2026-07-01T00:00:00.000Z');
+      assert.match(fs.readFileSync(path.join(local, entry.path), 'utf-8'), /superseded_by: mem_new/);
+    });
+  }
+
+  it('a replacement that was withdrawn stays withdrawn when the other side recalled the old memory', () => {
+    const local = newBrain('l');
+    add(local, 'mem_old'); add(local, 'mem_new', { at: '2026-06-02T00:00:00.000Z' });
+    supersede(local, 'mem_old', 'mem_new', '2026-06-02T00:00:00.000Z');
+    const remote = copyBrain(local, 'r');
+    const base = baseOf(local);
+    // Here the replacing memory is forgotten, which lifts the replacement.
+    forget(local, 'mem_new');
+    const index = indexOf(local);
+    delete index.memories.mem_old.superseded_by; delete index.memories.mem_old.valid_until;
+    index.memories.mem_old.last_accessed = '2026-07-01T00:00:00.000Z';
+    writeJSON(path.join(local, 'index.json'), index);
+    const file = path.join(local, index.memories.mem_old.path);
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf-8').replace(/superseded_by: .*\nvalid_until: .*\n/, ''));
+    reinforce(remote, 'mem_old', '2026-07-01T00:00:02.000Z');
+    mergeInto(local, remote, base);
+    assert.equal(indexOf(local).memories.mem_old.superseded_by, undefined);
+  });
+
   it('text edited on both sides: the newer wins and the other version is kept aside', () => {
     const local = newBrain('l');
     add(local, 'mem_x');

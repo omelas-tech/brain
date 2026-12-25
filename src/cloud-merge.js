@@ -653,6 +653,14 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
   const free = (rel) => !pathOwner.has(fold(rel)) && !local.folded.has(fold(rel));
   const same = (a, b) => !!a && !!b && a.e === b.e && a.f === b.f;
   const newer = (r, l) => entryTime(r.entry) > entryTime(l.entry);
+  // `a` says the memory was replaced by a newer one and `o` does not. Either
+  // `a` replaced it ('ended'), or `o` (whose side is `oSide`) lifted the
+  // replacement by removing the replacing memory it once had ('lifted').
+  const replacement = (a, o, oSide) => {
+    const by = a.entry.superseded_by;
+    if (typeof by !== 'string' || !by || o.entry.superseded_by) return null;
+    return inBase(baseMem, by) && !oSide.memories.has(by) ? 'lifted' : 'ended';
+  };
 
   // Entries this side holds that the merge does not understand stay as they are.
   for (const [id, entry] of local.opaque) {
@@ -682,7 +690,17 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
     let takeRemote;
     if (b && same(l, b)) takeRemote = true;
     else if (b && same(r, b)) takeRemote = false;
-    else if (l.b === r.b) takeRemote = newer(r, l); // same text: only counters and dates differ
+    else if (l.b === r.b) {
+      // Same text: counters and dates differ, and the later state wins. But a
+      // side that only recalled the memory must not undo what the other side
+      // did on purpose (replaced it, or lifted a replacement), however late
+      // the recall was.
+      const mine = replacement(l, r, remote);
+      const theirs = replacement(r, l, local);
+      if (mine) takeRemote = mine === 'lifted';
+      else if (theirs) takeRemote = theirs === 'ended';
+      else takeRemote = newer(r, l);
+    }
     else {
       // The text differs. A side that merely recalled the memory must never
       // beat the side that rewrote it, whatever the clocks say.
