@@ -1967,4 +1967,21 @@ describe('sync: the command line', () => {
     assert.deepEqual(ids(b), before);
     assert.match(await run(b, ['sync', '--allow-deletions']), /10 removed elsewhere, moved to _archived/);
   });
+
+  it('text edited on both sides: the report says one version was kept, not which', async () => {
+    const a = newBrain('cli-edit-a');
+    const b = newBrain('cli-edit-b');
+    for (const dir of [a, b]) await run(dir, ['login', '--api-url', ref.url, '--token', ref.token]);
+    add(a, 'mem_x');
+    await run(a, ['sync']);
+    await run(b, ['sync']);
+    // Neither edit moves the time the merge compares, so it cannot tell which is the later one.
+    edit(b, 'mem_x', 'wording of b', '2026-06-01T00:00:00.000Z');
+    edit(a, 'mem_x', 'wording of a', '2026-06-01T00:00:00.000Z');
+    await run(a, ['sync']);
+    const out = await run(b, ['sync']);
+    assert.match(out, /1 edited on both sides: one version was kept/);
+    assert.match(out, /The other versions are kept in /);
+    assert.doesNotMatch(out, /newer/);
+  });
 });

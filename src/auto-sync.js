@@ -317,7 +317,7 @@ function attention(brainDir, opts = {}) {
     const n = s.conflicts.count;
     return {
       kind: 'conflicts',
-      message: `${n} ${n === 1 ? 'memory was' : 'memories were'} edited on two devices. The newer text was kept; the other is in ${s.conflicts.dir || '~/.brain/.cloud/conflicts/'}.`,
+      message: `${n} ${n === 1 ? 'memory was' : 'memories were'} edited on two devices. ${n === 1 ? 'One version' : 'One version of each'} was kept; the other is in ${s.conflicts.dir || '~/.brain/.cloud/conflicts/'}.`,
     };
   }
   return null;

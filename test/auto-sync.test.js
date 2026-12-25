@@ -474,6 +474,9 @@ describe('automatic sync: when it speaks up', () => {
   it('mentions a conflict for a day, and where the other version is', () => {
     auto.noteSuccess(dir, { status: 'merged', report: { conflicts: 2 }, conflicts_dir: '/b/.cloud/conflicts/x' }, { now: clock });
     assert.match(auto.attention(dir, { now: clock }).message, /^2 memories were .*\/b\/\.cloud\/conflicts\/x/);
+    // Which of the two is the later edit is not known, so the message does not say.
+    assert.match(auto.attention(dir, { now: clock }).message, /One version of each was kept; the other is in /);
+    assert.doesNotMatch(auto.attention(dir, { now: clock }).message, /newer/);
     assert.match(auto.describe(dir, { now: clock }), /^on, /);
     auto.noteSuccess(dir, { status: 'unchanged' }, { now: clock + HOUR });
     assert.ok(auto.attention(dir, { now: clock + HOUR }), 'the next sync does not hide it');

@@ -355,7 +355,7 @@ function printReport(result) {
     line(r.to_cloud_updated, 'updated on this device');
     line(r.removed_here, 'removed elsewhere, moved to _archived/ here');
     line(r.removed_in_cloud, 'removed here, now removed from the cloud');
-    line(r.conflicts, 'edited on both sides: the newer text was kept');
+    line(r.conflicts, 'edited on both sides: one version was kept');
     line(r.skipped, 'entries from the cloud skipped as invalid');
   }
   if (result.conflicts_dir) console.log(`  The other versions are kept in ${result.conflicts_dir}`);
