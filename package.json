@@ -82,6 +82,7 @@
     "version": "node scripts/sync-plugin-version.mjs && git add .claude-plugin/plugin.json .claude-plugin/marketplace.json .codex-plugin/plugin.json integrations/cursor/.cursor-plugin/plugin.json integrations/antigravity/plugin/plugin.json server.json store/version.json",
     "test:store": "node --test store/test/store.test.js store/test/oidc.test.js store/test/team.test.js store/test/sources.test.js store/conformance/conformance.test.js store/conformance/shared-brains.test.js",
     "test:page": "node --test store/test/team-page.test.js store/test/team-page-keys.test.js",
+    "eval:recall": "node benchmark/recall-eval/run.js",
     "test:conformance": "node --test store/conformance/conformance.test.js"
   },
   "license": "MIT",

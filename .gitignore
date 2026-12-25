@@ -38,6 +38,9 @@ GEMINI.md
 # Use benchmark/results/REPORT.md for the curated public summary
 benchmark/results/benchmark_*.json
 benchmark/results/benchmark_*.md
+
+# Recall evaluation: reports of single runs (baseline.json is kept)
+benchmark/recall-eval/results/
 benchmark/results/scenario-*.json
 benchmark/results/cand-*.json
 benchmark/results/cand-meta.json
