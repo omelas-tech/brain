@@ -31,6 +31,7 @@ const {
   readAssociations, writeAssociations, removeEdgesForMemory,
   readReviewQueue, writeReviewQueue, removeFromReviewQueue,
   readArchiveIndex, writeArchiveIndex,
+  readPinned, writePinned,
   validateBrainPath,
 } = require('../src/index-manager');
 // Search-index helpers take (brainDir) — the same signature memorize/recall use.
@@ -154,6 +155,13 @@ function archiveMemoryUnlocked(brainDir, id, opts) {
   const released = clearSupersessionsBy(brainDir, index, id);
   removeMemory(index, id);
   writeIndex(index);
+
+  // A pin on it goes too: pinned.json lists the current pins.
+  const pinned = readPinned();
+  if (pinned.pins.some((p) => p && p.id === id)) {
+    pinned.pins = pinned.pins.filter((p) => !p || p.id !== id);
+    writePinned(pinned);
+  }
 
   // 4. Remove association edges.
   const assoc = files['associations.json'] || { version: 1, edges: {} };

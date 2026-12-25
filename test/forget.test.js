@@ -270,3 +270,18 @@ describe('forget CLI: a damaged file stops it before anything is changed', () =>
     assert.match(r.json.error, /Corrupt index\.json/);
   });
 });
+
+describe('forget CLI: a pinned memory', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  it('is taken out of pinned.json', () => {
+    initBrain();
+    const [a, b] = seed([baseMem(), baseMem({ title: 'Other', path: 'professional/notes/other.md' })]).stored.map((m) => m.id);
+    const PIN = path.join(__dirname, '..', 'bin', 'pin.js');
+    for (const id of [a, b]) execFileSync('node', [PIN, id], { env: { ...process.env, BRAIN_DIR: brainDir }, encoding: 'utf-8' });
+    assert.deepEqual(readJson('pinned.json').pins.map((p) => p.id).sort(), [a, b].sort());
+    assert.equal(forget([a]).status, 0);
+    assert.deepEqual(readJson('pinned.json').pins.map((p) => p.id), [b]);
+  });
+});
