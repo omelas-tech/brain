@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added
+- **Chat apps: reminders.** In Claude, ChatGPT, Cursor and the other apps that use the connector you can ask to be reminded of something, ask which reminders you have, and say that one is handled, should come later or is no longer wanted. A new tool, `brain_remind`, sets a reminder, marks it done, moves it, cancels it or reopens it, and `brain_status` lists the open ones: those due now, then the next to come. A reminder set in a chat app is the same as one set with `brain remind`: it comes back at the start of a session in your coding agents, and the same limits and refusals apply. A day given without a time starts at 00:00 UTC, because the connector does not know your time zone, and a time is always sent with its zone. At most 50 new reminders a day can be set through chat apps for one account. An account without open reminders gets the same `brain_status` reply as before.
+
+### Changed
+- **Chat apps: `brain_memorize` asked for a reminder says which tool sets one.** It still stores nothing in that case.
+
 ## [0.24.0] - 2026-12-25
 
 A release of fixes. A review of every command, the MCP server for chat apps and shared brains found cases where a memory could be lost, a result was wrong, or an error was unclear. Nothing here needs action when you update.
