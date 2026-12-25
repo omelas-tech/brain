@@ -53,11 +53,19 @@ function parseArgs(argv) {
     const a = rest[i];
     if (literal || !a.startsWith('-') || a === '-') { args.words.push(a); continue; }
     if (a === '--') { literal = true; continue; }
-    if (!FORMS[args.command].includes(a)) throw new Error(`Unknown option ${a} for brain remind${known ? ` ${args.command}` : ''}. ${USAGE}`);
+    if (!FORMS[args.command].includes(a)) {
+      // Before any title word, it may be the title itself.
+      const asTitle = args.command === 'add' && args.words.length === 0 ? ' For a title that starts with -, write: brain remind -- "<title>".' : '';
+      throw new Error(`Unknown option ${a} for brain remind${known ? ` ${args.command}` : ''}.${asTitle} ${USAGE}`);
+    }
     const key = VALUE[a] || FLAG[a];
     if (args[key] !== undefined) throw new Error(`${a} is given twice`);
     if (FLAG[a]) { args[key] = true; continue; }
-    if (rest[i + 1] === undefined || rest[i + 1].startsWith('--')) throw new Error(`${a} needs a value`);
+    const next = rest[i + 1];
+    // A note is free text and may start with dashes; only another option of this command means it was left out.
+    const leftOut = next === undefined ||
+      (a === '--note' ? next === '--' || Object.hasOwn(VALUE, next) || Object.hasOwn(FLAG, next) : next.startsWith('--'));
+    if (leftOut) throw new Error(`${a} needs a value`);
     args[key] = rest[++i];
   }
   const [first, second] = args.words;

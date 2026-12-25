@@ -75,7 +75,11 @@ describe('brain remind: creating', () => {
     const c = ok('add', 'list');
     assert.equal(c.title, 'list');
     assert.equal(ok('--', '--odd title').title, '--odd title');
-    assert.equal(ok('list').total, 4);
+    const d = ok('Note dash', '--note', '--force must not be used on main');
+    assert.match(ok('show', d.id).text, /--force must not be used on main$/);
+    no(/--note needs a value/, 'Check', '--note', '--global');
+    no(/Unknown option -5 degrees check.*brain remind -- "<title>"/, '-5 degrees check');
+    assert.equal(ok('list').total, 5);
   });
 
   it('uses the default time from the settings', () => {
