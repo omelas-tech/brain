@@ -28,6 +28,7 @@ const {
 } = require('./index-manager');
 const { reinforceStrength, improveDecayRate } = require('./scorer');
 const { withBrainLock } = require('./brain-lock');
+const { keepBaseline } = require('./integrity');
 const { headerText, headerSpan } = require('./file-header');
 
 // Recall-history rows kept per memory. Enough to fit an interval curve;
@@ -110,13 +111,14 @@ function reinforceMemoriesUnlocked(ids, opts) {
     });
     entry.recall_history = history.slice(-RECALL_HISTORY_MAX);
 
-    updateMemoryFile(brainDir, entry.path, {
+    // A recall is brain's own write: the file's baseline follows it (see keepBaseline).
+    keepBaseline(brainDir, index, memId, () => updateMemoryFile(brainDir, entry.path, {
       strength: entry.strength,
       decay_rate: entry.decay_rate,
       last_accessed: nowISO,
       access_count: entry.access_count,
       recall_history: entry.recall_history,
-    });
+    }));
 
     reinforced.push({
       id: memId,

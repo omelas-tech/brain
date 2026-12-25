@@ -22,6 +22,7 @@ const {
   validateBrainPath,
 } = require('./index-manager');
 const { withBrainLock } = require('./brain-lock');
+const { keepBaseline } = require('./integrity');
 const { headerText, headerSpan } = require('./file-header');
 
 /** chars/4 token estimate; falls back to the title line for older entries. */
@@ -129,13 +130,15 @@ function pinMemoryUnlocked(projectRoot, id, opts) {
   entry.pinned = true;
   entry.pin_scope = scope;
   entry.pin_priority = priority;
-  writeIndex(index, projectRoot);
 
-  setFrontmatterFields(getBrainDir(projectRoot), entry.path, {
+  // The file first, so its baseline follows brain's own write (see keepBaseline).
+  const brainDir = getBrainDir(projectRoot);
+  keepBaseline(brainDir, index, id, () => setFrontmatterFields(brainDir, entry.path, {
     pinned: true,
     pin_scope: scope,
     pin_priority: priority,
-  });
+  }));
+  writeIndex(index, projectRoot);
 
   const pinned = readPinned(projectRoot);
   pinned.pins = pinned.pins.filter((p) => p.id !== id);
@@ -166,9 +169,10 @@ function unpinMemoryUnlocked(projectRoot, id) {
   const entry = index.memories[id];
   const wasPinned = !!entry.pinned;
   entry.pinned = false;
-  writeIndex(index, projectRoot);
 
-  setFrontmatterFields(getBrainDir(projectRoot), entry.path, { pinned: false });
+  const brainDir = getBrainDir(projectRoot);
+  keepBaseline(brainDir, index, id, () => setFrontmatterFields(brainDir, entry.path, { pinned: false }));
+  writeIndex(index, projectRoot);
 
   const pinned = readPinned(projectRoot);
   const before = pinned.pins.length;
