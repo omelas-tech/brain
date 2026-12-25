@@ -1340,10 +1340,18 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       // An id that replaced nothing (mistyped, unknown, archived): both facts stay
       // current, so the reply names it instead of passing for a replacement.
       const done = new Set<string>([...(stored?.superseded ?? []).map((s: any) => s.id), ...(stored?.supersede_pending ?? [])]);
-      const notSuperseded = stored?.duplicate ? [] : [...new Set(supersedes ?? [])].filter((id) => !done.has(id));
-      const notReplaced = notSuperseded.length
+      // A reminder named there is not replaced by a save (the engine says which):
+      // it is the user's note, and stays as it was. Said as that, not as an unknown id.
+      const reminders: string[] = Array.isArray(stored?.reminders_not_replaced)
+        ? stored.reminders_not_replaced.filter((id: unknown) => typeof id === "string") : [];
+      const notSuperseded = stored?.duplicate ? [] : [...new Set(supersedes ?? [])].filter((id) => !done.has(id) && !reminders.includes(id));
+      const notReplaced = (reminders.length
+        ? ` — NOT replaced: ${reminders.join(", ")} ${reminders.length === 1 ? "is a reminder" : "are reminders"}, and saving a memory does not replace or finish a reminder, so ${reminders.length === 1 ? "it is" : "they are"} unchanged and, if open before, still open`
+        : "") + (notSuperseded.length
         ? ` — NOT replaced: ${notSuperseded.join(", ")} (no memory has this id, so nothing was retired for it)`
-        : "";
+        : "");
+      // The engine's own note names terminal commands, which an app may not have.
+      const { reminders_note: _terminalOnly, ...storedForApp } = stored ?? {};
       const alreadySuperseded = (stored?.superseded ?? [])
         .filter((s: any) => replacedBefore.has(s.id) && replacedBefore.get(s.id)!.id !== stored.id)
         .map((s: any) => ({ id: s.id as string, title: s.title as string, by: replacedBefore.get(s.id)! }));
@@ -1362,7 +1370,8 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       return memoryResult(
         `${verb} "${stored.title ?? title ?? "memory"}" (${stored.id ?? "ok"})${syncMsg}${pending}${replaced}${heldBack}${notReplaced}${replacedEarlier}${staleDerived}${credential}`,
         {
-          stored, synced: sync.pushed,
+          stored: stored ? storedForApp : stored, synced: sync.pushed,
+          ...(reminders.length ? { reminders_not_replaced: reminders } : {}),
           ...(notSuperseded.length ? { not_superseded: notSuperseded } : {}),
           ...(alreadySuperseded.length ? { already_superseded: alreadySuperseded.map((s: any) => ({ id: s.id, by: s.by.id })) } : {}),
         },

@@ -167,6 +167,22 @@ async function main() {
     assert.doesNotMatch(JSON.stringify(pinned.content), /\.js:\d+|node:internal/);
     log("⑥ MCP cannot create or pin one");
 
+    // ⑥b a save that names a reminder to replace: said as it is, and the reminder stays
+    const open = remind(laptop, "list").reminders.find((r: any) => r.title === "Set after the copy");
+    const over2: any = await app.callTool({ name: "brain_memorize", arguments: { title: "Copy is set", content: "The copy was set on Friday.", origin: "user", supersedes: [open.id, "mem_20200101_zzzzzz"] } });
+    const said = over2.content.map((c: any) => c.text).join("\n");
+    assert.ok(!over2.isError, said);
+    assert.match(said, /^Stored "Copy is set"/);
+    assert.ok(said.includes(`NOT replaced: ${open.id} is a reminder`), said);
+    assert.match(said, /does not replace or finish a reminder/);
+    assert.ok(said.includes("NOT replaced: mem_20200101_zzzzzz (no memory has this id"), "an unknown id is still said as before");
+    assert.doesNotMatch(said + JSON.stringify(over2.structuredContent), /brain remind|brain supersede/, "no terminal commands for an app that may have no terminal");
+    assert.deepEqual(over2.structuredContent.reminders_not_replaced, [open.id]);
+    assert.deepEqual(over2.structuredContent.not_superseded, ["mem_20200101_zzzzzz"], "not_superseded keeps meaning: no memory has the id");
+    await cloud.sync(laptop);
+    assert.equal(statuses(laptop)["Set after the copy"], "open");
+    log("⑥b a save that names a reminder to replace says it is a reminder and leaves it open");
+
     // ⑦ a store that holds what no `brain remind` made
     const evil = path.join(work, "evil");
     fs.cpSync(laptop, evil, { recursive: true });
