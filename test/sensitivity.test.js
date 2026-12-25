@@ -239,3 +239,108 @@ describe('classifySensitivity: ordinary sentences and the cases next to them', (
     assert.equal(level('Travel papers', { cues: 'x', tags: null, source: { a: 1 } }), 'standard');
   });
 });
+
+describe('classifySensitivity: sensitive wording in tags and cues', () => {
+  const of = (extra) => classifySensitivity({ title: 'Note A', content: 'See tags.', ...extra });
+
+  it('reads the sentences of a cue and of a tag as it reads the text', () => {
+    assert.deepEqual(of({ tags: ['diagnosed with diabetes'] }), { level: 'sensitive', categories: ['health'] });
+    assert.deepEqual(of({ cues: ['has cancer'] }), { level: 'sensitive', categories: ['health'] });
+    assert.deepEqual(of({ cues: ['what is her sexual orientation?'] }).categories, ['gender_identity']);
+    assert.deepEqual(of({ tags: ['union-membership'] }).categories, ['trade_union']);
+    assert.deepEqual(of({ tags: ['trade_union_member'] }).categories, ['trade_union']);
+    assert.deepEqual(of({ tags: ['religious-beliefs'] }).categories, ['religion']);
+    assert.deepEqual(of({ tags: ['political-views'] }).categories, ['politics']);
+    assert.deepEqual(of({ tags: ['sex-life'] }).categories, ['sex_life']);
+    assert.deepEqual(of({ tags: ['has-epilepsy'], cues: ['member of the Labour party'] }).categories, ['health', 'politics']);
+  });
+
+  it('a tag or cue word that names a condition or an identity counts on its own', () => {
+    for (const tag of ['oncology', 'hiv', 'HIV', '#hiv', 'hiv-status', 'oncology_appointment', 'chemotherapy', 'breast-cancer', 'ptsd', 'diabetes', 'epilepsy', 'schizophrenia', 'antidepressants', 'psychiatrist']) {
+      assert.deepEqual(of({ tags: [tag] }), { level: 'sensitive', categories: ['health'] }, tag);
+    }
+    for (const tag of ['transgender', 'non-binary', 'nonbinary', 'genderqueer']) {
+      assert.deepEqual(of({ tags: [tag] }).categories, ['gender_identity'], tag);
+    }
+    assert.equal(of({ cues: ['which oncology clinic?'] }).level, 'sensitive');
+    assert.equal(of({ cues: ['HIV test date'] }).level, 'sensitive');
+    assert.equal(of({ cues: ['where is the Cancer constellation?'] }).level, 'standard');
+    // These count as a whole tag or cue only.
+    for (const tag of ['depression', 'adhd', 'insulin', 'mental-health', 'bipolar-disorder', 'medication', 'therapist']) {
+      assert.deepEqual(of({ tags: [tag] }).categories, ['health'], tag);
+    }
+    for (const tag of ['lesbian', 'bisexual']) assert.deepEqual(of({ tags: [tag] }).categories, ['gender_identity'], tag);
+    for (const tag of ['great-depression', 'insulin-pump-firmware', 'medication-reminder-app', 'cancer-constellation', 'zodiac_cancer']) assert.equal(of({ tags: [tag] }).level, 'standard', tag);
+  });
+
+  it('ordinary tags and cues stay standard', () => {
+    const tags = ['union', 'sql-union', 'union-types', 'race-condition', 'race', 'religiously', 'trans', 'transaction', 'transform',
+      'gay', 'roxane-gay', 'health', 'health-check', 'healthcheck', 'sex', 'sex-field', 'gender', 'black', 'white', 'liberal', 'conservative',
+      'credit-union', 'student-union', 'party', 'vote', 'church', 'diagnosis', 'diagnostics', 'bipolar', 'cancerous', 'therapy', 'dna', 'genetic-algorithm',
+      'ethnicity-field', 'orientation', 'identity', 'biometric-login', 'postgres', 'deploy'];
+    for (const tag of tags) assert.equal(of({ tags: [tag] }).level, 'standard', tag);
+    assert.equal(of({ tags }).level, 'standard', 'all together');
+    for (const cue of ['what is the race condition in the queue?', 'is the estimate conservative?', 'does the health check pass?', 'union of both tables', 'which option did the team vote for?', 'how do we transform the payload?']) {
+      assert.equal(of({ cues: [cue] }).level, 'standard', cue);
+    }
+  });
+
+  it('each tag is read on its own, and source is not read for sensitive wording', () => {
+    assert.equal(of({ tags: ['union', 'membership'] }).level, 'standard');
+    assert.equal(of({ tags: ['has', 'cancerous'] }).level, 'standard');
+    assert.equal(of({ source: 'chat about being diagnosed with diabetes' }).level, 'standard');
+    assert.equal(of({ tags: 'oncology', cues: null }).level, 'standard');
+    assert.equal(of({ tags: [null, 7, { a: 1 }], cues: [undefined] }).level, 'standard');
+  });
+
+  it('blocked still wins, and the write decision follows the tags', () => {
+    assert.equal(of({ tags: ['oncology'], cues: ['ssn 123-45-6789'] }).level, 'blocked');
+    const mem = { title: 'Note A', content: 'See tags.', tags: ['diagnosed with diabetes'], cues: ['has cancer'], sensitivity: 'standard' };
+    assert.equal(sensitivityDecision(mem, {}).action, 'quarantine');
+    assert.equal(sensitivityDecision(mem, { sensitive_topics: true }).action, 'store');
+    assert.equal(sensitivityDecision(mem, { sensitive_topics: true }).level, 'sensitive');
+  });
+
+  it('title and content alone classify as before: tags and cues are read only when given', () => {
+    assert.deepEqual(classifySensitivity({ title: 'Note A', content: 'See tags.' }), { level: 'standard', categories: [] });
+  });
+});
+
+describe('brain memorize: sensitive wording in tags and cues', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const { spawnSync } = require('child_process');
+  const BIN = path.join(__dirname, '..', 'bin');
+
+  it('a new write is held for review; one stored earlier keeps its state and is not proposed by brain review', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-senstags-'));
+    try {
+      const brainDir = path.join(home, '.brain');
+      fs.mkdirSync(brainDir);
+      fs.writeFileSync(path.join(brainDir, 'index.json'), JSON.stringify({ version: 1, memories: {} }));
+      fs.writeFileSync(path.join(brainDir, 'associations.json'), JSON.stringify({ version: 1, edges: {} }));
+      const run = (script, args, input) => spawnSync('node', [path.join(BIN, script), ...args], { env: { ...process.env, HOME: home, BRAIN_DIR: brainDir }, input, encoding: 'utf-8' });
+      const index = () => JSON.parse(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf-8'));
+
+      const r = run('memorize.js', [], JSON.stringify({ memories: [{ title: 'Note A', content: 'See tags.', type: 'observation', path: 'personal/note-a.md', tags: ['diagnosed with diabetes'], cues: ['has cancer'], origin: 'user' }] }));
+      assert.equal(r.status, 0, r.stderr);
+      const [id] = Object.keys(index().memories);
+      assert.equal(index().memories[id].sensitivity, 'sensitive');
+      assert.equal(index().memories[id].quarantined, true);
+
+      // As an older version stored it: ordinary, not held.
+      const idx = index();
+      const entry = idx.memories[id];
+      delete entry.sensitivity; delete entry.quarantined; delete entry.quarantine_reason; delete entry.quarantine_reasons;
+      fs.writeFileSync(path.join(brainDir, 'index.json'), JSON.stringify(idx));
+      const review = run('review.js', []);
+      assert.equal(review.status, 0, review.stderr);
+      assert.equal(JSON.parse(review.stdout).sensitivity_candidates.total, 0);
+      assert.equal(index().memories[id].sensitivity, undefined);
+      assert.ok(!index().memories[id].quarantined);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+});

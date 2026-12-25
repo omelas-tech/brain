@@ -174,11 +174,55 @@ function allTextOf(mem) {
   return [textOf(mem), list(mem && mem.cues), list(mem && mem.tags), source].join('\n');
 }
 
+// Tags and cues are a word or a short phrase, not a sentence, so the rules
+// above ("has cancer", "is transgender") rarely fit them. A word listed here
+// counts wherever it stands in a tag or a cue (`hiv-status`, "which oncology
+// clinic?"). Only words with no everyday or technical second meaning: `union`,
+// `race`, `trans`, `gay` (a surname), `health` and `sex` (a form field) are
+// left to the sentence rules.
+const SHORT_TEXT_WORDS = {
+  health: ['hiv', 'oncology', 'oncologist', 'chemotherapy', 'chemo', 'cancer', 'diabetes', 'epilepsy', 'schizophrenia', 'ptsd',
+    'anorexia', 'bulimia', 'antidepressant', 'antidepressants', 'psychiatrist'],
+  gender_identity: ['transgender', 'nonbinary', 'genderqueer', 'genderfluid'],
+};
+// These count only as the whole tag or cue: `depression`, not `great-depression`.
+const SHORT_TEXT_WHOLE = {
+  health: ['depression', 'adhd', 'insulin', 'mental-health', 'bipolar-disorder', 'medication', 'therapist'],
+  gender_identity: ['non-binary', 'lesbian', 'bisexual', 'pansexual', 'asexual', 'queer'],
+};
+
+// Cancer is also a constellation and a star sign.
+const NOT_THE_ILLNESS_RE = /\b(?:constellation|zodiac|horoscope|astrolog\w*|tropic|star\s?sign)\b/i;
+
+/**
+ * The sensitive categories of one tag or cue. A tag is read with its hyphens
+ * and underscores as spaces (`union-membership` as "union membership",
+ * `ethnicity-field` as "ethnicity field"); a cue is read as written.
+ */
+function shortTextCategories(raw, isTag) {
+  const found = new Set();
+  const sentence = isTag ? raw.replace(/[-_]+/g, ' ') : raw;
+  for (const rule of SENSITIVE_RULES) {
+    if (rule.re.test(sentence)) found.add(rule.category);
+  }
+  const whole = raw.toLowerCase().replace(/[\s_-]+/g, '-').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+  const words = new Set(whole.split(/[^\p{L}\p{N}]+/u));
+  for (const [category, list] of Object.entries(SHORT_TEXT_WORDS)) {
+    if (list.some((word) => words.has(word) && !(word === 'cancer' && NOT_THE_ILLNESS_RE.test(raw.replace(/[-_]+/g, ' '))))) found.add(category);
+  }
+  for (const [category, list] of Object.entries(SHORT_TEXT_WHOLE)) {
+    if (list.includes(whole)) found.add(category);
+  }
+  return found;
+}
+
 /**
  * Backstop classification of a memory's text.
  *
- * @param {Object} mem - { title, content, cues?, tags?, source? }; the last
- *   three are read for blocked content only
+ * @param {Object} mem - { title, content, cues?, tags?, source? }. Cues, tags
+ *   and source are read for blocked content; cues and tags, each on its own,
+ *   for sensitive wording too. A caller that passes title and content only
+ *   gets the classification of those two.
  * @returns {{ level: string, categories: string[] }}
  */
 function classifySensitivity(mem) {
@@ -186,8 +230,15 @@ function classifySensitivity(mem) {
   const everything = allTextOf(mem);
   const blocked = BLOCKED_RULES.filter((r) => r.re.test(everything)).map((r) => r.category);
   if (blocked.length > 0) return { level: 'blocked', categories: [...new Set(blocked)] };
-  const sensitive = SENSITIVE_RULES.filter((r) => r.re.test(text)).map((r) => r.category);
-  if (sensitive.length > 0) return { level: 'sensitive', categories: [...new Set(sensitive)] };
+  const sensitive = new Set(SENSITIVE_RULES.filter((r) => r.re.test(text)).map((r) => r.category));
+  const tags = mem && mem.tags;
+  for (const field of [tags, mem && mem.cues]) {
+    if (!Array.isArray(field)) continue;
+    for (const item of field) {
+      if (typeof item === 'string') for (const category of shortTextCategories(item, field === tags)) sensitive.add(category);
+    }
+  }
+  if (sensitive.size > 0) return { level: 'sensitive', categories: Object.keys(SENSITIVE_CATEGORIES).filter((c) => sensitive.has(c)) };
   return { level: 'standard', categories: [] };
 }
 
