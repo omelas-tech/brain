@@ -85,6 +85,14 @@ function momentOf(args, now, config) {
   return null;
 }
 
+/** Says so when a day was given without a time and the default time in the settings cannot be read. */
+function defaultTimeNote(args, config) {
+  const set = config.reminders_default_time;
+  if (args.at === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(String(args.at).trim())) return {};
+  if (set === undefined || set === null || set === '' || /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(String(set))) return {};
+  return { setting_warning: `reminders_default_time in config.json is not a time brain can read (write HH:MM, such as 09:00), so this day starts at ${R.DEFAULT_TIME}` };
+}
+
 /** The project as the session hooks name it: the name of the current folder. */
 function currentProject() {
   let cwd;
@@ -149,6 +157,7 @@ function add(args, note) {
   const state = load();
   return {
     ...view(find(state, s.id)),
+    ...defaultTimeNote(args, config),
     ...(s.duplicate ? { duplicate: true } : {}),
     ...(s.lint_flags ? { warnings: s.lint_flags } : {}),
     ...(s.credential_warning ? { credential_warning: s.credential_warning } : {}),
@@ -209,7 +218,8 @@ function change(args) {
   if (!ids.length || (event !== 'done' && ids.length > 1)) {
     throw new Error(`Usage: brain remind ${event} <id>${event === 'done' ? ' [<id>...]' : event === 'snooze' ? ' --at <date> | --in <30m|4h|3d|2w>' : ''}`);
   }
-  const due = momentOf(args, new Date(), readConfig());
+  const config = readConfig();
+  const due = momentOf(args, new Date(), config);
   if (event === 'snooze' && !due) throw new Error('Until when? Give --at <date> or --in <30m|4h|3d|2w>');
   const brainDir = getBrainDir();
   const results = withBrainLock(brainDir, () => {
@@ -224,7 +234,7 @@ function change(args) {
     const after = load();
     return plans.map(({ id, plan }) => ({ ...view(find(after, id)), changed: Boolean(plan) }));
   });
-  return event === 'done' ? { reminders: results } : results[0];
+  return event === 'done' ? { reminders: results } : { ...results[0], ...defaultTimeNote(args, config) };
 }
 
 async function readStdin() {

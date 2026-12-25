@@ -87,6 +87,17 @@ describe('brain remind: creating', () => {
     const r = ok('x', '--at', DAY);
     assert.equal(r.due, `${DAY}T14:30:00.000Z`);
     assert.match(r.due_local, /, 16:30$/);
+    assert.equal(r.setting_warning, undefined);
+  });
+
+  it('says so when the default time in the settings cannot be read', () => {
+    fs.writeFileSync(path.join(dir, 'config.json'), '{"reminders_default_time":"9:00"}');
+    const r = ok('x', '--at', DAY);
+    assert.doesNotMatch(r.due_local, /:/, 'the day still starts at midnight');
+    assert.match(r.setting_warning, /reminders_default_time.*HH:MM/);
+    assert.match(ok('snooze', r.id, '--at', `${nextYear}-06-09`).setting_warning, /reminders_default_time/);
+    assert.equal(ok('y', '--at', `${DAY} 10:00`).setting_warning, undefined, 'a time was given');
+    assert.equal(ok('z', '--in', '3d').setting_warning, undefined);
   });
 
   it('refuses what cannot be right, and stores nothing', () => {
