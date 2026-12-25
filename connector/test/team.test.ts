@@ -365,6 +365,30 @@ try {
   }
 
   {
+    // Many matches, each with entries that disagree: whole groups up to the cap, and the rest is counted.
+    const many: any[] = [];
+    for (let i = 0; i < 10; i++) {
+      many.push(entry(`m${i}`, `Pipeline rule ${i}`, `Deploy pipeline rule number ${i} for the cutover.`, { conflicts_with: [`x${i}`, `y${i}`] }));
+      many.push(entry(`x${i}`, `Objection ${i}`, `Zebra crossing remark ${i}.`, { conflicts_with: [`m${i}`] }));
+      many.push(entry(`y${i}`, `Second objection ${i}`, `Giraffe feeding remark ${i}.`, { conflicts_with: [`m${i}`] }));
+    }
+    serve(overview(), { [STUDIO]: { version: "many", entries: many } });
+    const r = await tool(person(), "team_recall", { query: "deploy pipeline rule", limit: 10 });
+    const got: string[] = r.data.entries.map((e: any) => e.id);
+    assert.ok(got.length <= 20, `${got.length} entries`);
+    for (const e of r.data.entries) for (const d of e.disagrees_with) assert.ok(got.includes(d), `${e.id} disagrees with ${d}, which did not come along`);
+    const matches = got.filter((id) => id.startsWith("m")).length;
+    assert.equal(matches, 6, "six matches, each with its two, fill the reply");
+    assert.equal(r.data.left_out, 4);
+    assert.match(r.text, /4 more matching entries did not fit in this reply/);
+    const few = await tool(person(), "team_recall", { query: "deploy pipeline rule", limit: 2 });
+    assert.equal(few.data.left_out, undefined);
+    assert.doesNotMatch(few.text, /did not fit/);
+    ok("recall at the cap: an entry and the ones that disagree stay together, and what did not fit is counted");
+    remember();
+  }
+
+  {
     // The store turns a request down (400): that is a refusal with its reason, not an outage.
     const p = person();
     const before = logged.filter((l) => l.includes("team-api unavailable kind=unexpected")).length;

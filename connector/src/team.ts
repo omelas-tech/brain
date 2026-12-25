@@ -534,15 +534,19 @@ export function registerTeamTools(
       const b = await chooseBrain(session, brain);
       const copy = await entriesOf(session, b.id);
       const ids: string[] = [];
+      let leftOut = 0;
       for (const { id } of search(copy, [query, ...(also ?? [])]).slice(0, limit)) {
-        // An entry never comes back without the ones that disagree with it.
-        for (const each of [id, ...(copy.entries.get(id)!.conflicts_with ?? [])]) {
-          if (copy.entries.has(each) && !ids.includes(each)) ids.push(each);
-        }
+        // An entry never comes back without the ones that disagree with it: a match
+        // and those go in together, or the match is left out and counted. Cutting
+        // the finished list split them, and dropped better matches for worse ones' partners.
+        const group = [id, ...(copy.entries.get(id)!.conflicts_with ?? [])]
+          .filter((each, i, all) => copy.entries.has(each) && !ids.includes(each) && all.indexOf(each) === i);
+        if (ids.length + group.length > MAX_ENTRIES_RETURNED) { if (!ids.includes(id)) leftOut++; continue; }
+        ids.push(...group);
       }
-      ids.splice(MAX_ENTRIES_RETURNED);
       const name = oneLine(copy.name);
-      const missing = copy.unreadable ? ` ${copy.unreadable} more could not be read just now, so this may be incomplete.` : "";
+      const missing = (copy.unreadable ? ` ${copy.unreadable} more could not be read just now, so this may be incomplete.` : "") +
+        (leftOut ? ` ${leftOut === 1 ? "1 more matching entry" : `${leftOut} more matching entries`} did not fit in this reply with the entries that disagree with ${leftOut === 1 ? "it" : "them"}; a narrower query shows ${leftOut === 1 ? "it" : "them"}.` : "");
       const entries = ids.map((id) => copy.entries.get(id)!);
       const structured = {
         brain: { id: b.id, name }, note: noteFor(entries),
@@ -553,6 +557,7 @@ export function registerTeamTools(
           ...(e.auto_shared ? { reviewed: false } : {}),
         })),
         ...(copy.unreadable ? { unreadable: copy.unreadable } : {}),
+        ...(leftOut ? { left_out: leftOut } : {}),
       };
       if (entries.length === 0) {
         const why = copy.entries.size === 0 ? "has no entries yet" : `has no entry matching this (${copy.entries.size} searched, by words, not meaning)`;
