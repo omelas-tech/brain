@@ -218,8 +218,6 @@ async function main() {
     assert.match(hostedPage, /\.node \.tag \{[^}]*text-overflow: ellipsis/, "hosted page: the label under the icon is cut");
     log("sign-in pages: a long app name wraps or is cut inside the card");
 
-    //BLOCKS
-
     await client.close();
     realLog("\u2705 low tools");
   } finally {
