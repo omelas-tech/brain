@@ -96,14 +96,23 @@ function archiveMemoryUnlocked(brainDir, id, opts) {
   let archivedPath = null;
   if (entry.path) {
     const src = path.join(brainDir, entry.path);
-    const dest = path.join(brainDir, '_archived', entry.path);
+    let rel = path.join('_archived', entry.path);
+    let dest = path.join(brainDir, rel);
     try {
       validateBrainPath(src, brainDir);
       validateBrainPath(dest, brainDir);
       if (fs.existsSync(src)) {
+        // A memory archived earlier from the same path is still there: keep
+        // it, and give this one a name of its own.
+        if (fs.existsSync(dest)) {
+          const ext = path.extname(rel);
+          rel = `${rel.slice(0, rel.length - ext.length)}-${String(id).split('_').pop()}${ext}`;
+          dest = path.join(brainDir, rel);
+          validateBrainPath(dest, brainDir);
+        }
         fs.mkdirSync(path.dirname(dest), { recursive: true });
         retryBusy(() => fs.renameSync(src, dest));
-        archivedPath = path.join('_archived', entry.path);
+        archivedPath = rel;
       }
     } catch (_) { /* path violation — leave the file untouched */ }
   }

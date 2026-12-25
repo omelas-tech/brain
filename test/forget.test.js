@@ -161,6 +161,24 @@ describe('forget CLI: archive + cleanup', () => {
   });
 });
 
+describe('forget CLI: two memories archived from the same path', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  it('keeps both archived files', () => {
+    initBrain();
+    const first = seed([baseMem({ title: 'First ocelot note', content: 'first ocelot body', path: 'professional/o/note.md' })]).stored[0].id;
+    assert.equal(forget([first, '--force']).status, 0);
+    const second = seed([baseMem({ title: 'Second ocelot note', content: 'second ocelot body', path: 'professional/o/note.md' })]).stored[0].id;
+    assert.equal(forget([second, '--force']).status, 0);
+
+    const arch = readJson('_archived/index.json').memories;
+    assert.notEqual(arch[first].archived_path, arch[second].archived_path);
+    assert.match(fs.readFileSync(path.join(brainDir, arch[first].archived_path), 'utf-8'), /first ocelot body/);
+    assert.match(fs.readFileSync(path.join(brainDir, arch[second].archived_path), 'utf-8'), /second ocelot body/);
+  });
+});
+
 describe('forget CLI: repeated call', () => {
   beforeEach(setup);
   afterEach(teardown);
