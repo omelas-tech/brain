@@ -175,6 +175,16 @@ function entryTime(entry) {
   return t;
 }
 
+/**
+ * The edit stamp of an index entry: when its text was last written through
+ * brain (`updated`), or 0 when the entry has none. A memory written by a
+ * version from before the stamp has none.
+ */
+function editStamp(entry) {
+  const v = entry && typeof entry.updated === 'string' ? Date.parse(entry.updated) : NaN;
+  return Number.isFinite(v) && v > 0 ? v : 0;
+}
+
 /** Every regular file under dir, as sorted forward-slash relative paths. Symlinks are not followed. */
 function walk(dir) {
   const out = [];
@@ -709,7 +719,13 @@ function planMerge({ localDir, remoteDir, base, opts = {} }) {
       if (lEdited && !rEdited) takeRemote = false;
       else if (rEdited && !lEdited) takeRemote = true;
       else {
-        takeRemote = newer(r, l);
+        // Rewritten on both sides. When both carry the edit stamp, the later
+        // edit wins, whichever side recalled the memory last. Without it on
+        // either side, or with the same stamp on both, the times of the
+        // entries decide, as they did before the stamp existed.
+        const lAt = editStamp(l.entry);
+        const rAt = editStamp(r.entry);
+        takeRemote = lAt && rAt && lAt !== rAt ? rAt > lAt : newer(r, l);
         report.conflicts++;
         if (!takeRemote) conflicts.push({ rel: r.p, from: path.join(remoteDir, r.p) });
         else conflicts.push({ rel: l.p, from: path.join(localDir, l.p) });

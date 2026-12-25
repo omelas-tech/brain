@@ -177,8 +177,11 @@ How the merge decides:
   in the cloud (recoverable). The archive syncs like the rest of the brain.
 - A memory erased for good on one device (`--deep`) leaves the cloud and, over
   the next syncs, the archive on the other devices.
-- If both sides changed the same memory, the newer one wins. If both edited its
-  text, the other version is kept in `~/.brain/.cloud/conflicts/`.
+- If both sides changed the same memory, one version is kept. If both edited its
+  text, the other version is kept in `~/.brain/.cloud/conflicts/`. When both
+  versions carry an edit time (`updated`, written when brain stores or replaces
+  a memory), the later edit is the one kept; otherwise it can be either, so do
+  not say the newer text was kept.
 - A backup of the local brain is written to `~/.brain/.cloud/backups/` before
   anything local changes.
 
@@ -381,7 +384,9 @@ the restored version does not have from the cloud.
      <message>
    ```
    - If `report.conflicts` is above 0, say that those memories were rewritten on both sides,
-     that the newer text was kept, and that the other one is in `conflicts_dir`.
+     that one version was kept, and that the other one is in `conflicts_dir`. Do not say the
+     newer text was kept: it is the later edit only when both versions carry an edit time
+     (`updated`).
    - If `pulled` is false, show `message`. Nothing was changed.
    - If `code` is `MASS_DELETION`, the other device removed a large share of the brain. Tell the
      user the numbers in `message` and ask. Only after a yes, call

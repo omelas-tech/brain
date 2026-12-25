@@ -209,6 +209,13 @@ function buildMemoryFileContent(mem, id, now, origin, originDecayMultiplier, qua
     `cognitive_type: ${/^[a-z]+$/i.test(mem.cognitive_type || 'semantic') ? mem.cognitive_type || 'semantic' : headerText(mem.cognitive_type)}`,
     `created: "${now}"`,
     `last_accessed: "${now}"`,
+    // The edit stamp: when this memory's text was last written through brain.
+    // Recall, pinning and sync leave it alone, so a merge can tell which of two
+    // rewrites is the later one (src/cloud-merge.js). Versions from before it
+    // do not write it, and a memory without it is merged as it always was.
+    // A reminder has none: its text is not rewritten, and its state has its
+    // own files (src/reminders.js).
+    ...(mem.type === 'reminder' ? [] : [`updated: "${now}"`]),
     `access_count: 0`,
     `recall_history: []`,
     `strength: ${strength}`,
@@ -311,6 +318,7 @@ function buildIndexEntry(mem, id, strength, decayRate, now, origin, quarantine) 
     cognitive_type: mem.cognitive_type || 'semantic',
     created: now,
     last_accessed: now,
+    ...(mem.type === 'reminder' ? {} : { updated: now }), // the edit stamp, as in the file
     access_count: 0,
     strength,
     decay_rate: decayRate,

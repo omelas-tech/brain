@@ -175,6 +175,9 @@ function supersessionInstant(successor) {
 function applySupersession(brainDir, index, successorId, targetIds, opts = {}) {
   const { validUntil = null, reminders = false } = opts;
   const applied = [];
+  // The edit stamp (see bin/memorize.js): being replaced is a change made to
+  // the memory on purpose, unlike a recall.
+  const at = new Date().toISOString();
 
   for (const targetId of targetIds || []) {
     const target = index.memories[targetId];
@@ -183,6 +186,11 @@ function applySupersession(brainDir, index, successorId, targetIds, opts = {}) {
 
     target.superseded_by = successorId;
     const fields = { superseded_by: successorId };
+    // A reminder carries no stamp: `brain remind reopen` puts it back as it was.
+    if (target.type !== 'reminder') {
+      target.updated = at;
+      fields.updated = at;
+    }
 
     // Valid-time edge: the predecessor stopped being true when its successor
     // started being true. Never overwrite an explicit window.
