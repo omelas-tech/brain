@@ -71,6 +71,7 @@ function loadIndex() {
     fail(`Corrupt index.json in ~/.brain/ — ${err.message}. Fix the JSON manually or restore from sync/backup.`);
   }
   if (!index) fail('Brain not initialized.');
+  if (!index.memories || typeof index.memories !== 'object') index.memories = {}; // an index with no memories yet
   return index;
 }
 

@@ -494,3 +494,17 @@ describe('verify: a sensitive memory hidden after opting out', () => {
   });
 });
 
+describe('verify CLI: an index it cannot use', () => {
+  it('an index without a memories object answers "not found", and a damaged one says so on reject', () => {
+    fs.writeFileSync(path.join(brainDir, 'index.json'), '{}');
+    for (const sub of ['show', 'approve', 'requeue', 'reject']) {
+      const r = verify([sub, 'mem_x']);
+      assert.equal(r.status, 1, sub);
+      assert.match(JSON.stringify(r.json), /not found/i, sub);
+    }
+    fs.writeFileSync(path.join(brainDir, 'index.json'), '{"version": "2.0", "memor');
+    const r = verify(['reject', 'mem_x']);
+    assert.equal(r.status, 1);
+    assert.match(JSON.stringify(r.json), /Corrupt index\.json/);
+  });
+});
