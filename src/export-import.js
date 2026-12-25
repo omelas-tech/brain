@@ -61,11 +61,13 @@ function exportBrain(brainDir, outputPath, passphrase) {
     ...(Object.keys(binary).length ? { binary } : {}),
   });
 
+  // Every memory is in this file: a new one is readable by its owner only. A
+  // file that was already there keeps the mode its owner gave it.
   if (passphrase) {
     const encrypted = encrypt(payload, passphrase);
-    fs.writeFileSync(outputPath, encrypted);
+    fs.writeFileSync(outputPath, encrypted, { mode: 0o600 });
   } else {
-    fs.writeFileSync(outputPath, payload, 'utf8');
+    fs.writeFileSync(outputPath, payload, { encoding: 'utf8', mode: 0o600 });
   }
 
   return { fileCount: Object.keys(files).length, outputPath };

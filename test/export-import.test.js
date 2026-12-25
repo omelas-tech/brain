@@ -76,6 +76,15 @@ describe('exportBrain', () => {
     assert.throws(() => JSON.parse(fs.readFileSync(exportPath, 'utf8')));
   });
 
+  it('a new export file is readable by its owner only, encrypted or not', { skip: process.platform === 'win32' }, () => {
+    writeBrainFile('index.json', '{"test":true}');
+    for (const pass of [null, 'my-pass']) {
+      fs.rmSync(exportPath, { force: true });
+      exportBrain(brainDir, exportPath, pass);
+      assert.equal(fs.statSync(exportPath).mode & 0o777, 0o600);
+    }
+  });
+
   it('throws when .brain/ does not exist', () => {
     fs.rmSync(brainDir, { recursive: true, force: true });
     assert.throws(() => exportBrain(brainDir, exportPath, null), /not found/);
