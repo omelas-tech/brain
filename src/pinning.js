@@ -97,6 +97,11 @@ function pinMemory(projectRoot, id, opts = {}) {
 function pinMemoryUnlocked(projectRoot, id, opts) {
   const scope = opts.scope || 'global';
   const priority = Number.isFinite(opts.priority) ? opts.priority : 0;
+  // Session start loads a pin for `global` or for `project:<name>` only; any
+  // other scope would be stored and never loaded.
+  if (scope !== 'global' && !/^project:\S/.test(scope)) {
+    return { error: `Invalid scope ${JSON.stringify(scope)}: use global or project:<name>` };
+  }
 
   const index = readIndex(projectRoot);
   if (!index || !index.memories || !index.memories[id]) {

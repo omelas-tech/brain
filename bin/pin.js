@@ -25,7 +25,7 @@ function parseArgs(argv) {
 
 function main(argv) {
   const args = parseArgs(argv || process.argv.slice(2));
-  if (!args.id) {
+  if (!args.id || !args.scope) { // --scope with no value is not a silent `global`
     console.error(JSON.stringify({ error: 'Usage: brain pin <id> [--scope global|project:<name>] [--priority N]' }));
     process.exit(1);
   }

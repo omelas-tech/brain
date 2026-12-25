@@ -238,6 +238,16 @@ describe('pinMemory / unpinMemory edge cases', () => {
     assert.equal(pins[0].priority, 5);
   });
 
+  it('refuses a scope that is neither global nor project:<name>, and pins nothing', () => {
+    seedMemory('mem_s');
+    for (const scope of ['heron', 'project:', 'project: ', 'Global']) {
+      const r = pinMemory(tmpDir, 'mem_s', { scope });
+      assert.match(r.error, /global.*project:<name>/, scope);
+    }
+    assert.equal(readIndex(tmpDir).memories.mem_s.pinned, undefined);
+    assert.equal(pinMemory(tmpDir, 'mem_s', { scope: 'project:heron' }).scope, 'project:heron');
+  });
+
   it('unpin reports was_pinned and removed accurately', () => {
     seedMemory('mem_c');
     // Never pinned → was_pinned false, removed false.
