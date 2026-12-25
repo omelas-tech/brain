@@ -534,10 +534,18 @@ async function pollDeviceCode(apiUrl, deviceCode, interval = 15000, timeout = 60
  * @param {string} [apiUrl]
  * @param {Object} [opts]
  * @param {string} [opts.brain] brain ID or name to link (created when no brain has that name)
+ * @param {boolean} [opts.allowHttp] permit plain HTTP to a non-local host
  * @returns {Promise<{user_code: string, verify_url: string, waitForApproval: () => Promise<{brain: Object, brains: Object[], created: boolean}>}>}
  */
 async function login(brainDir, apiUrl, opts = {}) {
   const url = apiUrl || DEFAULT_API_URL;
+  // The session tokens come back from this address and are sent to it from then on.
+  if (!opts.allowHttp && !isSecureUrl(url)) {
+    throw new Error(
+      `Refusing to log in over plain HTTP to ${new URL(url).host}. ` +
+      'Use an https:// address, or pass --allow-http if the network is trusted.'
+    );
+  }
   const codeInfo = await requestDeviceCode(url);
 
   return {

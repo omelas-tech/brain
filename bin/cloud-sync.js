@@ -123,7 +123,7 @@ async function cmdLogin(args) {
   }
 
   console.log('Requesting device code...');
-  const loginInfo = await cloud.login(BRAIN_DIR, apiUrl, { brain });
+  const loginInfo = await cloud.login(BRAIN_DIR, apiUrl, { brain, allowHttp: args.includes('--allow-http') });
 
   console.log();
   console.log('  Open this URL in your browser to log in:');

@@ -349,6 +349,13 @@ describe('cloud-sync: device-code login flow', () => {
     assert.equal(choice.created, false);
     assert.equal(cloud.readConfig(brainDir).brain_id, 'brain-2');
   });
+
+  it('login() refuses plain HTTP to another host before any request, as a token login does', async () => {
+    await assert.rejects(cloud.login(brainDir, 'http://store.example.invalid'), /Refusing to log in over plain HTTP to store\.example\.invalid/);
+    assert.equal(cloud.readConfig(brainDir), null);
+    // --allow-http lets it through: it then fails on the network, not on the check.
+    await assert.rejects(cloud.login(brainDir, 'http://store.example.invalid', { allowHttp: true }), (err) => !/Refusing/.test(err.message));
+  });
 });
 
 describe('cloud-sync: push', () => {
