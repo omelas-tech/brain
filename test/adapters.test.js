@@ -183,6 +183,21 @@ describe('brain port CLI', () => {
     assert.ok(fs.existsSync(path.join(out, 'orders-database.md')));
   });
 
+  it('leaves out a reminder that was finished, and keeps one that is open', () => {
+    const BRAIN = path.join(__dirname, '..', 'bin', 'brain.js');
+    const remind = (...args) => JSON.parse(execFileSync(process.execPath, [BRAIN, 'remind', ...args], { env: env(), encoding: 'utf-8' }));
+    const finished = remind('Old to finish later', '--global');
+    remind('Still to do', '--global');
+    remind('done', finished.id);
+    const out = path.join(tmp, 'notes.md');
+    const r = run(['export', '--format', 'markdown', '--out', out]);
+    assert.equal(r.exported, 2);
+    assert.equal(r.skipped.expired, 1);
+    const text = fs.readFileSync(out, 'utf-8');
+    assert.doesNotMatch(text, /Old to finish later/);
+    assert.match(text, /Still to do/);
+  });
+
   it('imports as external and pending, or as user with --trust', () => {
     const out = path.join(tmp, 'claude-mem');
     run(['export', '--format', 'claude-memory', '--out', out]);

@@ -38,6 +38,7 @@ const { getBrainDir, readIndex, readConfig } = require('../src/index-manager');
 const { ADAPTERS, FIDELITY } = require('../src/adapters');
 const { isSensitiveHidden } = require('../src/sensitivity');
 const { temporalState } = require('../src/temporal');
+const { isReminder, readStateFiles, stateOf, forRecall } = require('../src/reminders');
 
 function fail(message) {
   console.error(JSON.stringify({ error: message }));
@@ -71,7 +72,12 @@ function loadExportable(brainDir) {
   const now = Date.now();
   const memories = [];
   const skipped = { pending_verification: 0, sensitive_hidden: 0, expired: 0, unreadable: 0 };
-  for (const [id, entry] of Object.entries(index.memories || {})) {
+  let reminderFiles; // read once, and only when there is a reminder
+  for (const [id, stored] of Object.entries(index.memories || {})) {
+    // A reminder that was finished or cancelled is expired, as recall sees it.
+    const entry = isReminder(stored)
+      ? forRecall(stored, stateOf(stored, (reminderFiles = reminderFiles || readStateFiles(brainDir, config).byId).get(id) || []))
+      : stored;
     if (entry.quarantined) { skipped.pending_verification++; continue; }
     if (isSensitiveHidden(entry, config)) { skipped.sensitive_hidden++; continue; }
     if (temporalState(entry, now) === 'expired') { skipped.expired++; continue; }
