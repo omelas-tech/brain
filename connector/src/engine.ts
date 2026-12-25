@@ -220,10 +220,13 @@ const CONTENT_MAX_TOTAL = 12000;
  * rather than someone else's text). Long bodies are cut at a cap and marked
  * `content_truncated`; hits past the reply budget keep their title alone.
  */
-export function attachContent(brainDir: string, hits: RecallHit[]): RecallHit[] {
+export function attachContent(brainDir: string, hits: RecallHit[], read?: { offset: number }): RecallHit[] {
   let root: string;
   try { root = realpathSync(brainDir); } catch { return hits; }
   let budget = CONTENT_MAX_TOTAL;
+  // Reading one memory on (`read`): a page of its text from `offset`, as long as
+  // a whole reply may be, with where it started and where the next page starts.
+  const from = read ? Math.max(0, Math.trunc(read.offset) || 0) : 0;
   return hits.map((hit) => {
     if (budget <= 0 || typeof hit.path !== "string" || !hit.path) return hit;
     try {
@@ -237,6 +240,15 @@ export function attachContent(brainDir: string, hits: RecallHit[]): RecallHit[] 
       if (id !== hit.id) return hit;
       const body = raw.slice(fm[0].length).trim();
       if (!body) return hit;
+      if (read) {
+        const page = body.slice(from, from + CONTENT_MAX_TOTAL);
+        const more = from + page.length < body.length;
+        budget = 0;
+        return {
+          ...hit, content: page, content_offset: from,
+          ...(more ? { content_truncated: true, content_next_offset: from + page.length } : {}),
+        };
+      }
       const cap = Math.min(CONTENT_MAX_PER_HIT, budget);
       const cut = body.length > cap;
       const content = cut ? body.slice(0, cap).trimEnd() + " …" : body;

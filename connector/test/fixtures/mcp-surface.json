@@ -67,11 +67,22 @@
             "maxLength": 40,
             "type": "string"
           },
+          "id": {
+            "description": "To read a memory whose `content` came back shortened (`content_truncated`): repeat the call that returned it and add its id here. Only that memory comes back, with its text from `offset` on.",
+            "maxLength": 80,
+            "type": "string"
+          },
           "limit": {
             "default": 10,
             "description": "Max memories to return",
             "maximum": 25,
             "minimum": 1,
+            "type": "integer"
+          },
+          "offset": {
+            "description": "With id: the character of the text to start from (default 0). When the text is longer than one reply, the result's `content_next_offset` is the offset for the next call.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
             "type": "integer"
           },
           "order": {

@@ -801,10 +801,10 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
   };
 
   /** The reply of both recall tools: the hits, and what the model has to know about them. */
-  const recallReply = (found: RecallHits, extra: Record<string, unknown> = {}) => {
+  const recallReply = (found: RecallHits, extra: Record<string, unknown> = {}, read?: { offset: number }) => {
     // The engine returns metadata; a chat host cannot open the files, so the
     // stored text travels with each hit.
-    const hits = attachContent(session.brainDir, found);
+    const hits = attachContent(session.brainDir, found, read);
     // Surface the login-time identity hint ONLY when recall is empty — that's the
     // case where a wrong-account sign-in looks like "no memories" and the user
     // needs to know why. Non-empty results stay clutter-free.
@@ -940,10 +940,19 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
           "regardless of when the facts were true. Together with as_of it reconstructs what the " +
           "brain believed at a given time.",
         ),
+        id: z.string().max(80).optional().describe(
+          "To read a memory whose `content` came back shortened (`content_truncated`): repeat the " +
+          "call that returned it and add its id here. Only that memory comes back, with its text " +
+          "from `offset` on.",
+        ),
+        offset: z.number().int().min(0).optional().describe(
+          "With id: the character of the text to start from (default 0). When the text is longer " +
+          "than one reply, the result's `content_next_offset` is the offset for the next call.",
+        ),
       }),
       annotations: { title: "Recall memories", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
-    async ({ query = "", also, all, limit, project, order, from, to, as_of, as_known_of }) => {
+    async ({ query = "", also, all, limit, project, order, from, to, as_of, as_known_of, id, offset }) => {
       // Matching is by the query's words, so a query without any has nothing to
       // search for. The engine answers that with its command-line usage text,
       // which tells a chat model nothing; say what happened instead.
@@ -971,7 +980,21 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
         if (!text) throw e;
         throw Object.assign(new Error(text), { stderr: (e as { stderr?: unknown }).stderr });
       }
-      return recallReply(found, as_of || as_known_of ? { as_of, as_known_of } : {});
+      const travel = as_of || as_known_of ? { as_of, as_known_of } : {};
+      if (id === undefined) return recallReply(found, travel);
+      // Reading one memory on. It is taken from what this search returns, so a
+      // memory recall would not show is not read by naming its id.
+      const one = found.filter((h) => h.id === id.trim());
+      if (one.length === 0) {
+        return refusedBecause({
+          ...memoryResult(
+            "That id is not among the results of this search, so nothing was read. To read a " +
+            "shortened memory, repeat the call that returned it, with the same arguments, and add its id.",
+          ),
+          isError: true as const,
+        }, "bad-id");
+      }
+      return recallReply(one.slice(0, 1), travel, { offset: offset ?? 0 });
     },
   );
 

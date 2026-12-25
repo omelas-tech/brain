@@ -133,6 +133,42 @@ async function main() {
     assert.equal(Object.keys(index()).length, before);
     log("④ an unknown type or origin no longer turns a save down; an unknown origin is never the user");
 
+    // ② a long memory: recall shortens it as before, and `id` reads it to the end.
+    const para = (n: number) => `Step ${n} of the Axolotl runbook: check the queue depth, wait for the workers, then go on. `;
+    let long = "";
+    for (let n = 1; long.length < 30_000; n++) long += para(n);
+    long += "FINAL-STEP: restart the Axolotl queue last.";
+    const big = await call("brain_memorize", { title: "Axolotl runbook", content: long, origin: "user" });
+    assert.match(big.text, /^Stored "Axolotl runbook"/);
+    const short = await call("brain_recall", { query: "Axolotl runbook" });
+    const cutHit = short.sc.results.find((h: any) => h.id === big.sc.stored.id);
+    assert.equal(cutHit.content_truncated, true);
+    assert.ok(cutHit.content.length <= 1602 && cutHit.content.endsWith(" …"), "an ordinary recall is shortened exactly as before");
+    assert.equal(cutHit.content_next_offset, undefined, "and carries no new field");
+    let whole = "", offset = 0, pages = 0;
+    for (;;) {
+      const page = await call("brain_recall", { query: "Axolotl runbook", id: big.sc.stored.id, offset });
+      assert.equal(page.isError, false, page.text);
+      assert.equal(page.sc.count, 1, "only the memory asked for");
+      const h = page.sc.results[0];
+      assert.equal(h.id, big.sc.stored.id);
+      assert.equal(h.content_offset, offset);
+      whole += h.content;
+      pages++;
+      if (!h.content_truncated) break;
+      assert.ok(h.content_next_offset > offset);
+      offset = h.content_next_offset;
+      assert.ok(pages < 10, "the pages end");
+    }
+    assert.equal(whole, long, "the pages together are the stored text, to its last character");
+    assert.ok(pages > 1, "a memory longer than one page comes in several");
+    // An id the query does not return is not read: reading goes through recall, so
+    // a memory recall would not show (waiting for review, archived) stays unread.
+    const miss = await call("brain_recall", { query: "Axolotl runbook", id: "mem_20200101_zzzzzz" });
+    assert.equal(miss.isError, true);
+    assert.match(miss.text, /not among the results/);
+    log("② a memory longer than one recall hit can be read to its end with id and offset");
+
     // ③ a project given at save time is what the project filter finds.
     const z = await call("brain_memorize", { content: "Zephyr CI runs on every push.", origin: "user", tags: ["Zephyr", "CI"], project: "zephyr" });
     assert.match(z.text, /^Stored /);
