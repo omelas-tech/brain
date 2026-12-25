@@ -1211,6 +1211,21 @@ function noteEdits(brainDir, base, opts = {}) {
   } catch { /* the stamp is advisory: without it the merge decides as before */ }
 }
 
+/**
+ * After an archive was unpacked over the brain: the search index that came with
+ * it describes the memories as its device last indexed them, which is not
+ * always what their files say. Every memory was written, so every entry is
+ * refreshed. Never fails the pull or the restore.
+ */
+function refreshSearchEntries(brainDir) {
+  try {
+    const index = JSON.parse(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf-8'));
+    return require('./tfidf').refreshDocuments(brainDir, index, null);
+  } catch {
+    return false; // left for the rebuild at the next recall
+  }
+}
+
 function rebuildSearchIndex(brainDir) {
   try {
     const index = require('./index-manager').setAsideDamaged(JSON.parse(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf-8')));
@@ -1384,6 +1399,7 @@ async function pullLocked(brainDir, opts) {
       removedLocal = dropLeftBehind(brainDir, before, reminders.active);
       keepReminders(reminders, brainDir);
       noteEdits(brainDir, null, { adopt: true }); // written just now: not an edit made here
+      refreshSearchEntries(brainDir);
 
     });
 
@@ -1679,6 +1695,7 @@ async function restoreVersionLocked(brainDir, version) {
         unpackBrain(tmpFile, brainDir, { skipTop: ['_archived', 'config.json'] });
         if (auditTrail !== null) fs.writeFileSync(auditPath, auditTrail, { mode: 0o600 });
         keepReminders(reminders, brainDir);
+        refreshSearchEntries(brainDir);
       });
     } catch (error) {
       // The brain may be half replaced by now: say where the copy made a

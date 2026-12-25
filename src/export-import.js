@@ -194,6 +194,7 @@ function importBrain(inputPath, brainDir, passphrase, options = {}) {
     const planned = planImport(payload.files, brainDir);
     // Overwrite puts the exported copy back, so first keep what is here now.
     const backup = mode === 'merge' ? null : backupBeforeOverwrite(brainDir);
+    const written = new Set();
     for (const { ignored, relPath, destPath, content } of planned) {
       if (ignored) {
         skipped++;
@@ -215,6 +216,7 @@ function importBrain(inputPath, brainDir, passphrase, options = {}) {
       const exact = exactBytes(payload, relPath);
       if (exact) fs.writeFileSync(destPath, exact);
       else fs.writeFileSync(destPath, content, 'utf8');
+      written.add(relPath);
       imported++;
     }
     // Overwrite puts the exported copy back as it was: a memory made since is
@@ -229,6 +231,7 @@ function importBrain(inputPath, brainDir, passphrase, options = {}) {
         : [];
       overwrote = { backup, ...(gone.length ? { unlisted: listOf(gone) } : {}) };
     }
+    refreshSearch(brainDir, written, localBefore);
   });
 
   return { fileCount: imported, skipped, ...(keptLocal ? { memories_kept: keptLocal } : {}), ...(overwrote || {}) };
@@ -270,6 +273,37 @@ function notInExport(payload, brainDir) {
   const exported = parseIndex(text);
   return listOf(Object.entries(local.memories).filter(([id, entry]) =>
     !isReminder(entry) && !(exported && Object.prototype.hasOwnProperty.call(exported.memories, id))));
+}
+
+/**
+ * Recall matches the words in the search index, so the memories this import
+ * wrote must be found by the words they have now. Their entries are refreshed
+ * one by one; an entry of a memory that is no longer listed is taken out.
+ *
+ * The search index is itself a file of the export. When the import wrote it, it
+ * describes the exported brain as that brain last indexed it, so every memory
+ * listed here now is checked against it. Never fails an import: a search index
+ * that is missing or cannot be read is rebuilt by the next recall, as before.
+ *
+ * @param {Set<string>} written the files this import wrote, as paths in the brain
+ * @param {Object|null} before the index as it was before the import
+ */
+function refreshSearch(brainDir, written, before) {
+  try {
+    const index = readIndexFile(path.join(brainDir, 'index.json'));
+    if (!index) return;
+    const tfidf = require('./tfidf');
+    let ids = null; // every memory
+    if (!written.has(tfidf.SEARCH_INDEX_FILE)) {
+      const was = (before && before.memories) || {};
+      const words = (e) => JSON.stringify([e && e.title, e && e.tags, e && e.cues]);
+      ids = Object.entries(index.memories).filter(([id, entry]) => entry && typeof entry === 'object' && (
+        (typeof entry.path === 'string' && written.has(entry.path.split(path.sep).join('/')))
+        || !Object.prototype.hasOwnProperty.call(was, id) || words(was[id]) !== words(entry)
+      )).map(([id]) => id);
+    }
+    tfidf.refreshDocuments(brainDir, index, ids);
+  } catch { /* the next recall rebuilds it */ }
 }
 
 /** The exact bytes of a file that is not text, when the export carries them. */

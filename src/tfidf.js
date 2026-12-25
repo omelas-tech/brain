@@ -546,6 +546,47 @@ function rebuildIndex(brainDir, index) {
 }
 
 /**
+ * Bring the search entries of some memories up to date with their files, after
+ * a sync or an import wrote or removed them: one entry at a time, in the index
+ * as it is on disk. An entry whose memory is no longer listed is taken out.
+ *
+ * A search index that is missing, cannot be read or needs a rebuild anyway is
+ * left exactly as it is: recall and session start rebuild it (isSearchIndexStale).
+ *
+ * @param {string} brainDir
+ * @param {Object} index the brain index as it is now
+ * @param {Iterable<string>|null} ids the memories whose file or title, tags or cues changed; null for every memory
+ * @returns {boolean} whether the search index was updated
+ */
+function refreshDocuments(brainDir, index, ids) {
+  if (!index || !index.memories || typeof index.memories !== 'object') return false;
+  let searchIndex;
+  try { searchIndex = readSearchIndex(brainDir); } catch { return false; }
+  if (!searchIndex || !searchIndex.documents || typeof searchIndex.documents !== 'object') return false;
+  if ((searchIndex.version || 1) !== TOKENIZER_VERSION || hasDamagedCounts(searchIndex)) return false;
+
+  let changed = false;
+  for (const id of Object.keys(searchIndex.documents)) {
+    if (!Object.prototype.hasOwnProperty.call(index.memories, id)) { removeDocument(searchIndex, id); changed = true; }
+  }
+  for (const id of ids || Object.keys(index.memories)) {
+    if (!Object.prototype.hasOwnProperty.call(index.memories, id)) continue; // taken out above
+    const entry = index.memories[id];
+    if (!entry || typeof entry !== 'object') continue;
+    const file = readMemoryFile(brainDir, id, entry.path);
+    addDocument(searchIndex, id, {
+      title: entry.title || '',
+      body: file?.body || '',
+      tags: entry.tags || [],
+      cues: entry.cues || [],
+    });
+    changed = true;
+  }
+  if (changed) writeSearchIndex(brainDir, searchIndex);
+  return changed;
+}
+
+/**
  * Is the persisted search index out of sync with index.json?
  *
  * The search index drifts whenever memories change outside memorize's
@@ -590,6 +631,7 @@ module.exports = {
   search,
   bm25Search,
   rebuildIndex,
+  refreshDocuments,
   isSearchIndexStale,
   // Constants
   SEARCH_INDEX_FILE,
