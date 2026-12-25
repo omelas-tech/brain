@@ -16,6 +16,9 @@ const { startReferenceStore } = require('../store/conformance/helpers');
 
 const ROOT = path.join(__dirname, '..');
 const TIMING = JSON.stringify({ quiet: 400, max_wait: 3000, min_gap: 200, poll: 50 });
+// For tests in which other commands run while the background process waits: on a
+// slow computer 400 ms are over before the next command has even started.
+const WAITS = { env: { BRAIN_AUTO_SYNC_TIMING: JSON.stringify({ quiet: 60000, max_wait: 60000, min_gap: 100, poll: 50 }) } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const readJSON = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 
@@ -76,6 +79,11 @@ async function until(what, check, ms = 15000) {
 }
 const idle = (dir) => until('the background process to finish', () => !fs.existsSync(path.join(dir, '.cloud', 'auto-worker.lock')));
 const settled = (dir) => until(() => `everything to be uploaded: ${JSON.stringify([auto.readPending(dir), auto.readState(dir)])}`, () => !auto.readPending(dir) && !fs.existsSync(path.join(dir, '.cloud', 'auto-worker.lock')));
+/** The process id of the background process, once it is there. */
+const workerOf = (dir) => until('the background process to start', () => {
+  try { return readJSON(path.join(dir, '.cloud', 'auto-worker.lock')).pid; } catch { return null; }
+});
+const running = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const titles = (dir) => Object.values(readJSON(path.join(dir, 'index.json')).memories).map((m) => m.title).sort();
 
 /** What the store holds, as another device would see it. */
@@ -135,12 +143,15 @@ describe('automatic sync, end to end', () => {
     assert.equal(fs.existsSync(path.join(desktop, '.cloud', 'auto-worker.lock')), false);
   });
 
-  it('a burst of saves becomes one or two uploads', async () => {
+  it('a burst of saves becomes one upload', async () => {
     const dir = await device('laptop');
     uploads = 0;
-    for (let i = 0; i < 8; i++) await memorize(dir, `fact number ${i}`);
+    for (let i = 0; i < 8; i++) await memorize(dir, `fact number ${i}`, WAITS);
+    await workerOf(dir);
+    assert.equal(uploads, 0, 'it waits while changes keep coming');
+    await run('hooks/session-end.mjs', [], dir, { ...WAITS, input: '{"session_id":"s"}' });
     await settled(dir);
-    assert.ok(uploads >= 1 && uploads <= 2, `${uploads} uploads`);
+    assert.equal(uploads, 1);
     assert.equal((await inCloud(dir)).length, 8);
   });
 
@@ -251,9 +262,10 @@ describe('automatic sync, end to end', () => {
   it('a logout stops a waiting background process and leaves nothing behind', async () => {
     const dir = await device('laptop');
     uploads = 0;
-    await memorize(dir, 'never sent');
+    await memorize(dir, 'never sent', WAITS);
+    const pid = await workerOf(dir);
     await brain(dir, 'cloud', 'logout');
-    await sleep(1200);
+    await until('the background process to stop', () => !running(pid));
     assert.equal(uploads, 0);
     assert.equal(fs.existsSync(path.join(dir, '.cloud')), false);
   });
@@ -391,9 +403,8 @@ describe('automatic sync, end to end', () => {
 describe('automatic sync through the session hooks', () => {
   it('a session end uploads without waiting for quiet, and the hook returns at once', async () => {
     const dir = await device('laptop');
-    const slow = { env: { BRAIN_AUTO_SYNC_TIMING: JSON.stringify({ quiet: 60000, max_wait: 60000, min_gap: 100, poll: 50 }) } };
-    await memorize(dir, 'just before closing', slow);
-    const r = await run('hooks/session-end.mjs', [], dir, { ...slow, input: '{"session_id":"s1","cwd":"/x/proj"}' });
+    await memorize(dir, 'just before closing', WAITS);
+    const r = await run('hooks/session-end.mjs', [], dir, { ...WAITS, input: '{"session_id":"s1","cwd":"/x/proj"}' });
     assert.equal(r.code, 0);
     assert.equal(r.out, '{}');
     assert.ok(r.ms < 1500, `the host allows 1.5 s for this hook, it took ${r.ms} ms`);
