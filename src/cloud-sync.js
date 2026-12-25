@@ -23,6 +23,7 @@ const { retryBusy, readReplaced } = require('./fs-retry');
 const { planRetention } = require('../store/lib/retention');
 const { lockBrain, withBrainLock } = require('./brain-lock');
 const { holdReminders, keepReminders } = require('./reminders');
+const { validateBrainPath } = require('./index-manager');
 
 const CLOUD_DIR = '.cloud';
 const CONFIG_FILE = 'config.json';
@@ -1303,7 +1304,9 @@ async function pullLocked(brainDir, opts) {
   try {
     const { checksum } = await downloadFile(url, tmpFile, token);
     const size = fs.statSync(tmpFile).size;
+    const goneThere = forgottenIn(tmpFile); // also refuses a damaged download before anything changes
     const backup = fs.existsSync(path.join(brainDir, 'index.json')) ? backupBrain(brainDir, 'pre-pull') : null;
+    let removedLocal = 0;
 
     // Extract into ~/.brain/. The local archive of forgotten memories is left
     // as it is: overwriting its index would drop what was only archived here.
@@ -1311,8 +1314,14 @@ async function pullLocked(brainDir, opts) {
     // Device settings (config.json: quarantine and consent choices) are this
     // device's own and never come from the store, as in a merge.
     withBrainLock(brainDir, () => {
+      // Only with the backup above: it holds every file this removes.
+      const before = backup ? memoryFiles(brainDir) : [];
       const reminders = holdReminders(brainDir);
+      // A reminder made here since is kept across the overwrite; one that was
+      // forgotten or erased elsewhere is not put back, as in a merge.
+      for (const id of goneThere) reminders.active.delete(id);
       unpackBrain(tmpFile, brainDir, { skipTop: ['_archived', 'config.json'] });
+      removedLocal = dropLeftBehind(brainDir, before, reminders.active);
       keepReminders(reminders, brainDir);
     });
 
@@ -1323,10 +1332,63 @@ async function pullLocked(brainDir, opts) {
     });
     writeBase(brainDir, null, null); // files left over from before are not part of that archive
 
-    return { size_bytes: size, checksum, backup };
+    return { size_bytes: size, checksum, backup, removed_local: removedLocal };
   } finally {
     rmTmp(tmpFile);
   }
+}
+
+/** Ids the downloaded copy holds as forgotten (its archive) or as erased for good. */
+function forgottenIn(tarPath) {
+  const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'brain-pull-'));
+  try {
+    unpackBrain(tarPath, staging);
+    const ids = new Set(Object.keys(merge.archiveOf(staging, null, true) || {}));
+    try { for (const id of merge.erasedIds(staging)) ids.add(id); } catch { /* no record of any */ }
+    return ids;
+  } finally {
+    try { fs.rmSync(staging, { recursive: true, force: true }); } catch { /* ignore */ }
+  }
+}
+
+/** The memory files the local index names, as [id, path]. Empty when it cannot be read. */
+function memoryFiles(brainDir) {
+  try {
+    const { memories } = JSON.parse(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf-8'));
+    return Object.entries(memories).filter(([, e]) => e && merge.safeMemoryPath(e.path)).map(([id, e]) => [id, e.path]);
+  } catch { return []; }
+}
+
+/**
+ * After the store's copy was written over the brain: remove the files of the
+ * memories that were only here. Their entries left with the index that was
+ * replaced; the files would otherwise stay, in no index, and go to the store
+ * and to every other device with the next upload.
+ *
+ * Only a file the index named as a memory before, that the index now in place
+ * does not name, is removed. Anything else is left as it is.
+ *
+ * @param {Array<[string, string]>} before see memoryFiles
+ * @param {Map} held reminders that are put back afterwards
+ * @returns {number} how many files were removed
+ */
+function dropLeftBehind(brainDir, before, held) {
+  let now;
+  try { now = JSON.parse(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf-8')).memories; } catch { return 0; }
+  if (!now || typeof now !== 'object' || Array.isArray(now)) return 0;
+  const named = new Set(Object.values(now).map((e) => (e && typeof e.path === 'string' ? merge.fold(e.path) : null)));
+  let removed = 0;
+  for (const [id, rel] of before) {
+    if (Object.hasOwn(now, id) || named.has(merge.fold(rel)) || held.has(id)) continue;
+    const file = path.join(brainDir, rel);
+    try {
+      validateBrainPath(file, brainDir); // not through a link that leads out of the brain
+      if (!fs.lstatSync(file).isFile()) continue;
+      retryBusy(() => fs.rmSync(file));
+      removed++;
+    } catch { /* not there, or not ours to remove */ }
+  }
+  return removed;
 }
 
 /**

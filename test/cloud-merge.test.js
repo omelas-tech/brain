@@ -1367,6 +1367,77 @@ describe('sync: devices and a chat app sharing one brain', () => {
     assert.equal(cloud.readBase(desktop), null, 'and no base is recorded for a state that was never shared');
   });
 
+  it('pull --overwrite: the file of a memory that was only here goes too, and does not travel on', async () => {
+    const laptop = await fresh('laptop');
+    add(laptop, 'mem_a');
+    await cloud.sync(laptop);
+    const desktop = await second('desktop', laptop);
+    await cloud.pull(desktop);
+    add(desktop, 'mem_local_only');
+    fs.writeFileSync(path.join(desktop, 'professional', 'notes.txt'), 'a file no index lists');
+    const result = await cloud.pull(desktop, { overwrite: true });
+    assert.deepEqual(ids(desktop), ['mem_a']);
+    assert.equal(result.removed_local, 1);
+    assert.ok(!fs.existsSync(path.join(desktop, 'professional', 'mem_local_only.md')), 'the file left with its entry');
+    assert.ok(fs.existsSync(path.join(desktop, 'professional', 'mem_a.md')));
+    assert.ok(fs.existsSync(path.join(desktop, 'professional', 'notes.txt')), 'a file that was never a memory is not judged');
+    assert.ok(execFileSync('tar', ['tzf', result.backup], { encoding: 'utf8' }).includes('professional/mem_local_only.md'), 'and it is in the backup');
+
+    await cloud.sync(desktop);
+    await cloud.sync(laptop);
+    assert.ok(!fs.existsSync(path.join(laptop, 'professional', 'mem_local_only.md')), 'the other device never sees it');
+  });
+
+  it('pull --overwrite: an index here that names files outside the memories removes none of them', async () => {
+    const laptop = await fresh('laptop');
+    add(laptop, 'mem_a');
+    await cloud.sync(laptop);
+    const desktop = await second('desktop', laptop);
+    await cloud.pull(desktop);
+    forget(desktop, 'mem_a'); // the local archive now holds a file
+    fs.writeFileSync(path.join(desktop, 'loose.md'), 'kept');
+    const index = indexOf(desktop);
+    index.memories.mem_odd1 = { title: 'x', path: 'associations.json', type: 'learning' };
+    index.memories.mem_odd2 = { title: 'x', path: '_archived/professional/mem_a.md', type: 'learning' };
+    index.memories.mem_odd3 = { title: 'x', path: '../outside.md', type: 'learning' };
+    index.memories.mem_odd4 = { title: 'x', path: 'loose.md', type: 'learning' };
+    index.memories.mem_odd5 = { title: 'x', path: 'Professional/MEM_A.md', type: 'learning' }; // the store's own file, spelled otherwise
+    writeJSON(path.join(desktop, 'index.json'), index);
+    fs.writeFileSync(path.join(path.dirname(desktop), 'outside.md'), 'kept');
+    const result = await cloud.pull(desktop, { overwrite: true });
+    assert.equal(result.removed_local, 0);
+    assert.ok(fs.existsSync(path.join(desktop, 'associations.json')));
+    assert.ok(fs.existsSync(path.join(desktop, '_archived', 'professional', 'mem_a.md')));
+    assert.ok(fs.existsSync(path.join(desktop, 'loose.md')));
+    assert.ok(fs.existsSync(path.join(path.dirname(desktop), 'outside.md')));
+    assert.ok(fs.existsSync(path.join(desktop, 'professional', 'mem_a.md')), 'what the store sent is there');
+  });
+
+  it('pull --overwrite: a reminder forgotten on another device does not come back', async () => {
+    const reminder = (dir, id) => {
+      add(dir, id, { path: `reminders/${id}.md` });
+      const index = indexOf(dir);
+      Object.assign(index.memories[id], { type: 'reminder', due: '2027-01-04T08:00:00.000Z' });
+      writeJSON(path.join(dir, 'index.json'), index);
+    };
+    const laptop = await fresh('laptop');
+    reminder(laptop, 'mem_r');
+    reminder(laptop, 'mem_keep');
+    await cloud.sync(laptop);
+    const desktop = await second('desktop', laptop);
+    await cloud.pull(desktop);
+    forget(desktop, 'mem_r');
+    await cloud.sync(desktop);
+
+    reminder(laptop, 'mem_made_since');
+    await cloud.pull(laptop, { overwrite: true });
+    assert.deepEqual(ids(laptop), ['mem_keep', 'mem_made_since'], 'the forgotten one is gone, the one made since is kept');
+    const next = await cloud.sync(laptop);
+    assert.equal(next.report.to_cloud_new, 1, 'only the reminder made since goes up');
+    await cloud.sync(desktop);
+    assert.deepEqual(ids(desktop), ['mem_keep', 'mem_made_since']);
+  });
+
   it('the store moves again between download and upload: sync goes round and loses nothing', async () => {
     const laptop = await fresh('laptop');
     add(laptop, 'mem_a');

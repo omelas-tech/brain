@@ -327,6 +327,10 @@ async function cmdPull(args) {
   if (overwrite) {
     console.log('✓ Pull complete! Local files were overwritten with the cloud copy.');
     console.log(`  Size:     ${formatBytes(result.size_bytes)}`);
+    if (result.removed_local > 0) {
+      const n = result.removed_local;
+      console.log(`  ${n} ${n === 1 ? 'memory that was' : 'memories that were'} only on this device ${n === 1 ? 'was' : 'were'} removed with ${n === 1 ? 'its file' : 'their files'}.`);
+    }
     if (result.backup) console.log(`  Backup of what was here: ${result.backup}`);
     return;
   }
