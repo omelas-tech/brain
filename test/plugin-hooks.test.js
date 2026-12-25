@@ -559,6 +559,15 @@ describe('hooks/citation-check.mjs', () => {
     after = im.readIndex().memories;
     assert.equal(after.mem_r1.access_count, 1);
     assert.ok(surfaced.readLedger(brainDir).some((e) => e.kind === 'used' && e.id === 'mem_r1' && e.session === 'rs1'));
+
+    // Another session citing it within the hour: counted as used, not strengthened again.
+    const strength = after.mem_r1.strength;
+    surfaced.recordSurfaced(brainDir, { session: 'rs2', source: 'recall', results: [{ id: 'mem_r1', receipt: receipt('Reinforce me') }] });
+    await citation.handleStop({ session_id: 'rs2', last_assistant_message: receipt('Reinforce me') });
+    after = im.readIndex().memories;
+    assert.equal(after.mem_r1.access_count, 1);
+    assert.equal(after.mem_r1.strength, strength);
+    assert.ok(surfaced.readLedger(brainDir).some((e) => e.kind === 'used' && e.id === 'mem_r1' && e.session === 'rs2'));
   });
 
   it('Gemini CLI: reads the reply from AfterAgent\'s prompt_response', async () => {

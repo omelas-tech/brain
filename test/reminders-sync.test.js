@@ -232,7 +232,9 @@ describe('reminders: three devices at random', () => {
         else if (op === 'force') { if (!rand(2)) upload(i); }
         else if (op === 'add') { const id = `mem_${seed}_${step}`; add(dir, id, 'reminder', now().toISOString()); made.push(id); }
         else if (!pick) continue;
-        else if (op === 'recall') inBrain(dir, () => reinforceMemories([pick], { now: now(), brainDir: dir }));
+        // A memory is strengthened at most once per hour, so a recall moves the
+        // clock on by an hour: each one still rewrites the memory.
+        else if (op === 'recall') inBrain(dir, () => reinforceMemories([pick], { now: new Date(clock += 3600000), brainDir: dir }));
         else if (op === 'forget') { if (!rand(3)) { archiveMemory(dir, pick); forgotten.add(pick); } }
         else {
           const files = R.readStateFiles(dir, {}).byId.get(pick) || [];

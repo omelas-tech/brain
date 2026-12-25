@@ -35,6 +35,24 @@ const { headerText, headerSpan } = require('./file-header');
 // small enough that a hot memory's frontmatter stays cheap to parse.
 const RECALL_HISTORY_MAX = 50;
 
+// A memory is strengthened at most once in this window: several recalls of the
+// same memory within minutes are one use, not several.
+const REINFORCE_MIN_INTERVAL_MS = 60 * 60 * 1000;
+
+/**
+ * When a memory was last strengthened, in ms, or NaN when it never was. Read
+ * from what is already stored: the last recall-history row, or, for an entry
+ * without history (written by an older version), its last access once it has
+ * been recalled at all. A new memory's last access is its creation, which is
+ * not a strengthening.
+ */
+function lastReinforcedMs(entry) {
+  const history = Array.isArray(entry.recall_history) ? entry.recall_history : [];
+  const last = history[history.length - 1];
+  if (last && last.at) return Date.parse(last.at);
+  return (entry.access_count || 0) > 0 ? Date.parse(entry.last_accessed) : NaN;
+}
+
 /**
  * Update a memory file's YAML frontmatter fields on disk (existing keys only).
  */
@@ -70,7 +88,9 @@ function updateMemoryFile(brainDir, memPath, updates) {
  *
  * @param {string[]} ids
  * @param {Object} [opts] - { now: Date, brainDir }
- * @returns {{ reinforced: Object[], edges_reinforced: number }}
+ * @returns {{ reinforced: Object[], edges_reinforced: number, skipped_recent: string[] }}
+ *   `skipped_recent`: ids left as they were because they were strengthened
+ *   less than an hour before `now`
  */
 function reinforceMemories(ids, opts = {}) {
   return withBrainLock(opts.brainDir || getBrainDir(), () => reinforceMemoriesUnlocked(ids, opts));
@@ -85,10 +105,18 @@ function reinforceMemoriesUnlocked(ids, opts) {
 
   const unique = [...new Set((ids || []).filter(Boolean))];
   const reinforced = [];
+  const skippedRecent = [];
 
   for (const memId of unique) {
     const entry = index.memories[memId];
     if (!entry) continue;
+
+    // A time in the future (another device with its clock ahead) limits nothing.
+    const sinceLast = now.getTime() - lastReinforcedMs(entry);
+    if (sinceLast >= 0 && sinceLast < REINFORCE_MIN_INTERVAL_MS) {
+      skippedRecent.push(memId);
+      continue;
+    }
 
     const lastAccessed = new Date(entry.last_accessed || entry.created);
     const daysSince = Math.max(0, (now - lastAccessed) / (1000 * 60 * 60 * 24));
@@ -134,7 +162,9 @@ function reinforceMemoriesUnlocked(ids, opts) {
 
   if (reinforced.length) writeIndex(index);
 
-  // Hebbian co-retrieval: strengthen edges between every pair used together.
+  // Hebbian co-retrieval: strengthen edges between every pair strengthened
+  // together. A skipped memory takes no part, so a pair's edge grows at most
+  // once per hour too.
   let edgesReinforced = 0;
   const present = reinforced.map((r) => r.id);
   if (present.length > 1) {
@@ -148,7 +178,7 @@ function reinforceMemoriesUnlocked(ids, opts) {
     writeAssociations(associations);
   }
 
-  return { reinforced, edges_reinforced: edgesReinforced };
+  return { reinforced, edges_reinforced: edgesReinforced, skipped_recent: skippedRecent };
 }
 
-module.exports = { reinforceMemories, updateMemoryFile, RECALL_HISTORY_MAX };
+module.exports = { reinforceMemories, updateMemoryFile, RECALL_HISTORY_MAX, REINFORCE_MIN_INTERVAL_MS };

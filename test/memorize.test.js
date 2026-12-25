@@ -144,7 +144,10 @@ describe('memorize: happy path', () => {
     const saved = process.env.BRAIN_DIR;
     process.env.BRAIN_DIR = brainDir;
     try {
-      for (let i = 0; i < 60; i++) reinforceMemories([ok.json.stored[0].id], { brainDir });
+      // One recall per hour: a memory is strengthened at most once in an hour.
+      const start = Date.now();
+      for (let i = 0; i < 60; i++) reinforceMemories([ok.json.stored[0].id], { brainDir, now: new Date(start + i * 3600000) });
+      assert.equal(readIndex(tmpDir).memories[ok.json.stored[0].id].access_count, 60);
     } finally {
       if (saved === undefined) delete process.env.BRAIN_DIR; else process.env.BRAIN_DIR = saved;
     }

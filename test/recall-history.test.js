@@ -47,6 +47,14 @@ describe('reinforce: recall history', () => {
     // the only thing decay constants can be fitted against.
     const id = seedOne();
     run('reinforce.js', [id]);
+    // A memory is strengthened at most once per hour, so the first recall is
+    // moved two hours into the past before the second.
+    const file = path.join(brainDir, 'index.json');
+    const first = JSON.parse(fs.readFileSync(file, 'utf-8'));
+    const past = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+    first.memories[id].recall_history[0].at = past;
+    first.memories[id].last_accessed = past;
+    fs.writeFileSync(file, JSON.stringify(first));
     run('reinforce.js', [id]);
 
     const idx = JSON.parse(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf-8'));

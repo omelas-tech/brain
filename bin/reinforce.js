@@ -18,6 +18,9 @@
  *   - recall_history entry (timestamp + interval + strength delta), capped
  *   - Hebbian co-retrieval: strengthens association edges between all pairs
  *   - Updates index.json, associations.json, and memory files
+ *
+ * A memory is strengthened at most once per hour: one reinforced less than an
+ * hour ago is left as it is and listed in `skipped_recent`.
  */
 
 const { envSession, recordUsed } = require('../src/surfaced');
@@ -46,10 +49,11 @@ function main() {
   }
 
   // Injected-vs-used telemetry (src/surfaced.js): reinforce is the agent saying
-  // a memory shaped its answer.
+  // a memory shaped its answer. That holds for one skipped as strengthened in
+  // the last hour too.
   recordUsed(brainDir, {
     session: envSession(),
-    ids: result.reinforced.map((r) => r.id).filter(Boolean),
+    ids: [...result.reinforced.map((r) => r.id), ...(result.skipped_recent || [])].filter(Boolean),
     now: now.toISOString(),
   });
 

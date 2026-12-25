@@ -91,8 +91,9 @@ export async function handleStop(input, options = {}) {
     const ids = surfaced.citedUnreinforcedIds(dir, { session, text });
     if (ids.length) {
       const { reinforceMemories } = options.reinforce || loadModule("src/reinforce.js");
-      const { reinforced } = reinforceMemories(ids, { brainDir: dir });
-      const usedIds = reinforced.map((r) => r.id);
+      const { reinforced, skipped_recent: skipped = [] } = reinforceMemories(ids, { brainDir: dir });
+      // One strengthened less than an hour ago is left as it is, and was used all the same.
+      const usedIds = [...reinforced.map((r) => r.id), ...skipped];
       if (usedIds.length) surfaced.recordUsed(dir, { session, ids: usedIds });
     }
   } catch {
