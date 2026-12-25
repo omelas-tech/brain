@@ -723,8 +723,28 @@ async function useBrain(brainDir, selector, opts = {}) {
   return { brain, previous, changed: true, created };
 }
 
+/**
+ * Clear the stored credentials. The whole .cloud/ folder goes, and with it the
+ * sync backups and the versions set aside from both-sides edits.
+ *
+ * @returns {{backups: number, conflicts: number}} how many of each were deleted
+ */
 function logout(brainDir) {
+  const { cloudDir } = resolvePaths(brainDir);
+  const names = (dir) => { try { return fs.readdirSync(dir); } catch { return []; } };
+  const filesIn = (dir) => {
+    let n = 0;
+    try {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) n += e.isDirectory() ? filesIn(path.join(dir, e.name)) : 1;
+    } catch { /* none */ }
+    return n;
+  };
+  const gone = {
+    backups: names(path.join(cloudDir, BACKUP_DIR)).length + names(cloudDir).filter((n) => n.startsWith('pre-restore-')).length,
+    conflicts: filesIn(path.join(cloudDir, 'conflicts')),
+  };
   deleteConfig(brainDir);
+  return gone;
 }
 
 // ---------------------------------------------------------------------------

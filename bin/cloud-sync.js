@@ -287,8 +287,15 @@ async function readToken(args) {
 }
 
 function cmdLogout() {
-  cloud.logout(BRAIN_DIR);
+  const gone = cloud.logout(BRAIN_DIR) || {};
   console.log('✓ Logged out. Credentials cleared.');
+  const parts = [];
+  if (gone.backups > 0) parts.push(`${gone.backups} sync backup${gone.backups === 1 ? '' : 's'}`);
+  if (gone.conflicts > 0) parts.push(`${gone.conflicts} set-aside version${gone.conflicts === 1 ? '' : 's'} of memories edited on two devices`);
+  if (parts.length > 0) {
+    const one = gone.backups + gone.conflicts === 1;
+    console.log(`  ${parts.join(' and ')} ${one ? 'was' : 'were'} deleted with them. Your memories were not touched.`);
+  }
 }
 
 async function cmdPush(args) {
