@@ -23,7 +23,9 @@ function runMemorize(payload) {
     input: JSON.stringify(payload),
     // Set both HOME (Linux/macOS) and USERPROFILE (Windows) so os.homedir()
     // resolves to the temp brain dir on every platform.
-    env: { ...process.env, HOME: tmpDir, USERPROFILE: tmpDir },
+    // BRAIN_DIR wins over HOME: one exported in the shell must not send the
+    // fixtures into a real brain.
+    env: { ...process.env, HOME: tmpDir, USERPROFILE: tmpDir, BRAIN_DIR: path.join(tmpDir, '.brain') },
     encoding: 'utf-8',
   });
   return JSON.parse(out);

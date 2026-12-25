@@ -37,7 +37,9 @@ function run(payload, { args = [], raw = null } = {}) {
   try {
     const stdout = execFileSync('node', [MEMORIZE, ...args], {
       input,
-      env: { ...process.env, HOME: tmpDir, USERPROFILE: tmpDir },
+      // BRAIN_DIR wins over HOME: one exported in the shell must not send the
+      // fixtures into a real brain.
+      env: { ...process.env, HOME: tmpDir, USERPROFILE: tmpDir, BRAIN_DIR: path.join(tmpDir, '.brain') },
       encoding: 'utf-8',
     });
     return { status: 0, stdout, stderr: '', json: JSON.parse(stdout) };
@@ -66,7 +68,7 @@ describe('memorize: happy path', () => {
     const hostVars = ['BRAIN_AGENT', 'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'GEMINI_CLI', 'GEMINI_CLI_VERSION',
       'CODEX_HOME', 'CODEX_SANDBOX', 'OPENCODE', 'OPENCODE_BIN', 'PI_SESSION_ID', 'PI_SESSION_FILE'];
     const store = (payload, extraEnv = {}) => {
-      const env = { ...process.env, HOME: tmpDir, USERPROFILE: tmpDir };
+      const env = { ...process.env, HOME: tmpDir, USERPROFILE: tmpDir, BRAIN_DIR: path.join(tmpDir, '.brain') };
       for (const key of hostVars) delete env[key];
       const out = JSON.parse(execFileSync('node', [MEMORIZE], { input: JSON.stringify(payload), env: { ...env, ...extraEnv }, encoding: 'utf-8' }));
       const file = fs.readFileSync(path.join(getBrainDir(tmpDir), out.stored[0].path), 'utf-8');
