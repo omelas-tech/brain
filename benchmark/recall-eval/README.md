@@ -80,17 +80,72 @@ today, and the case says so until it does.
 
 ## Using it to improve recall
 
-1. Run the suite; open the report; pick a category.
-2. Change the engine (`src/tfidf.js`, `src/scorer.js`, `bin/recall.js`).
-3. Run again. The comparison with the baseline shows what the change fixed and
-   what it broke elsewhere. That second half is the point: a higher floor
-   quiets the prompt surface and loses paraphrases; a stronger context match
-   helps inside a project and hides the global preference.
-4. When the trade is one you want, `--update-baseline` and commit
-   `baseline.json` with the change.
+The method, in the order it is done. Each step exists because the one before
+it can fool you.
+
+1. **Say what you expect before you run.** One change, one sentence: the
+   mechanism, the cases it should fix, the cases it puts at risk, and the
+   result that would make you drop it. ("A floor of 0.2 for prompts silences
+   at least 40 quiet cases and loses at most 7 finds.")
+2. **Try it as a setting, not as an edit.** The numbers recall is tuned by
+   live in `src/tuning.js`. The suite can run with other values without the
+   engine changing for anyone:
+
+       node benchmark/recall-eval/run.js --set ambient_relevance_floor=0.2
+       node benchmark/recall-eval/sweep.js --param ambient_relevance_floor --values 0.1,0.15,0.2,0.25,0.3 --surface prompt
+
+   `sweep.js` prints one line per value: pass rate, finds, quiet, and how many
+   evaluations it fixed and broke against the defaults (`--verbose` names the
+   broken ones). Finds and quiet pull against each other; pick the value from
+   that table, not from one number. A change that is not a number (a stemmer,
+   a new rule) is an edit to the engine, judged the same way from step 3 on.
+3. **Judge by the cases that flipped.** The suite gives the same result on
+   every run, so every flip is real. Read the broken ones: a fix that breaks a
+   case in a category that stood at 100% is rarely worth it. Held-back
+   memories must never appear, and latency on the large brain must not jump.
+4. **Ask the held-out person once.** `run.js --holdout --set name=value` (or
+   plain `--holdout` after an edit) asks another invented person, with other
+   words and other languages, whose cases nobody tunes on. A change that helps
+   the main suite and not this one was fitted to the main suite. Read the
+   result to decide; do not go back and adjust the value to it.
+5. **Look at a real brain.** The corpus is invented. Before a default
+   changes, ask the old and the new engine the same real questions of a real
+   brain and read the answers that differ.
+6. **Ship one change, then move both baselines.** Make the value the default
+   in `src/tuning.js`, run `--update-baseline` and `--holdout
+   --update-baseline`, and commit them with the change and its numbers.
 
 `--label before` keeps a run as `results/before.json`; `--baseline
 results/before.json` compares with it instead of the committed baseline.
+
+### The settings
+
+| Setting | Default | What it does |
+|---|---|---|
+| `relevance_floor` | 0.05 | below this relevance a memory is not returned for a query |
+| `ambient_relevance_floor` | same | the floor for the prompt hook, where nobody asked |
+| `w_relevance`, `w_strength`, `w_recency`, `w_salience` | 0.38, 0.18, 0.08, 0.08 | weights of the base score |
+| `w_context`, `w_spreading` | 0.14 | bonus for a matching context, and for a link to what was found |
+| `context_project`, `context_topics`, `context_task` | 0.3, 0.4, 0.3 | what a context match is made of |
+| `bm25_k1`, `bm25_b` | 1.5, 0.75 | word-frequency saturation and length normalization |
+| `coverage_power` | 1 | above 1, matching a small part of the query counts for less |
+| `query_stopwords` | none | words dropped from a query (`--set query_stopwords=de,la,el`) |
+
+Nothing reads these from a config file, an environment variable or a
+command-line flag of `brain`: users always get the defaults.
+
+### The held-out set
+
+`corpus/holdout.js` is a physics teacher with a pottery web shop, in English,
+Dutch, French, Portuguese, Korean, German and Turkish; `cases/holdout.js` asks
+her 207 questions on a brain of 76 memories and one of 1,000
+(`corpus/holdout-filler.js` supplies the rest, in words the main filler does
+not use). Its baseline is `baseline-holdout.json`. `sweep.js` refuses
+`--holdout`. A held-out case is corrected only when its label is wrong.
+
+The subjects of "nothing should come back" cases are listed as `RESERVED` in
+`corpus/filler.js` and `corpus/holdout-filler.js`; the tests in
+`benchmark/test/` check that no generated memory touches them.
 
 ## Writing a case
 

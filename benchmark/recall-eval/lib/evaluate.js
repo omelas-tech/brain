@@ -54,7 +54,7 @@ function kOf(spec, promptTop) {
 /**
  * @param {Object} spec - one case
  * @param {Object} brain - from buildBrain
- * @param {Object} env - { computeRecall, promptTop, hook, hiddenKeys:Set }
+ * @param {Object} env - { computeRecall, promptTop, hook, hiddenKeys:Set, tuning? }
  */
 function evaluate(spec, brain, env) {
   const surface = spec.surface || 'explicit';
@@ -172,7 +172,8 @@ function evaluate(spec, brain, env) {
 }
 
 function computeResults(env, args) {
-  return env.computeRecall(args);
+  // The fourth argument is the only way a setting other than the default gets in.
+  return env.computeRecall(args, undefined, undefined, env.tuning ? { tuning: env.tuning } : undefined);
 }
 
 module.exports = { evaluate, neededKeys, labelledKeys, loadHook, EXPLICIT_K };

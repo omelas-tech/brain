@@ -20,17 +20,35 @@ const crypto = require('crypto');
 const clock = require('./clock');
 const { CORE } = require('../corpus/core');
 const { generateFiller } = require('../corpus/filler');
+const { HOLDOUT } = require('../corpus/holdout');
+const { HOLDOUT_VOCAB } = require('../corpus/holdout-filler');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 
 /** name → total memories. `tiny` is the marked subset of the core; `small` is the whole core. */
 const SIZES = { tiny: 0, small: 0, medium: 1000, large: 5000 };
 
-function memoriesFor(size) {
-  if (!(size in SIZES)) throw new Error(`Unknown size "${size}". Sizes: ${Object.keys(SIZES).join(', ')}`);
-  if (size === 'tiny') return CORE.filter((mem) => mem.tiny);
-  if (size === 'small') return CORE.slice();
-  return [...CORE, ...generateFiller(SIZES[size] - CORE.length)];
+/**
+ * The two sets of brains. `main` is what the engine is tuned on. `holdout` is
+ * another person with other words, asked only to decide whether a change is
+ * good in general (see README.md).
+ */
+const SETS = {
+  main: { core: CORE, sizes: SIZES, filler: (n) => generateFiller(n) },
+  holdout: { core: HOLDOUT, sizes: { small: 0, medium: 1000 }, filler: (n) => generateFiller(n, 4711, HOLDOUT_VOCAB) },
+};
+
+function setOf(name) {
+  if (!SETS[name]) throw new Error(`Unknown set "${name}". Sets: ${Object.keys(SETS).join(', ')}`);
+  return SETS[name];
+}
+
+function memoriesFor(size, set = 'main') {
+  const { core, sizes, filler } = setOf(set);
+  if (!(size in sizes)) throw new Error(`Unknown size "${size}". Sizes: ${Object.keys(sizes).join(', ')}`);
+  if (size === 'tiny') return core.filter((mem) => mem.tiny);
+  if (size === 'small') return core.slice();
+  return [...core, ...filler(sizes[size] - core.length)];
 }
 
 function filesUnder(dir) {
@@ -76,10 +94,10 @@ function pruneCache(current) {
  *
  * @returns {{ size, brainDir, ids: Object<string,string>, keys: Object<string,string>, count, visible, built: boolean, ms }}
  */
-function buildBrain(size, { rebuild = false, log = () => {} } = {}) {
+function buildBrain(size, { set = 'main', rebuild = false, log = () => {} } = {}) {
   const started = process.hrtime.bigint();
   const print = fingerprint();
-  const final = path.join(cacheRoot(), print, size);
+  const final = path.join(cacheRoot(), print, set === 'main' ? size : `${set}-${size}`);
   const marker = path.join(final, 'built.json');
   const pointAt = (base) => {
     // The engine finds its brain through BRAIN_DIR, read on every call.
@@ -113,7 +131,7 @@ function buildBrain(size, { rebuild = false, log = () => {} } = {}) {
   clock.setAge(800);
   initializeBrain();
 
-  const memories = memoriesFor(size);
+  const memories = memoriesFor(size, set);
   const inBrain = new Set(memories.map((mem) => mem.key));
   const ids = {};
   const toIds = (keys) => (keys || []).filter((key) => inBrain.has(key)).map((key) => {
@@ -194,4 +212,4 @@ function buildBrain(size, { rebuild = false, log = () => {} } = {}) {
   return { ...kept, size, brainDir: process.env.BRAIN_DIR, built: true, ms };
 }
 
-module.exports = { SIZES, memoriesFor, buildBrain, fingerprint, cacheRoot };
+module.exports = { SIZES, SETS, setOf, memoriesFor, buildBrain, fingerprint, cacheRoot };

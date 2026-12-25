@@ -180,12 +180,17 @@ const TYPES = ['decision', 'learning', 'experience', 'observation', 'preference'
 // look at the last four weeks and expect only core memories there.
 const AGE_STEPS = Array.from({ length: 60 }, (_, i) => 30 + i * 12);
 
+/** The words the filler of the main brains is made of. The held-out brains have their own (holdout-filler.js). */
+const MAIN_VOCAB = { PROJECTS, TECH, TECH_TITLES, TECH_BODIES, LIFE, LIFE_TITLES, LIFE_BODIES, OTHER, TYPES, AGE_STEPS };
+
 /**
  * @param {number} n - how many
  * @param {number} [seed]
+ * @param {Object} [vocab] - the lists to draw from, in the shape of MAIN_VOCAB
  * @returns {Object[]} memories in the shape of corpus/core.js
  */
-function generateFiller(n, seed = 20270115) {
+function generateFiller(n, seed = 20270115, vocab = MAIN_VOCAB) {
+  const { PROJECTS, TECH, TECH_TITLES, TECH_BODIES, LIFE, LIFE_TITLES, LIFE_BODIES, OTHER, TYPES, AGE_STEPS } = vocab;
   const rng = createRng(seed);
   const pick = (arr) => arr[Math.floor(rng() * arr.length)];
   const out = [];
@@ -226,4 +231,4 @@ function generateFiller(n, seed = 20270115) {
   return out;
 }
 
-module.exports = { generateFiller, RESERVED, CORE_NAMES };
+module.exports = { generateFiller, RESERVED, CORE_NAMES, MAIN_VOCAB };

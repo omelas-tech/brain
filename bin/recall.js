@@ -64,13 +64,14 @@ const { isSensitiveHidden } = require('../src/sensitivity');
 const { hidesPending } = require('../src/quarantine');
 const { isReminder, readStateFiles, stateOf, forRecall } = require('../src/reminders');
 const { excerptOf: defaultExcerpt } = require('../src/excerpt');
+const { DEFAULTS: TUNING, resolveTuning } = require('../src/tuning');
 
 // Minimum relevance (or spreading bonus) for a memory to appear in explicit-
-// query results. Filters the zero/near-zero-relevance memories that would
+// query results (the value is `relevance_floor` in src/tuning.js). Filters the zero/near-zero-relevance memories that would
 // otherwise pad the top-N purely on strength — an agent trusting those scores
 // injects noise into its context. Context mode (--context) is exempt: there
 // the query is just a topical hint and strength-ranked padding is intended.
-const RELEVANCE_FLOOR = 0.05;
+const RELEVANCE_FLOOR = TUNING.relevance_floor;
 
 // --all returns every memory above RELEVANCE_FLOOR instead of a fixed top-N,
 // for questions that need the whole set ("what did I spend on X?", "every
@@ -115,7 +116,7 @@ const isByDate = (args) => Boolean(args.order || args.from || args.to) && !args.
  * apps often save without one) is searched for by name instead, and
  * `projectNotFound` says so.
  */
-function dateScope(args, entries, searchIndex, relevance) {
+function dateScope(args, entries, searchIndex, relevance, tuning = TUNING) {
   const from = args.from ? dayBound(args.from, false) : -Infinity;
   const to = args.to ? dayBound(args.to, true) : Infinity;
   const inRange = (entry) => {
@@ -128,11 +129,11 @@ function dateScope(args, entries, searchIndex, relevance) {
     return {
       relevance,
       qualifies: (id, entry) => inRange(entry) && inProject(entry, key)
-        && (!args.query || (relevance[id] || 0) >= RELEVANCE_FLOOR),
+        && (!args.query || (relevance[id] || 0) >= tuning.relevance_floor),
     };
   }
   if (!key && !args.query) return { relevance, qualifies: (id, entry) => inRange(entry) };
-  const scores = args.query ? relevance : relevanceFor(searchIndex, [args.project]);
+  const scores = args.query ? relevance : relevanceFor(searchIndex, [args.project], tuning);
   return {
     relevance: scores,
     qualifies: (id, entry) => inRange(entry) && (scores[id] || 0) >= CLEAR_MATCH,
@@ -163,10 +164,11 @@ function countPending(entries, qualifies, config, after = -Infinity) {
  * if that had been the query. Max (not sum) keeps the scale, the relevance
  * floor and the order of phrasings irrelevant: same inputs, same ranking.
  */
-function relevanceFor(searchIndex, phrasings) {
+function relevanceFor(searchIndex, phrasings, tuning = TUNING) {
   const merged = {};
+  const opts = { k1: tuning.bm25_k1, b: tuning.bm25_b, coveragePower: tuning.coverage_power, queryStopwords: tuning.query_stopwords };
   for (const q of phrasings) {
-    for (const [id, score] of Object.entries(bm25Search(searchIndex, q))) {
+    for (const [id, score] of Object.entries(bm25Search(searchIndex, q, opts))) {
       if (!(merged[id] >= score)) merged[id] = score;
     }
   }
@@ -262,9 +264,17 @@ function main() {
  *   ambient: nobody asked, so reminders are left out }
  * @param {string} [projectRoot] - Filesystem root whose .brain/ to read
  * @param {Function} [excerptOf] - format a validated memory file for a prompt hook
+ * @param {Object} [options]
+ * @param {Object} [options.tuning] - settings to try in place of the defaults
+ *   (src/tuning.js). For the recall evaluation only: no caller that serves a
+ *   user passes it.
  * @returns {Object[]} scored results, best first
  */
-function computeRecall(args, projectRoot, excerptOf) {
+function computeRecall(args, projectRoot, excerptOf, options = {}) {
+  const tuning = resolveTuning(options.tuning);
+  const floor = args.ambient && tuning.ambient_relevance_floor != null
+    ? tuning.ambient_relevance_floor
+    : tuning.relevance_floor;
   const brainDir = getBrainDir(projectRoot);
   const index = readIndex(projectRoot);
   if (!index || !index.memories || Object.keys(index.memories).length === 0) return [];
@@ -296,9 +306,9 @@ function computeRecall(args, projectRoot, excerptOf) {
   // The calling agent can bridge vocabulary the index cannot ("doctors" vs
   // "dermatologist") by passing more phrasings with --also.
   const also = args.context ? [] : (args.also || []).filter((q) => q && String(q).trim()).slice(0, MAX_ALSO);
-  let tfidfScores = relevanceFor(searchIndex, [query, ...also].filter(Boolean));
+  let tfidfScores = relevanceFor(searchIndex, [query, ...also].filter(Boolean), tuning);
   const byDate = isByDate(args);
-  const scope = byDate ? dateScope(args, Object.entries(index.memories), searchIndex, tfidfScores) : null;
+  const scope = byDate ? dateScope(args, Object.entries(index.memories), searchIndex, tfidfScores, tuning) : null;
   if (scope) tfidfScores = scope.relevance;
 
   // Build memory list from index. In enforce mode, quarantined (pending-
@@ -341,7 +351,8 @@ function computeRecall(args, projectRoot, excerptOf) {
       associations: associations || undefined,
       recallContext: Object.keys(recallContext).length > 0 ? recallContext : undefined,
       // By date, the memories are chosen already (dateScope).
-      relevanceFloor: args.context || byDate ? undefined : RELEVANCE_FLOOR,
+      relevanceFloor: args.context || byDate ? undefined : floor,
+      tuning,
       // Bitemporal travel: --as-of filters on valid time (the fact was true
       // then), --as-known-of on record time (the brain had it by then).
       asOf: args.asOf,

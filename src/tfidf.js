@@ -454,13 +454,17 @@ function search(searchIndex, query) {
  *
  * @param {Object} searchIndex - The search index
  * @param {string} query - The search query
- * @param {Object} [opts] - { k1 = 1.5, b = 0.75 }
+ * @param {Object} [opts] - { k1 = 1.5, b = 0.75, coveragePower = 1, queryStopwords = [] }
  * @returns {Object} Map of memoryId → normalized relevance score (0.0-1.0)
  */
 function bm25Search(searchIndex, query, opts = {}) {
   if (!searchIndex || searchIndex.doc_count === 0) return {};
 
-  const queryTokens = tokenize(query);
+  let queryTokens = tokenize(query);
+  if (opts.queryStopwords && opts.queryStopwords.length) {
+    const drop = new Set(opts.queryStopwords.flatMap((word) => tokenize(word)));
+    queryTokens = queryTokens.filter((token) => !drop.has(token));
+  }
   if (queryTokens.length === 0) return {};
 
   const k1 = opts.k1 != null ? opts.k1 : 1.5;
@@ -512,9 +516,11 @@ function bm25Search(searchIndex, query, opts = {}) {
   // contract the recall scorer's relevance blend expects), then scale by
   // query coverage so the absolute match quality survives normalization.
   const scores = {};
+  const power = opts.coveragePower != null ? opts.coveragePower : 1;
   if (maxScore > 0) {
     for (const [id, s] of Object.entries(raw)) {
-      scores[id] = Math.round((s / maxScore) * coverage[id] * 1000) / 1000;
+      const covered = power === 1 ? coverage[id] : Math.pow(coverage[id], power);
+      scores[id] = Math.round((s / maxScore) * covered * 1000) / 1000;
     }
   }
   return scores;

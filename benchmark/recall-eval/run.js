@@ -12,6 +12,9 @@
  *                                                     one case in full: every result and its score parts
  *   node benchmark/recall-eval/run.js --update-baseline
  *                                                     accept this run as the new baseline
+ *   node benchmark/recall-eval/run.js --set relevance_floor=0.2
+ *                                                     try a setting (src/tuning.js) without changing the engine
+ *   node benchmark/recall-eval/run.js --holdout       the held-out person: only to decide whether a change ships
  *
  * Exit code 1 when a case that passed in the baseline fails now, so a deploy
  * script can stop on it. See README.md.
@@ -20,19 +23,19 @@
 const fs = require('fs');
 const path = require('path');
 
-const { buildBrain, fingerprint, SIZES } = require('./lib/build');
-const { evaluate, neededKeys, loadHook } = require('./lib/evaluate');
-const { summarize, toBaseline, compare, SIZE_ORDER } = require('./lib/summary');
+const { fingerprint, SIZES } = require('./lib/build');
+const { casesOf, sizesOf, parseTuning, runSuite } = require('./lib/suite');
+const { summarize, toBaseline, compare } = require('./lib/summary');
 const report = require('./lib/report');
-const { CORE } = require('./corpus/core');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const BASELINE = path.join(__dirname, 'baseline.json');
+const BASELINE_HOLDOUT = path.join(__dirname, 'baseline-holdout.json');
 const RESULTS = path.join(__dirname, 'results');
 
 function parseArgs(argv) {
   const args = { sizes: null, cats: null, cases: null, surface: null, lang: null, quick: false, verbose: false,
-    update: false, baseline: BASELINE, compare: true, rebuild: false, out: RESULTS, label: null, failUnder: null, help: false };
+    update: false, baseline: null, holdout: false, set: [], compare: true, rebuild: false, out: RESULTS, label: null, failUnder: null, help: false };
   const csv = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boolean);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -46,6 +49,8 @@ function parseArgs(argv) {
     else if (a === '--update-baseline') args.update = true;
     else if (a === '--baseline') args.baseline = path.resolve(argv[++i]);
     else if (a === '--no-baseline') args.compare = false;
+    else if (a === '--holdout') args.holdout = true;
+    else if (a === '--set') args.set.push(argv[++i]);
     else if (a === '--rebuild') args.rebuild = true;
     else if (a === '--out') args.out = path.resolve(argv[++i]);
     else if (a === '--label') args.label = argv[++i];
@@ -53,6 +58,7 @@ function parseArgs(argv) {
     else if (a === '--help' || a === '-h') args.help = true;
     else throw new Error(`Unknown option ${a}. See --help.`);
   }
+  args.baseline = args.baseline || (args.holdout ? BASELINE_HOLDOUT : BASELINE);
   return args;
 }
 
@@ -66,6 +72,8 @@ const HELP = `Recall evaluation
   --lang l              only cases asked in this language (en, tr, de, es, ja, ru)
   --verbose             print every failing case with its reasons
   --update-baseline     write this run to baseline.json
+  --set name=value      try a setting from src/tuning.js (repeat for more); see sweep.js for a range of values
+  --holdout             ask the held-out person's cases of the held-out brains (baseline-holdout.json)
   --baseline <file>     compare with another saved run or baseline
   --no-baseline         do not compare
   --label <name>        also keep this run as results/<name>.json
@@ -77,49 +85,26 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help) { console.log(HELP); return 0; }
 
-  const all = require('./cases');
-  const ids = new Set();
-  for (const spec of all) {
-    if (ids.has(spec.id)) throw new Error(`Two cases are called "${spec.id}"`);
-    ids.add(spec.id);
-  }
+  const set = args.holdout ? 'holdout' : 'main';
+  const tuning = parseTuning(args.set);
+  const all = casesOf(set);
   const cases = all
-    .map((spec) => ({ surface: 'explicit', lang: 'en', ...spec }))
     .filter((spec) => !args.cats || args.cats.includes(spec.cat))
     .filter((spec) => !args.cases || args.cases.includes(spec.id))
     .filter((spec) => !args.surface || spec.surface === args.surface)
     .filter((spec) => !args.lang || spec.lang === args.lang);
   if (!cases.length) throw new Error('No case matches these filters.');
   const partial = cases.length !== all.length;
+  const sizes = sizesOf(set, args.sizes, args.quick);
 
-  const sizes = (args.sizes || (args.quick ? ['tiny', 'small'] : SIZE_ORDER)).filter((s) => SIZE_ORDER.includes(s));
-  if (!sizes.length) throw new Error(`No such size. Sizes: ${SIZE_ORDER.join(', ')}`);
-
-  const hook = await loadHook();
-  const hiddenKeys = new Set(CORE.filter((mem) => mem.hidden).map((mem) => mem.key));
-
-  const rows = [];
-  const brains = [];
-  for (const size of sizes) {
-    const brain = buildBrain(size, { rebuild: args.rebuild, log: (line) => process.stderr.write(`${line}\n`) });
-    brains.push(brain);
-    if (brain.built) process.stderr.write(`built ${size}: ${brain.count} memories in ${(brain.ms / 1000).toFixed(1)} s\n`);
-    // Loaded after the clock is in place; the engine is the code of this checkout.
-    const { computeRecall } = require(path.join(ROOT, 'bin', 'recall.js'));
-    const { readConfig } = require(path.join(ROOT, 'src', 'index-manager.js'));
-    const env = { computeRecall, hook, hiddenKeys, promptTop: Number(readConfig().prompt_recall_top) || 3 };
-    computeRecall({ query: 'warm up', top: 1 }); // the first call may rebuild the search index
-    for (const spec of cases) {
-      if (neededKeys(spec).some((key) => !brain.ids[key])) continue; // its memories are not in this brain
-      const row = evaluate(spec, brain, env);
-      rows.push({ ...row, cat: spec.cat, lang: spec.lang, surface: spec.surface, query: spec.query, note: spec.note,
-        opts: spec.opts, by_date: Boolean(spec.opts && (spec.opts.order || spec.opts.from || spec.opts.to)) });
-    }
-  }
+  const { rows, brains } = await runSuite({ set, sizes, cases, tuning, rebuild: args.rebuild,
+    log: (line) => process.stderr.write(`${line}\n`) });
 
   const run = {
     engine: require(path.join(ROOT, 'package.json')).version,
     fingerprint: fingerprint(),
+    set,
+    ...(tuning ? { tuning } : {}),
     evaluated_at: '2027-01-15T12:00:00.000Z (the suite runs on a fixed clock)',
     filters: partial || args.sizes || args.quick ? { cats: args.cats, cases: args.cases, surface: args.surface, lang: args.lang, sizes } : null,
     summary: summarize(rows, brains),
@@ -135,17 +120,21 @@ async function main() {
     diff.baseline_overall = baseline.overall && baseline.overall.all;
   }
 
+  if (set === 'holdout') console.log('Held-out set: read it to decide, do not tune on it.');
+  if (tuning) console.log(`Trying: ${Object.entries(tuning).map(([k, v]) => `${k}=${v}`).join(' ')} (the engine's defaults are unchanged)`);
   report.terminal(run, diff, { verbose: args.verbose, full: Boolean(args.cases) });
 
+  const name = set === 'holdout' ? 'holdout' : 'latest';
   fs.mkdirSync(args.out, { recursive: true });
-  fs.writeFileSync(path.join(args.out, 'latest.json'), JSON.stringify(run, null, 1));
-  fs.writeFileSync(path.join(args.out, 'latest.html'), report.html(run, diff));
+  fs.writeFileSync(path.join(args.out, `${name}.json`), JSON.stringify(run, null, 1));
+  fs.writeFileSync(path.join(args.out, `${name}.html`), report.html(run, diff));
   if (args.label) fs.writeFileSync(path.join(args.out, `${args.label}.json`), JSON.stringify(run, null, 1));
-  console.log(`\nReport: ${path.join(args.out, 'latest.html')}`);
-  console.log(`Data:   ${path.join(args.out, 'latest.json')}`);
+  console.log(`\nReport: ${path.join(args.out, `${name}.html`)}`);
+  console.log(`Data:   ${path.join(args.out, `${name}.json`)}`);
 
   if (args.update) {
     if (run.filters) throw new Error('A baseline is the whole suite: run --update-baseline without filters.');
+    if (tuning) throw new Error('A baseline is the engine as it ships: make the setting a default in src/tuning.js first.');
     fs.writeFileSync(args.baseline, `${JSON.stringify(toBaseline(run), null, 1)}\n`);
     console.log(`Baseline written: ${args.baseline}`);
   }

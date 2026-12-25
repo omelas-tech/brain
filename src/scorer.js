@@ -8,6 +8,7 @@
  */
 
 const { trustFactor } = require('./provenance');
+const { DEFAULTS: TUNING } = require('./tuning');
 const {
   EXPIRED_PENALTY,
   parseInstant,
@@ -79,14 +80,12 @@ function computeRecencyBonus(lastAccessed) {
  * @param {number} [extras.salience] - Emotional/motivational salience (0.0-1.0)
  * @returns {number} Composite score
  */
-const BONUS_WEIGHT = 0.14;
-
-function computeRecallScore(relevance, decayedStrength, recencyBonus, extras = {}) {
+function computeRecallScore(relevance, decayedStrength, recencyBonus, extras = {}, tuning = TUNING) {
   const weights = {
-    relevance: 0.38,
-    decayedStrength: 0.18,
-    recencyBonus: 0.08,
-    salience: 0.08,
+    relevance: tuning.w_relevance,
+    decayedStrength: tuning.w_strength,
+    recencyBonus: tuning.w_recency,
+    salience: tuning.w_salience,
   };
 
   const values = {
@@ -108,7 +107,7 @@ function computeRecallScore(relevance, decayedStrength, recencyBonus, extras = {
   }
 
   const unit = (x) => (Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0);
-  const bonus = BONUS_WEIGHT * unit(extras.spreadingBonus) + BONUS_WEIGHT * unit(extras.contextMatch);
+  const bonus = tuning.w_spreading * unit(extras.spreadingBonus) + tuning.w_context * unit(extras.contextMatch);
   return base + Math.max(0, 1 - base) * bonus;
 }
 
@@ -232,7 +231,7 @@ const projectKey = (name) => String(name || '').toLowerCase().replace(/[^\p{L}\p
  * @param {Object} recallCtx - Current recall context {project, topics, task_type}
  * @returns {number} Context match score (0.0-1.0)
  */
-function computeContextMatch(encodingCtx, recallCtx) {
+function computeContextMatch(encodingCtx, recallCtx, tuning = TUNING) {
   if (!encodingCtx || !recallCtx) return 0;
 
   const encProject = projectKey(encodingCtx.project);
@@ -252,7 +251,7 @@ function computeContextMatch(encodingCtx, recallCtx) {
       ? 1.0
       : 0.0;
 
-  return 0.3 * projectMatch + 0.4 * topicJaccard + 0.3 * taskMatch;
+  return tuning.context_project * projectMatch + tuning.context_topics * topicJaccard + tuning.context_task * taskMatch;
 }
 
 // --- Phase 2: Spaced Reinforcement ---
@@ -511,6 +510,8 @@ function notYetInForce(memories, asOf) {
 }
 
 function rankMemories(memories, relevanceFn, options = {}) {
+  // Defaults for every caller; only the recall evaluation passes others.
+  const tuning = options.tuning || TUNING;
   // Guard every term against NaN (e.g. a missing/invalid last_accessed or
   // strength) — a single NaN score sorts non-deterministically and can outrank
   // valid results.
@@ -571,7 +572,7 @@ function rankMemories(memories, relevanceFn, options = {}) {
   if (options.recallContext) {
     for (const mem of scored) {
       if (mem.encoding_context) {
-        mem.context_match = computeContextMatch(mem.encoding_context, options.recallContext);
+        mem.context_match = computeContextMatch(mem.encoding_context, options.recallContext, tuning);
       }
     }
   }
@@ -632,7 +633,8 @@ function rankMemories(memories, relevanceFn, options = {}) {
         mem.relevance,
         mem.decayed_strength,
         mem.recency_bonus,
-        extras
+        extras,
+        tuning
       )) * trustFactor(mem.origin) * temporalPenalty;
 
       return {
