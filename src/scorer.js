@@ -220,6 +220,9 @@ function discoverViaActivation(scoredMemories, associations, maxDepth = 2, minBo
 
 // --- Phase 2: Context-Dependent Memory ---
 
+/** Project names as people write them: "Rune Arena", "rune-arena", "runearena". */
+const projectKey = (name) => String(name || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
 /**
  * Compute context match score between encoding context and recall context.
  *
@@ -232,10 +235,8 @@ function discoverViaActivation(scoredMemories, associations, maxDepth = 2, minBo
 function computeContextMatch(encodingCtx, recallCtx) {
   if (!encodingCtx || !recallCtx) return 0;
 
-  const projectMatch =
-    encodingCtx.project && recallCtx.project && encodingCtx.project === recallCtx.project
-      ? 1.0
-      : 0.0;
+  const encProject = projectKey(encodingCtx.project);
+  const projectMatch = encProject && encProject === projectKey(recallCtx.project) ? 1.0 : 0.0;
 
   let topicJaccard = 0;
   if (encodingCtx.topics && recallCtx.topics) {
@@ -665,6 +666,7 @@ module.exports = {
   discoverViaActivation,
   // Phase 2: Context & Spaced Reinforcement
   computeContextMatch,
+  projectKey,
   computeSpacedBoost,
   improveDecayRate,
   // Bitemporal validity (see src/temporal.js)

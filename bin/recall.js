@@ -53,6 +53,7 @@ const {
 
 const {
   rankMemories,
+  projectKey,
 } = require('../src/scorer');
 
 const { receiptFor } = require('../src/receipt');
@@ -90,8 +91,6 @@ const MAX_ALSO = 8;
 // in 120 had such a count.
 const CLEAR_MATCH = 0.3;
 
-/** Project names as people write them: "Rune Arena", "rune-arena", "runearena". */
-const projectKey = (name) => String(name || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const inProject = (entry, key) => projectKey(entry.encoding_context && entry.encoding_context.project) === key;
 
 /**

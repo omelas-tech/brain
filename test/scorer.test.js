@@ -320,6 +320,14 @@ describe('computeContextMatch', () => {
     assert.ok(Math.abs(result - 0.3) < 0.001);
   });
 
+  it('a project matches however its name is written', () => {
+    for (const written of ['ACME-API', 'acme api', 'Acme_Api']) {
+      assert.ok(Math.abs(computeContextMatch({ project: 'acme-api' }, { project: written }) - 0.3) < 0.001, written);
+    }
+    assert.equal(computeContextMatch({ project: 'acme-api' }, { project: 'acme-web' }), 0);
+    assert.equal(computeContextMatch({ project: '--' }, { project: '..' }), 0);
+  });
+
   it('topic Jaccard computes correctly', () => {
     const enc = { topics: ['a', 'b', 'c'] };
     const rec = { topics: ['b', 'c', 'd'] };
