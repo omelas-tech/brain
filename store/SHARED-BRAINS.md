@@ -229,7 +229,8 @@ Body:
 }
 ```
 
-`warnings` holds any of `instructions` and `permission`: what the client's own
+`warnings` holds any of `instructions`, `permission` and `sensitive` (about a
+person's health, identity or record): what the client's own
 checks found in the text. The store shows them to the person and never refuses
 because of them. `similar_to` holds up to three current entries the client
 found to be close.

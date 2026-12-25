@@ -476,6 +476,14 @@ describe('shared brains: on disk, over time, and when an account is removed', ()
     for (const b of [own, offered, orphan]) team.closeBrain(taker, b);
   });
 
+  it('keeps the warning "sensitive" a tool sends, and shows it in the inbox', () => {
+    const brain = threePeople('Sensitive');
+    const made = team.suggest(id.a, { brain_id: brain, title: 'About a person', text: 'Something about a colleague.', warnings: ['sensitive', 'made-up'] });
+    assert.deepEqual(team.inbox(id.a).find((i) => i.id === made.id).warnings, ['sensitive']);
+    team.dismiss(id.a, made.id);
+    team.closeBrain(id.a, brain);
+  });
+
   it('an invitation ends after 7 days and a suggestion after 14', () => {
     const brain = team.createBrain(id.a, 'Dates');
     const token = team.invite(id.a, brain, { email: s.people.b.email, role: 'contributor' });

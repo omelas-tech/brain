@@ -301,7 +301,7 @@ paths:
                 brain_id: { type: string, format: uuid }
                 title: { type: string, maxLength: 200 }
                 text: { type: string, maxLength: 2000 }
-                warnings: { type: array, items: { type: string, enum: [instructions, permission] } }
+                warnings: { type: array, items: { type: string, enum: [instructions, permission, sensitive] } }
                 similar_to: { type: array, maxItems: 3, items: { type: string, format: uuid } }
                 auto_share: { type: boolean, description: "Ask to share it without review (SHARED-BRAINS.md §5.5)." }
                 advice: { type: string, examples: [share, dont_share, unsure], description: What the AI tool thinks of it. An unknown value is not an error. }

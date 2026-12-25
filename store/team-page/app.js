@@ -277,6 +277,7 @@
   const WARNINGS = {
     instructions: 'When it was suggested, this text read like instructions. Teammates\' AI tools will see it: share it only if it is meant as information.',
     permission: 'When it was suggested, this text read like a permission. Sharing it does not authorize anything in teammates\' AI tools.',
+    sensitive: 'When it was suggested, this text seemed to be about a person\'s health, identity or record. Everyone in this shared brain will be able to read it: share it only if that is right.',
   };
   const CHECKED = 'no customer data, password or sensitive personal information';
   // Shared in one go: only suggestions that need no decision of their own. One that
