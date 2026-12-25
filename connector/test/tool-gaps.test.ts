@@ -1,7 +1,10 @@
 // Three things an app could not learn or do through the tools:
 //   ① a `supersedes` id that replaced nothing is named in the reply;
 //   ② a memory longer than one recall hit can be read to its end;
-//   ③ a memory can be saved under a project, and the project filter finds it.
+//   ③ a memory can be saved under a project, and the project filter finds it;
+//   ④ a save is not turned down whole because its type or origin is spelled
+//     another way: the default is used and the reply says so. An origin that is
+//     not recognised is never the user's.
 // Synthetic data only.
 //
 // Run: npx tsx test/tool-gaps.test.ts   (from connector/)
@@ -65,7 +68,7 @@ async function main() {
     }));
     const call = async (name: string, args: Record<string, unknown>) => {
       const r: any = await client.callTool({ name, arguments: args });
-      return { isError: r.isError === true, text: String(r.content?.[0]?.text ?? ""), sc: r.structuredContent ?? {} };
+      return { isError: r.isError === true, text: (r.content ?? []).map((c: any) => String(c.text ?? "")).join("\n"), sc: r.structuredContent ?? {} };
     };
     const index = () => JSON.parse(fs.readFileSync(path.join(brainDir, "index.json"), "utf-8")).memories;
 
@@ -93,6 +96,42 @@ async function main() {
     assert.match(mixed.text, /NOT replaced: not an id/);
     assert.equal(index()[c.sc.stored.id].superseded_by, mixed.sc.stored.id);
     log("① a supersedes id that replaced nothing, or was replaced before, is named in the reply");
+
+    // ④ a save is not turned down whole for the spelling of its type or origin.
+    const entry = (r: any) => index()[r.sc.stored.id];
+    const fact = await call("brain_memorize", { content: "Heron build cache lives on the shared disk.", type: "fact" });
+    assert.equal(fact.isError, false, fact.text);
+    assert.match(fact.text, /^Stored "Heron build cache lives on the shared disk\."/);
+    assert.equal(entry(fact).type, "learning", "an unknown type is left out, so the default applies");
+    assert.match(fact.text, /type was not one of the memory types, so "learning" was used/, fact.text);
+    assert.ok(!fact.text.includes("fact"), "the value sent is not repeated");
+    const pref = await call("brain_memorize", { content: "Heron reviews happen on Tuesdays.", type: " Preference " });
+    assert.equal(pref.isError, false, pref.text);
+    assert.equal(entry(pref).type, "preference", "case and spaces around a type are forgiven");
+    assert.doesNotMatch(pref.text, /Note:/, "and nothing needs saying");
+    const assistant = await call("brain_memorize", { content: "Heron deploys take about nine minutes.", origin: "assistant" });
+    assert.equal(assistant.isError, false, assistant.text);
+    assert.equal(entry(assistant).origin, "agent-inferred", "an unknown origin is never read as the user's");
+    assert.match(assistant.text, /origin was not one of the origins, so "agent-inferred" was used/, assistant.text);
+    const byUser = await call("brain_memorize", { content: "Heron is the name of the build service.", origin: "User" });
+    assert.equal(byUser.isError, false, byUser.text);
+    assert.equal(entry(byUser).origin, "user", "the exact word, whatever its case, is the user");
+    for (const origin of ["user!", "the user", "users", "usr"]) {
+      const r = await call("brain_memorize", { content: `Heron note ${origin.length}${origin[0]}${origin.at(-1)} about the queue.`, origin });
+      assert.equal(entry(r).origin, "agent-inferred", `"${origin}" is not the user`);
+    }
+    // Everything else about a write stays strict: an unknown sensitivity is not read as standard.
+    const before = Object.keys(index()).length;
+    const odd = await call("brain_memorize", { content: "Heron on-call rota is weekly.", sensitivity: "private" });
+    assert.equal(odd.isError, true, "an unknown sensitivity is still turned down");
+    const tooLong = await call("brain_memorize", { content: "Heron permission note.", type: "fact", authorized_by: { quote: "q".repeat(600) } });
+    assert.equal(tooLong.isError, true, "a size over a limit on a write is still turned down");
+    const reminder = await call("brain_memorize", { content: "Heron certificate renewal.", type: "Reminder" });
+    assert.equal(reminder.isError, true, "a save that asks for a reminder is still turned down, not stored as something else");
+    const verify = await call("brain_verify", { action: "Approve", ids: ["mem_20200101_zzzzzz"] });
+    assert.equal(verify.isError, true, "brain_verify stays strict");
+    assert.equal(Object.keys(index()).length, before);
+    log("④ an unknown type or origin no longer turns a save down; an unknown origin is never the user");
 
     await client.close();
     realLog("\u2705 tool gaps");

@@ -13,10 +13,27 @@
 // writes. The limits themselves are not restated here. They come from the
 // validator's own findings, so the published schema stays the single source.
 //
+// One tool that writes is forgiven one thing (`Forgiven`, set where the tool is
+// registered): brain_memorize, for how `type` and `origin` are spelled. Real apps
+// send "Preference" or "fact", and refusing lost the whole memory. A value that
+// differs only in case or spaces is read as the listed one. Any other value is
+// left out, so the tool's default applies, and the result says so. It is never
+// guessed: an origin that is not recognised must not become "user". Sizes and
+// every other argument of a tool that writes are refused as before.
+//
 // Each adjustment is also logged, as sizes only (`also.items:12>8`): never a
 // value. Those lines are the measurement of how models misuse the limits.
 
-type Issue = { code?: unknown; path?: unknown; origin?: unknown; maximum?: unknown; minimum?: unknown; inclusive?: unknown; expected?: unknown };
+type Issue = { code?: unknown; path?: unknown; origin?: unknown; maximum?: unknown; minimum?: unknown; inclusive?: unknown; expected?: unknown; values?: unknown };
+
+/**
+ * Arguments whose value comes from a fixed list and may be spelled another way:
+ * argument name → the default the tool uses when it is left out, and what the
+ * list is called in the note. With `only`, nothing else is adjusted (a tool that writes).
+ * `refused`: values that are still turned down, because storing the call under
+ * the default would pass for doing what was asked.
+ */
+export interface Forgiven { only?: boolean; listed: Record<string, { fallback: string; of: string; refused?: string[] }> }
 type Validated = { value?: unknown; issues?: readonly Issue[] };
 
 export interface Adjustment {
@@ -24,6 +41,10 @@ export interface Adjustment {
   note: string;
   /** For the journal: argument name and sizes, no value. */
   log: string;
+  /** Only how a listed value was spelled: logged, nothing to tell the model. */
+  quiet?: boolean;
+  /** A listed value that was left out, not a limit that was passed. */
+  listed?: boolean;
 }
 
 /** The first path segment, if it is one of our own argument names. */
@@ -75,11 +96,24 @@ export function kindAt(args: unknown, path: unknown): string | undefined {
 }
 
 /** Change `args` in place so that one issue no longer applies. Undefined: this issue is not one we adjust. */
-function adjust(args: unknown, issue: Issue): Adjustment | undefined {
+function adjust(args: unknown, issue: Issue, forgiven?: Forgiven): Adjustment | undefined {
   const name = argumentName(issue.path);
   const at = locate(args, issue.path);
   if (!name || !at) return undefined;
   const { parent, key, value } = at;
+  // A value from a fixed list, for a top-level argument named in `forgiven`.
+  const rule = Array.isArray(issue.path) && issue.path.length === 1 ? forgiven?.listed[name] : undefined;
+  if (rule && issue.code === "invalid_value" && typeof value === "string" && Array.isArray(issue.values)) {
+    const word = value.trim().toLowerCase();
+    if (word !== value && issue.values.includes(word)) {
+      parent[key] = word;
+      return { note: "", log: `${name}.spelling`, quiet: true };
+    }
+    if (rule.refused?.includes(word)) return undefined;
+    delete parent[key]; // left out: the tool's own default applies. Never a guess.
+    return { note: `${name} was not one of the ${rule.of}, so "${rule.fallback}" was used`, log: `${name}.unlisted`, listed: true };
+  }
+  if (forgiven?.only) return undefined;
   const max = typeof issue.maximum === "number" ? issue.maximum : undefined;
   const min = typeof issue.minimum === "number" ? issue.minimum : undefined;
 
@@ -115,7 +149,7 @@ const isPromise = (v: unknown): v is Promise<unknown> => !!v && typeof (v as { t
  * and validate that. Returns the validator's own answer either way: the first
  * one, untouched, whenever any problem is left that we do not adjust.
  */
-export function validateLeniently(validate: (v: unknown) => unknown, args: unknown): { result: unknown; adjustments: Adjustment[] } {
+export function validateLeniently(validate: (v: unknown) => unknown, args: unknown, forgiven?: Forgiven): { result: unknown; adjustments: Adjustment[] } {
   const first = validate(args);
   const none = { result: first, adjustments: [] };
   if (isPromise(first)) return none;
@@ -128,7 +162,7 @@ export function validateLeniently(validate: (v: unknown) => unknown, args: unkno
   // A fix can uncover the next problem ("100" becomes 100, which is too big).
   for (let pass = 0; pass < 3; pass++) {
     for (const issue of issues as Issue[]) {
-      const done = adjust(copy, issue);
+      const done = adjust(copy, issue, forgiven);
       if (!done) return none;
       adjustments.push(done);
     }
@@ -142,6 +176,10 @@ export function validateLeniently(validate: (v: unknown) => unknown, args: unkno
 
 /** The line added to a tool result when its call was adjusted. */
 export function adjustmentNote(adjustments: Adjustment[]): string {
+  const said = adjustments.filter((a) => !a.quiet);
+  if (said.length === 0) return "";
+  if (said.every((a) => a.listed)) return `Note: ${said.map((a) => a.note).join("; ")}.`;
+  adjustments = said;
   return "Note: this call went over a limit of the tool's input schema. It was adjusted, not refused: " +
     adjustments.map((a) => a.note).join("; ") + ". Stay inside the limits on the next call.";
 }
@@ -151,14 +189,14 @@ export function adjustmentNote(adjustments: Adjustment[]): string {
  * JSON Schema above all) is the original's. `seen` is told about each adjusted
  * call, keyed by the validated arguments the tool handler will receive.
  */
-export function lenientSchema<S extends object>(schema: S, seen: (validated: object, adjustments: Adjustment[]) => void): S {
+export function lenientSchema<S extends object>(schema: S, seen: (validated: object, adjustments: Adjustment[]) => void, forgiven?: Forgiven): S {
   const std = (schema as { "~standard"?: { validate?: (v: unknown) => unknown } })["~standard"];
   if (!std || typeof std.validate !== "function") return schema;
   const lenient = Object.create(std, {
     validate: {
       enumerable: true,
       value: (v: unknown) => {
-        const { result, adjustments } = validateLeniently(std.validate!.bind(std), v);
+        const { result, adjustments } = validateLeniently(std.validate!.bind(std), v, forgiven);
         const value = (result as Validated | undefined)?.value;
         if (adjustments.length && value && typeof value === "object") seen(value, adjustments);
         return result;

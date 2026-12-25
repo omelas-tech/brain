@@ -38,7 +38,7 @@ import { rateLimit } from "./ratelimit.js";
 import { securityHeaders, checkOrigin } from "./http-guard.js";
 import { memoryResult } from "./result.js";
 import { clientApp, clientLabel, engineRefusal, observed, refusedBecause, rejectionReason, saveRefused, timeParts, type ClientApp, type EngineRefusal, type OnToolDone } from "./activity.js";
-import { adjustmentNote, lenientSchema, type Adjustment } from "./lenient.js";
+import { adjustmentNote, lenientSchema, type Adjustment, type Forgiven } from "./lenient.js";
 import { registerTeamTools, sharedBrainHint, teamInstructions, teamSurface, teamToolsEnabled, TOOLS_HEADER, type TeamSurface } from "./team.js";
 
 /**
@@ -241,6 +241,24 @@ function switchNoteText(sw: BrainSwitch, gemini: boolean): string {
 class HeldForSwitch extends Error {
   constructor(readonly sw: BrainSwitch) { super("held: the brain in use was switched from another app"); }
 }
+
+/**
+ * The one thing a tool that writes forgives (src/lenient.ts): how a save spells
+ * its type and origin. A value that is not in the list is left out, so the
+ * default named here applies (the engine's, for origin: never "user").
+ * `sensitivity` is not here on purpose: an unknown value must not be read as standard.
+ */
+const FORGIVEN_ON_WRITE: Record<string, Forgiven> = {
+  brain_memorize: {
+    only: true,
+    listed: {
+      // A reminder is set in the terminal only: a save that asks for one is not
+      // stored as something else and answered "Stored".
+      type: { fallback: "learning", of: "memory types", refused: ["reminder"] },
+      origin: { fallback: "agent-inferred", of: "origins" },
+    },
+  },
+};
 
 type SyncResult = { pushed: boolean; error?: string; conflict?: boolean; retryInMs?: number; deferredMs?: number };
 /** `last`: the result of the last write if it was applied again; `lastFailed`: why it could not be. */
@@ -609,21 +627,24 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
   }
 
   // Read-only tools adjust a call that goes over a limit and say so in the
-  // result; they do not refuse it (src/lenient.ts). Tools that write stay strict.
+  // result; they do not refuse it (src/lenient.ts). Tools that write stay strict,
+  // but for how a save spells its type and origin: see FORGIVEN_ON_WRITE.
   {
     const adjusted = new WeakMap<object, Adjustment[]>();
     const register = server.registerTool.bind(server) as (...args: unknown[]) => RegisteredTool;
     server.registerTool = ((name: string, config: any, handler: (...args: any[]) => unknown) => {
-      if (config?.annotations?.readOnlyHint !== true || !config.inputSchema) return register(name, config, handler);
+      const forgiven = FORGIVEN_ON_WRITE[name];
+      if ((config?.annotations?.readOnlyHint !== true && !forgiven) || !config.inputSchema) return register(name, config, handler);
       const inputSchema = lenientSchema(config.inputSchema, (validated, adjustments) => {
         adjusted.set(validated, adjustments);
         opts.onAdjusted?.(name, adjustments.map((a) => a.log));
-      });
+      }, forgiven);
       return register(name, { ...config, inputSchema }, async (...args: any[]) => {
         const result: any = await handler(...args);
         const adjustments = args[0] && typeof args[0] === "object" ? adjusted.get(args[0]) : undefined;
-        if (!adjustments || !Array.isArray(result?.content)) return result;
-        return { ...result, content: [...result.content, { type: "text", text: adjustmentNote(adjustments) }] };
+        const note = adjustments ? adjustmentNote(adjustments) : "";
+        if (!note || !Array.isArray(result?.content)) return result;
+        return { ...result, content: [...result.content, { type: "text", text: note }] };
       });
     }) as typeof server.registerTool;
   }
