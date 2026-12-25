@@ -115,6 +115,13 @@ describe('temporal: validity window primitives', () => {
     assert.ok(validateValidity({ valid_from: 'last tuesday' }).error);
     assert.equal(validateValidity({ valid_from: '2026-03-01', valid_until: '2026-06-01' }), null);
     assert.equal(validateValidity({}), null);
+    // Only an ISO date or date-time, and only a day the calendar has.
+    for (const bad of [5, 12, true, '12', '2026-02-30', '2026-04-31', '2026-3-1', 'March 1, 2026']) {
+      assert.match(validateValidity({ valid_until: bad }).error, /^Invalid valid_until: /, String(bad));
+    }
+    for (const good of ['2028-02-29', '2026-03-01T09:00', '2026-03-01T09:00:00Z', '2026-03-01T09:00:00.000+02:00']) {
+      assert.equal(validateValidity({ valid_from: good }), null, good);
+    }
   });
 
   it('takes a successor start from valid_from, else the record time', () => {
@@ -332,6 +339,15 @@ describe('temporal: recall', () => {
 
   it('rejects an unparseable time-travel bound instead of ignoring it', () => {
     memorize({ ...base, title: 'Anything', path: 'professional/projects/anything.md' });
+    for (const args of [['--as-of', '2026-02-30'], ['--as-of', '5'], ['--as-known-of', '2026-3-1'], ['--as-of', 'March 1, 2026'], ['--as-of']]) {
+      assert.throws(
+        () => execFileSync('node', [RECALL, 'anything', ...args], { env: env(), encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe'] }),
+        (err) => {
+          assert.match(JSON.parse(err.stderr).error, /Invalid --as-(known-)?of value/, args.join(' '));
+          return true;
+        },
+      );
+    }
     assert.throws(
       () => execFileSync('node', [RECALL, 'anything', '--as-of', 'march'], {
         env: env(), encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe'],

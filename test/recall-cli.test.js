@@ -482,7 +482,7 @@ describe('recall CLI: by save date (--newest, --oldest, --from, --to)', () => {
   });
 
   it('refuses a date it cannot read, and a period that ends before it starts', () => {
-    for (const args of [['--from', 'last week'], ['--to', '12/05/2026'], ['--from', '2026-12-09', '--to', '2026-12-05']]) {
+    for (const args of [['--from', 'last week'], ['--to', '12/05/2026'], ['--from', '2026-02-30'], ['--to', '2026-04-31'], ['--newest', '--from'], ['--from', '2026-12-09', '--to', '2026-12-05']]) {
       const r = recall(args);
       assert.equal(r.status, 1, args.join(' '));
       assert.match(r.json.error, /^Invalid --(from|to) value/);

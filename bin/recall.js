@@ -59,7 +59,7 @@ const {
 const { receiptFor } = require('../src/receipt');
 const { DEFAULT_ORIGIN, isLowTrust, capLowTrust } = require('../src/provenance');
 const { envSession, recordSurfaced } = require('../src/surfaced');
-const { parseInstant } = require('../src/temporal');
+const { parseInstant, parseIsoInstant } = require('../src/temporal');
 const { isSensitiveHidden } = require('../src/sensitivity');
 const { hidesPending } = require('../src/quarantine');
 const { isReminder, readStateFiles, stateOf, forRecall } = require('../src/reminders');
@@ -98,8 +98,7 @@ const inProject = (entry, key) => projectKey(entry.encoding_context && entry.enc
  * Days are UTC, as `created` is. Null for anything that is not an ISO date.
  */
 function dayBound(value, upper) {
-  if (!/^\d{4}-\d{2}-\d{2}(T.+)?$/.test(String(value))) return null;
-  const at = parseInstant(value);
+  const at = parseIsoInstant(value);
   return at != null && upper && !String(value).includes('T') ? at + 24 * 60 * 60 * 1000 - 1 : at;
 }
 
@@ -192,7 +191,7 @@ function main() {
   // An unparseable time-travel bound must fail loudly: silently ignoring it
   // would answer a point-in-time question with present-day memories.
   for (const [flag, value] of [['--as-of', args.asOf], ['--as-known-of', args.asKnownOf]]) {
-    if (value != null && parseInstant(value) == null) {
+    if (value != null && parseIsoInstant(value) == null) {
       console.error(JSON.stringify({ error: `Invalid ${flag} value: ${JSON.stringify(value)} — expected an ISO date (e.g. 2026-03-01)` }));
       process.exit(1);
     }
@@ -558,10 +557,10 @@ function parseArgs(argv) {
         args.reindex = true;
         break;
       case '--as-of':
-        args.asOf = argv[++i];
+        args.asOf = argv[++i] ?? ''; // no value: refused as a date, not ignored
         break;
       case '--as-known-of':
-        args.asKnownOf = argv[++i];
+        args.asKnownOf = argv[++i] ?? '';
         break;
       case '--also':
         if (argv[i + 1] != null) args.also.push(argv[++i]);
@@ -576,10 +575,10 @@ function parseArgs(argv) {
         args.order = 'oldest';
         break;
       case '--from':
-        args.from = argv[++i];
+        args.from = argv[++i] ?? '';
         break;
       case '--to':
-        args.to = argv[++i];
+        args.to = argv[++i] ?? '';
         break;
       case '--excerpts':
         args.excerpts = true;

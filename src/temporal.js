@@ -56,6 +56,25 @@ function parseInstant(value) {
 }
 
 /**
+ * A date someone typed: a flag, or the window of a new memory. Only an ISO
+ * date (2026-03-01) or date-time (2026-03-01T09:00:00Z), and only a day the
+ * calendar has — `new Date` reads 5 as a year and rolls 30 February into March.
+ * What is already stored is still read with parseInstant.
+ *
+ * @param {*} value
+ * @returns {number|null} Epoch ms, or null
+ */
+function parseIsoInstant(value) {
+  if (typeof value !== 'string') return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/.exec(value);
+  if (!m) return null;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return parseInstant(value);
+}
+
+/**
  * The validity window of a memory, as epoch ms bounds (null = unbounded).
  *
  * @param {Object} mem - Memory or index entry
@@ -103,8 +122,8 @@ function isValidAt(mem, at) {
 function validateValidity(mem) {
   for (const field of ['valid_from', 'valid_until']) {
     if (mem[field] == null || mem[field] === '') continue;
-    if (parseInstant(mem[field]) == null) {
-      return { error: `Invalid ${field}: ${JSON.stringify(mem[field])} — expected an ISO date or timestamp` };
+    if (parseIsoInstant(mem[field]) == null) {
+      return { error: `Invalid ${field}: ${JSON.stringify(mem[field])} — expected an ISO date or timestamp (2026-03-01 or 2026-03-01T09:00:00Z)` };
     }
   }
   const { from, until } = validityOf(mem);
@@ -222,6 +241,7 @@ module.exports = {
   temporalState,
   isValidAt,
   validateValidity,
+  parseIsoInstant,
   supersessionInstant,
   applySupersession,
   clearSupersessionsBy,
