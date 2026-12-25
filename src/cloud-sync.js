@@ -205,9 +205,20 @@ function downloadFile(url, destPath, token, _redirectCount = 0) {
       }
 
       const ws = fs.createWriteStream(destPath);
+      // A connection that breaks in the middle of the body ends the response
+      // without 'end'. Nothing else would settle this promise, and the command
+      // would stop with no message and exit code 0.
+      const cut = (error) => {
+        ws.destroy();
+        reject(error || new Error('Download failed: the connection was closed before the whole file arrived. Nothing was changed; try again.'));
+      };
+      res.on('error', cut);
+      res.on('aborted', () => cut());
+      res.on('close', () => { if (!res.complete) cut(); });
       res.pipe(ws);
       ws.on('finish', () => {
         ws.close();
+        if (!res.complete) return cut();
         resolve({ checksum: res.headers['x-checksum'] || null });
       });
       ws.on('error', reject);

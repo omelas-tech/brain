@@ -439,6 +439,30 @@ describe('cloud-sync: pull', () => {
     }
   });
 
+  it('a download cut in the middle is an error, for pull, pull --overwrite and sync', { timeout: 20000 }, async () => {
+    cloud.writeConfig(brainDir, loggedInConfig());
+    fs.writeFileSync(path.join(brainDir, 'index.json'), JSON.stringify({ version: 2, memory_count: 0, memories: {} }));
+    let cuts = 0;
+    routes['GET /api/brains/:id/sync'] = (req, res) => {
+      cuts++;
+      res.writeHead(200, { 'Content-Type': 'application/gzip', 'Content-Length': '100000' });
+      res.write(Buffer.alloc(1000, 1));
+      setTimeout(() => res.socket.destroy(), 20);
+    };
+    routes['GET /api/brains/:id'] = (req, res) => send(res, 200, { brain: { id: 'brain-123', checksum: 'sum-1', file_count: 1, size_bytes: 10 } });
+    const settled = (p) => Promise.race([
+      p.then(() => 'resolved', (e) => e),
+      new Promise((r) => setTimeout(() => r('never settled'), 4000)),
+    ]);
+    for (const run of [() => cloud.pull(brainDir), () => cloud.pull(brainDir, { overwrite: true }), () => cloud.sync(brainDir)]) {
+      const out = await settled(run());
+      assert.ok(out instanceof Error, `expected an error, got: ${out}`);
+      assert.match(out.message, /download|aborted|socket|ECONNRESET/i);
+    }
+    assert.ok(cuts >= 3);
+    assert.ok(!fs.existsSync(path.join(brainDir, '.cloud', 'sync.lock')), 'the sync lock is released');
+  });
+
   it('propagates a non-200 download error and cleans up the temp file', async () => {
     cloud.writeConfig(brainDir, loggedInConfig());
     routes['GET /api/brains/:id/sync'] = (req, res) => send(res, 404, { error: 'gone' });
