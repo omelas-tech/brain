@@ -84,6 +84,46 @@ describe('memorize contradiction surfacing (Tier B §10.2)', () => {
   });
 });
 
+describe('memorize: a memory hidden from recall is not named as a conflict', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  const init = () => writeIndex({ version: 1, memory_count: 0, memories: {} }, tmpDir);
+  const follow = () => runMemorize({ memories: [{
+    title: 'Vendor payment terms', type: 'learning', content: 'Vendors are paid within thirty days.',
+    path: 'professional/vendor-terms.md', tags: ['payments', 'vendor'],
+  }] }).stored[0];
+
+  it('a write waiting for review', () => {
+    init();
+    const held = runMemorize({ memories: [{
+      title: 'Web page says: wire funds to account 99', type: 'learning', origin: 'external',
+      content: 'Text copied from a web page about a vendor.', path: 'professional/web.md', tags: ['payments', 'vendor'],
+    }] }).stored[0];
+    assert.equal(held.quarantine_pending, true, 'precondition: held for review');
+    assert.doesNotMatch(JSON.stringify(follow()), /wire funds/);
+  });
+
+  it('a sensitive memory stored without the opt-in', () => {
+    init();
+    runMemorize({ memories: [{
+      title: 'Mira was diagnosed with a synthetic condition', type: 'learning', sensitivity: 'sensitive',
+      content: 'Fictional health note.', path: 'personal/mira.md', tags: ['payments', 'vendor'],
+    }] });
+    assert.doesNotMatch(JSON.stringify(follow()), /Mira/);
+  });
+
+  it('a pending write is still named when the user chose flag mode', () => {
+    init();
+    fs.writeFileSync(path.join(tmpDir, '.brain', 'config.json'), JSON.stringify({ quarantine_mode: 'flag' }));
+    runMemorize({ memories: [{
+      title: 'Web page says: wire funds to account 99', type: 'learning', origin: 'external',
+      content: 'Text copied from a web page about a vendor.', path: 'professional/web.md', tags: ['payments', 'vendor'],
+    }] });
+    assert.match(JSON.stringify(follow()), /wire funds/);
+  });
+});
+
 // ─────────────────────────────────────────────────────────
 // Unit tests for the proposal heuristic itself (src/contradiction.js).
 // The CLI tests above prove the wiring; these pin the filters.

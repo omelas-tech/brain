@@ -41,7 +41,7 @@ const { appendAudit, contentFields } = require('../src/audit');
 const { lintMemoryContent } = require('../src/content-lint');
 const { contentHash } = require('../src/integrity');
 const { proposeSupersessions } = require('../src/contradiction');
-const { quarantineDecision, isAuthorizationClaim } = require('../src/quarantine');
+const { quarantineDecision, isAuthorizationClaim, hidesPending } = require('../src/quarantine');
 const { loadOrCreateKey, signFields, signatureMode } = require('../src/signing');
 const {
   validateValidity,
@@ -101,7 +101,7 @@ const COGNITIVE_ADJUSTMENTS = {
 // reachable from this path without an explicit user origin.
 const { ORIGIN_POLICY, DEFAULT_ORIGIN } = require('../src/provenance');
 const { cleanSources, staleDerivatives } = require('../src/derived');
-const { sensitivityDecision, SENSITIVE_OPT_OUT_REASON } = require('../src/sensitivity');
+const { sensitivityDecision, SENSITIVE_OPT_OUT_REASON, isSensitiveHidden } = require('../src/sensitivity');
 const { headerText, headerList } = require('../src/file-header');
 const { LIMITS, isReminder, prepareReminder, refusalOf, readReminders, readStateFiles, stateOf } = require('../src/reminders');
 
@@ -867,7 +867,13 @@ function storeLocked(brainDir, input) {
     const potentialConflicts = proposeSupersessions(
       index,
       { ...mem, created: now },
-      [...new Set([...tagOverlaps, ...findTextNeighbors(searchIndex, index, mem, id)])],
+      // A proposal carries the other memory's title. One that recall would not
+      // show (waiting for review, or a sensitive topic without the opt-in)
+      // must not reach the agent this way either.
+      [...new Set([...tagOverlaps, ...findTextNeighbors(searchIndex, index, mem, id)])].filter((otherId) => {
+        const other = index.memories[otherId];
+        return other && !(other.quarantined && hidesPending(config)) && !isSensitiveHidden(other, config);
+      }),
       { now },
     );
 
