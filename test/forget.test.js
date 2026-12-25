@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 
 // Smoke tests for the `bin/forget.js` CLI (archive primitive). Seeds a temp
 // brain via the memorize CLI, then asserts forget archives a memory and clears
@@ -200,5 +200,47 @@ describe('forget CLI: repeated call', () => {
     const r = forget(['mem_20260101_000000']);
     assert.equal(r.status, 1);
     assert.match(r.json.error, /Memory not found/);
+  });
+});
+
+describe('forget CLI: several ids and unknown flags', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  const lines = (text) => text.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const two = () => {
+    initBrain();
+    return seed([
+      baseMem({ title: 'Lynx one', path: 'professional/x/one.md' }),
+      baseMem({ title: 'Lynx two', path: 'professional/x/two.md' }),
+    ]).stored.map((m) => m.id);
+  };
+
+  it('archives every id it is given, one result line each', () => {
+    const [a, b] = two();
+    const r = spawnSync('node', [FORGET, a, b], { env: { ...process.env, BRAIN_DIR: brainDir }, encoding: 'utf-8' });
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(lines(r.stdout).map((o) => [o.id, o.archived]), [[a, true], [b, true]]);
+    assert.deepEqual(Object.keys(readJson('index.json').memories), []);
+  });
+
+  it('archives the ids it can and exits non-zero when one is unknown', () => {
+    const [a] = two();
+    const r = spawnSync('node', [FORGET, 'mem_does_not_exist', a], { env: { ...process.env, BRAIN_DIR: brainDir }, encoding: 'utf-8' });
+    assert.equal(r.status, 1);
+    assert.deepEqual(lines(r.stdout).map((o) => o.id), [a]);
+    assert.match(lines(r.stderr)[0].error, /not found/i);
+  });
+
+  it('refuses --deep and any other unknown flag, and archives nothing', () => {
+    const [a] = two();
+    const deep = forget([a, '--deep']);
+    assert.equal(deep.status, 1);
+    assert.match(deep.json.error, /\/brain:forget --deep/);
+    const other = forget([a, '--forse']);
+    assert.equal(other.status, 1);
+    assert.match(other.json.error, /Unknown option --forse/);
+    assert.equal(Object.keys(readJson('index.json').memories).length, 2);
+    assert.ok(!fs.existsSync(path.join(brainDir, '_archived', 'professional', 'x', 'one.md')));
   });
 });

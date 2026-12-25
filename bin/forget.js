@@ -15,9 +15,10 @@
  * what the brain believes just as much as a write does.
  *
  * Usage:
- *   BRAIN_DIR=/path/to/.brain node bin/forget.js mem_20260101_abc123
+ *   BRAIN_DIR=/path/to/.brain node bin/forget.js mem_20260101_abc123 [<id>...] [--force]
  *
- * Output: JSON describing the result.
+ * Output: one JSON line per id. An unknown flag (`--deep` included) changes
+ * nothing and exits 1.
  */
 
 const fs = require('fs');
@@ -179,20 +180,33 @@ function archiveMemoryUnlocked(brainDir, id, opts) {
 
 function main(argv) {
   const args = argv || process.argv.slice(2);
-  const id = args.find((a) => a && !a.startsWith('--'));
+  const ids = [...new Set(args.filter((a) => a && !a.startsWith('--')))];
   const force = args.includes('--force');
-  if (!id) {
-    console.error(JSON.stringify({ error: 'Usage: brain forget <id> [--force]' }));
+  const fail = (error) => {
+    console.error(JSON.stringify({ error }));
     process.exit(1);
+  };
+  // A flag this command does not know changes nothing: `--deep` most of all,
+  // which would otherwise be answered with "archived" while the content stays.
+  const unknown = args.find((a) => a && a.startsWith('--') && a !== '--force');
+  if (unknown === '--deep') {
+    fail('brain forget only archives (recoverable). Erasing a memory for good is done through /brain:forget --deep. Nothing was changed.');
   }
+  if (unknown) fail(`Unknown option ${unknown}. Usage: brain forget <id> [<id>...] [--force]`);
+  if (!ids.length) fail('Usage: brain forget <id> [<id>...] [--force]');
 
   const brainDir = getBrainDir();
-  const result = archiveMemory(brainDir, id, { force });
-  if (result.error) {
-    console.error(JSON.stringify(result));
-    process.exit(1);
+  let failed = false;
+  for (const id of ids) {
+    const result = archiveMemory(brainDir, id, { force });
+    if (result.error) {
+      failed = true;
+      console.error(JSON.stringify(ids.length > 1 ? { id, ...result } : result));
+    } else {
+      console.log(JSON.stringify(result));
+    }
   }
-  console.log(JSON.stringify(result));
+  if (failed) process.exit(1);
 }
 
 if (require.main === module) {
