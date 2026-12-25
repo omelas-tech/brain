@@ -1243,6 +1243,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     },
     async ({ id }) => {
       if (!hasScope(session, "brain.write")) return scopeError("brain_pin");
+      id = id.trim(); // a copied id often carries a space or a line end
       return withIds([id], async () => {
         await ensureFresh();
         const { result: res, sync } = await writeThenSync((now) => pin(session.brainDir, now(id)));
@@ -1262,6 +1263,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     },
     async ({ id }) => {
       if (!hasScope(session, "brain.write")) return scopeError("brain_unpin");
+      id = id.trim(); // a copied id often carries a space or a line end
       return withIds([id], async () => {
         await ensureFresh();
         const { result: res, sync } = await writeThenSync((now) => unpin(session.brainDir, now(id)));
@@ -1282,6 +1284,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     },
     async ({ id }) => {
       if (!hasScope(session, "brain.write")) return scopeError("brain_forget");
+      id = id.trim(); // a copied id often carries a space or a line end
       return withIds([id], async () => {
         await ensureFresh();
         const { result: res, sync } = await writeThenSync((now) => forget(session.brainDir, now(id)));
@@ -1332,6 +1335,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     },
     async ({ action, ids }) => {
       if (!hasScope(session, "brain.write")) return scopeError("brain_verify");
+      ids = ids.map((id) => id.trim());
       return withIds(ids, async () => {
         await ensureFresh();
         const { result: res, sync } = await writeThenSync(async (now) => {

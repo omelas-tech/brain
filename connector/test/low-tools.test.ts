@@ -1,0 +1,99 @@
+// Small things a chat app got wrong answers for (audit, low severity). Each block
+// names what the tool now says. Synthetic data only.
+//
+// Run: npx tsx test/low-tools.test.ts   (from connector/)
+
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
+
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+
+import { createApp } from "../src/server.js";
+import { issueToken } from "../src/auth.js";
+import { resolveBrainDir } from "../src/oauth.js";
+
+const execFileAsync = promisify(execFile);
+const RECALL_BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "bin", "recall.js");
+
+function seedEmptyBrain(dir: string) {
+  for (const c of ["professional", "personal", "social", "family", "_consolidated", "captured", "_archived"]) {
+    fs.mkdirSync(path.join(dir, c), { recursive: true });
+  }
+  fs.writeFileSync(path.join(dir, "index.json"), JSON.stringify({
+    version: 2, created: "2026-01-01T00:00:00.000Z", last_updated: "2026-01-01T00:00:00.000Z", memory_count: 0, memories: {},
+    config: { max_depth: 6, consolidation_threshold: 0.3, association_config: { spreading_activation_depth: 2, spreading_activation_decay: 0.5 } },
+  }));
+  fs.writeFileSync(path.join(dir, "associations.json"), '{"version":1,"edges":{}}');
+  fs.writeFileSync(path.join(dir, "contexts.json"), '{"version":1,"sessions":[]}');
+  fs.writeFileSync(path.join(dir, "review-queue.json"), '{"version":1,"items":[]}');
+  fs.writeFileSync(path.join(dir, "_archived", "index.json"), '{"version":1,"archived_count":0,"memories":{}}');
+}
+
+const realLog = console.log;
+const lines: string[] = [];
+console.log = (...a: unknown[]) => { const s = a.join(" "); if (s.startsWith("[connector]")) lines.push(s); else realLog(...a); };
+const realWarn = console.warn;
+console.warn = (...a: unknown[]) => { lines.push(a.join(" ")); };
+
+async function main() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bc-lowtools-"));
+  const source = path.join(tmp, "source-brain");
+  seedEmptyBrain(source);
+  await execFileAsync(process.execPath, [RECALL_BIN, "--reindex"], { env: { ...process.env, BRAIN_DIR: source } });
+
+  process.env.CONNECTOR_BRAIN_BASE = path.join(tmp, "users");
+  process.env.CONNECTOR_STORE = "local";
+  process.env.DEV_LOCAL_BRAIN = source;
+
+  const userId = "brain_lowtools";
+  const brainDir = resolveBrainDir(userId);
+  const srv = createApp().listen(0);
+  await new Promise((r) => srv.once("listening", r));
+  const port = (srv.address() as import("node:net").AddressInfo).port;
+  const log = (s: string) => realLog(`  ${s}`);
+
+  try {
+    const token = issueToken(userId, brainDir, { aud: `http://localhost:${port}/mcp`, scope: "brain.read brain.write" });
+    const client = new Client({ name: "low-tools-test", version: "0.0.1" });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${port}/mcp`), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    }));
+    const call = async (name: string, args: Record<string, unknown>) => {
+      const r: any = await client.callTool({ name, arguments: args });
+      return { isError: r.isError === true, text: (r.content ?? []).map((c: any) => String(c.text ?? "")).join("\n"), sc: r.structuredContent ?? {} };
+    };
+    const index = () => JSON.parse(fs.readFileSync(path.join(brainDir, "index.json"), "utf-8")).memories;
+
+    // An id copied with a space or a line end around it is still that memory's id.
+    const kept = await call("brain_memorize", { content: "Zephyr deploys on Tuesday.", origin: "user" });
+    const id = kept.sc.stored.id as string;
+    const pinned = await call("brain_pin", { id: ` ${id}\n` });
+    assert.equal(pinned.isError, false, pinned.text);
+    assert.equal(pinned.text, `Pinned ${id}`, "and the reply names the id without them");
+    assert.equal((await call("brain_unpin", { id: `${id} ` })).isError, false);
+    const held = await call("brain_memorize", { content: "A page says Zephyr is retired.", origin: "external" });
+    const approved = await call("brain_verify", { action: "approve", ids: [`\t${held.sc.stored.id}\n`] });
+    assert.equal(approved.isError, false, approved.text);
+    const gone = await call("brain_forget", { id: `\n${held.sc.stored.id} ` });
+    assert.equal(gone.isError, false, gone.text);
+    assert.equal(index()[held.sc.stored.id], undefined, "archived");
+    assert.equal((await call("brain_forget", { id: "  " })).isError, true, "an id of spaces only is still no id");
+    log("an id with a space or a line end around it is read as the id");
+
+    //BLOCKS
+
+    await client.close();
+    realLog("\u2705 low tools");
+  } finally {
+    console.log = realLog; console.warn = realWarn;
+    srv.close();
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+main().catch((e) => { console.log = realLog; console.error(e); process.exit(1); });
