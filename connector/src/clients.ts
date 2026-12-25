@@ -35,6 +35,11 @@ const JWKS_TTL_MS = 600_000;
 const FETCH_TIMEOUT_MS = 5000;
 const MAX_DOC_BYTES = 64 * 1024;
 const MAX_REDIRECT_URIS = 10;
+// A registration is stored, so what it may hold is bounded. Far above what apps
+// register (a callback URL is under 200 characters).
+const MAX_REDIRECT_URI_CHARS = 2000;
+const MAX_REDIRECT_URIS_CHARS = 4000; // all of one registration together
+const MAX_JWKS_URI_CHARS = 2000;
 const FORBIDDEN_SCHEMES = ["javascript:", "data:", "file:", "vbscript:", "about:", "blob:", "ftp:", "ws:", "wss:"];
 
 export class ClientError extends Error {
@@ -198,6 +203,13 @@ export function validateClientMetadata(meta: unknown, documentUrl?: string): Reg
   const redirectUris = m.redirect_uris;
   if (!Array.isArray(redirectUris) || redirectUris.length === 0) bad("redirect_uris required");
   if ((redirectUris as unknown[]).length > MAX_REDIRECT_URIS) bad("too many redirect_uris");
+  // Only a registration is stored; a metadata document is fetched under its own size limit.
+  if (documentUrl === undefined) {
+    const sizes = (redirectUris as unknown[]).map((r) => String(r).length);
+    if (sizes.some((n) => n > MAX_REDIRECT_URI_CHARS)) bad("redirect_uri too long");
+    if (sizes.reduce((a, n) => a + n, 0) > MAX_REDIRECT_URIS_CHARS) bad("redirect_uris too long together");
+    if (typeof m.jwks_uri === "string" && m.jwks_uri.length > MAX_JWKS_URI_CHARS) bad("jwks_uri too long");
+  }
   for (const r of redirectUris as unknown[]) {
     let u: URL;
     try { u = new URL(String(r)); } catch { return bad("redirect_uri is not a URL"); }

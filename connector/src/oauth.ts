@@ -33,7 +33,7 @@ import {
 } from "./clients.js";
 import {
   putClient,
-  clientCount,
+  clientCount, removeUnusedClient,
   createRefreshGrant,
   lookupGrant,
   rotateGrant,
@@ -89,7 +89,11 @@ const authCodes = new Map<string, AuthCode>();
 // Only an explicit decision on the connector origin may finish a federated login.
 const pendingConsents = new Map<string, { login: PendingLogin; verified: VerifiedLogin; issuer: string }>();
 const LOGIN_TTL_MS = 1_800_000; // long enough to create an account and find the confirmation email
-const MAX_CLIENTS = 50_000; // bound the open-DCR registry against memory exhaustion
+// Bound the open-DCR registry against memory exhaustion. CONNECTOR_MAX_CLIENTS is for tests.
+const maxClients = () => {
+  const v = Number(process.env.CONNECTOR_MAX_CLIENTS);
+  return Number.isInteger(v) && v > 0 ? v : 50_000;
+};
 
 /** Drop expired auth codes, pending logins, and refresh grants. */
 export function sweepExpired(now = Date.now()): void {
@@ -252,9 +256,16 @@ export function registerOAuthRoutes(app: Express): void {
       res.status(400).json({ error: code, error_description: desc });
       return;
     }
-    if (clientCount() >= MAX_CLIENTS) {
-      res.status(503).json({ error: "temporarily_unavailable", error_description: "client registry full" });
-      return;
+    if (clientCount() >= maxClients()) {
+      // Full: the longest-registered client that no sign-in uses makes room. A
+      // client someone is signed in with, or is signing in with, is never removed.
+      const signingIn = [...authCodes.values()].map((c) => c.clientId)
+        .concat([...pendingConsents.values()].map((c) => c.login.clientId));
+      if (!removeUnusedClient(signingIn)) {
+        res.status(503).json({ error: "temporarily_unavailable", error_description: "client registry full" });
+        return;
+      }
+      console.warn("[connector] client registry full: removed the longest-registered client that no sign-in uses");
     }
     const clientId = "client_" + rand();
     const method = client.authMethod ?? "none";

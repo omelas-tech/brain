@@ -364,6 +364,26 @@ export function putClient(clientId: string, client: RegisteredClient): void {
   persistNow();
 }
 
+/**
+ * Make room in a full registry: remove the longest-registered client that
+ * nothing refers to (no refresh grant, access token or open sign-in page, nor
+ * any id in `alsoInUse`). Returns its id, or undefined when every client is in
+ * use. Not written here: the registration that follows writes the state.
+ */
+export function removeUnusedClient(alsoInUse: Iterable<string> = []): string | undefined {
+  ensureLoaded();
+  const inUse = new Set<string>(alsoInUse);
+  for (const g of grants.values()) inUse.add(g.clientId);
+  for (const s of sessions.values()) if (s.clientId) inUse.add(s.clientId);
+  for (const l of pendingLogins.values()) inUse.add(l.clientId);
+  for (const id of clients.keys()) {
+    if (inUse.has(id)) continue;
+    clients.delete(id);
+    return id;
+  }
+  return undefined;
+}
+
 export function clientCount(): number {
   ensureLoaded();
   return clients.size;
