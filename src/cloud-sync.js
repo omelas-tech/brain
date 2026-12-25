@@ -158,7 +158,7 @@ function request(url, opts = {}, _redirectCount = 0) {
     });
 
     req.on('error', reject);
-    req.setTimeout(60000, () => { req.destroy(new Error('Request timed out')); });
+    req.setTimeout(opts.timeoutMs || 60000, () => { req.destroy(new Error('Request timed out')); });
 
     if (opts.body) req.write(opts.body);
     req.end();
@@ -769,6 +769,35 @@ async function useBrain(brainDir, selector, opts = {}) {
     delete c.last_pull;
   });
   return { brain, previous, changed: true, created };
+}
+
+/**
+ * Tell the store that this device's session is over, so its refresh token
+ * stops working there too. Deletes nothing on this device: `logout` does that,
+ * whatever the outcome here. Never throws.
+ *
+ * A static store token is not a session and has nothing to end.
+ *
+ * @param {string} brainDir
+ * @param {Object} [opts]
+ * @param {number} [opts.timeoutMs=10000] how long to wait for the store
+ * @returns {Promise<'ended'|'not_ended'|'none'>} 'not_ended' when the store could
+ *   not be reached, refused, or has no such route; 'none' when there was no session
+ */
+async function endSession(brainDir, opts = {}) {
+  const config = readConfig(brainDir);
+  if (!config || config.token_type === 'static' || !config.refresh_token || !config.api_url) return 'none';
+  try {
+    const body = JSON.stringify({ refresh_token: config.refresh_token });
+    const res = await request(`${config.api_url}/auth/logout`, {
+      method: 'POST', body, fresh: true, timeoutMs: opts.timeoutMs || 10000,
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body).toString() },
+    });
+    JSON.parse(res.body); // a page that is not the store's answer is not a yes
+    return res.status === 200 ? 'ended' : 'not_ended';
+  } catch {
+    return 'not_ended';
+  }
 }
 
 /**
@@ -1976,6 +2005,7 @@ module.exports = {
   login,
   loginWithToken,
   logout,
+  endSession,
   PushConflictError,
   push,
   pull,

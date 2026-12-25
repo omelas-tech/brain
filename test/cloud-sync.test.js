@@ -135,9 +135,11 @@ describe('cloud-sync: config round-trip & error handling', () => {
 
     const { spawnSync } = require('child_process');
     const cli = (dir) => spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'cloud-sync.js'), 'logout'], { env: { ...process.env, BRAIN_DIR: dir }, encoding: 'utf8' }).stdout;
-    cloud.writeConfig(brainDir, loggedInConfig());
-    assert.equal(cli(brainDir).trim(), '✓ Logged out. Credentials cleared.');
-    cloud.writeConfig(brainDir, loggedInConfig());
+    // A store that cannot be reached: the logout does not wait for it (test/cloud-logout.test.js has the rest).
+    const offline = { api_url: 'http://127.0.0.1:9' };
+    cloud.writeConfig(brainDir, loggedInConfig(offline));
+    assert.equal(cli(brainDir).split('\n')[0], '✓ Logged out. Credentials cleared.');
+    cloud.writeConfig(brainDir, loggedInConfig(offline));
     fs.mkdirSync(path.join(cloudDir, 'backups'), { recursive: true });
     fs.writeFileSync(path.join(cloudDir, 'backups', 'pre-sync-2026-12-25T013000463Z.tar.gz'), 'x');
     assert.match(cli(brainDir), /Credentials cleared\.\n.*1 sync backup was deleted with them/);

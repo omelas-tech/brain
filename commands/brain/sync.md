@@ -54,7 +54,7 @@ Parse the user's input to determine the subcommand:
 - `cloud status` → Show cloud connection info
 - `cloud brains` → List the account's brains (`*` marks the linked one)
 - `cloud use NAME|ID [--create]` → Sync with another brain; `~/.brain/` is left as it is
-- `cloud logout` → Clear stored credentials
+- `cloud logout` → End the session and clear stored credentials
 
 **Git Sync (any Git remote):**
 - `setup <url>` → Configure a Git remote for sync
@@ -292,7 +292,7 @@ the restored version does not have from the cloud.
 
 1. **Show current connection** (API URL, email).
 2. **Ask for confirmation:** "This will clear your stored credentials. Cloud data will NOT be deleted."
-3. **Remove `~/.brain/.cloud/` directory.**
+3. **Run `brain cloud logout`.** It ends the session on the server first, then removes `~/.brain/.cloud/`. When the server cannot be reached or cannot end sessions, the logout still completes on this device and the command says that the session could not be ended there and will expire by itself: pass that on.
 4. **Confirm:** "✓ Logged out. Cloud data is untouched."
 
 ---

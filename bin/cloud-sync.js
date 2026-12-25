@@ -8,7 +8,7 @@
  *                                       Authenticate via device code flow
  *   brain cloud login --api-url URL --token-stdin
  *                                       Authenticate to a self-hosted store with a token
- *   brain cloud logout                  Clear stored credentials
+ *   brain cloud logout                  End the session and clear stored credentials
  *   brain cloud brains                  List the account's brains
  *   brain cloud use NAME|ID [--create]  Sync with another brain
  *   brain cloud sync                    Merge this brain and the cloud, losing nothing
@@ -39,7 +39,7 @@ Commands:
         [--brain NAME|ID] Link this brain (created if no brain has that name);
                           without it, the account's first brain
         [--auto]          Also turn on automatic sync
-  logout                  Clear stored credentials
+  logout                  End the session and clear stored credentials
   brains                  List the account's brains; * marks the linked one
   use NAME|ID [--create]  Sync with another brain. ~/.brain/ is left as it is:
                           pull to load that brain, or push into an empty one
@@ -71,7 +71,7 @@ A sync that would remove a large share of the brain stops; --allow-deletions let
       await cmdLogin(args);
       break;
     case 'logout':
-      cmdLogout();
+      await cmdLogout();
       break;
     case 'brains':
       await cmdBrains();
@@ -286,7 +286,9 @@ async function readToken(args) {
   return process.env.BRAIN_STORE_TOKEN || null;
 }
 
-function cmdLogout() {
+async function cmdLogout() {
+  // The server first, while this device still has the token that names the session.
+  const session = await cloud.endSession(BRAIN_DIR);
   const gone = cloud.logout(BRAIN_DIR) || {};
   console.log('✓ Logged out. Credentials cleared.');
   const parts = [];
@@ -296,6 +298,8 @@ function cmdLogout() {
     const one = gone.backups + gone.conflicts === 1;
     console.log(`  ${parts.join(' and ')} ${one ? 'was' : 'were'} deleted with them. Your memories were not touched.`);
   }
+  if (session === 'ended') console.log('  The session was ended on the server.');
+  else if (session === 'not_ended') console.log('  The session could not be ended on the server. It will expire by itself.');
 }
 
 // --allow-deletions typed on a push or a sync: the removal goes through here,
