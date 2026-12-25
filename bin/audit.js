@@ -109,8 +109,11 @@ function main(argv) {
     const { redacted } = recordErasure(brainDir, args.erase);
     require('../src/reminders').dropState(brainDir, args.erase); // done, snoozed…: only a reminder has these
     const { history } = require('../src/git-sync').dropErased(brainDir, [args.erase]);
+    // A sleep backup is a copy of the whole brain, this memory included.
+    const sleepBackups = require('../src/sleep-run').dropErased(brainDir, [args.erase]);
     console.log(JSON.stringify({
       erased: args.erase, redacted_records: redacted,
+      ...(sleepBackups ? { sleep_backups_cleaned: sleepBackups } : {}),
       ...(history ? { git_history: 'The next Git push replaces the whole history of the repository, because earlier commits can hold this memory.' } : {}),
     }, null, 2));
     return;

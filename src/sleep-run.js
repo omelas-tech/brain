@@ -19,7 +19,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const { appendAudit } = require('./audit');
+const { appendAudit, redactText } = require('./audit');
 const { withBrainLock } = require('./brain-lock');
 const { holdReminders, keepReminders } = require('./reminders');
 
@@ -201,11 +201,102 @@ function undo(brainDir, opts = {}) {
       fs.cpSync(path.join(chosen.path, entry), path.join(brainDir, entry), { recursive: true, preserveTimestamps: true });
     }
     if (auditNow) fs.writeFileSync(path.join(brainDir, 'audit.log'), auditNow, { mode: 0o600 });
+    // A memory erased for good since the backup stays erased. The erasure can
+    // have arrived from another device, where nothing took it out of the
+    // backups: the audit log kept above, and the ledger, say which ones.
+    const erased = require('./cloud-merge').erasedIds(brainDir);
+    const leftOut = erased.size > 0 ? eraseFrom(brainDir, erased) : [];
+    if (leftOut.length > 0) dropErased(brainDir, leftOut);
     keepReminders(reminders, brainDir);
     fs.rmSync(path.join(brainDir, RUN_FILE), { force: true });
     appendAudit(brainDir, { ts: now.toISOString(), event: 'sleep_undo', backup: chosen.name, moved_aside: path.basename(aside) });
-    return { ...plan, restored: true, moved_aside: aside };
+    return { ...plan, restored: true, moved_aside: aside, ...(leftOut.length > 0 ? { erased_left_out: leftOut } : {}) };
   });
+}
+
+/**
+ * Take memories that were erased for good out of a copy of the brain: their
+ * index entries and files, their reminder state, and their titles and paths in
+ * the copy's audit log. The copy's search index lists their words, so it goes
+ * as well; recall builds a new one when it is missing.
+ *
+ * @param {string} dir - a brain, or a copy of one
+ * @param {Set<string>} erased
+ * @returns {string[]} the ids that were found there
+ */
+function eraseFrom(dir, erased) {
+  const merge = require('./cloud-merge');
+  const found = new Set();
+  for (const [rel, pathKey, countKey] of [['index.json', 'path', 'memory_count'], [path.join('_archived', 'index.json'), 'archived_path', 'archived_count']]) {
+    const file = path.join(dir, rel);
+    const index = readJson(file);
+    if (!index || !index.memories || typeof index.memories !== 'object' || Array.isArray(index.memories)) continue;
+    const held = Object.keys(index.memories).filter((id) => erased.has(id));
+    if (held.length === 0) continue;
+    for (const id of held) {
+      const entry = index.memories[id];
+      const where = entry && typeof entry[pathKey] === 'string' ? entry[pathKey].split(path.sep).join('/') : null;
+      if (where && merge.safeRelPath(where)) fs.rmSync(path.join(dir, ...where.split('/')), { force: true });
+      delete index.memories[id];
+      found.add(id);
+    }
+    if (countKey in index) index[countKey] = Object.keys(index.memories).length;
+    writeJson(file, index);
+  }
+  // A file that is no longer listed, or was moved, still names its memory.
+  const visit = (at) => {
+    let entries;
+    try { entries = fs.readdirSync(at, { withFileTypes: true }); } catch (_) { return; }
+    for (const entry of entries) {
+      const file = path.join(at, entry.name);
+      if (entry.isSymbolicLink()) continue;
+      if (entry.isDirectory()) { visit(file); continue; }
+      if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
+      let id = null;
+      try { id = merge.memoryIdOf(fs.readFileSync(file, 'utf-8')); } catch (_) { id = null; }
+      if (id && erased.has(id)) { fs.rmSync(file, { force: true }); found.add(id); }
+    }
+  };
+  for (const name of brainEntries(dir)) { // never the device's own state: sync repositories, sessions, backups
+    const top = path.join(dir, name);
+    let st = null;
+    try { st = fs.lstatSync(top); } catch (_) { st = null; }
+    if (st && st.isDirectory()) visit(top);
+  }
+  const { dropState } = require('./reminders');
+  for (const id of erased) if (dropState(dir, id) > 0) found.add(id);
+  const auditFile = path.join(dir, 'audit.log');
+  try {
+    const text = fs.readFileSync(auditFile, 'utf-8');
+    const next = redactText(text, erased);
+    if (next !== text) fs.writeFileSync(auditFile, next, { mode: 0o600 });
+  } catch (_) { /* this copy has no audit log */ }
+  if (found.size > 0) fs.rmSync(path.join(dir, 'search-index.json'), { force: true });
+  return [...found].sort();
+}
+
+/**
+ * The sleep part of erasing memories for good: every sleep backup is a copy of
+ * the whole brain, so the memories are taken out of each. The rest of a backup
+ * stays, and `brain sleep undo` still works.
+ *
+ * @param {string} brainDir
+ * @param {string[]} ids
+ * @returns {number} how many backups held one of them
+ */
+function dropErased(brainDir, ids) {
+  const erased = new Set(ids);
+  if (erased.size === 0) return 0;
+  const dir = path.join(brainDir, BACKUP_DIR);
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch (_) { return 0; }
+  let changed = 0;
+  for (const name of names) {
+    let isDir = false;
+    try { isDir = fs.lstatSync(path.join(dir, name)).isDirectory(); } catch (_) { isDir = false; }
+    if (isDir && eraseFrom(path.join(dir, name), erased).length > 0) changed++;
+  }
+  return changed;
 }
 
 /** What is known about sleep runs on this device. Reads only. */
@@ -220,4 +311,4 @@ function status(brainDir) {
   };
 }
 
-module.exports = { begin, end, undo, status, listBackups, BACKUP_DIR, RUN_FILE, LOG_FILE, KEEP_BACKUPS };
+module.exports = { begin, end, undo, status, listBackups, dropErased, BACKUP_DIR, RUN_FILE, LOG_FILE, KEEP_BACKUPS };

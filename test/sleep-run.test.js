@@ -185,6 +185,52 @@ describe('brain sleep undo', () => {
     assert.deepEqual(events, ['sleep_begin', 'sleep_end', 'sleep_undo']);
   });
 
+  it('a memory erased for good is taken out of every sleep backup, and undo brings back the rest only', () => {
+    fs.writeFileSync(path.join(brainDir, 'professional', 'mem_c.md'), '---\nid: mem_c\n---\nSYNTHETIC-SECRET-VALUE\n');
+    require('../src/audit').appendAudit(brainDir, { event: 'memorize', id: 'mem_c', title: 'SYNTHETIC-SECRET-TITLE', path: 'professional/mem_c.md' });
+    fs.writeFileSync(path.join(brainDir, 'search-index.json'), JSON.stringify({ docs: { mem_c: ['SYNTHETIC-SECRET-VALUE'] } }));
+    sleepRun.begin(brainDir, { now: new Date('2026-12-01T10:00:00.000Z') });
+    sleepRun.begin(brainDir, { now: new Date('2026-12-02T10:00:00.000Z') });
+    removeMemory('mem_c');
+    removeMemory('mem_b'); // what the sleep cycle did
+    fs.rmSync(path.join(brainDir, 'search-index.json'));
+    const erase = spawnSync(process.execPath, [BRAIN, 'audit', '--erase', 'mem_c'], {
+      encoding: 'utf-8', env: { ...process.env, HOME: tmpDir, USERPROFILE: tmpDir, BRAIN_DIR: brainDir },
+    });
+    assert.equal(erase.status, 0, erase.stderr);
+    assert.equal(JSON.parse(erase.stdout).sleep_backups_cleaned, 2);
+
+    const grep = spawnSync('grep', ['-rl', 'SYNTHETIC-SECRET', brainDir], { encoding: 'utf-8' });
+    assert.equal(grep.stdout, '', 'no copy of the erased text is left on disk');
+
+    const r = cli('undo', '--yes');
+    assert.equal(r.status, 0, r.stderr);
+    const index = JSON.parse(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf-8'));
+    assert.deepEqual(Object.keys(index.memories).sort(), ['mem_a', 'mem_b']);
+    assert.equal(index.memory_count, 2);
+    assert.ok(!fs.existsSync(path.join(brainDir, 'professional', 'mem_c.md')), 'the erased memory stays erased');
+    assert.ok(fs.existsSync(path.join(brainDir, 'professional', 'mem_b.md')), 'what sleep removed is back');
+  });
+
+  it('undo leaves out a memory whose erasure arrived without cleaning the backups', () => {
+    // An erasure made on another device arrives by sync as an audit event.
+    fs.writeFileSync(path.join(brainDir, 'professional', 'mem_c.md'), '---\nid: mem_c\n---\nSYNTHETIC-SECRET-VALUE\n');
+    sleepRun.begin(brainDir, { now: new Date('2026-12-01T10:00:00.000Z') });
+    removeMemory('mem_c');
+    removeMemory('mem_b');
+    require('../src/audit').appendAudit(brainDir, { event: 'erase', id: 'mem_c' });
+
+    const out = sleepRun.undo(brainDir, { apply: true, now: new Date('2026-12-01T11:00:00.000Z') });
+    assert.equal(out.restored, true);
+    assert.deepEqual(out.erased_left_out, ['mem_c']);
+    const index = JSON.parse(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf-8'));
+    assert.deepEqual(Object.keys(index.memories).sort(), ['mem_a', 'mem_b']);
+    assert.ok(!fs.existsSync(path.join(brainDir, 'professional', 'mem_c.md')), 'the erased memory stays erased');
+    assert.ok(fs.existsSync(path.join(brainDir, 'professional', 'mem_b.md')), 'what sleep removed is back');
+    const grep = spawnSync('grep', ['-rl', 'SYNTHETIC-SECRET', brainDir], { encoding: 'utf-8' });
+    assert.equal(grep.stdout, '', 'and the backup no longer holds it either');
+  });
+
   it('fails without changing anything when there is no backup', () => {
     const before = fs.readFileSync(path.join(brainDir, 'index.json'), 'utf-8');
     const r = cli('undo', '--yes');
