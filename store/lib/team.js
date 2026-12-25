@@ -22,7 +22,7 @@ const path = require('path');
 const { UUID_RE } = require('./storage');
 const { hasCredential } = require('./credentials');
 const { stripInvisible } = require('./invisible');
-const { TeamError, fail, notFound, ownerOnly, readOnly, sha256, textHash, chars, cleanText, cleanName, nameKey, LONE_SURROGATE } = require('./team-rules');
+const { TeamError, fail, notFound, ownerOnly, readOnly, sha256, textHash, chars, cleanText, cleanName, nameKey, NAME_TAKEN, LONE_SURROGATE } = require('./team-rules');
 const { Sources } = require('./team-sources');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -846,8 +846,7 @@ class Team {
       throw fail(409, 'brains_full', `you can own ${this.limits.owned} shared brains. Close one or hand it over first`);
     }
     // Only a new brain is checked: two that already share a name both keep working.
-    const same = owned.find((b) => nameKey(b.name) === nameKey(clean));
-    if (same) throw fail(409, 'brain_name_taken', `you already own a shared brain named "${same.name}". Choose another name`);
+    if (owned.some((b) => nameKey(b.name) === nameKey(clean))) throw fail(409, 'brain_name_taken', NAME_TAKEN);
     const now = this.iso();
     const brain = {
       id: crypto.randomUUID(),

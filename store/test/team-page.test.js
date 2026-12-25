@@ -166,7 +166,7 @@ describe('the Team page', { skip: found.skip, timeout: 180000 }, () => {
     await page.click('New shared brain');
     await page.fill('#t-name', ' payments ');
     await page.click('Create');
-    await page.sees('You already own a shared brain named "Payments". Choose another name.');
+    await page.sees('This account already has a brain with that name: choose another name.');
     assert.equal(await page.js(`document.getElementById('t-name').value`), ' payments ', 'what was typed is kept');
     assert.equal((await api.a.person.json('GET', '/api/team')).data.brains.filter((b) => /^payments$/i.test(b.name)).length, 1);
   });

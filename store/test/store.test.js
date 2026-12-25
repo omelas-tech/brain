@@ -435,7 +435,7 @@ describe('limits', () => {
         const res = await api.json('POST', '/api/brains', { name });
         assert.equal(res.status, 409, name);
         assert.equal(res.data.code, 'brain_name_taken');
-        assert.match(res.data.error, /already have a brain named "Work"/);
+        assert.equal(res.data.error, 'this account already has a brain with that name: choose another name');
       }
       // The default name is a name like any other.
       assert.equal((await api.json('POST', '/api/brains')).status, 201);

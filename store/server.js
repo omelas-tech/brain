@@ -17,7 +17,7 @@ const { Storage, PreconditionFailed, NotFound, QuotaExceeded, UUID_RE } = requir
 const { inspectArchive, ArchiveError } = require('./lib/tar');
 const { createVerifier, looksLikeJwt, OidcError } = require('./lib/oidc');
 const { Team } = require('./lib/team');
-const { nameKey } = require('./lib/team-rules');
+const { nameKey, NAME_TAKEN } = require('./lib/team-rules');
 const { createTeamHttp } = require('./lib/team-http');
 
 // That of the brain-memory package. In its own file, because the container image holds only store/.
@@ -378,9 +378,8 @@ function createStore(opts) {
         }
         // Only a new brain is checked: two that already share a name both keep
         // working. Nothing is awaited between this and the create.
-        const same = storage.listBrains(user.id).find((b) => nameKey(b.name) === nameKey(name));
-        if (same) {
-          throw new HttpError(409, `you already have a brain named "${same.name}". Choose another name`, { code: 'brain_name_taken' });
+        if (storage.listBrains(user.id).some((b) => nameKey(b.name) === nameKey(name))) {
+          throw new HttpError(409, NAME_TAKEN, { code: 'brain_name_taken' });
         }
         return send(res, 201, publicBrain(storage.createBrain(user.id, name)));
       }

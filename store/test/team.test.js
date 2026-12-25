@@ -333,7 +333,7 @@ describe('shared brains: on disk, over time, and when an account is removed', ()
       assert.throws(() => team.createBrain(id.a, name), (err) => {
         assert.equal(err.status, 409);
         assert.equal(err.code, 'brain_name_taken');
-        assert.match(err.message, /already own a shared brain named "Road Map"/);
+        assert.equal(err.message, 'this account already has a brain with that name: choose another name');
         return true;
       }, name);
     }

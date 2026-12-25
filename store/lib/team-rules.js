@@ -67,4 +67,7 @@ function cleanName(name) {
 /** How two brain names are compared: without the spaces around them, and without case. */
 const nameKey = (name) => String(name == null ? '' : name).trim().toLowerCase();
 
-module.exports = { TeamError, fail, notFound, ownerOnly, readOnly, sha256, textHash, chars, cleanText, cleanName, nameKey, LONE_SURROGATE };
+/** The words Brain Cloud uses for the same refusal. */
+const NAME_TAKEN = 'this account already has a brain with that name: choose another name';
+
+module.exports = { TeamError, fail, notFound, ownerOnly, readOnly, sha256, textHash, chars, cleanText, cleanName, nameKey, NAME_TAKEN, LONE_SURROGATE };
