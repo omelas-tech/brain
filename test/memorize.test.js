@@ -806,3 +806,60 @@ describe('memorize: a repeated write that adds what it replaces', () => {
     assert.equal(readIndex(tmpDir).memories[oldId].superseded_by, undefined);
   });
 });
+
+describe('memorize: the shape of the fields', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  it('refuses a field of the wrong kind and names it', () => {
+    initBrain();
+    for (const [over, field] of [
+      [{ content: { a: 1 } }, 'content'],
+      [{ content: ['x', 'y'] }, 'content'],
+      [{ title: 42 }, 'title'],
+      [{ path: 123 }, 'path'],
+      [{ salience: 'high' }, 'salience'],
+      [{ confidence: {} }, 'confidence'],
+      [{ strength_adjustment: 'a lot' }, 'strength_adjustment'],
+      [{ tags: 'a,b' }, 'tags'],
+      [{ tags: [{ a: 1 }] }, 'tags'],
+      [{ related: 'mem_x' }, 'related'],
+      [{ supersedes: 'mem_x' }, 'supersedes'],
+      [{ encoding_context: 'proj' }, 'encoding_context'],
+      [{ encoding_context: { topics: 'x' } }, 'encoding_context.topics'],
+    ]) {
+      const r = run({ memories: [baseMem({ origin: 'user', ...over })] });
+      assert.notEqual(r.status, 0, field);
+      assert.ok(r.json.error.includes(`"${field}" must be`), `${field}: ${r.json.error}`);
+    }
+    assert.equal(readIndex(tmpDir).memory_count, 0);
+  });
+
+  it('refuses an input or a memory that is not an object, and empty content', () => {
+    initBrain();
+    assert.match(run(null, { raw: 'null' }).json.error, /non-empty "memories" array/);
+    assert.match(run({ memories: [null] }).json.error, /Each memory must be an object/);
+    assert.match(run({ memories: ['text'] }).json.error, /Each memory must be an object/);
+    assert.match(run({ memories: [baseMem({ content: '  \n ' })] }).json.error, /missing required fields/);
+  });
+
+  it('reads a number sent as text, and keeps salience and confidence at 0 or above', () => {
+    initBrain();
+    const r = run({ memories: [
+      baseMem({ origin: 'user', salience: '0.9', confidence: ' 0.8 ', strength_adjustment: '0.1', tags: ['a', 2026] }),
+      baseMem({ origin: 'user', title: 'Low', path: 'professional/notes/low.md', content: 'Other.', salience: -5, confidence: -3 }),
+    ] });
+    assert.equal(r.status, 0);
+    const [a, b] = r.json.stored;
+    assert.equal(a.salience, 0.9);
+    assert.equal(a.confidence, 0.8);
+    assert.equal(a.strength, 0.8);
+    assert.deepEqual(a.tags, ['a', '2026']);
+    assert.equal(b.salience, 0);
+    assert.equal(b.confidence, 0);
+    const entry = readIndex(tmpDir).memories[a.id];
+    assert.equal(entry.salience, 0.9);
+    assert.equal(entry.strength, 0.8);
+    assert.match(fs.readFileSync(path.join(getBrainDir(tmpDir), a.path), 'utf-8'), /\nstrength: 0\.8\nd/);
+  });
+});

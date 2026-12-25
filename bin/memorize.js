@@ -544,6 +544,53 @@ function uniquePath(brainDir, index, relPath, id) {
   return taken(relPath) ? suffixedPath(relPath, id) : relPath;
 }
 
+const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/**
+ * Check the shape of one memory's fields, so a wrong one is refused by name
+ * and never stored as a broken value. A number sent as text is read as the
+ * number; a salience or confidence below 0 becomes 0.
+ *
+ * @returns {{mem: Object}|{error: string}}
+ */
+function checkShape(raw) {
+  const mem = { ...raw };
+  for (const field of ['title', 'type', 'path', 'content']) {
+    if (mem[field] != null && typeof mem[field] !== 'string') return { error: `"${field}" must be text` };
+  }
+  for (const field of ['salience', 'confidence', 'strength_adjustment']) {
+    if (mem[field] == null) continue;
+    const text = typeof mem[field] === 'string' ? mem[field].trim() : null;
+    const n = typeof mem[field] === 'number' ? mem[field] : (text ? Number(text) : NaN);
+    if (!Number.isFinite(n)) return { error: `"${field}" must be a number` };
+    mem[field] = field === 'strength_adjustment' ? n : Math.max(0, n);
+  }
+  const list = (value, name, { numbers = false } = {}) => {
+    if (value == null) return { value };
+    if (!Array.isArray(value)) return { error: `"${name}" must be a list` };
+    const out = [];
+    for (const item of value) {
+      if (typeof item === 'string') out.push(item);
+      else if (numbers && typeof item === 'number' && Number.isFinite(item)) out.push(String(item));
+      else return { error: `"${name}" must be a list of text values` };
+    }
+    return { value: out };
+  };
+  for (const field of ['tags', 'related', 'supersedes']) {
+    const r = list(mem[field], field, { numbers: field === 'tags' });
+    if (r.error) return r;
+    mem[field] = r.value;
+  }
+  if (mem.encoding_context != null) {
+    if (!isPlainObject(mem.encoding_context)) return { error: '"encoding_context" must be an object: { project, topics, task_type }' };
+    const r = list(mem.encoding_context.topics, 'encoding_context.topics', { numbers: true });
+    if (r.error) return r;
+    mem.encoding_context = { ...mem.encoding_context, topics: r.value };
+    if (r.value == null) delete mem.encoding_context.topics;
+  }
+  return { mem };
+}
+
 /** A write that is turned down. `payload` is what the command prints on stderr. */
 class MemorizeError extends Error {
   constructor(payload) {
@@ -567,7 +614,7 @@ function refuse(payload) {
 function storeMemories(input) {
   HOST_AGENT = detectAgent(input && input.agent);
 
-  if (!input.memories || !Array.isArray(input.memories) || input.memories.length === 0) {
+  if (!isPlainObject(input) || !Array.isArray(input.memories) || input.memories.length === 0) {
     refuse({ error: 'Input must have a non-empty "memories" array' });
   }
 
@@ -625,6 +672,7 @@ function storeLocked(brainDir, input) {
   const prepared = [];
   let openReminders = null;
   for (const given of input.memories) {
+    if (!isPlainObject(given)) refuse({ error: 'Each memory must be an object with title, type, path and content' });
     // A reminder decides its own place and first line, and cannot fade (src/reminders.js).
     let rawMem = given;
     if (isReminder(given)) {
@@ -633,8 +681,14 @@ function storeLocked(brainDir, input) {
       }
     }
 
+    const shape = checkShape(rawMem);
+    if (shape.error) {
+      refuse({ error: `${shape.error} — memory: ${JSON.stringify(typeof rawMem.title === 'string' ? rawMem.title : 'untitled')}` });
+    }
+    rawMem = shape.mem;
+
     // Validate required fields
-    if (!rawMem.title || !rawMem.type || !rawMem.path || !rawMem.content) {
+    if (![rawMem.title, rawMem.type, rawMem.path, rawMem.content].every((v) => v && v.trim())) {
       refuse({
         error: `Memory missing required fields (title, type, path, content): ${JSON.stringify(rawMem.title || 'untitled')}`,
       });
