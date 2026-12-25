@@ -82,6 +82,8 @@ class TeamError extends Error {
 const OFF = () => `Team memory is not switched on for this account. The user can switch it on at ${teamPage()}.`;
 const DOWN = "Team memory cannot be reached right now. Personal memory is not affected. Try again shortly.";
 
+const EMPTY_ENTRY = "Refused: an entry needs a title and a text, and one of them is empty. Nothing was sent.";
+
 /** Refusals the agent can act on. Anything else becomes a general message. */
 const REFUSALS: Record<string, () => string> = {
   team_off: OFF,
@@ -89,6 +91,8 @@ const REFUSALS: Record<string, () => string> = {
   daily_limit: () => "The daily limit of suggestions is reached. Nothing was sent. Tell the user; more can be sent tomorrow.",
   credential: () => "Refused: the text looks like it contains a password, key or token. Nothing was sent.",
   too_long: () => "Refused: a title can have 200 characters and a text 2,000. Nothing was sent. Shorten it.",
+  empty: () => EMPTY_ENTRY,
+  invalid_text: () => "Refused: the title or the text holds characters that cannot be stored. Nothing was sent. Send it as plain text.",
   read_only: () => "This shared brain is closed or has no owner, so nothing can be added. Nothing was sent.",
   reader: () => "The user can read this shared brain but not add to it. Nothing was sent.",
 };
@@ -139,6 +143,8 @@ async function call<T>(session: Session, path: string, opts: { body?: unknown; t
       : new TeamError(OFF(), "off");
   }
   if (res.status === 403) throw new TeamError("Refused: this account may not do that in this shared brain.", "refused");
+  // The request itself was turned down. That is not an outage, and the same call again fails the same way.
+  if (res.status === 400) throw new TeamError("Refused: team memory did not accept this request as it was sent. Nothing was sent, and sending the same again will not work.", "refused");
   noteUnavailable(res.status >= 500 ? "server-error" : "unexpected");
   throw new TeamError(DOWN, "down");
 }
@@ -592,6 +598,8 @@ export function registerTeamTools(
       if (!hasScope(session, "brain.write")) {
         return refuse('Refused: team_suggest needs the "brain.write" scope, but this token is read-only. Re-authorize requesting brain.write.');
       }
+      // Spaces only pass the schema's least length; the store would refuse them.
+      if (!title.trim() || !text.trim()) return refuse(EMPTY_ENTRY);
       // Before anything leaves this process.
       const whole = `${title}\n${text}`;
       if (redact(whole) !== whole) return refuse(REFUSALS.credential());

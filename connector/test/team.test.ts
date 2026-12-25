@@ -364,6 +364,30 @@ try {
     remember();
   }
 
+  {
+    // The store turns a request down (400): that is a refusal with its reason, not an outage.
+    const p = person();
+    const before = logged.filter((l) => l.includes("team-api unavailable kind=unexpected")).length;
+    for (const [code, says] of [["empty", /needs a title and a text/], ["invalid_text", /characters that cannot be stored/], ["invalid_request", /did not accept this request as it was sent/]] as const) {
+      serve(overview(), { [STUDIO]: studio }, { status: 400, body: { error: "no", code } });
+      const r = await tool(p, "team_suggest", { title: "Deploy day", text: "Deploys happen on Tuesdays because QA is off on Mondays." });
+      assert.ok(r.error);
+      assert.match(r.text, says, `${code}: ${r.text}`);
+      assert.doesNotMatch(r.text, /cannot be reached/, code);
+    }
+    assert.equal(logged.filter((l) => l.includes("team-api unavailable kind=unexpected")).length, before, "and it is not counted as the API being unavailable");
+    // A title or text of spaces only never leaves.
+    serve(overview(), { [STUDIO]: studio });
+    for (const args of [{ title: "   ", text: "Deploys happen on Tuesdays." }, { title: "Deploy day", text: " \n " }]) {
+      const r = await tool(p, "team_suggest", args);
+      assert.ok(r.error);
+      assert.match(r.text, /needs a title and a text, and one of them is empty\. Nothing was sent\./);
+    }
+    assert.ok(!seen.some((x) => x.method === "POST"), "nothing was sent to the store");
+    ok("suggest: a refusal by the store for what was sent is said as one, and a blank title or text never leaves");
+    remember();
+  }
+
   // ---- Suggest -----------------------------------------------------------------------------
   {
     serve(overview(), { [STUDIO]: studio });
