@@ -22,7 +22,7 @@
  *
  * Approval clears the flag only — origin, write-time clamps, and recall trust
  * weighting stay. --force on approve vets a non-pending id; on reject it
- * overrides the high-salience archival guard. Requeue exists because approve is
+ * archives a non-pending id and overrides the high-salience archival guard. Requeue exists because approve is
  * the one verb here with no way back — reject is recoverable from _archived/,
  * but a memory approved by mistake could otherwise only be archived.
  *
@@ -177,7 +177,16 @@ function main(argv) {
     const now = new Date().toISOString();
     const rejected = [];
     const errors = [];
+    const index = loadIndex();
     for (const id of ids) {
+      // Reject answers a review. A memory that is not waiting for one is left
+      // alone: archiving it is `brain forget`. (An id no longer in the index
+      // goes on, so a repeated reject still reports the archived memory.)
+      const entry = index.memories[id];
+      if (entry && !entry.quarantined && !force) {
+        errors.push({ id, error: 'not pending verification (brain forget archives it; --force to reject anyway)' });
+        continue;
+      }
       const result = archiveMemory(brainDir, id, { force, reason: 'verify_reject' });
       if (result.error) { errors.push({ id, error: result.error, ...(result.protected ? { protected: true } : {}) }); continue; }
       try {

@@ -262,6 +262,20 @@ describe('quarantine: verify CLI', () => {
     assert.equal(readAudit(brainDir, { events: ['forget'] })[0].reason, 'verify_reject');
   });
 
+  it('reject refuses a memory that is not waiting for review, and leaves it in place', () => {
+    memorize(externalMem({ origin: 'user', path: 'professional/notes/u.md' }));
+    const id = Object.keys(readIndex(tmpDir).memories)[0];
+    const res = verify(['reject', id]);
+    assert.equal(res.status, 1);
+    assert.match(res.json.errors[0].error, /not pending/);
+    assert.ok(readIndex(tmpDir).memories[id]);
+    assert.equal(readAudit(brainDir, { events: ['verify_reject', 'forget'] }).length, 0);
+
+    const forced = verify(['reject', id, '--force']);
+    assert.deepEqual(forced.json.rejected, [id]);
+    assert.equal(readIndex(tmpDir).memories[id], undefined);
+  });
+
   it('show returns frontmatter + body', () => {
     memorize(externalMem());
     const id = verify(['list']).json.pending[0].id;
