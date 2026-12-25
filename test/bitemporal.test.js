@@ -260,6 +260,56 @@ describe('temporal: recall', () => {
     assert.ok(march[0].score > nowFirst.score, 'the as-of ranking is not carrying the demotion');
   });
 
+  it('a fact that starts later does not outrank the one still in force', () => {
+    const berlin = memorize({
+      ...base,
+      title: 'Tapir office is in Berlin',
+      path: 'professional/projects/office-berlin.md',
+      content: 'The tapir office is in Berlin.',
+    });
+    memorize({
+      ...base,
+      title: 'Tapir office moves to Munich',
+      path: 'professional/projects/office-munich.md',
+      content: 'The tapir office is in Munich.',
+      valid_from: '2099-03-01T00:00:00Z',
+      supersedes: [berlin.stored[0].id],
+    });
+
+    const results = recall('tapir office');
+    assert.deepEqual(results.map((r) => r.title), ['Tapir office is in Berlin', 'Tapir office moves to Munich']);
+    assert.ok(!results[0].expired);
+    assert.equal(results[0].valid_until, '2099-03-01T00:00:00.000Z');
+    assert.equal(results[1].valid_from, '2099-03-01T00:00:00Z');
+    assert.ok(results[0].score > 2 * results[1].score, 'the later fact is demoted like an expired one');
+  });
+
+  it('--as-of before a plain supersede returns the older fact alone', () => {
+    const ids = [];
+    for (const [n, hour] of [['one', '09:30'], ['two', '10:00'], ['three', '11:00']]) {
+      const stored = memorize({
+        ...base,
+        title: `Ferret standup ${n}`,
+        path: `professional/projects/standup-${n}.md`,
+        content: `The ferret team standup is at ${hour}.`,
+        ...(ids.length ? { supersedes: [ids[ids.length - 1]] } : {}),
+      }).stored[0];
+      ids.push(stored.id);
+    }
+    // The first was recorded last June, the replacements today.
+    const index = readIndex(tmpDir);
+    index.memories[ids[0]].created = '2026-06-01T00:00:00.000Z';
+    writeIndex(index, tmpDir);
+
+    const before = recall('ferret team standup', ['--as-of', new Date(Date.now() - 86400000).toISOString()]);
+    assert.deepEqual(before.map((r) => r.title), ['Ferret standup one']);
+
+    // From the replacement on, the newest is the answer, as before.
+    const after = recall('ferret team standup', ['--as-of', new Date(Date.now() + 60000).toISOString()]);
+    assert.deepEqual(after.map((r) => r.title), ['Ferret standup three']);
+    assert.equal(recall('ferret team standup')[0].title, 'Ferret standup three');
+  });
+
   it('--as-known-of filters on record time, not validity', () => {
     const out = memorize({
       ...base,

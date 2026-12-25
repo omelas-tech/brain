@@ -471,10 +471,40 @@ function temporalPenaltyFor(mem, { asOf = null, evaluatedAt = Date.now() } = {})
     return supersededWithoutWindow ? SUPERSEDED_PENALTY : 1;
   }
 
+  const state = temporalState(mem, evaluatedAt);
   let penalty = 1;
-  if (mem.superseded_by) penalty = SUPERSEDED_PENALTY;
-  if (temporalState(mem, evaluatedAt) === 'expired') penalty = Math.min(penalty, EXPIRED_PENALTY);
+  // A replaced memory whose window is still open is the fact in force until
+  // its successor starts ("we move in March"): not demoted before that day.
+  const stillInForce = state === 'current' && validityOf(mem).until != null;
+  if (mem.superseded_by && !stillInForce) penalty = SUPERSEDED_PENALTY;
+  // Not true yet is no more current than no longer true.
+  if (state !== 'current') penalty = Math.min(penalty, EXPIRED_PENALTY);
   return penalty;
+}
+
+/**
+ * Ids of memories that had not taken over yet at `asOf`: a memory recorded
+ * after that instant, with no start of its own, that replaced one still in
+ * force then. A plain supersede closes the older memory's window at the
+ * moment of the replacement; the newer one starts at that same moment.
+ *
+ * @param {Object[]} memories - Memory entries with ids
+ * @param {number} asOf - Epoch ms
+ * @returns {Set<string>}
+ */
+function notYetInForce(memories, asOf) {
+  const later = new Set();
+  for (const mem of memories) {
+    if (!mem.superseded_by || validityOf(mem).until == null || temporalState(mem, asOf) !== 'current') continue;
+    later.add(mem.superseded_by);
+  }
+  const out = new Set();
+  for (const mem of memories) {
+    if (!later.has(mem.id) || validityOf(mem).from != null) continue;
+    const recorded = parseInstant(mem.created);
+    if (recorded != null && recorded > asOf) out.add(mem.id);
+  }
+  return out;
 }
 
 function rankMemories(memories, relevanceFn, options = {}) {
@@ -560,7 +590,8 @@ function rankMemories(memories, relevanceFn, options = {}) {
   const asKnownOf = parseInstant(options.asKnownOf);
   let gated = relevanceGated;
   if (asOf != null) {
-    gated = gated.filter((mem) => temporalState(mem, asOf) === 'current');
+    const later = notYetInForce(scored, asOf);
+    gated = gated.filter((mem) => temporalState(mem, asOf) === 'current' && !later.has(mem.id));
   }
   if (asKnownOf != null) {
     gated = gated.filter((mem) => {
