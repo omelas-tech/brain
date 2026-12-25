@@ -741,6 +741,8 @@ class Team {
     if (done) {
       const brain = this.brains.get(done.brain_id);
       if (!brain || !brain.members.some((m) => m.user_id === userId)) throw notFound('suggestion');
+      // An entry that was erased since is not answered as if it were still there.
+      if (!this.loadEntries(brain.id).entries.some((e) => e.id === done.entry_id)) throw notFound('suggestion');
       return done.entry_id;
     }
     const s = p.suggestions.find((x) => x.id === id);

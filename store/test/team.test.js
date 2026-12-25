@@ -402,6 +402,18 @@ describe('shared brains: on disk, over time, and when an account is removed', ()
     team.closeBrain(id.a, brain);
   });
 
+  it('sharing a suggestion again after its entry was erased is refused, not answered with the erased entry', () => {
+    const brain = threePeople('Erased');
+    const made = team.suggest(id.a, { brain_id: brain, title: 'Gone', text: 'Erased after it was shared.' });
+    const review = team.inbox(id.a).find((i) => i.id === made.id).review;
+    const entry = team.share(id.a, made.id, { review, kind: 'new' });
+    assert.equal(team.share(id.a, made.id, { review, kind: 'new' }), entry, 'sharing twice returns the same entry');
+    team.erase(id.a, brain, entry);
+    assert.throws(() => team.share(id.a, made.id, { review, kind: 'new' }), { status: 404, code: 'not_found' });
+    assert.equal(team.entries(id.a, brain).entries.length, 0);
+    team.closeBrain(id.a, brain);
+  });
+
   it('an invitation ends after 7 days and a suggestion after 14', () => {
     const brain = team.createBrain(id.a, 'Dates');
     const token = team.invite(id.a, brain, { email: s.people.b.email, role: 'contributor' });
