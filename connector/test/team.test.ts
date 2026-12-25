@@ -365,6 +365,20 @@ try {
   }
 
   {
+    // A shared brain that somebody named with another one's id does not hide that one.
+    serve(overview([brain(STUDIO, "Studio"), brain(OTHER, STUDIO)]), {
+      [STUDIO]: { version: "a", entries: [entry("s1", "Invoices", "Studio invoices go out on Friday.")] },
+      [OTHER]: { version: "b", entries: [entry("o1", "Invoices", "Client invoices go out on Monday.")] },
+    });
+    const p = person();
+    const byId = await tool(p, "team_recall", { query: "invoices", brain: STUDIO });
+    assert.ok(!byId.error && byId.text.includes("Friday") && !byId.text.includes("Monday"), byId.text);
+    assert.ok((await tool(p, "team_recall", { query: "invoices", brain: OTHER })).text.includes("Monday"));
+    ok("a shared brain named with another one's id: the id still selects the brain that has it");
+    remember();
+  }
+
+  {
     // Many matches, each with entries that disagree: whole groups up to the cap, and the rest is counted.
     const many: any[] = [];
     for (let i = 0; i < 10; i++) {

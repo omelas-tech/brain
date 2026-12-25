@@ -498,6 +498,9 @@ async function chooseBrain(session: Session, wanted: string | undefined): Promis
     if (o.brains.length === 1) return o.brains[0];
     throw new TeamError(`The user belongs to several shared brains. Pass brain with one of: ${listBrains(o.brains)}. If it is not clear which, ask.`, "refused");
   }
+  // An id is exact: a shared brain that somebody named with this id does not stand in its way.
+  const byId = o.brains.find((b) => b.id === w);
+  if (byId) return byId;
   const matches = namedBrains(o.brains, w);
   if (matches.length === 1) return matches[0];
   throw new TeamError(
