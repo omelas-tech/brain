@@ -21,12 +21,13 @@ It's the same brain you use in Claude, Codex and other agents, synced through
 | Tool | Kind | What it does |
 |------|------|--------------|
 | `brain_recall` | read | Ranked recall for a query, scored by the brain engine (relevance, decayed strength, spreading activation). |
-| `brain_status` | read | Memory count and last update for your brain, and the account's brains with the one in use marked. |
+| `brain_status` | read | Memory count and last update for your brain, the account's brains with the one in use marked, and your open reminders. |
 | `brain_review` | read | Maintenance proposals: duplicates, likely replaced memories, faded memories, signature problems. Changes nothing. |
 | `brain_pending` | read | List memories held for your review. |
 | `brain_memorize` | write | Store an explicit statement; recallable immediately. |
 | `brain_pin` / `brain_unpin` | write | Move a memory in or out of the always-present tier. |
 | `brain_forget` | write | Archive a memory. It can be restored. |
+| `brain_remind` | write | Set a reminder, mark one done, move it to a later date, cancel it or reopen it. |
 | `brain_verify` | write | Approve or reject memories held for review, by id. |
 | `brain_use` | write | Switch which of the account's brains the connector serves. |
 

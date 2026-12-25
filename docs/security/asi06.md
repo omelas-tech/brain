@@ -56,8 +56,9 @@ A guardrail on agent memory can do four things to a write or a read: **allow** i
 
 ### MCP connector tools
 
-All ten carry MCP annotations (`connector/src/server.ts`): read tools are `readOnlyHint: true`,
-and every write tool is `destructiveHint: true`.
+All eleven carry MCP annotations (`connector/src/server.ts`): read tools are `readOnlyHint: true`,
+and every write tool is `destructiveHint: true` except `brain_use` and `brain_remind`, which remove
+nothing.
 
 | Tool | Effect |
 |---|---|
@@ -67,6 +68,7 @@ and every write tool is `destructiveHint: true`.
 | `brain_pending` | read (the review queue) |
 | `brain_use` | redirect (which brain later reads and writes reach; changes no memory) |
 | `brain_memorize` | write |
+| `brain_remind` | write (runs `brain remind`, so that command's checks apply: text that reads as an instruction or a permission is refused, never held for review) |
 | `brain_forget` | write |
 | `brain_unpin` | write |
 | `brain_pin` | promote |

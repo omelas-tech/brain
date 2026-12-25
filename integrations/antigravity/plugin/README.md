@@ -18,12 +18,13 @@ and lessons when a task needs them, and saves new ones when you agree. Your othe
 | Tool | Kind | What it does |
 |------|------|--------------|
 | `brain_recall` | read | Ranked recall for a query (relevance, strength that fades with time, links between memories). |
-| `brain_status` | read | Memory count and last update, and the account's brains with the one in use marked. |
+| `brain_status` | read | Memory count and last update, the account's brains with the one in use marked, and your open reminders. |
 | `brain_review` | read | Maintenance proposals: duplicates, likely replaced memories, faded memories. Changes nothing. |
 | `brain_pending` | read | Lists memories held for your review. |
 | `brain_memorize` | write | Stores a statement; it can be recalled immediately. |
 | `brain_pin` / `brain_unpin` | write | Moves a memory in or out of the always-present tier. |
 | `brain_forget` | write | Archives a memory. It can be restored. |
+| `brain_remind` | write | Sets a reminder, marks one done, moves it to a later date, cancels it or reopens it. |
 | `brain_verify` | write | Approves or rejects memories held for review, by id. |
 | `brain_use` | write | Switches which of the account's brains is served. |
 
