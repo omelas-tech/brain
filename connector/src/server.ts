@@ -26,7 +26,7 @@ import {
   type Session,
 } from "./auth.js";
 import { registerOAuthRoutes, mcpResource, sweepExpired } from "./oauth.js";
-import { getClient, initOAuthState, recordBrainSwitch, saveOAuthState, setBrainChoice, toldBrainSwitch, untoldBrainSwitch, type BrainSwitch } from "./persist.js";
+import { getClient, initOAuthState, liveSessions, recordBrainSwitch, saveOAuthState, setBrainChoice, toldBrainSwitch, untoldBrainSwitch, type BrainSwitch } from "./persist.js";
 import { activeProvider, providerProblem } from "./identity.js";
 import {
   ensureUserBrain, syncBack, purgeBrain, startBrainReaper,
@@ -370,6 +370,22 @@ export function pendingWriteCount(brainDir: string): number {
 function useForUploads(session: Session): void {
   const p = pendingSync.get(session.brainDir);
   if (p && session.idToken && p.session !== session && session.exp > p.session.exp) p.session = session;
+}
+
+/**
+ * Session end: the user's last token ran out, so their working copy leaves the
+ * host. A write may still wait in it for its upload (the pacing interval, or a
+ * store that asked to wait): that upload is tried first. The copy is removed
+ * either way; what could not be uploaded is said in the journal by purgeBrain.
+ */
+export async function purgeEndedSession(brainDir: string): Promise<void> {
+  if (pendingWriteCount(brainDir) > 0) {
+    await flushPending(brainDir).catch(() => undefined);
+    // The user signed in again while the upload ran: the copy is in use.
+    const now = Date.now();
+    for (const s of liveSessions()) if (s.brainDir === brainDir && s.exp >= now && !s.revoked) return;
+  }
+  purgeBrain(brainDir);
 }
 
 function scheduleFlush(brainDir: string, inMs: number): void {
@@ -1772,7 +1788,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   // copy from the host so it doesn't linger after they disconnect.
   setInterval(() => {
     sweepExpired();
-    for (const dir of sweepExpiredTokens()) purgeBrain(dir);
+    for (const dir of sweepExpiredTokens()) void purgeEndedSession(dir);
   }, 60_000).unref();
 
   // Idle reaper: even on the prod RAM tmpfs, a live-host compromise can read every

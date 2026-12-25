@@ -20,11 +20,11 @@ import * as tar from "tar";
 
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
-import { createApp, pendingWriteCount } from "../src/server.js";
+import { createApp, pendingWriteCount, purgeEndedSession } from "../src/server.js";
 import { issueToken } from "../src/auth.js";
 import { resolveBrainDir } from "../src/oauth.js";
 import { hasUnsyncedWrite } from "../src/store.js";
-import { getBrainChoice } from "../src/persist.js";
+import { getBrainChoice, liveSessions } from "../src/persist.js";
 import { memorize } from "../src/write.js";
 
 const INTERVAL = 400;
@@ -274,6 +274,23 @@ async function main() {
     assert.ok((await cloudTitles()).includes("Romeo"));
     cloud.ended = "";
     log("⑦ the store token of the writing sign-in ran out: a call from the renewed sign-in uploads what waited");
+
+    // ⑧ Session end while a write waits out the pacing interval: it is uploaded
+    //    before the working copy is removed.
+    const leaving = await connect(port, "brain_leaving");
+    const ldir = resolveBrainDir("brain_leaving");
+    assert.match((await save(leaving, "Sierra")).content[0].text, /— synced/);
+    assert.match((await save(leaving, "Tango")).content[0].text, /it uploads to Brain Cloud within/);
+    assert.equal(pendingWriteCount(ldir), 1);
+    for (const s of liveSessions()) if (s.brainDir === ldir) s.exp = Date.now() - 1; // the token's hour is over
+    logged.length = 0;
+    await purgeEndedSession(ldir);
+    assert.ok((await cloudTitles()).includes("Tango"), "the waiting write reached the store");
+    assert.ok(!fs.existsSync(ldir), "and the working copy is gone");
+    assert.ok(!logged.some((l) => /never reached the store|dropped \d+ waiting write/.test(l)), "nothing is reported lost");
+    await sleep(INTERVAL + 100);
+    assert.ok(!logged.some((l) => /dropped \d+ waiting write/.test(l)), "and no later upload finds the copy missing");
+    log("⑧ session end with a write still waiting: uploaded first, then the working copy is removed");
 
     await c.close();
     await hourOne.close();
