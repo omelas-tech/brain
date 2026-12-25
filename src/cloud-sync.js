@@ -906,9 +906,20 @@ class PushConflictError extends Error {
  * @param {string} brainDir
  * @param {Object} [opts]
  * @param {boolean} [opts.force] upload unconditionally, replacing whatever the store holds
+ * @param {boolean} [opts.confirmedDeletions] the user typed --allow-deletions for this push
  * @returns {Promise<{size_bytes: number, file_count: number, checksum: string}>}
  * @throws {PushConflictError}
  */
+/**
+ * `?force=true` for an upload the user said is meant to replace what the store
+ * holds: `push --force`, or a push or sync they ran with `--allow-deletions`.
+ * A store refuses an upload that would empty a brain without it. Nothing else
+ * sends it: not an ordinary push or sync, and never automatic sync.
+ */
+function meant(opts) {
+  return opts && (opts.force || (opts.allowDeletions && opts.confirmedDeletions)) ? '?force=true' : '';
+}
+
 async function push(brainDir, opts = {}) {
   return withSyncLock(brainDir, opts, () => pushLocked(brainDir, opts));
 }
@@ -952,7 +963,7 @@ async function pushLocked(brainDir, opts) {
       if (config.base_checksum) conditional = { 'If-Match': `"${config.base_checksum}"` };
       else if (!config.last_push && !config.last_pull) conditional = { 'If-None-Match': '*' };
     }
-    const res = await uploadFile(url, tarPath, token, conditional);
+    const res = await uploadFile(url + meant(opts), tarPath, token, conditional);
 
     if (res.status === 412) {
       let remote = null;
@@ -1416,6 +1427,7 @@ function dropLeftBehind(brainDir, before, held) {
  * @param {string} brainDir
  * @param {Object} [opts]
  * @param {boolean} [opts.allowDeletions] let a sync remove a large share of the brain
+ * @param {boolean} [opts.confirmedDeletions] the user typed --allow-deletions for this sync
  * @param {boolean} [opts.onlyIfRemoteChanged] stop after one small request when the store has nothing new ('unchanged')
  * @param {boolean} [opts.strictLocal] refuse to sync a brain whose index cannot be read
  * @param {Function} [opts.before] runs once the sync has its turn; throw to call it off
@@ -1508,7 +1520,7 @@ async function syncLocked(brainDir, opts) {
       return { manifest: mine, tarPath: packBrain(brainDir) };
     });
     try {
-      const res = await uploadFile(url, tarPath, token, expect ? { 'If-Match': `"${expect}"` } : { 'If-None-Match': '*' });
+      const res = await uploadFile(url + meant(opts), tarPath, token, expect ? { 'If-Match': `"${expect}"` } : { 'If-None-Match': '*' });
       if (res.status === 412) continue; // the store moved while we merged: go round again
       if (res.status !== 200) {
         throw httpError(refusal('Sync upload failed', res.status, res.body, fs.statSync(tarPath).size), res.status, res.headers);

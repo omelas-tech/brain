@@ -427,6 +427,77 @@ describe('cloud-sync: push', () => {
   });
 });
 
+describe('cloud-sync: when the upload says it is meant to replace what the store holds', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  // The store refuses an upload that would empty a brain unless the request
+  // carries ?force=true. Only a choice the user typed may send it.
+  function recordUploads() {
+    const seen = [];
+    routes['PUT /api/brains/:id/sync'] = (req, res) => {
+      seen.push(req.url);
+      send(res, 200, { size_bytes: 1, file_count: 1, checksum: 'sha-abc' });
+    };
+    routes['GET /api/brains/:id'] = (req, res) => send(res, 200, { id: 'brain-123', checksum: null });
+    return seen;
+  }
+  function start() {
+    fs.writeFileSync(path.join(brainDir, 'index.json'), '{"memories":{}}');
+    cloud.writeConfig(brainDir, loggedInConfig());
+  }
+
+  it('an ordinary push does not say so', async () => {
+    start();
+    const seen = recordUploads();
+    await cloud.push(brainDir);
+    assert.deepEqual(seen, ['/api/brains/brain-123/sync']);
+  });
+
+  it('push --force says so', async () => {
+    start();
+    const seen = recordUploads();
+    await cloud.push(brainDir, { force: true });
+    assert.deepEqual(seen, ['/api/brains/brain-123/sync?force=true']);
+  });
+
+  it('a push the user ran with --allow-deletions says so', async () => {
+    start();
+    const seen = recordUploads();
+    await cloud.push(brainDir, { allowDeletions: true, confirmedDeletions: true });
+    assert.deepEqual(seen, ['/api/brains/brain-123/sync?force=true']);
+  });
+
+  it('an ordinary sync does not say so', async () => {
+    start();
+    const seen = recordUploads();
+    await cloud.sync(brainDir);
+    assert.deepEqual(seen, ['/api/brains/brain-123/sync']);
+  });
+
+  it('a sync the user ran with --allow-deletions says so', async () => {
+    start();
+    const seen = recordUploads();
+    await cloud.sync(brainDir, { allowDeletions: true, confirmedDeletions: true });
+    assert.deepEqual(seen, ['/api/brains/brain-123/sync?force=true']);
+  });
+
+  it('a sync that only lets deletions through, as turning automatic sync on does, does not say so', async () => {
+    start();
+    const seen = recordUploads();
+    await cloud.sync(brainDir, { allowDeletions: true, strictLocal: true });
+    assert.deepEqual(seen, ['/api/brains/brain-123/sync']);
+  });
+
+  it('the command line passes the choice only for push and sync the user ran', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'bin', 'cloud-sync.js'), 'utf8');
+    assert.match(src, /confirmedDeletions: allowed/);
+    assert.equal((src.match(/(?<!function )deletions\(args\)/g) || []).length, 3, 'push, the merge a refused push falls back to, and sync');
+    const auto = fs.readFileSync(path.join(__dirname, '..', 'src', 'auto-sync.js'), 'utf8');
+    assert.doesNotMatch(auto, /confirmedDeletions|force=true/);
+  });
+});
+
 describe('cloud-sync: pull', () => {
   beforeEach(setup);
   afterEach(teardown);

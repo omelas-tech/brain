@@ -298,18 +298,25 @@ function cmdLogout() {
   }
 }
 
+// --allow-deletions typed on a push or a sync: the removal goes through here,
+// and the store is told the upload is meant (confirmedDeletions).
+function deletions(args) {
+  const allowed = args.includes('--allow-deletions');
+  return { allowDeletions: allowed, confirmedDeletions: allowed };
+}
+
 async function cmdPush(args) {
   console.log('Packing ~/.brain/ ...');
   let result;
   try {
-    result = await auto.manual(BRAIN_DIR, () => cloud.push(BRAIN_DIR, { force: args.includes('--force'), allowDeletions: args.includes('--allow-deletions') }));
+    result = await auto.manual(BRAIN_DIR, () => cloud.push(BRAIN_DIR, { force: args.includes('--force'), ...deletions(args) }));
   } catch (err) {
     if (err.code !== 'PUSH_CONFLICT') throw err;
     // The store has changes this brain has not seen (a chat app or another
     // device saved something). Merge both sides instead of asking the user to
     // choose which one to lose.
     console.log('The cloud has changes this device has not seen. Merging both sides...');
-    return printSync(await auto.manual(BRAIN_DIR, () => cloud.sync(BRAIN_DIR, { allowDeletions: args.includes('--allow-deletions') })));
+    return printSync(await auto.manual(BRAIN_DIR, () => cloud.sync(BRAIN_DIR, deletions(args))));
   }
   console.log();
   console.log('✓ Push complete!');
@@ -341,7 +348,7 @@ async function cmdPull(args) {
 
 async function cmdSync(args) {
   console.log('Syncing with the cloud...');
-  printSync(await auto.manual(BRAIN_DIR, () => cloud.sync(BRAIN_DIR, { allowDeletions: args.includes('--allow-deletions') })));
+  printSync(await auto.manual(BRAIN_DIR, () => cloud.sync(BRAIN_DIR, deletions(args))));
 }
 
 function printSync(result) {
