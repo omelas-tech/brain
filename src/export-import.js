@@ -167,9 +167,11 @@ function importBrain(inputPath, brainDir, passphrase, options = {}) {
 
   let imported = 0;
   let skipped = 0;
+  let keptLocal = 0;
 
   withBrainLock(brainDir, () => {
     const reminders = holdReminders(brainDir);
+    const localBefore = readIndexFile(path.join(brainDir, 'index.json'));
     for (const { ignored, destPath, content } of planImport(payload.files, brainDir)) {
       if (ignored) {
         skipped++;
@@ -191,10 +193,67 @@ function importBrain(inputPath, brainDir, passphrase, options = {}) {
       fs.writeFileSync(destPath, content, 'utf8');
       imported++;
     }
+    // Overwrite puts the exported copy back as it was: a memory made since is
+    // no longer listed (its file stays). Merge promises both sides.
+    const kept = mode === 'merge' ? keepEveryMemoryListed(brainDir, localBefore, parseIndex(payload.files['index.json'])) : 0;
     keepReminders(reminders, brainDir);
+    keptLocal = kept;
   });
 
-  return { fileCount: imported, skipped };
+  return { fileCount: imported, skipped, ...(keptLocal ? { memories_kept: keptLocal } : {}) };
+}
+
+function parseIndex(text) {
+  try {
+    const index = JSON.parse(text);
+    return index && typeof index === 'object' && index.memories && typeof index.memories === 'object' && !Array.isArray(index.memories) ? index : null;
+  } catch { return null; }
+}
+
+function readIndexFile(file) {
+  try { return parseIndex(fs.readFileSync(file, 'utf8')); } catch { return null; }
+}
+
+/**
+ * For merge mode. Files are imported one by one, and index.json is one of
+ * them: whichever index ends up on disk lists only its own side's memories. The memories of
+ * the other side are still there as files, but recall can not find a memory
+ * that is not listed. So list them: a memory that was here before the import,
+ * or came with it, and has its file, stays findable.
+ *
+ * A memory this brain forgot or erased is not brought back.
+ *
+ * @returns {number} how many entries were added to the index
+ */
+function keepEveryMemoryListed(brainDir, localBefore, fromExport) {
+  const file = path.join(brainDir, 'index.json');
+  const index = readIndexFile(file);
+  if (!index) return 0;
+  const merge = require('./cloud-merge');
+  const gone = new Set(merge.erasedIds(brainDir));
+  const archived = readIndexFile(path.join(brainDir, '_archived', 'index.json'));
+  if (archived) for (const id of Object.keys(archived.memories)) gone.add(id);
+
+  const taken = new Set(Object.values(index.memories).map((e) => e && typeof e.path === 'string' && merge.fold(e.path)));
+  let added = 0;
+  for (const side of [localBefore, fromExport]) {
+    if (!side) continue;
+    for (const [id, entry] of Object.entries(side.memories)) {
+      if (Object.prototype.hasOwnProperty.call(index.memories, id) || gone.has(id)) continue;
+      if (!merge.safeId(id) || !entry || typeof entry !== 'object' || typeof entry.path !== 'string' || !merge.safeRelPath(entry.path)) continue;
+      if (taken.has(merge.fold(entry.path))) continue;
+      let isFile = false;
+      try { isFile = fs.lstatSync(path.join(brainDir, ...entry.path.split('/'))).isFile(); } catch { isFile = false; }
+      if (!isFile) continue;
+      index.memories[id] = entry;
+      taken.add(merge.fold(entry.path));
+      added++;
+    }
+  }
+  if (added === 0) return 0;
+  index.memory_count = Object.keys(index.memories).length;
+  require('./index-manager').atomicWriteSync(file, JSON.stringify(index, null, 2) + '\n');
+  return added;
 }
 
 /**

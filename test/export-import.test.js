@@ -356,3 +356,66 @@ describe('credentials and device settings stay on the device', () => {
     assert.equal(fs.readFileSync(path.join(target, 'config.json'), 'utf8'), '{"quarantine_mode":"enforce"}');
   });
 });
+
+describe('importBrain merge mode: every memory stays findable', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  const memFile = (id, body) => `---\nid: ${id}\n---\n\n${body}\n`;
+  function addMemory(id, rel, body) {
+    writeBrainFile(rel, memFile(id, body));
+    const file = path.join(brainDir, 'index.json');
+    const index = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { version: 2, memory_count: 0, memories: {} };
+    index.memories[id] = { title: body, path: rel, type: 'learning' };
+    index.memory_count = Object.keys(index.memories).length;
+    writeBrainFile('index.json', JSON.stringify(index));
+  }
+  const listed = () => Object.keys(JSON.parse(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf8')).memories).sort();
+  function exportThenReset() {
+    exportBrain(brainDir, exportPath, null);
+    fs.rmSync(brainDir, { recursive: true, force: true });
+    fs.mkdirSync(brainDir, { recursive: true });
+  }
+
+  it('overwrite puts the exported copy back: a memory made since is not listed, its file stays', () => {
+    addMemory('mem_exp1', 'professional/exp1.md', 'Exported one');
+    exportThenReset();
+    addMemory('mem_local1', 'professional/local1.md', 'Local only gem Quasar');
+    importBrain(exportPath, brainDir, null);
+    assert.deepEqual(listed(), ['mem_exp1']);
+    assert.ok(fs.existsSync(path.join(brainDir, 'professional', 'local1.md')));
+  });
+
+  it('merge, local index newer than the export: the imported memories are listed', () => {
+    addMemory('mem_exp1', 'professional/exp1.md', 'Exported one');
+    exportThenReset();
+    addMemory('mem_local1', 'professional/local1.md', 'Merge local gem Nebula');
+    const future = new Date(Date.now() + 86400000);
+    fs.utimesSync(path.join(brainDir, 'index.json'), future, future);
+    importBrain(exportPath, brainDir, null, { mode: 'merge' });
+    assert.deepEqual(listed(), ['mem_exp1', 'mem_local1']);
+  });
+
+  it('merge, export newer than the local index: the local memory is still listed', () => {
+    addMemory('mem_exp1', 'professional/exp1.md', 'Exported one');
+    exportThenReset();
+    addMemory('mem_local1', 'professional/local1.md', 'Merge local gem Nebula');
+    const past = new Date(Date.now() - 86400000);
+    fs.utimesSync(path.join(brainDir, 'index.json'), past, past);
+    importBrain(exportPath, brainDir, null, { mode: 'merge' });
+    assert.deepEqual(listed(), ['mem_exp1', 'mem_local1']);
+  });
+
+  it('a memory this brain forgot is not listed again', () => {
+    addMemory('mem_exp1', 'professional/exp1.md', 'Exported one');
+    addMemory('mem_forgot', 'professional/forgot.md', 'Forgotten later');
+    exportThenReset();
+    addMemory('mem_local1', 'professional/local1.md', 'Local');
+    writeBrainFile('_archived/index.json', JSON.stringify({ version: 1, archived_count: 1, memories: { mem_forgot: { path: 'professional/forgot.md' } } }));
+    const future = new Date(Date.now() + 86400000);
+    fs.utimesSync(path.join(brainDir, 'index.json'), future, future);
+    fs.utimesSync(path.join(brainDir, '_archived', 'index.json'), future, future);
+    importBrain(exportPath, brainDir, null, { mode: 'merge' });
+    assert.deepEqual(listed(), ['mem_exp1', 'mem_local1']);
+  });
+});
