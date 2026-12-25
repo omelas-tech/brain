@@ -233,6 +233,17 @@ describe('showSkill / exportSkill / removeSkill edges', () => {
     }
   });
 
+  it('removeSkill refuses a name with no letter or digit and deletes nothing', () => {
+    addSkill(tmpDir, { name: 'keep-me', description: 'd', body: 'important body' });
+    for (const bad of ['!!!', '..', '', '   ', 'デプロイ']) {
+      const r = removeSkill(tmpDir, bad);
+      assert.ok(r.error, `"${bad}" is refused`);
+      assert.notEqual(r.removed, true);
+    }
+    assert.ok(showSkill(tmpDir, 'keep-me').content.includes('important body'));
+    assert.equal(readSkillsIndex(tmpDir).skills.length, 1);
+  });
+
   it('removeSkill on an unknown skill leaves the index untouched', () => {
     addSkill(tmpDir, { name: 'keep', description: 'd' });
     removeSkill(tmpDir, 'never-existed');

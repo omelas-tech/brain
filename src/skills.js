@@ -264,6 +264,9 @@ function removeSkill(projectRoot, name) {
 
 function removeSkillUnlocked(projectRoot, name) {
   const n = slug(name);
+  // An empty slug would make `dir` the skills folder itself, and the removal
+  // below would delete every skill.
+  if (!n) return { error: 'Skill name required (letters or digits).' };
   const dir = path.join(getBrainDir(projectRoot), SKILLS_DIR, n);
   let removedDir = false;
   try { fs.rmSync(dir, { recursive: true, force: true }); removedDir = true; } catch (_) { /* ignore */ }
