@@ -16,6 +16,17 @@
 /** @type {BlogPost[]} */
 export const blogPosts = [
   {
+    title: "Case study: a reminder set in ChatGPT, read in Claude two minutes later",
+    description:
+      "A reminder was set in ChatGPT on a computer and read back in the Claude app on a phone about two minutes later, through one memory connected to both. This case study documents the record, the mechanism, further scenarios and the limits.",
+    href: "/blog/chatgpt-to-claude-reminder",
+    date: "2026-12-25",
+    readingTime: "6 min",
+    tag: "Case study",
+    coverAlt:
+      "ChatGPT and Claude, each joined by a bright line to one memory between them, with a laptop joined below.",
+  },
+  {
     title: "One memory for every AI agent: keeping context when you change tools",
     description:
       "Brain Memory gives Claude Code, Codex, ChatGPT and other AI agents one shared memory. This article explains how to connect each tool, tests the behaviour with a replaced decision and states the limits.",

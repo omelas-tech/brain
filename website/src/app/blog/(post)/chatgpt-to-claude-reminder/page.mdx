@@ -1,0 +1,168 @@
+import { blogMeta } from "@/lib/blog";
+
+export const metadata = blogMeta("/blog/chatgpt-to-claude-reminder", {
+  title: "Case study: a reminder set in ChatGPT, read in Claude two minutes later",
+  description:
+    "A reminder was set in ChatGPT on a computer and read back in the Claude app on a phone about two minutes later, through one memory connected to both. This case study documents the record, the mechanism, further scenarios and the limits.",
+  publishedTime: "2026-12-25",
+});
+
+<div className="mb-10 font-mono text-[12px] text-[var(--text-tertiary)]">
+  <span className="text-[var(--accent-text)]">Case study</span> · 25 December 2026 · 6 min
+</div>
+
+# Case study: a reminder set in ChatGPT, read in Claude two minutes later
+
+*Disclosure: this article is written by the developer of Brain Memory. The account in the case is the author's own.*
+
+On 25 December 2026 a reminder was set in ChatGPT on a computer. About two minutes later the Claude app on a phone was asked which reminders were due the next day, and it listed that reminder. The two assistants come from different companies and do not exchange data with each other. Both were connected to the same memory.
+
+This case study documents what was asked, what was stored and how the result can be checked. It then lists other uses of the same arrangement, and its limits.
+
+## Background: each assistant remembers for itself
+
+ChatGPT and Claude both have a memory, and each is described by its vendor in terms of its own product. OpenAI states that ChatGPT "can remember relevant preferences and details from your chats and other available sources" [[1]](https://help.openai.com/en/articles/8590148-memory-faq). Anthropic states that "Claude can generate memory based on your chats" [[2]](https://support.claude.com/en/articles/11817273-using-claude-s-chat-search-and-memory-to-build-on-previous-context).
+
+The documented way to move memory between providers is manual. Anthropic describes an import in which the user asks the other assistant to write out what it remembers and pastes the text into Claude, and calls the feature "experimental and still in active development" [[3]](https://support.claude.com/en/articles/12123587-importing-and-exporting-your-memory-from-claude). Such a transfer is a copy made at one moment. What either assistant learns afterwards stays where it was learned.
+
+Both products can, however, connect to external services through the Model Context Protocol (MCP), "an open-source standard for connecting AI applications to external systems" [[4]](https://modelcontextprotocol.io/docs/getting-started/intro). OpenAI documents that ChatGPT "supports both read and write tools" from a connected MCP server [[5]](https://developers.openai.com/api/docs/guides/developer-mode). Anthropic documents custom connectors that use remote MCP in Claude [[6]](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp). A memory that is offered as an MCP server can therefore be connected to both.
+
+## The setup
+
+Brain Memory offers such a server, the Brain connector, at `https://mcp.brainmemory.ai/mcp`. It is a hosted MCP server with sign-in through OAuth 2.1 [[7]](/docs/reference/connector/). In this case:
+
+- ChatGPT, in a browser on a computer, had the connector added and was signed in to the author's Brain account.
+- The Claude app on an iPhone had the same connector, signed in to the same account.
+- The author's laptop had the local `brain` program, with automatic sync to the same account switched on.
+
+Reminders in chat applications had been added to the connector earlier the same day [[8]](/docs/commands/remind/#in-a-chat-app).
+
+## What happened
+
+### Step 1: the reminder is set in ChatGPT
+
+The request to ChatGPT was, as typed: "add to my brain that i need a reminder to buy an efteling ticket tomorrow". ChatGPT called the connector and confirmed the task, the date (Saturday, 26 December 2026) and the moment from which the reminder counts as due: midnight, Dutch time.
+
+<figure style={{ margin: "24px 0 28px" }}>
+  <img
+    src="/blog/chatgpt-to-claude-reminder/chatgpt-sets-reminder.png"
+    alt="ChatGPT in a browser. The user asks to add a reminder to buy an Efteling ticket tomorrow. ChatGPT answers that the reminder was added to Brain Memory, due Saturday 26 December 2026."
+    width={1600}
+    height={1210}
+    loading="lazy"
+    style={{ width: "100%", height: "auto", borderRadius: 8, border: "1px solid var(--border)" }}
+  />
+  <figcaption style={{ marginTop: 8, fontSize: 13, color: "var(--text-tertiary)" }}>
+    Figure 1. ChatGPT sets the reminder. Screenshot of 25 December 2026, 18:33 CET, not edited apart from scaling.
+  </figcaption>
+</figure>
+
+### Step 2: the reminder is read in Claude
+
+The question to the Claude app on the phone was, as typed with its error: "Fo i have a brain reminder for tomorrow?" Claude made one call to the connector's status tool, which lists open reminders [[7]](/docs/reference/connector/). It answered that two reminders were due the next day. The first was "Buy an Efteling ticket". The second had been set earlier from a coding agent on the laptop. Claude also reported one reminder that was still open from the same day.
+
+<figure style={{ margin: "24px 0 28px" }}>
+  <img
+    src="/blog/chatgpt-to-claude-reminder/claude-reads-reminder.png"
+    alt="The Claude app on a phone at 18:33. The user asks whether there is a brain reminder for tomorrow. Claude uses the Brain status tool and lists two reminders for Saturday 26 December, the first being Buy an Efteling ticket."
+    width={784}
+    height={1700}
+    loading="lazy"
+    style={{ width: "100%", maxWidth: 340, height: "auto", borderRadius: 8, border: "1px solid var(--border)" }}
+  />
+  <figcaption style={{ marginTop: 8, fontSize: 13, color: "var(--text-tertiary)" }}>
+    Figure 2. The Claude app reads the reminder. The phone's clock shows 18:33. Not edited apart from scaling.
+  </figcaption>
+</figure>
+
+### The record
+
+A screenshot shows what an assistant said, which is not proof of what was stored. The stored record is the stronger evidence. Because the laptop syncs with the same account, the reminder also arrived there as a Markdown file. These are the relevant fields, copied from that file:
+
+```yaml
+id: mem_20261225_1ed0f3
+type: reminder
+created: "2026-12-25T17:31:12.853Z"
+due: "2026-12-25T23:00:00.000Z"
+origin: "user"
+source: "remind"
+encoding_context:
+  agent: "chatgpt"
+```
+
+Three facts follow from it.
+
+1. **The record was written by ChatGPT.** The `agent` field names the application that made the call, and `origin` records that the request came from the user.
+2. **The interval was about two minutes.** The record was created at 17:31:12 UTC, which is 18:31:12 in the Netherlands. The Claude answer is on screen at 18:33.
+3. **The date was understood in the user's time zone.** The due moment, 23:00 UTC on 25 December, is 00:00 on 26 December in the Netherlands. ChatGPT described it as midnight Dutch time, and Claude as "00:00 tonight your time". By default the connector treats a day without a time as starting at 00:00 UTC. Here ChatGPT sent the exact moment with its zone [[8]](/docs/commands/remind/#in-a-chat-app).
+
+On the laptop, `brain remind list` shows the same entry. From its due date, coding agents that show reminders display it at the start of a session until it is marked as done [[8]](/docs/commands/remind/). One sentence typed in ChatGPT thus reached three places: ChatGPT, the Claude app on a phone, and the coding agents on a laptop.
+
+## How it works
+
+Neither assistant read the other's memory, and no data passed between OpenAI and Anthropic.
+
+1. ChatGPT called the connector's `brain_remind` tool with the text and the date. The connector stored a reminder in the author's brain in Brain Cloud.
+2. Claude called `brain_status` on the same connector, signed in to the same account, and received the list of open reminders.
+3. The laptop received the record at its next automatic sync.
+
+A reminder is stored as a memory of its own type, so the path is the same as for a decision, a preference or a fact. The implementation is public [[9]](https://github.com/omelas-tech/brain/tree/main/connector).
+
+## Other scenarios
+
+The case concerns a reminder. The same path serves other uses. Those below are documented behaviour of the connector and the local program [[7]](/docs/reference/connector/)[[10]](/docs/advanced/cross-agent/). They were not part of this case.
+
+| Scenario | Stored in | Used in |
+|---|---|---|
+| A decision reached while planning, such as a choice of database | ChatGPT | Claude Code or Codex, when the work is built |
+| A preference stated once, such as a writing style or a naming rule | Any connected tool | Every connected tool |
+| An idea captured away from the desk | A chat app on a phone | A coding agent on a laptop, at the start of a session |
+| A fact that changed, such as a new supplier or a moved deadline | The tool in which it was corrected | Every tool, with the earlier fact marked as expired [[11]](/blog/one-memory-every-agent/) |
+| A reminder that has been handled | Any chat app ("the ticket is done") | Every tool, which no longer shows it |
+
+## Benefits
+
+- **Context is stated once.** A decision or preference does not have to be repeated in each assistant.
+- **The choice of assistant becomes reversible.** The memory is not held by the assistant, so a change of tool or of model does not start from nothing.
+- **There is one place to inspect and correct.** Each memory is a readable record with its origin and its date, as shown above. It can be corrected or archived once, for every tool.
+- **The same rules apply in every tool.** Content that came from outside the conversation is held for review before any connected assistant can recall it [[7]](/docs/reference/connector/).
+
+## Limitations
+
+- **This is one case.** It involved one account, one reminder and one direction, from ChatGPT to Claude. It demonstrates that the path works. It is not a measurement of reliability.
+- **A chat app does not show a reminder by itself.** In ChatGPT and Claude the user must ask. Brain sends no notification and no email, and the documentation advises against relying on a reminder for something that must not be missed [[8]](/docs/commands/remind/).
+- **The assistant decides whether to call the tool.** A model can answer without consulting the connector. An explicit mention of "brain", as in both requests here, makes the call more likely.
+- **A write may need approval.** OpenAI states that write actions require confirmation by default [[5]](https://developers.openai.com/api/docs/guides/developer-mode).
+- **Both applications must use the same account.** A different account opens a different, empty memory.
+- **Hosted data is held by a provider.** Brain Cloud encrypts memories at rest with keys held by the server. It is not end-to-end encrypted [[12]](/security/). For data that must remain on one computer, the local installation can be used without the connector.
+- **A shared memory also shares mistakes.** An incorrect memory reaches every connected tool until it is corrected.
+
+## How to reproduce it
+
+1. Add the connector to ChatGPT, following the [ChatGPT guide](/docs/getting-started/chatgpt/).
+2. Add it to Claude, following the [Claude guide](/docs/getting-started/claude-apps/), and sign in with the same account.
+3. In ChatGPT, ask: "Add a reminder to my brain to buy a ticket tomorrow."
+4. In Claude, open a new conversation and ask: "Do I have a brain reminder for tomorrow?"
+
+A free account is sufficient. If Claude does not list the reminder, ask each application for its brain status, which shows the brain it is connected to and how many memories it holds.
+
+## Conclusion
+
+Assistants from different vendors do not share what they remember, and the documented transfer between them is a manual copy. A memory that is kept outside the assistants and connected to each through an open protocol removes that boundary for the user. In this case one sentence in ChatGPT was available in Claude within about two minutes, and the stored record shows who wrote it and when.
+
+Brain Memory is open source under the MIT licence. The [source code](https://github.com/omelas-tech/brain) and [documentation](/docs/) are public.
+
+## References
+
+1. OpenAI. *Memory FAQ*. [https://help.openai.com/en/articles/8590148-memory-faq](https://help.openai.com/en/articles/8590148-memory-faq)
+2. Anthropic. *Use Claude's chat search and memory to build on previous context*. [https://support.claude.com/en/articles/11817273-using-claude-s-chat-search-and-memory-to-build-on-previous-context](https://support.claude.com/en/articles/11817273-using-claude-s-chat-search-and-memory-to-build-on-previous-context)
+3. Anthropic. *Import and export your memory from Claude*. [https://support.claude.com/en/articles/12123587-importing-and-exporting-your-memory-from-claude](https://support.claude.com/en/articles/12123587-importing-and-exporting-your-memory-from-claude)
+4. Model Context Protocol. *What is the Model Context Protocol (MCP)?* [https://modelcontextprotocol.io/docs/getting-started/intro](https://modelcontextprotocol.io/docs/getting-started/intro)
+5. OpenAI. *Add custom MCP server*. [https://developers.openai.com/api/docs/guides/developer-mode](https://developers.openai.com/api/docs/guides/developer-mode)
+6. Anthropic. *Get started with custom connectors using remote MCP*. [https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp](https://support.claude.com/en/articles/11175166-getting-started-with-custom-connectors-using-remote-mcp)
+7. Brain Memory. *Brain connector reference*. [https://brainmemory.ai/docs/reference/connector/](https://brainmemory.ai/docs/reference/connector/)
+8. Brain Memory. *Reminders*. [https://brainmemory.ai/docs/commands/remind/](https://brainmemory.ai/docs/commands/remind/)
+9. Brain Memory. Connector source code. [https://github.com/omelas-tech/brain/tree/main/connector](https://github.com/omelas-tech/brain/tree/main/connector)
+10. Brain Memory. *Cross-agent memory sharing*. [https://brainmemory.ai/docs/advanced/cross-agent/](https://brainmemory.ai/docs/advanced/cross-agent/)
+11. Brain Memory. *One memory for every AI agent: keeping context when you change tools*. [https://brainmemory.ai/blog/one-memory-every-agent/](https://brainmemory.ai/blog/one-memory-every-agent/)
+12. Brain Memory. *Security*. [https://brainmemory.ai/security/](https://brainmemory.ai/security/)

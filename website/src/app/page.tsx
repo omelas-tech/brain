@@ -171,7 +171,7 @@ export default function Home() {
       <aside className="news-line" aria-label="Announcement">
         <div className="wrap">
           <span className="long">New: say &ldquo;remind me&rdquo; to your coding agent, and it comes back on the day.</span>
-          <span className="short">Reminders in your coding agent</span>
+          <span className="short">New: reminders</span>
           <button type="button" onClick={watchReminders} aria-label={`Watch: ${REMINDERS_FILM.title} (${REMINDERS_FILM.length})`}>
             <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M7 4.5v15l13-7.5z" fill="currentColor" />
@@ -179,6 +179,10 @@ export default function Home() {
             Watch<span className="long">· {REMINDERS_FILM.length}</span>
           </button>
           <a className="long" href="/docs/commands/remind">How it works →</a>
+          <a href="/blog/chatgpt-to-claude-reminder">
+            <span className="long">Read the case study →</span>
+            <span className="short">Case study →</span>
+          </a>
         </div>
       </aside>
       <Header />

@@ -35,6 +35,12 @@ const grid = (n, cols, gap, r, fill) =>
 
 // Every drawing is a 480 x 480 field built from the logo's parts. Figures come from the post.
 const covers = {
+  "chatgpt-to-claude-reminder": {
+    line: ["Set in ChatGPT,", "read in Claude"],
+    art: line(80, 150, 240, 250, 1, CYAN, 14) + line(240, 250, 400, 150, 1, CYAN, 14) + line(240, 250, 240, 420, 0.3, PAPER, 12) +
+      dot(80, 150, 30, 1, CYAN) + label(80, 100, "ChatGPT", 0.85, "middle") + dot(400, 150, 30, 1, CYAN) + label(400, 100, "Claude", 0.85, "middle") +
+      dot(240, 420, 22, 0.5) + label(240, 468, "laptop", 0.75, "middle") + dot(240, 250, 62),
+  },
   "one-memory-every-agent": {
     line: ["One memory for", "every AI agent"],
     art: [["ChatGPT", 240, 62, -44], ["Claude", 408, 150, -44], ["Codex", 408, 330, 58], ["Copilot", 240, 418, 58], ["OpenCode", 72, 330, 58], ["Kilo", 72, 150, -44]].map(([t, x, y, dy], i) =>
