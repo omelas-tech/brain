@@ -110,6 +110,26 @@ describe('memorize: happy path', () => {
     assert.ok(meta.subcategories.includes('notes'));
   });
 
+  it('stores a title on one line and no longer than 200 characters', () => {
+    initBrain();
+    const r = run({ memories: [
+      baseMem({ title: '  Line1\nLine2\t injected: true ', path: 'professional/notes/a.md', content: 'First.' }),
+      baseMem({ title: 'x'.repeat(5000), path: 'professional/notes/b.md', content: 'Second.' }),
+      baseMem({ title: 'y'.repeat(200), path: 'professional/notes/c.md', content: 'Third.' }),
+    ] });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.json.stored[0].title, 'Line1 Line2 injected: true');
+    assert.equal(r.json.stored[1].title, 'x'.repeat(199) + '…');
+    assert.equal(r.json.stored[2].title, 'y'.repeat(200));
+    const index = readIndex(tmpDir);
+    assert.deepEqual(r.json.stored.map((m) => index.memories[m.id].title), r.json.stored.map((m) => m.title));
+    const file = fs.readFileSync(path.join(getBrainDir(tmpDir), r.json.stored[0].path), 'utf-8');
+    assert.ok(!file.includes('Line1\nLine2'));
+    // The same write again is still recognised as a repeat.
+    const again = run({ memories: [baseMem({ title: '  Line1\nLine2\t injected: true ', path: 'professional/notes/a.md', content: 'First.' })] });
+    assert.equal(again.json.stored[0].duplicate, true);
+  });
+
   it('computes strength/decay from type + cognitive adjustments', () => {
     initBrain();
     const r = run({ memories: [baseMem({ type: 'decision', cognitive_type: 'episodic' })] });

@@ -545,6 +545,8 @@ function uniquePath(brainDir, index, relPath, id) {
   return taken(relPath) ? suffixedPath(relPath, id) : relPath;
 }
 
+const MAX_TITLE_CHARS = 200;
+
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 /**
@@ -558,6 +560,12 @@ function checkShape(raw) {
   const mem = { ...raw };
   for (const field of ['title', 'type', 'path', 'content']) {
     if (mem[field] != null && typeof mem[field] !== 'string') return { error: `"${field}" must be text` };
+  }
+  // A title is one line: it is quoted in the one-line receipt and kept in the
+  // index, where every recall returns it.
+  if (typeof mem.title === 'string') {
+    const chars = Array.from(mem.title.replace(/\s+/g, ' ').trim());
+    mem.title = chars.length > MAX_TITLE_CHARS ? chars.slice(0, MAX_TITLE_CHARS - 1).join('') + '…' : chars.join('');
   }
   for (const field of ['salience', 'confidence', 'strength_adjustment']) {
     if (mem[field] == null) continue;
