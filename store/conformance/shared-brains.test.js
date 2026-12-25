@@ -531,7 +531,7 @@ describe('shared brains', () => {
   // -- §5.2, §5.3: entries over time ---------------------------------------------------
 
   describe('entries', () => {
-    let second; // B's entry, replaces nothing
+    let second; // B's entry; later the version of it that B replaced it with
     let third; // replaces `first`
     let fourth; // disagrees with `second`
 
@@ -583,15 +583,16 @@ describe('shared brains', () => {
     });
 
     when('a disagreement stays when one side is replaced: the new version carries the link', async () => {
-      const id = fine(await suggest(people.a, brain, `Refunds v2b ${run}`, 'Refunds go through the ledger service, within a day.'), 201).id;
-      const item = await inboxItem(people.a, id);
-      const newer = fine(await people.a.page.json('POST', `/api/team/suggestions/${id}/share`, { review: item.review, kind: 'replaces', entry_id: fourth })).entry_id;
+      // B's suggestion: A is at the 10 a day of §3 by the end of this suite.
+      const id = fine(await suggest(people.b, brain, `Payouts v2 ${run}`, 'Payouts run on Tuesdays, before noon.'), 201).id;
+      const item = await inboxItem(people.b, id);
+      const newer = fine(await people.b.page.json('POST', `/api/team/suggestions/${id}/share`, { review: item.review, kind: 'replaces', entry_id: second })).entry_id;
       const list = fine(await agentEntries(people.c, brain)).entries;
-      assert.ok(!list.some((e) => e.id === fourth));
-      assert.deepEqual(list.find((e) => e.id === newer).conflicts_with, [second]);
-      assert.deepEqual(list.find((e) => e.id === second).conflicts_with, [newer]);
+      assert.ok(!list.some((e) => e.id === second));
+      assert.deepEqual(list.find((e) => e.id === newer).conflicts_with, [fourth]);
+      assert.deepEqual(list.find((e) => e.id === fourth).conflicts_with, [newer]);
       assert.ok(!list.find((e) => e.id === third).conflicts_with || list.find((e) => e.id === third).conflicts_with.length === 0);
-      fourth = newer;
+      second = newer; // still B's own current entry, for what follows
     });
 
     when('the page marks what the caller may change', async () => {
