@@ -243,6 +243,8 @@ class HeldForSwitch extends Error {
 }
 
 type SyncResult = { pushed: boolean; error?: string; conflict?: boolean; retryInMs?: number; deferredMs?: number };
+/** `last`: the result of the last write if it was applied again; `lastFailed`: why it could not be. */
+type FlushResult = SyncResult & { last?: unknown; lastFailed?: unknown };
 
 /** How a write tool reports where the write ended up: in the store, queued, or only here. */
 function syncNote(sync: SyncResult): string {
@@ -262,11 +264,22 @@ function syncNote(sync: SyncResult): string {
 // meantime (412), the copy can be thrown away, pulled again and the SAME writes
 // applied again, the way a single write always was. One entry per working copy,
 // shared by every session of that user, so uploads are paced per brain.
+/**
+ * A waiting write. `ids` gives the id a memory has now: on a fresh copy a memory
+ * saved again gets a new id, and a write that names it (a pin of the memory just
+ * saved) must follow. `made` is the id the write gave its memory the first time.
+ */
+type CurrentId = (id: string) => string;
+interface QueuedWrite { run: (ids: CurrentId) => Promise<unknown>; made?: string }
+const sameId: CurrentId = (id) => id;
 interface PendingSync {
-  ops: Array<() => Promise<unknown>>;
+  ops: QueuedWrite[];
+  // The copy was thrown away after a conflict and the waiting writes are not all
+  // applied to a fresh one yet: the next upload starts there, never with an upload.
+  reapply?: boolean;
   session: Session; // the latest session to write here: its store token uploads
   timer: ReturnType<typeof setTimeout> | null;
-  inflight: Promise<SyncResult & { last?: unknown }> | null;
+  inflight: Promise<FlushResult> | null;
   failures: number;
   retryAt?: number; // when the scheduled upload runs
 }
@@ -328,7 +341,7 @@ function scheduleFlush(brainDir: string, inMs: number): void {
  * On failure, schedule a retry: after the store's Retry-After for a 429, else
  * with a growing delay. `last` is the result of the last write if it was re-applied.
  */
-export async function flushPending(brainDir: string): Promise<SyncResult & { last?: unknown }> {
+export async function flushPending(brainDir: string): Promise<FlushResult> {
   const p = pendingSync.get(brainDir);
   if (!p || p.ops.length === 0) return { pushed: true };
   if (p.inflight) {
@@ -336,9 +349,9 @@ export async function flushPending(brainDir: string): Promise<SyncResult & { las
     return flushPending(brainDir); // writes may have arrived while that upload ran
   }
   if (p.timer) { clearTimeout(p.timer); p.timer = null; }
-  const run = async (): Promise<SyncResult & { last?: unknown }> => {
+  const run = async (): Promise<FlushResult> => {
     // The copy was purged (idle reaper, session end) while writes waited: they are gone with it.
-    if (!fs.existsSync(path.join(brainDir, "index.json"))) {
+    if (!p.reapply && !fs.existsSync(path.join(brainDir, "index.json"))) {
       console.error(`[connector] dropped ${p.ops.length} waiting write(s) for ${path.basename(path.dirname(brainDir))}: the working copy was purged before upload`);
       pendingSync.delete(brainDir);
       return { pushed: false, error: "the working copy was purged before upload" };
@@ -346,25 +359,55 @@ export async function flushPending(brainDir: string): Promise<SyncResult & { las
     const ops = p.ops.slice();
     const s = p.session;
     const push = () => syncBack({ brainDir, brainId: s.brainId, idToken: s.idToken });
-    let sync: SyncResult = await push();
-    let last: unknown;
+    const backoff = () => Math.min(30_000 * 2 ** (p.failures - 1), 300_000);
+    // An earlier run threw the copy away and could not finish: start there again.
+    let sync: SyncResult = p.reapply ? { pushed: false, conflict: true } : await push();
+    let last: unknown, lastFailed: unknown;
     // How many of the waiting writes the upload that succeeded holds.
     let covered = ops.length;
     if (sync.conflict) {
+      p.reapply = true;
       purgeBrain(brainDir, { replaying: true });
-      await ensureUserBrain({ userId: s.userId, brainDir, idToken: s.idToken, refresh: true });
+      let pulled = true;
+      try {
+        // requireBrain: a failed pull must not leave an empty stand-in to apply the writes to.
+        await ensureUserBrain({ userId: s.userId, brainDir, idToken: s.idToken, refresh: true, requireBrain: true });
+      } catch { pulled = false; }
+      if (!pulled || !fs.existsSync(path.join(brainDir, "index.json"))) {
+        // No fresh copy to apply the writes to: they stay waiting, and are tried again.
+        p.failures++;
+        console.error(`[connector] ${p.ops.length} waiting write(s) for ${path.basename(path.dirname(brainDir))} kept: the store's brain could not be pulled after a conflict; trying again`);
+        scheduleFlush(brainDir, Math.max(backoff(), pushWaitMs(brainDir)));
+        return { pushed: false, error: "the store's brain could not be pulled after a conflict" };
+      }
       // Apply again every write that waits, not only those that waited when
       // the upload started: one that arrived while it was on the wire was
       // applied to the copy just thrown away, and would reach neither the
       // store nor this copy. The queue can still grow while this runs.
-      let done = 0;
+      // One that cannot be applied again (the memory it names is gone from the
+      // store's brain) is said in the journal and left out; the others go on.
+      const renamed = new Map<string, string>();
+      const ids: CurrentId = (id) => renamed.get(id) ?? id;
+      let done = 0, lost = 0;
       while (done < p.ops.length) {
-        const result = await p.ops[done]();
-        if (done === ops.length - 1) last = result;
+        const op = p.ops[done];
+        try {
+          const result = await op.run(ids);
+          const now = (result as { id?: unknown } | null)?.id;
+          if (op.made && typeof now === "string" && now !== op.made) renamed.set(op.made, now);
+          if (done === ops.length - 1) last = result;
+        } catch (e) {
+          lost++;
+          if (done === ops.length - 1) lastFailed = e; // the call that waits for this run is told
+          // A fixed word, never the id or the text of the write.
+          console.error(`[connector] a waiting write for ${path.basename(path.dirname(brainDir))} could not be applied again after a conflict and is lost: ${engineRefusal(e) ?? (e instanceof Error ? e.name : "error")}`);
+        }
         done++;
       }
+      p.reapply = false;
       covered = done;
-      sync = await push();
+      if (lost < done) markUnsynced(brainDir); // the fresh copy holds writes the store does not
+      sync = lost < done ? await push() : { pushed: true };
     }
     if (sync.pushed) {
       p.ops.splice(0, covered); // keep any write that arrived during the upload
@@ -373,10 +416,14 @@ export async function flushPending(brainDir: string): Promise<SyncResult & { las
       else scheduleFlush(brainDir, pushWaitMs(brainDir));
     } else if (!sync.conflict) {
       p.failures++;
-      const wait = sync.retryInMs ?? Math.min(30_000 * 2 ** (p.failures - 1), 300_000);
+      const wait = sync.retryInMs ?? backoff();
       scheduleFlush(brainDir, Math.max(wait, pushWaitMs(brainDir)));
+    } else {
+      // A conflict again (another device pushed while the writes were applied): the
+      // writes still wait, so the next run starts from the store's brain once more.
+      scheduleFlush(brainDir, Math.max(1000, pushWaitMs(brainDir)));
     }
-    return { ...sync, last };
+    return { ...sync, last, ...(lastFailed !== undefined ? { lastFailed } : {}) };
   };
   p.inflight = run();
   try { return await p.inflight; } finally { p.inflight = null; }
@@ -386,7 +433,7 @@ export async function flushPending(brainDir: string): Promise<SyncResult & { las
  * Record a write that is already applied to the working copy, then upload now if
  * the pacing allows, or schedule one upload for everything waiting.
  */
-async function queueWrite(session: Session, op: () => Promise<unknown>): Promise<SyncResult & { last?: unknown }> {
+async function queueWrite(session: Session, op: QueuedWrite): Promise<FlushResult> {
   const dir = session.brainDir;
   let p = pendingSync.get(dir);
   if (!p) { p = { ops: [], session, timer: null, inflight: null, failures: 0 }; pendingSync.set(dir, p); }
@@ -986,7 +1033,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
   // start from the store's current brain, apply the SAME writes again, and upload
   // once more. Re-running on a fresh copy (instead of unpacking the newer archive
   // over this one) is what keeps the index and the memory files consistent.
-  const writeThenSync = async <T>(op: () => Promise<T>) => {
+  const writeThenSync = async <T>(op: (ids: CurrentId) => Promise<T>) => {
     if (!takeDailyWrite(session.userId)) {
       throw new Error(
         `Daily limit of ${dailyWriteCap()} memory writes reached for this account. ` +
@@ -1003,8 +1050,9 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     let result: Awaited<T>;
     let queued: ReturnType<typeof queueWrite>;
     try {
-      result = await op();
-      queued = queueWrite(session, op); // queued before its first await
+      result = await op(sameId);
+      const made = (result as { id?: unknown } | null)?.id;
+      queued = queueWrite(session, { run: op, ...(typeof made === "string" ? { made } : {}) }); // queued before its first await
     } catch (e) {
       // A pin of a memory that does not exist wrote nothing: it does not use up the day's writes.
       if (turnedDown(e)) returnDailyWrite(session.userId);
@@ -1013,7 +1061,10 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     } finally {
       queuedForUpload();
     }
-    const { last, ...sync } = await queued.finally(written);
+    const { last, lastFailed, ...sync } = await queued.finally(written);
+    // Applied to a copy that a conflict threw away, and it could not be applied
+    // to the fresh one: the call fails, as it did before, instead of passing for saved.
+    if (lastFailed !== undefined) throw lastFailed;
     // Re-applied on a fresh copy after a conflict: this write was the last one queued.
     if (last !== undefined) result = last as Awaited<T>;
     return { result, sync };
@@ -1101,8 +1152,9 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       }
       let written;
       try {
-        written = await writeThenSync(() => memorize(session.brainDir, {
-          content, title, type, tags, cues, origin, sensitivity, valid_from, valid_until, supersedes, authorized_by,
+        written = await writeThenSync((now) => memorize(session.brainDir, {
+          content, title, type, tags, cues, origin, sensitivity, valid_from, valid_until, authorized_by,
+          ...(supersedes ? { supersedes: supersedes.map(now) } : {}),
           agent: opts.app,
         }));
       } catch (e) {
@@ -1172,7 +1224,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       if (!hasScope(session, "brain.write")) return scopeError("brain_pin");
       return withIds([id], async () => {
         await ensureFresh();
-        const { result: res, sync } = await writeThenSync(() => pin(session.brainDir, id));
+        const { result: res, sync } = await writeThenSync((now) => pin(session.brainDir, now(id)));
         return memoryResult(`Pinned ${id}${syncNote(sync)}`, { ...res, synced: sync.pushed });
       });
     },
@@ -1191,7 +1243,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       if (!hasScope(session, "brain.write")) return scopeError("brain_unpin");
       return withIds([id], async () => {
         await ensureFresh();
-        const { result: res, sync } = await writeThenSync(() => unpin(session.brainDir, id));
+        const { result: res, sync } = await writeThenSync((now) => unpin(session.brainDir, now(id)));
         return memoryResult(`Unpinned ${id}${syncNote(sync)}`, { ...res, synced: sync.pushed });
       });
     },
@@ -1211,7 +1263,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       if (!hasScope(session, "brain.write")) return scopeError("brain_forget");
       return withIds([id], async () => {
         await ensureFresh();
-        const { result: res, sync } = await writeThenSync(() => forget(session.brainDir, id));
+        const { result: res, sync } = await writeThenSync((now) => forget(session.brainDir, now(id)));
         const verb = res?.already_archived ? "Already archived" : "Archived";
         return memoryResult(`${verb} ${id}${syncNote(sync)}`, { ...res, synced: sync.pushed });
       });
@@ -1261,8 +1313,8 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       if (!hasScope(session, "brain.write")) return scopeError("brain_verify");
       return withIds(ids, async () => {
         await ensureFresh();
-        const { result: res, sync } = await writeThenSync(async () => {
-          const out = action === "approve" ? await verifyApprove(session.brainDir, ids) : await verifyReject(session.brainDir, ids);
+        const { result: res, sync } = await writeThenSync(async (now) => {
+          const out = action === "approve" ? await verifyApprove(session.brainDir, ids.map(now)) : await verifyReject(session.brainDir, ids.map(now));
           const applied = (action === "approve" ? out.approved : out.rejected) as string[] | undefined;
           if (!applied?.length) throw new NothingApplied(action, out.errors ?? []);
           return { out, applied };
