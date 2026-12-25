@@ -551,6 +551,23 @@ describe('cloud-sync: versions & restore', () => {
     assert.equal(fs.readFileSync(path.join(brainDir, 'personal', 'keep.md'), 'utf8'), 'still here');
   });
 
+  it('a version that cannot be unpacked leaves the brain as it was', async () => {
+    cloud.writeConfig(brainDir, loggedInConfig());
+    fs.mkdirSync(path.join(brainDir, 'personal'), { recursive: true });
+    fs.writeFileSync(path.join(brainDir, 'personal', 'keep.md'), 'still here');
+    fs.writeFileSync(path.join(brainDir, 'index.json'), '{"memories":{}}');
+    fs.writeFileSync(path.join(brainDir, 'audit.log'), '{"event":"memorize","id":"live"}\n');
+    routes['GET /api/brains/:id/sync'] = (req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/gzip' });
+      res.end(Buffer.from('this is not a gzip archive at all'));
+    };
+
+    await assert.rejects(cloud.restoreVersion(brainDir, '20261201T000000.000000000.tar.gz'), /cannot be read.*nothing was changed/i);
+    assert.equal(fs.readFileSync(path.join(brainDir, 'personal', 'keep.md'), 'utf8'), 'still here');
+    assert.equal(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf8'), '{"memories":{}}');
+    assert.equal(fs.readFileSync(path.join(brainDir, 'audit.log'), 'utf8'), '{"event":"memorize","id":"live"}\n');
+  });
+
   it('restoreVersion requires a version name', async () => {
     cloud.writeConfig(brainDir, loggedInConfig());
     await assert.rejects(cloud.restoreVersion(brainDir, ''), /No version given/);

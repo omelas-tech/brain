@@ -1451,6 +1451,14 @@ async function restoreVersionLocked(brainDir, version) {
     await downloadFile(url, tmpFile, token);
     const size = fs.statSync(tmpFile).size;
 
+    // The brain is emptied before the version is unpacked into it, so a
+    // version that cannot be read must be refused while the brain is whole.
+    try {
+      execFileSync('tar', ['tzf', tmpFile], { stdio: 'pipe', timeout: 120000, maxBuffer: 1024 * 1024 * 1024 });
+    } catch (_) {
+      throw new Error(`The version ${version} cannot be read as an archive, so nothing was changed. Choose another one from the list of versions.`);
+    }
+
     // Local safety backup of the CURRENT state (the download above already
     // succeeded, so a failure past this point can always be rolled forward).
     const { cloudDir } = resolvePaths(brainDir);
@@ -1468,16 +1476,25 @@ async function restoreVersionLocked(brainDir, version) {
     let auditTrail = null;
     try { auditTrail = fs.readFileSync(auditPath); } catch { auditTrail = null; }
 
-    withBrainLock(brainDir, () => {
-      const reminders = holdReminders(brainDir);
-      for (const entry of fs.readdirSync(brainDir)) {
-        if (RESTORE_PRESERVE.has(entry)) continue;
-        fs.rmSync(path.join(brainDir, entry), { recursive: true, force: true });
-      }
-      unpackBrain(tmpFile, brainDir, { skipTop: ['_archived', 'config.json'] });
-      if (auditTrail !== null) fs.writeFileSync(auditPath, auditTrail, { mode: 0o600 });
-      keepReminders(reminders, brainDir);
-    });
+    try {
+      withBrainLock(brainDir, () => {
+        const reminders = holdReminders(brainDir);
+        for (const entry of fs.readdirSync(brainDir)) {
+          if (RESTORE_PRESERVE.has(entry)) continue;
+          fs.rmSync(path.join(brainDir, entry), { recursive: true, force: true });
+        }
+        unpackBrain(tmpFile, brainDir, { skipTop: ['_archived', 'config.json'] });
+        if (auditTrail !== null) fs.writeFileSync(auditPath, auditTrail, { mode: 0o600 });
+        keepReminders(reminders, brainDir);
+      });
+    } catch (error) {
+      // The brain may be half replaced by now: say where the copy made a
+      // moment ago is, instead of leaving only a tar error.
+      error.message = `The restore stopped part way: ${error.message}\n` +
+        `Your brain as it was before the restore is saved in ${backupPath}. ` +
+        `To put it back: tar xzf "${backupPath}" -C "${brainDir}"`;
+      throw error;
+    }
 
     saveLinked(brainDir, config, (c) => { c.last_pull = new Date().toISOString(); });
 
