@@ -52,7 +52,15 @@ function readExcerpt(selector, key, from = 1, count = 200, projectRoot) {
 }
 
 function main([selector, key, from, count]) {
-  console.log(JSON.stringify(readExcerpt(selector, key, Number(from), Number(count))));
+  let result;
+  try {
+    result = readExcerpt(selector, key, Number(from), Number(count));
+  } catch (err) {
+    // A damaged index.json: an error on stderr and exit 1, not a stack trace.
+    console.error(JSON.stringify({ error: err instanceof SyntaxError ? `Corrupt index.json in ~/.brain/ — ${err.message}. Fix the JSON manually or restore from sync/backup.` : err.message }));
+    process.exit(1);
+  }
+  console.log(JSON.stringify(result));
 }
 
 module.exports = { main, readExcerpt };
