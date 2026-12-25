@@ -38,6 +38,7 @@ const path = require('path');
 
 const {
   getBrainDir, readIndex, writeIndex, readConfig, readAssociations, writeAssociations, reinforceEdge,
+  validateBrainPath,
 } = require('../src/index-manager');
 const { lockBrain } = require('../src/brain-lock');
 const { listPending, approveQuarantine, requeueQuarantine } = require('../src/quarantine');
@@ -113,7 +114,12 @@ function main(argv) {
     const entry = index.memories[ids[0]];
     if (!entry) fail(`Memory not found: ${ids[0]}`);
     let content = null;
-    try { content = fs.readFileSync(path.join(brainDir, entry.path), 'utf-8'); } catch (_) { /* index is source of truth */ }
+    try {
+      // The path comes from index.json, which syncs: only a file inside the brain is shown.
+      const file = path.join(brainDir, entry.path);
+      validateBrainPath(file, brainDir);
+      content = fs.readFileSync(file, 'utf-8');
+    } catch (_) { /* index is source of truth */ }
     console.log(JSON.stringify({ ...pendingItem(ids[0], entry), quarantined: !!entry.quarantined, content }, null, 2));
     return;
   }

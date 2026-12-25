@@ -495,6 +495,18 @@ describe('verify: a sensitive memory hidden after opting out', () => {
 });
 
 describe('verify CLI: an index it cannot use', () => {
+  it('show prints only a file inside the brain', () => {
+    const id = memorize(externalMem()).stored[0].id;
+    fs.writeFileSync(path.join(tmpDir, 'outside.md'), 'not part of the brain');
+    const index = readIndex(tmpDir);
+    index.memories[id].path = '../outside.md';
+    writeIndex(index, tmpDir);
+    const shown = verify(['show', id]);
+    assert.equal(shown.status, 0);
+    assert.equal(shown.json.content, null);
+    assert.equal(shown.json.id, id);
+  });
+
   it('an index without a memories object answers "not found", and a damaged one says so on reject', () => {
     fs.writeFileSync(path.join(brainDir, 'index.json'), '{}');
     for (const sub of ['show', 'approve', 'requeue', 'reject']) {
