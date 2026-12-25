@@ -111,6 +111,16 @@ describe('episodes', () => {
     assert.ok(readEpisode({ brainDir, id: 'claude-code/nope' }).error);
   });
 
+  it('read: a range with no lines in it is an error', () => {
+    ingestAll();
+    const hit = searchEpisodes({ brainDir, query: 'decision rotate' }).hits[0];
+    const whole = readEpisode({ brainDir, id: hit.cite });
+    assert.match(readEpisode({ brainDir, id: hit.cite, from: whole.total_lines + 50 }).error, /past the end/);
+    assert.match(readEpisode({ brainDir, id: hit.cite, from: 2, to: 1 }).error, /before --from/);
+    const last = readEpisode({ brainDir, id: hit.cite, from: whole.total_lines, to: whole.total_lines + 50 });
+    assert.deepEqual([last.from, last.to], [whole.total_lines, whole.total_lines]);
+  });
+
   it('redact handles the common credential shapes', () => {
     for (const s of ['AKIAABCDEFGHIJKLMNOP', 'ghp_' + 'a'.repeat(36), 'xoxb-1234567890-abc', 'password: hunter2hunter2', 'sk_live_' + 'b'.repeat(24)]) {
       assert.doesNotMatch(redact(`x ${s} y`), new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), s);

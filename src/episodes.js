@@ -326,6 +326,9 @@ function readEpisode(opts = {}) {
   const { header, bodyStart } = headerOf(text);
   const lines = text.slice(bodyStart).replace(/\n$/, '').split('\n');
   const from = Math.max(1, opts.from || 1);
+  // A range with no lines in it is an error, not an empty text with a receipt for it.
+  if (from > lines.length) return { error: `Episode ${id} has ${lines.length} lines: --from ${from} is past the end` };
+  if (opts.to && opts.to < from) return { error: `--to ${opts.to} is before --from ${from}` };
   const to = Math.min(lines.length, opts.to || from + 79);
   return {
     episode: id,
