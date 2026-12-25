@@ -59,7 +59,7 @@ The request to ChatGPT was, as typed: "add to my brain that i need a reminder to
 
 ### Step 2: the reminder is read in Claude
 
-The question to the Claude app on the phone was, as typed with its error: "Fo i have a brain reminder for tomorrow?" Claude made one call to the connector's status tool, which lists open reminders [[7]](/docs/reference/connector/). It answered that two reminders were due the next day. The first was "Buy an Efteling ticket". The second had been set earlier from a coding agent on the laptop. Claude also reported one reminder that was still open from the same day.
+The question to the Claude app on the phone was: "Do i have a brain reminder for tomorrow?" Claude made one call to the connector's status tool, which lists open reminders [[7]](/docs/reference/connector/). It answered that two reminders were due the next day. The first was "Buy an Efteling ticket". The second had been set earlier from a coding agent on the laptop. Claude also reported one reminder that was still open from the same day.
 
 <figure style={{ margin: "24px 0 28px" }}>
   <img
@@ -71,7 +71,7 @@ The question to the Claude app on the phone was, as typed with its error: "Fo i 
     style={{ width: "100%", maxWidth: 340, height: "auto", borderRadius: 8, border: "1px solid var(--border)" }}
   />
   <figcaption style={{ marginTop: 8, fontSize: 13, color: "var(--text-tertiary)" }}>
-    Figure 2. The Claude app reads the reminder. The phone's clock shows 18:33. Not edited apart from scaling.
+    Figure 2. The Claude app reads the reminder. The phone's clock shows 18:33. One typing error in the question was corrected in the image.
   </figcaption>
 </figure>
 
@@ -80,7 +80,6 @@ The question to the Claude app on the phone was, as typed with its error: "Fo i 
 A screenshot shows what an assistant said, which is not proof of what was stored. The stored record is the stronger evidence. Because the laptop syncs with the same account, the reminder also arrived there as a Markdown file. These are the relevant fields, copied from that file:
 
 ```yaml
-id: mem_20261225_1ed0f3
 type: reminder
 created: "2026-12-25T17:31:12.853Z"
 due: "2026-12-25T23:00:00.000Z"
