@@ -294,6 +294,66 @@ describe('computeSessionStart --budget', () => {
 });
 
 // ===========================================================================
+// One very long memory: the payload stays within its budget
+// ===========================================================================
+describe('computeSessionStart with one very long memory', () => {
+  beforeEach(setup);
+  afterEach(teardown);
+
+  const LONG = 'word '.repeat(12400); // 62,000 characters, about 15,500 tokens
+  const longPin = (over = {}) => entry({ title: 'Long rule', pinned: true, pin_scope: 'global', path: 'long.md', token_estimate: 15500, ...over });
+  const writeLong = () => fs.writeFileSync(path.join(getBrainDir(tmpDir), 'long.md'), `---\nid: long\n---\n${LONG}\n`);
+
+  it('cuts a pinned body to what is left of the pin budget, and says where the rest is', () => {
+    seed({ long: longPin() });
+    writeLong();
+    const p = computeSessionStart(tmpDir, {});
+    assert.equal(p.pinned.length, 1);
+    assert.equal(p.pinned[0].truncated, true);
+    assert.match(p.pinned[0].content, /long\.md/);
+    assert.ok(p.pinned[0].content.startsWith('word word'));
+    assert.ok(p.budget.pinned_tokens <= p.budget.pin_cap, `${p.budget.pinned_tokens} > ${p.budget.pin_cap}`);
+    assert.ok(p.budget.used <= p.budget.cap);
+    assert.ok(JSON.stringify(p.pinned).length / 4 <= p.budget.pin_cap + 60, 'what is printed fits too');
+
+    const tight = computeSessionStart(tmpDir, { budget: 500 });
+    assert.ok(tight.budget.used <= 500, `used ${tight.budget.used}`);
+    assert.ok(JSON.stringify(tight.pinned).length / 4 <= 560);
+  });
+
+  it('leaves a pin that fits untouched', () => {
+    seed({ ok: entry({ title: 'Short rule', pinned: true, pin_scope: 'global', path: 'ok.md' }) });
+    fs.writeFileSync(path.join(getBrainDir(tmpDir), 'ok.md'), '---\nid: ok\n---\nShort body\n');
+    const pin = computeSessionStart(tmpDir, {}).pinned[0];
+    assert.equal(pin.content, 'Short body');
+    assert.equal(pin.truncated, undefined);
+    assert.equal(pin.tokens, 25 + Math.ceil(pin.receipt.length / 4));
+  });
+
+  it('leaves a pin out when not even a cut version fits', () => {
+    seed({ long: longPin() });
+    writeLong();
+    const p = computeSessionStart(tmpDir, { budget: 20 });
+    assert.equal(p.pinned.length, 0);
+    assert.equal(p.budget.pinned_excluded, 1);
+    assert.ok(p.budget.used <= 20);
+  });
+
+  it('a long memory at the top of recall does not push every other one out', () => {
+    seed({
+      long: entry({ title: 'Heron long notes', path: 'long.md', token_estimate: 15500, strength: 0.95 }),
+      b: entry({ title: 'Heron B', path: 'b.md' }),
+      c: entry({ title: 'Heron C', path: 'c.md' }),
+      d: entry({ title: 'Heron D', path: 'd.md' }),
+    });
+    const p = computeSessionStart(tmpDir, { top: 5 });
+    assert.deepEqual(p.context_recall.map((m) => m.id).sort(), ['b', 'c', 'd', 'long']);
+    assert.equal(p.budget.excluded, 0);
+    assert.ok(p.budget.recall_used <= p.budget.recall_cap, `${p.budget.recall_used} > ${p.budget.recall_cap}`);
+  });
+});
+
+// ===========================================================================
 // Sensitive-topic consent: hidden from working memory until opted in / vetted
 // ===========================================================================
 describe('computeSessionStart sensitivity gate', () => {

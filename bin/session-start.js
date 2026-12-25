@@ -97,6 +97,25 @@ function receiptTokens(receipt) {
   return receipt ? Math.ceil(receipt.length / 4) : 0;
 }
 
+// A pinned body shorter than this is not worth showing cut.
+const PIN_CUT_MIN_CHARS = 80;
+
+/**
+ * Fit a pinned body into `room` tokens (chars/4, title included). Returns the
+ * body whole when it fits, cut with a note naming the file when it does not,
+ * and null when not even a short piece fits.
+ */
+function fitPin(body, entry, room) {
+  const titleTokens = Math.ceil(((entry.title || '').length + 8) / 4);
+  const whole = titleTokens + Math.ceil(body.length / 4);
+  if (whole <= room) return { content: body, truncated: false, tokens: whole };
+  const note = `\n… [cut to fit the session budget; the full text is in ${entry.path}]`;
+  const chars = (room - titleTokens) * 4 - note.length;
+  if (chars < PIN_CUT_MIN_CHARS) return null;
+  const content = body.slice(0, chars) + note;
+  return { content, truncated: true, tokens: titleTokens + Math.ceil(content.length / 4) };
+}
+
 /**
  * Tier B §10.4 — reorder an importance-sorted list so the top items land at the
  * edges (start + end), where models attend best, leaving the middle for lower
@@ -369,15 +388,27 @@ function computeSessionStart(projectRoot, args = {}) {
   const pinCap = Math.min(config.pin_budget_tokens, cap - reminderTokens);
   for (const c of pinnedCandidates) {
     const receipt = receiptFor(c.entry);
-    const est = estimateTokens(c.entry) + receiptTokens(receipt);
-    if (pinnedTokens + est > pinCap && pinned.length > 0) { pinnedExcluded++; continue; }
+    let est = estimateTokens(c.entry) + receiptTokens(receipt);
+    const over = pinnedTokens + est > pinCap;
+    if (over && pinned.length > 0) { pinnedExcluded++; continue; }
     const file = readMemoryFile(brainDir, c.id, c.entry.path);
     if (signatureMode(config) === 'enforce' &&
         (!file || verifyEntry(brainDir, c.id, c.entry, { ...sigCtx(), raw: file.raw }) !== 'valid')) continue;
+    let content = file?.body || '';
+    let truncated = false;
+    if (over) {
+      // The first pin is larger than the whole pin budget: it is cut to what
+      // fits, and left out when not even a short piece does.
+      const fitted = fitPin(content, c.entry, pinCap - pinnedTokens - receiptTokens(receipt));
+      if (!fitted) { pinnedExcluded++; continue; }
+      ({ content, truncated } = fitted);
+      est = fitted.tokens + receiptTokens(receipt);
+    }
     pinned.push({
       id: c.id,
       title: c.entry.title,
-      content: file?.body || '',
+      content,
+      ...(truncated ? { truncated: true } : {}),
       scope: c.scope,
       priority: c.priority,
       tokens: est,
@@ -433,9 +464,14 @@ function computeSessionStart(projectRoot, args = {}) {
     const title = mem.title || path.basename(mem.path || '', '.md');
     const receipt = receiptFor({ ...mem, title });
     const est = estimateTokens(mem) + receiptTokens(receipt);
-    if (used + est > recallCap && context_recall.length > 0) {
-      excluded++;
-      continue;
+    let charge = est;
+    if (used + est > recallCap) {
+      if (context_recall.length > 0) { excluded++; continue; }
+      // The first one is larger than the whole recall budget. Only its title
+      // and receipt are printed, so it is charged for those and the rest of
+      // the budget stays for the memories after it.
+      charge = Math.ceil((title.length + 8) / 4) + receiptTokens(receipt);
+      if (charge > recallCap) { excluded++; continue; }
     }
     const origin = mem.origin || DEFAULT_ORIGIN;
     context_recall.push({
@@ -456,7 +492,7 @@ function computeSessionStart(projectRoot, args = {}) {
       token_estimate: est,
       receipt,
     });
-    used += est;
+    used += charge;
   }
 
   // --- Due for review: entries whose review date has come. An entry without a
