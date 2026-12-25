@@ -85,6 +85,15 @@ async function main() {
     assert.equal((await call("brain_forget", { id: "  " })).isError, true, "an id of spaces only is still no id");
     log("an id with a space or a line end around it is read as the id");
 
+    // Content of spaces and line ends only is turned down in the tool's own words.
+    const before = Object.keys(index()).length;
+    const blank = await call("brain_memorize", { content: "   \n  " });
+    assert.equal(blank.isError, true);
+    assert.match(blank.text, /^Nothing was saved: the content is empty\./, blank.text);
+    assert.equal(Object.keys(index()).length, before, "nothing is stored");
+    assert.ok(lines.some((l) => /result brain_memorize .* outcome=refused:empty-content/.test(l)), "and the journal has a word for it");
+    log("content of spaces only: refused as empty, nothing stored");
+
     //BLOCKS
 
     await client.close();

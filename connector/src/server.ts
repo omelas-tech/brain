@@ -1158,6 +1158,14 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     },
     async ({ content, title, type, tags, cues, origin, sensitivity, valid_from, valid_until, supersedes, authorized_by }) => {
       if (!hasScope(session, "brain.write")) return scopeError("brain_memorize");
+      // Spaces and line ends only: there is nothing to keep. The engine turns it
+      // down too, in words about its own fields.
+      if (!content.trim()) {
+        return refusedBecause({
+          ...memoryResult("Nothing was saved: the content is empty. Pass the text to remember in `content`."),
+          isError: true as const,
+        }, "empty-content");
+      }
       await ensureFresh();
       // Which of the memories to replace were replaced before, and by what: the
       // engine replaces them again without saying that the earlier replacement stays current.
