@@ -63,7 +63,9 @@ async function main() {
     const r = await ensureUserBrain({ userId: "u-empty", brainDir: dir, idToken: "tok", refresh: true });
     assert.equal(r.identity?.status, "no-cloud-brain", "empty account → no-cloud-brain");
     assert.equal(r.identity?.brainCount, 0);
-    assert.ok(r.identity?.note && /different Google account/i.test(r.identity.note), "note guides toward the right account");
+    assert.ok(r.identity?.note && /^Your Brain account has no brain in Brain Cloud yet\. If your memories live under a different account, disconnect and reconnect with that one/.test(r.identity.note), "note guides toward the right account");
+    // People who signed up with email and a password get this too: it names no sign-in method.
+    assert.doesNotMatch(r.identity!.note!, /Google/);
     assert.ok(fs.existsSync(path.join(dir, "index.json")), "still empty-inits a usable brain");
     console.log(`  ① no brain → identity=${r.identity?.status} (empty-init, ${r.memoryCount} memories)`);
   }

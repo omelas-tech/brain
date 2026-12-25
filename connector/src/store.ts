@@ -386,8 +386,8 @@ export function describeIdentity(brainCount: number, served?: CloudBrain): Ident
       note: selfHosted()
         ? `This account has no brain in the store yet. The first brain comes from the brain CLI: ${SELF_HOSTED_FIRST_BRAIN}.`
         :
-        "This Google account has no brain in Brain Cloud yet. If your memories live " +
-        "under a different Google account, disconnect and reconnect with that one — " +
+        "Your Brain account has no brain in Brain Cloud yet. If your memories live " +
+        "under a different account, disconnect and reconnect with that one — " +
         "otherwise new memories will start a fresh brain under this account.",
     };
   }
