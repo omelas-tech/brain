@@ -1087,6 +1087,18 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     async ({ content, title, type, tags, cues, origin, sensitivity, valid_from, valid_until, supersedes, authorized_by }) => {
       if (!hasScope(session, "brain.write")) return scopeError("brain_memorize");
       await ensureFresh();
+      // Which of the memories to replace were replaced before, and by what: the
+      // engine replaces them again without saying that the earlier replacement stays current.
+      const replacedBefore = new Map<string, { id: string; title?: string }>();
+      if (supersedes?.length) {
+        try {
+          const mems = JSON.parse(fs.readFileSync(path.join(session.brainDir, "index.json"), "utf-8")).memories ?? {};
+          for (const old of supersedes) {
+            const by = mems[old]?.superseded_by;
+            if (typeof by === "string" && mems[by] && !mems[by].superseded_by) replacedBefore.set(old, { id: by, title: mems[by].title });
+          }
+        } catch { /* no index to read: nothing to add to the reply */ }
+      }
       let written;
       try {
         written = await writeThenSync(() => memorize(session.brainDir, {
@@ -1114,6 +1126,19 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       const heldBack = stored?.supersede_pending?.length
         ? ` — the replacement of ${stored.supersede_pending.join(", ")} is HELD until you approve this write (brain_verify); those memories are still current`
         : "";
+      // An id that replaced nothing (mistyped, unknown, archived): both facts stay
+      // current, so the reply names it instead of passing for a replacement.
+      const done = new Set<string>([...(stored?.superseded ?? []).map((s: any) => s.id), ...(stored?.supersede_pending ?? [])]);
+      const notSuperseded = stored?.duplicate ? [] : [...new Set(supersedes ?? [])].filter((id) => !done.has(id));
+      const notReplaced = notSuperseded.length
+        ? ` — NOT replaced: ${notSuperseded.join(", ")} (no memory has this id, so nothing was retired for it)`
+        : "";
+      const alreadySuperseded = (stored?.superseded ?? [])
+        .filter((s: any) => replacedBefore.has(s.id) && replacedBefore.get(s.id)!.id !== stored.id)
+        .map((s: any) => ({ id: s.id as string, title: s.title as string, by: replacedBefore.get(s.id)! }));
+      const replacedEarlier = alreadySuperseded.length
+        ? ` — ${alreadySuperseded.map((s: any) => `"${s.title}" had already been replaced by "${s.by.title ?? "memory"}" (${s.by.id}), which is still current`).join("; ")}`
+        : "";
       // Summaries and lessons built from the replaced memory may still state the old fact.
       const staleDerived = stored?.stale_derivatives?.length
         ? ` — built from what was replaced and may still state the old fact: ${stored.stale_derivatives.map((s: any) => `"${s.title}" (${s.id})`).join(", ")}. Tell the user and offer to correct them`
@@ -1124,8 +1149,12 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       // a second memory.
       const verb = stored?.duplicate ? "Already stored" : "Stored";
       return memoryResult(
-        `${verb} "${stored.title ?? title ?? "memory"}" (${stored.id ?? "ok"})${syncMsg}${pending}${replaced}${heldBack}${staleDerived}${credential}`,
-        { stored, synced: sync.pushed },
+        `${verb} "${stored.title ?? title ?? "memory"}" (${stored.id ?? "ok"})${syncMsg}${pending}${replaced}${heldBack}${notReplaced}${replacedEarlier}${staleDerived}${credential}`,
+        {
+          stored, synced: sync.pushed,
+          ...(notSuperseded.length ? { not_superseded: notSuperseded } : {}),
+          ...(alreadySuperseded.length ? { already_superseded: alreadySuperseded.map((s: any) => ({ id: s.id, by: s.by.id })) } : {}),
+        },
       );
     },
   );
