@@ -41,18 +41,17 @@ During [consolidation](/docs/commands/sleep/) (a phase of the sleep cycle), the 
 
 ### Scoring Impact
 
-Salience contributes **0.08** (8%) of the [scoring formula](/docs/advanced/scoring-formula/):
+Salience has weight **0.08** in the base of the [scoring formula](/docs/advanced/scoring-formula/), which is about 11% of the base once its four weights are divided by their sum:
 
 ```
-score = 0.38 * relevance
-      + 0.18 * decayed_strength
-      + 0.08 * recency_bonus
-      + 0.14 * spreading_bonus
-      + 0.14 * context_match
-      + 0.08 * salience          ← this factor
+base  = ( 0.38 * relevance
+        + 0.18 * decayed_strength
+        + 0.08 * recency_bonus
+        + 0.08 * salience ) / 0.72     ← this factor
+score = base + (1 - base) * ( 0.14 * spreading_bonus + 0.14 * context_match )
 ```
 
-While 8% may seem modest, for memories with similar relevance and strength scores, salience can be the tiebreaker that determines which memory surfaces.
+While that may seem modest, for memories with similar relevance and strength scores, salience can be the tiebreaker that determines which memory surfaces.
 
 ### Synaptic Homeostasis Re-Boost
 

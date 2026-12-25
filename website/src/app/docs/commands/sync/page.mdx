@@ -29,7 +29,7 @@ Sync your brain across devices using Brain Cloud, Git remote push/pull, or file-
 - `cloud status` — Show connection info
 - `cloud brains` — List the account's brains
 - `cloud use <name>` — Sync with another brain
-- `cloud logout` — Clear stored credentials
+- `cloud logout` — End the session on the server and clear the credentials on this device. Sync backups and set-aside versions stay on the device
 
 **Git Sync:**
 - `setup <url>` — Configure a Git remote for syncing
@@ -92,7 +92,7 @@ brain cloud status         # Show connection info
 brain cloud auto on        # Sync automatically from now on (off by default)
 brain cloud brains         # List the account's brains
 brain cloud use <name>     # Sync with another brain
-brain cloud logout         # Clear credentials
+brain cloud logout         # End the server session, clear credentials
 ```
 
 ### Automatic Sync
@@ -232,7 +232,7 @@ Stages all changes in `~/.brain/`, creates a commit with a timestamp, and pushes
 /brain:sync pull
 ```
 
-Fetches from the remote and merges it into your local brain, memory by memory. What you have not pushed yet stays. If both machines rewrote the same memory, the newer text wins and the other one is kept in `~/.brain/.sync/conflicts/`. A pull that would remove more than a fifth of your memories stops, and the agent asks you first.
+Fetches from the remote and merges it into your local brain, memory by memory. What you have not pushed yet stays. If both machines rewrote the same memory, the text that was written later is kept and the other one is set aside in `~/.brain/.sync/conflicts/`. A pull that would remove more than a fifth of your memories stops, and the agent asks you first.
 
 ## Export / Import
 
@@ -256,7 +256,7 @@ An export never contains `.cloud/`, `.sync/` or `.local/`. Those hold the Brain 
 
 Imports a previously exported brain file. Supports two modes:
 
-- **Overwrite mode** (default) — Replaces every matching local file with the imported one.
+- **Overwrite mode** (default) — Replaces every matching local file with the imported one. A backup of the brain as it was is taken first (`~/.brain/.sync/backups/pre-import-<time>.tar.gz`), and the import stops if that fails. Memories that are here and not in the export are named before and after.
 - **Merge mode** — Only imports files that are newer than the local ones. Memories modified more recently on this machine are preserved.
 
 The agent shows a preview and asks which mode to use before it writes anything.

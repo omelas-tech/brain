@@ -43,7 +43,7 @@ A push never overwrites work it has not seen. If another device or a chat app ch
 | Command | What it does |
 |---|---|
 | `brain cloud pull --overwrite` | Writes the cloud's files over the local ones instead of merging. `_archived/` and `config.json` on this device are left as they are. |
-| `brain cloud push --force` | Uploads without merging and replaces what the cloud holds. |
+| `brain cloud push --force` | Uploads without merging and replaces what the cloud holds. It tells the store that the replacement is meant, as `--allow-deletions` does; an ordinary or automatic sync never does. |
 | `--allow-deletions` | A sync or push that would remove more than a fifth of the memories stops and changes nothing. This flag lets it through. |
 | `brain cloud brains` | Lists the account's brains. |
 | `brain cloud use <name>` | Syncs this device with another brain. `brain cloud login --brain <name>` picks one at login. |
@@ -152,7 +152,7 @@ Before the first change, a backup goes to `~/.brain/.sync/backups/`. A push is r
 
 ### Conflict Resolution
 
-If both machines rewrote the same memory, the newer text wins and the other one is kept in `~/.brain/.sync/conflicts/`. For files that are not memories, such as skills, the local one stays and the other is kept there.
+If both machines rewrote the same memory, the text that was written later is kept and the other one is set aside in `~/.brain/.sync/conflicts/`. Each memory carries the time its text was last written; a text edited by hand is dated by its file. When one of the two devices runs a version before 0.24.0, which does not record that time, the copy that was recalled or changed last is kept, as before. For files that are not memories, such as skills, the local one stays and the other is kept there.
 
 If a pull would remove more than a fifth of your memories, it stops without changing anything, and your agent asks you first.
 
@@ -184,7 +184,7 @@ Imports a previously exported brain. Two modes are available:
 
 | Mode | Command | Behavior |
 |---|---|---|
-| **Overwrite** (default) | `/brain:sync import <path>` | Writes every file in the export over the local file with the same path |
+| **Overwrite** (default) | `/brain:sync import <path>` | Writes every file in the export over the local file with the same path. First it saves the brain as it was to `~/.brain/.sync/backups/pre-import-<time>.tar.gz`, and stops if it cannot. The preview and the result name the memories that are here and not in the export |
 | **Merge** | Choose merge when the agent asks for the import mode | Skips a file when the local copy was modified after the export was made |
 
 The agent shows a preview and asks for the mode before it writes anything. Merge compares the time the export was made with each local file's modification time. It does not compare versions file by file, and it does not merge indexes.

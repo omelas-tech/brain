@@ -12,21 +12,29 @@ export const metadata = docMeta("/docs/advanced/scoring-formula", {
 
 # Scoring Formula
 
-When you run `/brain:remember`, every candidate memory is scored using a 6-factor weighted formula. The scores determine which memories surface and how they are presented.
+When you run `/brain:remember`, every candidate memory is scored from six factors: four make a base score, and two can only add to it. The scores determine which memories surface and how they are presented.
 
 ## The Formula
 
 ```
-score = ( 0.38 * relevance
+base  = ( 0.38 * relevance
         + 0.18 * decayed_strength
         + 0.08 * recency_bonus
-        + 0.14 * spreading_bonus
-        + 0.14 * context_match
-        + 0.08 * salience ) * trust_factor(origin) * temporal_factor
+        + 0.08 * salience ) / 0.72
+
+bonus = 0.14 * spreading_bonus + 0.14 * context_match
+
+score = ( base + (1 - base) * bonus ) * trust_factor(origin) * temporal_factor
 ```
 
 All six factors are normalized to the range 0.0 - 1.0 before weighting. The
-weighted composite is then multiplied by an [origin trust
+four base weights are divided by their sum, 0.72, so the base is itself between
+0 and 1. The spreading bonus and the context match are then added as a share of
+what the base leaves below 1. So a memory that matches the current context, or
+is linked to what was found, never scores below the same memory without that,
+and a memory with neither scores as its base. (Up to 0.23.0 these two were
+averaged in with the other four, so a partial context match could pull a strong
+memory down.) The result is then multiplied by an [origin trust
 factor](/docs/concepts/provenance-trust/) (0.75 - 1.0) and by a
 temporal factor (0.25 for a memory
 that is superseded or expired, otherwise 1.0).
@@ -93,7 +101,7 @@ How similar the memory's [encoding context](/docs/concepts/context-recall/) is t
 context_match = 0.3 * project_match + 0.4 * topic_overlap + 0.3 * task_match
 ```
 
-- **Project match** — 1 if the memory was encoded in the same project, otherwise 0
+- **Project match** — 1 if the memory was encoded in the same project, otherwise 0. Names are compared without case, spaces or punctuation, so "Rune Arena", `rune-arena` and `runearena` are one project
 - **Topic overlap** — Shared topics divided by all unique topics across both contexts (Jaccard)
 - **Task type match** — 1 if the current task type matches the encoding task type, otherwise 0
 
@@ -125,6 +133,9 @@ A memory that is no longer current is demoted, not dropped:
 | Current | 1.00 |
 | Superseded (`superseded_by` is set) | 0.25 |
 | Expired (`valid_until` has passed) | 0.25 |
+| Not valid yet (`valid_from` is still ahead) | 0.25 |
+
+A replaced memory whose window is still open is not demoted yet: "we move in March" stays the fact in force until March, and its successor waits at 0.25 until then.
 
 A memory that is both superseded and expired is multiplied by 0.25 once, not twice. The newer fact wins, and "this was true until X" stays answerable.
 
@@ -138,12 +149,12 @@ The weights reflect a hierarchy of importance for memory retrieval:
 |---|:---:|---|
 | Relevance | 0.38 | Most important — does the memory answer the question? |
 | Decayed strength | 0.18 | Well-maintained memories are more reliable |
-| Spreading bonus | 0.14 | Connected knowledge is richer and more useful |
-| Context match | 0.14 | Same-context memories are more applicable |
+| Spreading bonus | 0.14 (added on top) | Connected knowledge is richer and more useful |
+| Context match | 0.14 (added on top) | Same-context memories are more applicable |
 | Recency bonus | 0.08 | Mild preference for recent information |
 | Salience | 0.08 | Mild preference for personally important memories |
 
-The weights sum to 1.0, producing a final score between 0.0 and 1.0 before the two multipliers, which can only lower it.
+The base and the two bonuses together give a score between 0.0 and 1.0 before the two multipliers, which can only lower it.
 
 ## Response Strategies
 

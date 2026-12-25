@@ -130,6 +130,8 @@ Surfacing a memory does not reinforce it. `brain recall` and `brain session-star
 - **Explicit** — the agent runs `brain reinforce <id> [<id>...]` for the memories it used. `/brain:remember` does this as its last step.
 - **Receipts** — under the Claude Code and Codex plugin hooks, when a reply cites a memory with a `◉ memory:` receipt that checks out against what brain surfaced, the `Stop` hook reinforces it, once per session.
 
+A memory is strengthened at most once per hour. A further reinforce within the hour leaves it as it is and lists it under `skipped_recent`, so several sessions using the same memory at once do not inflate it.
+
 Either way, memories reinforced together also get their mutual [association links](/docs/concepts/associative-network/) strengthened. Each reinforcement appends a row to the memory's `recall_history` (the newest 50 are kept).
 
 <Callout type="info">

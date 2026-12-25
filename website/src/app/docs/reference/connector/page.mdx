@@ -74,7 +74,7 @@ These need `brain.read` and change nothing.
 
 | Tool | What it does |
 |---|---|
-| `brain_recall` | Searches the person's memories and returns the ones most relevant to a query. For questions about time it lists them in the order they were saved, for a project, a topic, or a day or period. |
+| `brain_recall` | Searches the person's memories and returns the ones most relevant to a query. For questions about time it lists them in the order they were saved, for a project, a topic, or a day or period. With `id` and `offset` it reads on in a memory that is longer than one result. |
 | `brain_status` | Says how many memories are stored, when they last changed, and which of the account's brains is in use. |
 | `brain_review` | Lists maintenance proposals, such as duplicates and memories a newer one probably replaced. It only proposes. |
 | `brain_pending` | Lists memories that wait for the person's review before they can be recalled. |
@@ -87,7 +87,7 @@ These need `brain.write`.
 
 | Tool | What it does | Can it be undone? |
 |---|---|---|
-| `brain_memorize` | Saves one memory. | Yes: forget it. |
+| `brain_memorize` | Saves one memory, under a `project` if one is given, so the project filter of recall finds it. | Yes: forget it. |
 | `brain_pin` | Marks a memory to load at the start of every session. | Yes: unpin it. |
 | `brain_unpin` | Removes that mark. | Yes: pin it again. |
 | `brain_forget` | Moves a memory to the archive, so recall no longer returns it. It is not permanently deleted. | Yes: the memory can be recovered from the archive. |

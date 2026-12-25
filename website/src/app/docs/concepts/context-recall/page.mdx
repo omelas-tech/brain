@@ -55,19 +55,17 @@ When you run `/brain:remember`, the agent determines the current session's conte
 context_match = 0.3 * project_match + 0.4 * topic_overlap + 0.3 * task_match
 ```
 
-- **Project match** — 1 if the current project matches the memory's project, otherwise 0
+- **Project match** — 1 if the current project matches the memory's project, otherwise 0. Names are compared without case, spaces or punctuation
 - **Topic overlap** — The number of shared topics between the current session and the encoding context, divided by the total unique topics across both
 - **Task type match** — 1 if the current task type matches the memory's encoding task type, otherwise 0
 
-The context match score is weighted at **0.14** (14%) in the [scoring formula](/docs/advanced/scoring-formula/):
+The context match is added on top of a memory's base score, with weight **0.14**, in the [scoring formula](/docs/advanced/scoring-formula/). It can raise a score and never lowers it:
 
 ```
-score = 0.38 * relevance
-      + 0.18 * decayed_strength
-      + 0.08 * recency_bonus
-      + 0.14 * spreading_bonus
-      + 0.14 * context_match     ← this factor
-      + 0.08 * salience
+base  = ( 0.38 * relevance + 0.18 * decayed_strength
+        + 0.08 * recency_bonus + 0.08 * salience ) / 0.72
+score = base + (1 - base) * ( 0.14 * spreading_bonus
+                            + 0.14 * context_match )     ← this factor
 ```
 
 ## Example

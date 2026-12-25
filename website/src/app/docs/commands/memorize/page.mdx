@@ -58,6 +58,8 @@ Every memory carries a consent tier, `sensitivity`. The agent classifies it — 
 | `sensitive` | Health, race, ethnicity, religious beliefs, politics, gender identity or sexual orientation, sex life, trade-union membership, genetic or biometric data, and similar personal topics. | Stored only if `sensitive_topics: true` in `~/.brain/config.json` (default `false`). Otherwise the write lands quarantined with reason `sensitive_opt_out`, hidden from recall and session start until you approve it with `brain verify approve <id>` or opt in globally. |
 | `blocked` | Government or national ID numbers, criminal history, immigration status. | Refused at write time, whatever the toggle says. The error names the category. |
 
+The check reads a memory's tags and cues as well as its text: sensitive wording in either makes a new memory `sensitive`. Memories stored before 0.24.0 keep their state.
+
 The label describes the topic, not whether you asked to remember it — "user is diabetic" is `sensitive` even after "remember that". Approval is per-item consent. Opting in is never retroactive: it does not recover a refused write, and memories already held keep their pending flag until you approve them. Receipts for sensitive memories carry `⚠ sensitive`, before and after approval.
 
 Only non-`standard` values are written to frontmatter and the index. The vocabulary deliberately matches Anthropic's published memory consent model (August 2026), so a brain interoperates with it instead of inventing a schema. See [Provenance & Trust](/docs/concepts/provenance-trust/#consent-tier-sensitive-topics) for how consent sits beside origin.

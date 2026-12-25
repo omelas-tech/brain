@@ -48,7 +48,7 @@ At the start of a session, before the answer to your first message:
 ```
 
 - **At most three at a time**, those with a date first, the oldest first. A last line counts the others.
-- **Reminders of this project, and those without a project.** One from another project is shown as well once it is 48 hours overdue, with the project's name. A reminder without a date waits for its own project.
+- **Reminders of this project, and those without a project.** A reminder set in a subfolder or a Git worktree belongs to its repository, so it also comes back at the repository's root. One from another project is shown as well once it is 48 hours overdue, with the project's name. A reminder without a date waits for its own project.
 - **They are notes, not tasks for the agent.** It shows the line and answers what you asked. It starts the work only when you say so.
 - **Not in the middle of a session.** One that comes due while you work is shown at the next start. Scripted runs, such as `claude -p`, show none.
 
@@ -88,7 +88,7 @@ brain remind reopen <id>
 | `done` | Handled. It is not shown again. |
 | `cancel` | No longer wanted. |
 | `snooze` | Move it to another time, later or earlier. This also gives a date to one that had none. |
-| `reopen` | Bring back one that was finished by mistake. |
+| `reopen` | Bring back one that was finished by mistake, or one that `brain supersede` replaced. |
 
 | Option | Description |
 |---|---|
@@ -124,6 +124,7 @@ The moment is stored in UTC. If you travel to another time zone, the reminder co
 - The title is one line of at most 160 characters, the note at most 4,000.
 - A brain holds at most 200 open reminders, and a date can be at most ten years ahead.
 - The text can't be edited. Cancel the reminder and set a new one.
+- Storing a memory never replaces a reminder, even when it names one in `supersedes`: the reply lists it under `reminders_not_replaced`. Only `brain supersede` does, and `reopen` undoes it.
 - There are no repeating reminders.
 - Brain can't see events. "When the budget renews" needs a date.
 - Text that reads like an instruction to override the agent, or that pipes a download into a shell, is refused, because it would be read out at the start of a session. Don't put passwords or keys in a note.
