@@ -133,6 +133,20 @@ async function main() {
     assert.equal(Object.keys(index()).length, before);
     log("④ an unknown type or origin no longer turns a save down; an unknown origin is never the user");
 
+    // ③ a project given at save time is what the project filter finds.
+    const z = await call("brain_memorize", { content: "Zephyr CI runs on every push.", origin: "user", tags: ["Zephyr", "CI"], project: "zephyr" });
+    assert.match(z.text, /^Stored /);
+    const zFile = fs.readFileSync(path.join(brainDir, z.sc.stored.path), "utf-8");
+    assert.match(zFile, /project: "?zephyr"?/, "the project is in the memory's encoding context");
+    const byProject = await call("brain_recall", { order: "newest", project: "zephyr" });
+    assert.deepEqual(byProject.sc.results.map((h: any) => h.id), [z.sc.stored.id], "only the memory of that project");
+    assert.ok(!byProject.sc.results[0].project_not_found);
+    assert.doesNotMatch(byProject.text, /No memory is filed under that project/);
+    // Without the argument nothing changes: no project is stored.
+    const plain = fs.readFileSync(path.join(brainDir, a.sc.stored.path), "utf-8");
+    assert.match(plain, /project: ""/);
+    log("③ a memory saved with a project is found by the project filter");
+
     await client.close();
     realLog("\u2705 tool gaps");
   } finally {

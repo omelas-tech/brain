@@ -1219,6 +1219,10 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
           "'car trip with the dog', 'moving to another city'). Used only to find the memory, never to " +
           "link it. Plain words or phrases with spaces, never hyphens.",
         ),
+        project: z.string().max(120).optional().describe(
+          "Name of the project this memory belongs to, when it belongs to one. brain_recall's " +
+          "project filter finds it under this name.",
+        ),
         origin: z.enum(["user", "agent-inferred", "tool-output", "external"]).optional().describe(
           "Provenance of the fact: 'user' — stated by the user or explicitly asked to be " +
           "remembered; 'agent-inferred' (default) — summarized from the conversation; 'tool-output' " +
@@ -1257,7 +1261,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       }),
       annotations: { title: "Memorize", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     },
-    async ({ content, title, type, tags, cues, origin, sensitivity, valid_from, valid_until, supersedes, authorized_by }) => {
+    async ({ content, title, type, tags, cues, project, origin, sensitivity, valid_from, valid_until, supersedes, authorized_by }) => {
       if (!hasScope(session, "brain.write")) return scopeError("brain_memorize");
       // Spaces and line ends only: there is nothing to keep. The engine turns it
       // down too, in words about its own fields.
@@ -1285,6 +1289,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
         written = await writeThenSync((now) => memorize(session.brainDir, {
           content, title, type, tags, cues, origin, sensitivity, valid_from, valid_until, authorized_by,
           ...(supersedes ? { supersedes: supersedes.map(now) } : {}),
+          ...(project?.trim() ? { project: project.trim() } : {}),
           agent: opts.app,
         }));
       } catch (e) {
