@@ -7,4 +7,5 @@ module.exports = [
   ...require('./judgement'),
   ...require('./restraint'),
   ...require('./prompt'),
+  ...require('./working'),
 ];

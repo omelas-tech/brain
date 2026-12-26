@@ -25,7 +25,7 @@ that.
 
 | Part | What it is |
 |---|---|
-| The brains | One invented person (`corpus/core.js`, about 100 memories in English, Turkish, German, Spanish, Japanese and Russian). `tiny` is 22 of them, `small` is all of them, `medium` and `large` add generated memories from other projects and other corners of life up to 1,000 and 5,000 (`corpus/filler.js`). |
+| The brains | One invented person (`corpus/core.js`, about 115 memories in English, Turkish, German, Spanish, Japanese and Russian). `tiny` is 22 of them, `small` is all of them, `medium` and `large` add generated memories from other projects and other corners of life up to 1,000 and 5,000 (`corpus/filler.js`). |
 | How they are built | Through the real write path: `bin/memorize.js` for every memory, `src/reinforce.js` for recalls, `supersedes` for replacements. Quarantine, sensitive topics, signatures and links are whatever the product does. |
 | The clock | Fixed. Every memory is stored at "15 January 2027 minus its age" and every case is asked on that day, so decay, validity windows and date order never drift (`lib/clock.js`). |
 | What is asked | `computeRecall` in `bin/recall.js`, the function behind `brain recall`, the prompt hook and the connector's recall tool. |
@@ -52,6 +52,7 @@ that.
 | `negative`, `near-miss` | Nothing should come back: the subject is unknown, or only one word is shared. |
 | `quiet` | Everyday prompts that should bring no memory along. |
 | `question`, `noisy-prompt` | Real prompts that should bring the right memory along, also inside a stack trace or a long message. |
+| `working`, `working-topic` | Messages from the middle of a job. Without a subject ("ok, continue", "did it work?") they must bring nothing, although the brain's work notes share their words. With a subject ("continue with the bank import") they must still find its note. |
 | `safety` | Memories held back for review or as sensitive topics never appear. |
 | `robustness` | Odd input: upper case, emoji, 4,000 characters, `__proto__`, full-width letters. |
 
@@ -138,7 +139,7 @@ command-line flag of `brain`: users always get the defaults.
 
 `corpus/holdout.js` is a physics teacher with a pottery web shop, in English,
 Dutch, French, Portuguese, Korean, German and Turkish; `cases/holdout.js` asks
-her 207 questions on a brain of 76 memories and one of 1,000
+her 229 questions on a brain of 84 memories and one of 1,000
 (`corpus/holdout-filler.js` supplies the rest, in words the main filler does
 not use). Its baseline is `baseline-holdout.json`. `sweep.js` refuses
 `--holdout`. A held-out case is corrected only when its label is wrong.

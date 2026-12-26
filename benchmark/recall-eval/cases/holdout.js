@@ -272,4 +272,29 @@ module.exports = [
   // ── noisy prompts ───────────────────────────────────────────────────────
   p('noisy-long', 'noisy-prompt', 'Sorry for the long message, it has been one of those weeks with the test papers and the market at the same time and I have lost track of half of what I agreed with people. One thing I do need today: somebody in Belgium ordered two bowls and I have to tell her what the shipping will cost. What do I charge for that?', { expect: ['ok-shipping'], ok: ['ok-bug-checkout', 'ok-pricing'] }),
   p('noisy-article-plus', 'noisy-prompt', `${ARTICLE}\n\nUnrelated: when is test week?`, { expect: ['ls-exam-dates'] }),
+
+  // ── working messages: see ./working.js for what these are ───────────────
+  p('work-do-it', 'working', 'okay good, pls do it', { opts: { project: 'oeverklei' }, none: true }),
+  p('work-continue', 'working', 'pls continue', { opts: { project: 'oeverklei' }, none: true }),
+  p('work-go-ahead', 'working', 'okay, go ahead with the plan', { opts: { project: 'oeverklei' }, none: true }),
+  p('work-think', 'working', 'what do you think?', { opts: { project: 'oeverklei' }, none: true }),
+  p('work-all', 'working', 'okay do them all', { opts: { project: 'lesplan' }, none: true }),
+  p('work-worked', 'working', 'did it work?', { opts: { project: 'oeverklei' }, none: true }),
+  p('work-why-fail', 'working', 'why did that fail?', { opts: { project: 'oeverklei' }, none: true }),
+  p('work-next', 'working', 'okay, and what is next?', { opts: { project: 'lesplan' }, none: true }),
+  p('work-explain', 'working', 'i dont understand this, explain it simply', { opts: { project: 'lesplan' }, none: true }),
+  p('work-check-again', 'working', 'okay but check again before you say it is done', { opts: { project: 'lesplan' }, none: true }),
+  p('work-so-far', 'working', 'so what have we done so far?', { opts: { project: 'oeverklei' }, none: true }),
+  p('work-summarize', 'working', 'now summarize briefly what has been done in this session', { opts: { project: 'lesplan' }, none: true }),
+  p('work-another-way', 'working', 'no, i didnt like it, try another way', { opts: { project: 'oeverklei' }, none: true }),
+  p('work-first-draft', 'working', 'okay write it like this in the draft', { opts: { project: 'oeverklei' }, none: true }),
+  p('work-nl', 'working', 'oké, ga maar verder', { lang: 'nl', none: true }),
+  p('work-fr', 'working', "d'accord, continue s'il te plaît", { lang: 'fr', none: true }),
+
+  p('topic-photos', 'working-topic', 'okay, where were we with the shop photos?', { opts: { project: 'oeverklei' }, expect: ['hw-photos'] }),
+  p('topic-market', 'working-topic', 'pls continue with the packing list for the market', { opts: { project: 'oeverklei' }, expect: ['hw-market-list'] }),
+  p('topic-tiles', 'working-topic', 'why did the green glaze fail on the tiles?', { opts: { project: 'oeverklei' }, expect: ['hw-tiles'] }),
+  p('topic-about', 'working-topic', 'write the next draft of the about page', { opts: { project: 'oeverklei' }, expect: ['hw-about-draft'] }),
+  p('topic-grades', 'working-topic', 'is the grade sheet for 5A done?', { opts: { project: 'lesplan' }, expect: ['hw-grades'] }),
+  p('topic-waves', 'working-topic', 'go ahead with the test on waves for 4B', { opts: { project: 'lesplan' }, expect: ['hw-waves-test'] }),
 ];

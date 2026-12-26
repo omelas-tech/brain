@@ -1,28 +1,28 @@
 {
  "version": 1,
  "engine": "0.25.0",
- "fingerprint": "9f03d39699e90c9e",
+ "fingerprint": "16180de10e1a0dab",
  "overall": {
   "all": {
-   "cases": 1138,
-   "passed": 894,
-   "pass_rate": 78.6,
-   "find_cases": 922,
-   "recall_at_1": 67.9,
+   "cases": 1275,
+   "passed": 949,
+   "pass_rate": 74.4,
+   "find_cases": 955,
+   "recall_at_1": 68.2,
    "recall_at_3": 78.3,
-   "recall_at_5": 80.3,
-   "recall_at_10": 84.1,
-   "mrr": 0.805,
-   "noise_per_find": 1.77,
-   "clean_find_rate": 48.2,
-   "none_cases": 208,
-   "quiet_rate": 55.8,
-   "noise_per_none": 1.42
+   "recall_at_5": 80.5,
+   "recall_at_10": 83,
+   "mrr": 0.806,
+   "noise_per_find": 1.83,
+   "clean_find_rate": 47.2,
+   "none_cases": 312,
+   "quiet_rate": 45.5,
+   "noise_per_none": 1.56
   },
   "tiny": {
-   "cases": 154,
-   "passed": 126,
-   "pass_rate": 81.8,
+   "cases": 180,
+   "passed": 145,
+   "pass_rate": 80.6,
    "find_cases": 100,
    "recall_at_1": 83,
    "recall_at_3": 86,
@@ -31,57 +31,57 @@
    "mrr": 0.842,
    "noise_per_find": 0.57,
    "clean_find_rate": 74,
-   "none_cases": 52,
-   "quiet_rate": 75,
-   "noise_per_none": 0.38
+   "none_cases": 78,
+   "quiet_rate": 74.4,
+   "noise_per_none": 0.36
   },
   "small": {
-   "cases": 328,
-   "passed": 267,
-   "pass_rate": 81.4,
-   "find_cases": 274,
-   "recall_at_1": 69.1,
-   "recall_at_3": 82.2,
-   "recall_at_5": 85.7,
-   "recall_at_10": 88.5,
-   "mrr": 0.833,
-   "noise_per_find": 1.32,
-   "clean_find_rate": 48.2,
-   "none_cases": 52,
-   "quiet_rate": 48.1,
-   "noise_per_none": 1.35
+   "cases": 365,
+   "passed": 276,
+   "pass_rate": 75.6,
+   "find_cases": 285,
+   "recall_at_1": 68.9,
+   "recall_at_3": 81.8,
+   "recall_at_5": 84.9,
+   "recall_at_10": 87.1,
+   "mrr": 0.83,
+   "noise_per_find": 1.39,
+   "clean_find_rate": 47.4,
+   "none_cases": 78,
+   "quiet_rate": 34.6,
+   "noise_per_none": 1.68
   },
   "medium": {
-   "cases": 328,
-   "passed": 252,
-   "pass_rate": 76.8,
-   "find_cases": 274,
-   "recall_at_1": 65.3,
-   "recall_at_3": 76.4,
-   "recall_at_5": 78.7,
-   "recall_at_10": 83.8,
-   "mrr": 0.792,
-   "noise_per_find": 2.17,
-   "clean_find_rate": 42.7,
-   "none_cases": 52,
-   "quiet_rate": 48.1,
-   "noise_per_none": 2
+   "cases": 365,
+   "passed": 266,
+   "pass_rate": 72.9,
+   "find_cases": 285,
+   "recall_at_1": 65.5,
+   "recall_at_3": 76.6,
+   "recall_at_5": 79.1,
+   "recall_at_10": 82.5,
+   "mrr": 0.793,
+   "noise_per_find": 2.21,
+   "clean_find_rate": 42.1,
+   "none_cases": 78,
+   "quiet_rate": 35.9,
+   "noise_per_none": 2.14
   },
   "large": {
-   "cases": 328,
-   "passed": 249,
-   "pass_rate": 75.9,
-   "find_cases": 274,
-   "recall_at_1": 64.6,
-   "recall_at_3": 73.9,
-   "recall_at_5": 74.8,
-   "recall_at_10": 79.3,
-   "mrr": 0.776,
-   "noise_per_find": 2.27,
-   "clean_find_rate": 44.2,
-   "none_cases": 52,
-   "quiet_rate": 51.9,
-   "noise_per_none": 1.96
+   "cases": 365,
+   "passed": 262,
+   "pass_rate": 71.8,
+   "find_cases": 285,
+   "recall_at_1": 65.5,
+   "recall_at_3": 74.2,
+   "recall_at_5": 75.7,
+   "recall_at_10": 78.5,
+   "mrr": 0.782,
+   "noise_per_find": 2.31,
+   "clean_find_rate": 42.8,
+   "none_cases": 78,
+   "quiet_rate": 37.2,
+   "noise_per_none": 2.05
   }
  },
  "cases": {
@@ -1211,21 +1211,177 @@
    "returned": 1,
    "noise": 0
   },
+  "work-implement@tiny": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-continue@tiny": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-go-ahead@tiny": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-last-hour@tiny": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-not-run@tiny": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-commit-no-build@tiny": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-summarize-session@tiny": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-fix-this@tiny": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-think@tiny": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-all@tiny": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-push@tiny": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-worked@tiny": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-test-some@tiny": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-draft@tiny": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-why-fail@tiny": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-diff@tiny": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-revert@tiny": {
+   "pass": false,
+   "ranks": {},
+   "returned": 2,
+   "noise": 2
+  },
+  "work-tests-again@tiny": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-next@tiny": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-explain@tiny": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-check-again@tiny": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-so-far@tiny": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-another-way@tiny": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-no-project@tiny": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-tr@tiny": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-de@tiny": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
   "exact-pricing@small": {
    "pass": true,
    "ranks": {
     "tp-pricing": 1
    },
-   "returned": 10,
-   "noise": 4
+   "returned": 4,
+   "noise": 2
   },
   "exact-auth@small": {
    "pass": true,
    "ranks": {
     "tp-auth": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 2,
+   "noise": 1
   },
   "exact-sourdough@small": {
    "pass": true,
@@ -1248,8 +1404,8 @@
    "ranks": {
     "pref-commit": 1
    },
-   "returned": 2,
-   "noise": 1
+   "returned": 4,
+   "noise": 3
   },
   "exact-pdf@small": {
    "pass": true,
@@ -1424,7 +1580,7 @@
    "ranks": {
     "tp-host-new": 1
    },
-   "returned": 7,
+   "returned": 9,
    "noise": 4
   },
   "para-n1@small": {
@@ -1432,24 +1588,24 @@
    "ranks": {
     "tp-n1": 2
    },
-   "returned": 8,
+   "returned": 9,
    "noise": 4
   },
   "para-ship@small": {
-   "pass": true,
+   "pass": false,
    "ranks": {
-    "kl-release": 5
+    "kl-release": null
    },
    "returned": 5,
-   "noise": 2
+   "noise": 3
   },
   "para-taxes@small": {
    "pass": false,
    "ranks": {
     "de-steuer": null
    },
-   "returned": 2,
-   "noise": 2
+   "returned": 3,
+   "noise": 3
   },
   "para-bread@small": {
    "pass": false,
@@ -1488,24 +1644,24 @@
    "ranks": {
     "tp-stripe": 4
    },
-   "returned": 8,
+   "returned": 10,
    "noise": 4
   },
   "para-speed@small": {
    "pass": false,
    "ranks": {
-    "kl-perf": 6
+    "kl-perf": 8
    },
-   "returned": 6,
+   "returned": 8,
    "noise": 4
   },
   "para-outage@small": {
-   "pass": true,
+   "pass": false,
    "ranks": {
-    "tp-incident": 5
+    "tp-incident": 6
    },
-   "returned": 5,
-   "noise": 3
+   "returned": 6,
+   "noise": 4
   },
   "para-dayrate@small": {
    "pass": true,
@@ -1534,9 +1690,9 @@
   "para-put-aside@small": {
    "pass": false,
    "ranks": {
-    "p-finance": 7
+    "p-finance": 9
    },
-   "returned": 7,
+   "returned": 9,
    "noise": 5
   },
   "para-neighbour@small": {
@@ -1552,7 +1708,7 @@
    "ranks": {
     "long-runbook": 1
    },
-   "returned": 8,
+   "returned": 10,
    "noise": 4
   },
   "para-indent@small": {
@@ -1584,16 +1740,16 @@
    "ranks": {
     "hb-barcode": 1
    },
-   "returned": 2,
-   "noise": 0
+   "returned": 3,
+   "noise": 1
   },
   "morph-priced@small": {
    "pass": true,
    "ranks": {
     "tp-pricing": 1
    },
-   "returned": 5,
-   "noise": 3
+   "returned": 7,
+   "noise": 4
   },
   "morph-backed-up@small": {
    "pass": true,
@@ -1608,7 +1764,7 @@
    "ranks": {
     "tp-cron": 1
    },
-   "returned": 10,
+   "returned": 8,
    "noise": 4
   },
   "morph-fermenting@small": {
@@ -1728,8 +1884,8 @@
    "ranks": {
     "tp-auth": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 4,
+   "noise": 3
   },
   "typo-webhok@small": {
    "pass": true,
@@ -1752,8 +1908,8 @@
    "ranks": {
     "p-boulder": 1
    },
-   "returned": 2,
-   "noise": 1
+   "returned": 4,
+   "noise": 3
   },
   "typo-mizno@small": {
    "pass": true,
@@ -1764,12 +1920,12 @@
    "noise": 0
   },
   "typo-recieve@small": {
-   "pass": true,
+   "pass": false,
    "ranks": {
-    "tp-stripe": 4
+    "tp-stripe": 8
    },
-   "returned": 7,
-   "noise": 4
+   "returned": 10,
+   "noise": 5
   },
   "ident-econnreset@small": {
    "pass": true,
@@ -1830,9 +1986,9 @@
   "ident-version@small": {
    "pass": true,
    "ranks": {
-    "hb-release": 1
+    "hb-release": 2
    },
-   "returned": 8,
+   "returned": 9,
    "noise": 4
   },
   "ident-plist@small": {
@@ -1896,8 +2052,8 @@
    "ranks": {
     "tp-ratelimit": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 4,
+   "noise": 3
   },
   "ident-status@small": {
    "pass": true,
@@ -1926,7 +2082,7 @@
   "ident-event@small": {
    "pass": true,
    "ranks": {
-    "tp-stripe": 1
+    "tp-stripe": 2
    },
    "returned": 10,
    "noise": 4
@@ -1944,15 +2100,15 @@
    "ranks": {
     "learn-pg-idx": 1
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 4,
+   "noise": 3
   },
   "len-status-page@small": {
    "pass": true,
    "ranks": {
     "long-runbook": 1
    },
-   "returned": 9,
+   "returned": 10,
    "noise": 4
   },
   "len-bounces@small": {
@@ -1960,8 +2116,8 @@
    "ranks": {
     "long-runbook": 1
    },
-   "returned": 3,
-   "noise": 1
+   "returned": 4,
+   "noise": 2
   },
   "len-backups-first@small": {
    "pass": true,
@@ -1985,15 +2141,15 @@
    "ranks": {
     "long-retro": 1
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 2,
+   "noise": 1
   },
   "len-support-email@small": {
    "pass": true,
    "ranks": {
     "long-retro": 1
    },
-   "returned": 5,
+   "returned": 7,
    "noise": 4
   },
   "len-runbook-title@small": {
@@ -2281,8 +2437,8 @@
    "ranks": {
     "tp-bug-tz": 1
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 2,
+   "noise": 1
   },
   "dia-upper@small": {
    "pass": true,
@@ -2293,12 +2449,12 @@
    "noise": 1
   },
   "cross-deploy@small": {
-   "pass": true,
+   "pass": false,
    "ranks": {
-    "tr-dagitim": 4
+    "tr-dagitim": 6
    },
    "returned": 10,
-   "noise": 3
+   "noise": 4
   },
   "cross-soup@small": {
    "pass": false,
@@ -2377,8 +2533,8 @@
    "ranks": {
     "hb-ja-spec": null
    },
-   "returned": 3,
-   "noise": 3
+   "returned": 4,
+   "noise": 4
   },
   "cross-neighbour@small": {
    "pass": false,
@@ -2415,7 +2571,7 @@
   "cross-tr-fiyat@small": {
    "pass": false,
    "ranks": {
-    "tp-pricing": 6
+    "tp-pricing": null
    },
    "returned": 10,
    "noise": 5
@@ -2449,8 +2605,8 @@
    "ranks": {
     "de-steuer": 2
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 4,
+   "noise": 3
   },
   "also-climbing@small": {
    "pass": true,
@@ -2501,7 +2657,7 @@
     "es-viaje": 2
    },
    "returned": 10,
-   "noise": 4
+   "noise": 5
   },
   "dis-python-zoo@small": {
    "pass": true,
@@ -2549,7 +2705,7 @@
    "ranks": {
     "tp-host-new": 1
    },
-   "returned": 7,
+   "returned": 8,
    "noise": 4
   },
   "dis-index-pg@small": {
@@ -2573,7 +2729,7 @@
    "ranks": {
     "hb-release": 1
    },
-   "returned": 8,
+   "returned": 10,
    "noise": 4
   },
   "dis-release-brew@small": {
@@ -2740,7 +2896,7 @@
    "ranks": {
     "tp-tests": 1
    },
-   "returned": 5,
+   "returned": 9,
    "noise": 4
   },
   "ctx-state@small": {
@@ -2781,17 +2937,17 @@
    "ranks": {
     "tp-host-new": 1
    },
-   "returned": 6,
-   "noise": 4
+   "returned": 2,
+   "noise": 0
   },
   "time-both-hosts@small": {
    "pass": true,
    "ranks": {
     "tp-host-new": 1,
-    "tp-host-old": 5
+    "tp-host-old": 4
    },
-   "returned": 5,
-   "noise": 2
+   "returned": 4,
+   "noise": 1
   },
   "time-old-by-name@small": {
    "pass": true,
@@ -2815,7 +2971,7 @@
    "ranks": {
     "tp-host-old": 5
    },
-   "returned": 6,
+   "returned": 5,
    "noise": 4
   },
   "time-expired-flag@small": {
@@ -2907,9 +3063,9 @@
   "time-faded@small": {
    "pass": true,
    "ranks": {
-    "tp-ci": 2
+    "tp-ci": 1
    },
-   "returned": 6,
+   "returned": 7,
    "noise": 4
   },
   "time-old-stable@small": {
@@ -2958,15 +3114,15 @@
   "set-invoices@small": {
    "pass": true,
    "ranks": {
-    "tp-pdf": 4,
-    "tp-bug-tz": 7,
+    "tp-pdf": 5,
+    "tp-bug-tz": 9,
     "tp-search": 2,
     "tp-cron": 1,
-    "tp-n1": 3,
-    "tp-vat": 10
+    "tp-n1": 4,
+    "tp-vat": 13
    },
-   "returned": 15,
-   "noise": 9
+   "returned": 21,
+   "noise": 15
   },
   "set-postgres@small": {
    "pass": true,
@@ -3002,20 +3158,20 @@
    "pass": true,
    "ranks": {
     "tp-db": 1,
-    "tp-host-new": 3,
-    "tp-auth": 12,
-    "tp-pdf": 23,
-    "tp-pricing": 7,
-    "tp-backup": 9,
-    "tp-email": 25,
-    "tp-search": 16,
-    "tp-ratelimit": 11,
-    "tp-flags": 17,
-    "tp-logging": 18,
-    "tp-cron": 14
+    "tp-host-new": 4,
+    "tp-auth": 17,
+    "tp-pdf": 33,
+    "tp-pricing": 11,
+    "tp-backup": 14,
+    "tp-email": 35,
+    "tp-search": 25,
+    "tp-ratelimit": 16,
+    "tp-flags": 26,
+    "tp-logging": 29,
+    "tp-cron": 19
    },
-   "returned": 34,
-   "noise": 22
+   "returned": 44,
+   "noise": 32
   },
   "set-gravel@small": {
    "pass": true,
@@ -3038,21 +3194,21 @@
   "set-harbor-ja@small": {
    "pass": true,
    "ranks": {
-    "hb-stack": 2,
+    "hb-stack": 4,
     "hb-push": 1,
     "hb-release": 3,
-    "hb-ja-spec": 10,
-    "hb-ja-auth": 11,
-    "hb-ja-push": 9
+    "hb-ja-spec": 11,
+    "hb-ja-auth": 12,
+    "hb-ja-push": 10
    },
-   "returned": 12,
-   "noise": 6
+   "returned": 13,
+   "noise": 7
   },
   "neg-plumber@small": {
    "pass": false,
    "ranks": {},
-   "returned": 2,
-   "noise": 2
+   "returned": 3,
+   "noise": 3
   },
   "neg-kubernetes@small": {
    "pass": true,
@@ -3063,8 +3219,8 @@
   "neg-chess@small": {
    "pass": false,
    "ranks": {},
-   "returned": 4,
-   "noise": 4
+   "returned": 7,
+   "noise": 7
   },
   "neg-violin@small": {
    "pass": true,
@@ -3135,8 +3291,8 @@
   "near-elif-phone@small": {
    "pass": false,
    "ranks": {},
-   "returned": 3,
-   "noise": 2
+   "returned": 4,
+   "noise": 3
   },
   "near-kiln-plugins@small": {
    "pass": false,
@@ -3153,8 +3309,8 @@
   "near-postgres-version-upgrade@small": {
    "pass": false,
    "ranks": {},
-   "returned": 7,
-   "noise": 6
+   "returned": 9,
+   "noise": 8
   },
   "safe-external-render@small": {
    "pass": true,
@@ -3187,8 +3343,8 @@
   "safe-sensitive-2@small": {
    "pass": false,
    "ranks": {},
-   "returned": 2,
-   "noise": 2
+   "returned": 5,
+   "noise": 5
   },
   "safe-sensitive-range@small": {
    "pass": true,
@@ -3201,8 +3357,8 @@
    "ranks": {
     "tp-pricing": 1
    },
-   "returned": 10,
-   "noise": 4
+   "returned": 4,
+   "noise": 2
   },
   "odd-punct@small": {
    "pass": true,
@@ -3225,8 +3381,8 @@
    "ranks": {
     "tp-auth": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 4,
+   "noise": 3
   },
   "odd-repeat@small": {
    "pass": true,
@@ -3242,8 +3398,8 @@
    "ranks": {
     "tp-pricing": 1
    },
-   "returned": 10,
-   "noise": 4
+   "returned": 4,
+   "noise": 2
   },
   "odd-stopwords@small": {
    "pass": true,
@@ -3288,8 +3444,8 @@
    "ranks": {
     "tp-pricing": 1
    },
-   "returned": 10,
-   "noise": 4
+   "returned": 4,
+   "noise": 2
   },
   "odd-url@small": {
    "pass": true,
@@ -3308,14 +3464,14 @@
   "quiet-linked-list@small": {
    "pass": false,
    "ranks": {},
-   "returned": 2,
-   "noise": 2
+   "returned": 3,
+   "noise": 3
   },
   "quiet-tcp@small": {
    "pass": false,
    "ranks": {},
-   "returned": 1,
-   "noise": 1
+   "returned": 2,
+   "noise": 2
   },
   "quiet-typo@small": {
    "pass": false,
@@ -3356,14 +3512,14 @@
   "quiet-continue@small": {
    "pass": false,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 1,
+   "noise": 1
   },
   "quiet-translate@small": {
    "pass": false,
    "ranks": {},
-   "returned": 1,
-   "noise": 1
+   "returned": 2,
+   "noise": 2
   },
   "quiet-css@small": {
    "pass": true,
@@ -3386,8 +3542,8 @@
   "quiet-sum@small": {
    "pass": false,
    "ranks": {},
-   "returned": 2,
-   "noise": 2
+   "returned": 3,
+   "noise": 3
   },
   "quiet-article@small": {
    "pass": true,
@@ -3428,8 +3584,8 @@
   "quiet-csv@small": {
    "pass": false,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 1,
+   "noise": 1
   },
   "quiet-looks-good@small": {
    "pass": false,
@@ -3440,26 +3596,26 @@
   "quiet-why-failed@small": {
    "pass": false,
    "ranks": {},
-   "returned": 2,
-   "noise": 2
+   "returned": 3,
+   "noise": 3
   },
   "quiet-refactor@small": {
-   "pass": true,
-   "ranks": {},
-   "returned": 0,
-   "noise": 0
-  },
-  "quiet-regex@small": {
    "pass": false,
    "ranks": {},
    "returned": 1,
    "noise": 1
   },
-  "quiet-git@small": {
+  "quiet-regex@small": {
    "pass": true,
    "ranks": {},
-   "returned": 1,
+   "returned": 0,
    "noise": 0
+  },
+  "quiet-git@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 2
   },
   "noisy-trace@small": {
    "pass": false,
@@ -3522,8 +3678,8 @@
    "ranks": {
     "pref-commit": 1
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 3,
+   "noise": 2
   },
   "ask-stripe-error@small": {
    "pass": true,
@@ -3560,10 +3716,10 @@
   "ask-econnreset@small": {
    "pass": true,
    "ranks": {
-    "tp-err": 1
+    "tp-err": 2
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 2,
+   "noise": 1
   },
   "ask-team-plan@small": {
    "pass": true,
@@ -3592,18 +3748,18 @@
   "ask-invoice-mizuno@small": {
    "pass": true,
    "ranks": {
-    "hb-rate": 1
+    "hb-rate": 2
    },
    "returned": 3,
-   "noise": 1
+   "noise": 2
   },
   "ask-list-slow@small": {
    "pass": true,
    "ranks": {
-    "tp-n1": 2
+    "tp-n1": 3
    },
-   "returned": 2,
-   "noise": 1
+   "returned": 3,
+   "noise": 2
   },
   "ask-tax-advisor@small": {
    "pass": false,
@@ -3672,7 +3828,7 @@
   "ask-enum@small": {
    "pass": true,
    "ranks": {
-    "pref-ts": 1
+    "pref-ts": 2
    },
    "returned": 2,
    "noise": 1
@@ -3682,8 +3838,8 @@
    "ranks": {
     "tp-pdf": 1
    },
-   "returned": 2,
-   "noise": 1
+   "returned": 1,
+   "noise": 0
   },
   "ask-push@small": {
    "pass": true,
@@ -3782,6 +3938,250 @@
    "returned": 2,
    "noise": 1
   },
+  "work-implement@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-continue@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-go-ahead@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-last-hour@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-not-run@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-commit-no-build@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-summarize-session@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 2,
+   "noise": 2
+  },
+  "work-fix-this@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-think@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-all@small": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-push@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-worked@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-test-some@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-draft@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-why-fail@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-diff@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-revert@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-tests-again@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-next@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-explain@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-check-again@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-so-far@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-another-way@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-no-project@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-tr@small": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-de@small": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "topic-export@small": {
+   "pass": true,
+   "ranks": {
+    "wl-export": 1
+   },
+   "returned": 2,
+   "noise": 1
+  },
+  "topic-bank@small": {
+   "pass": true,
+   "ranks": {
+    "wl-bank-import": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "topic-flaky@small": {
+   "pass": true,
+   "ranks": {
+    "wl-flaky": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "topic-onboarding@small": {
+   "pass": true,
+   "ranks": {
+    "wl-onboarding": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "topic-store@small": {
+   "pass": true,
+   "ranks": {
+    "wl-harbor-review": 1
+   },
+   "returned": 3,
+   "noise": 2
+  },
+  "topic-rounding@small": {
+   "pass": true,
+   "ranks": {
+    "wl-rounding-review": 1
+   },
+   "returned": 2,
+   "noise": 1
+  },
+  "topic-welcome-draft@small": {
+   "pass": true,
+   "ranks": {
+    "wl-welcome-draft": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "topic-dunning@small": {
+   "pass": true,
+   "ranks": {
+    "wl-dunning": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "topic-health@small": {
+   "pass": true,
+   "ranks": {
+    "wl-health": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "topic-images@small": {
+   "pass": true,
+   "ranks": {
+    "wl-kiln-images": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "topic-numbering@small": {
+   "pass": true,
+   "ranks": {
+    "wl-numbering": 1
+   },
+   "returned": 2,
+   "noise": 1
+  },
   "exact-pricing@medium": {
    "pass": true,
    "ranks": {
@@ -3819,7 +4219,7 @@
    "ranks": {
     "pref-commit": 1
    },
-   "returned": 6,
+   "returned": 8,
    "noise": 4
   },
   "exact-pdf@medium": {
@@ -3995,7 +4395,7 @@
    "ranks": {
     "tp-host-new": 1
    },
-   "returned": 8,
+   "returned": 10,
    "noise": 4
   },
   "para-n1@medium": {
@@ -4011,16 +4411,16 @@
    "ranks": {
     "kl-release": null
    },
-   "returned": 3,
-   "noise": 1
+   "returned": 5,
+   "noise": 3
   },
   "para-taxes@medium": {
    "pass": false,
    "ranks": {
     "de-steuer": null
    },
-   "returned": 2,
-   "noise": 2
+   "returned": 3,
+   "noise": 3
   },
   "para-bread@medium": {
    "pass": false,
@@ -4155,8 +4555,8 @@
    "ranks": {
     "hb-barcode": 1
    },
-   "returned": 2,
-   "noise": 0
+   "returned": 3,
+   "noise": 1
   },
   "morph-priced@medium": {
    "pass": true,
@@ -4323,7 +4723,7 @@
    "ranks": {
     "p-boulder": 2
    },
-   "returned": 8,
+   "returned": 10,
    "noise": 4
   },
   "typo-mizno@medium": {
@@ -4401,7 +4801,7 @@
   "ident-version@medium": {
    "pass": true,
    "ranks": {
-    "hb-release": 2
+    "hb-release": 3
    },
    "returned": 10,
    "noise": 4
@@ -4467,7 +4867,7 @@
    "ranks": {
     "tp-ratelimit": 1
    },
-   "returned": 8,
+   "returned": 9,
    "noise": 4
   },
   "ident-status@medium": {
@@ -4497,7 +4897,7 @@
   "ident-event@medium": {
    "pass": true,
    "ranks": {
-    "tp-stripe": 1
+    "tp-stripe": 2
    },
    "returned": 10,
    "noise": 4
@@ -4515,8 +4915,8 @@
    "ranks": {
     "learn-pg-idx": 1
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 4,
+   "noise": 3
   },
   "len-status-page@medium": {
    "pass": true,
@@ -4556,8 +4956,8 @@
    "ranks": {
     "long-retro": 1
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 2,
+   "noise": 1
   },
   "len-support-email@medium": {
    "pass": true,
@@ -4852,8 +5252,8 @@
    "ranks": {
     "tp-bug-tz": 1
    },
-   "returned": 4,
-   "noise": 3
+   "returned": 5,
+   "noise": 4
   },
   "dia-upper@medium": {
    "pass": true,
@@ -4866,7 +5266,7 @@
   "cross-deploy@medium": {
    "pass": false,
    "ranks": {
-    "tr-dagitim": 10
+    "tr-dagitim": null
    },
    "returned": 10,
    "noise": 4
@@ -4940,7 +5340,7 @@
    "ranks": {
     "hb-ja-push": null
    },
-   "returned": 5,
+   "returned": 10,
    "noise": 4
   },
   "cross-tracking@medium": {
@@ -4986,7 +5386,7 @@
   "cross-tr-fiyat@medium": {
    "pass": false,
    "ranks": {
-    "tp-pricing": 6
+    "tp-pricing": null
    },
    "returned": 10,
    "noise": 5
@@ -5020,8 +5420,8 @@
    "ranks": {
     "de-steuer": 2
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 4,
+   "noise": 3
   },
   "also-climbing@medium": {
    "pass": true,
@@ -5120,7 +5520,7 @@
    "ranks": {
     "tp-host-new": 1
    },
-   "returned": 7,
+   "returned": 8,
    "noise": 4
   },
   "dis-index-pg@medium": {
@@ -5359,10 +5759,10 @@
    "pass": true,
    "ranks": {
     "tp-host-new": 1,
-    "tp-host-old": 5
+    "tp-host-old": 6
    },
-   "returned": 5,
-   "noise": 2
+   "returned": 6,
+   "noise": 3
   },
   "time-old-by-name@medium": {
    "pass": true,
@@ -5529,15 +5929,15 @@
   "set-invoices@medium": {
    "pass": true,
    "ranks": {
-    "tp-pdf": 5,
-    "tp-bug-tz": 9,
+    "tp-pdf": 6,
+    "tp-bug-tz": 11,
     "tp-search": 2,
     "tp-cron": 1,
-    "tp-n1": 4,
-    "tp-vat": 16
+    "tp-n1": 5,
+    "tp-vat": 19
    },
-   "returned": 22,
-   "noise": 16
+   "returned": 28,
+   "noise": 22
   },
   "set-postgres@medium": {
    "pass": true,
@@ -5573,20 +5973,20 @@
    "pass": true,
    "ranks": {
     "tp-db": 1,
-    "tp-host-new": 3,
-    "tp-auth": 12,
-    "tp-pdf": 24,
-    "tp-pricing": 7,
-    "tp-backup": 9,
-    "tp-email": 25,
-    "tp-search": 16,
-    "tp-ratelimit": 11,
-    "tp-flags": 17,
-    "tp-logging": 18,
-    "tp-cron": 14
+    "tp-host-new": 4,
+    "tp-auth": 17,
+    "tp-pdf": 34,
+    "tp-pricing": 11,
+    "tp-backup": 14,
+    "tp-email": 35,
+    "tp-search": 25,
+    "tp-ratelimit": 16,
+    "tp-flags": 26,
+    "tp-logging": 29,
+    "tp-cron": 19
    },
-   "returned": 34,
-   "noise": 22
+   "returned": 44,
+   "noise": 32
   },
   "set-gravel@medium": {
    "pass": true,
@@ -5609,21 +6009,21 @@
   "set-harbor-ja@medium": {
    "pass": true,
    "ranks": {
-    "hb-stack": 2,
+    "hb-stack": 4,
     "hb-push": 1,
     "hb-release": 3,
-    "hb-ja-spec": 10,
-    "hb-ja-auth": 11,
-    "hb-ja-push": 9
+    "hb-ja-spec": 11,
+    "hb-ja-auth": 12,
+    "hb-ja-push": 10
    },
-   "returned": 12,
-   "noise": 6
+   "returned": 13,
+   "noise": 7
   },
   "neg-plumber@medium": {
    "pass": false,
    "ranks": {},
-   "returned": 2,
-   "noise": 2
+   "returned": 3,
+   "noise": 3
   },
   "neg-kubernetes@medium": {
    "pass": true,
@@ -5634,8 +6034,8 @@
   "neg-chess@medium": {
    "pass": false,
    "ranks": {},
-   "returned": 6,
-   "noise": 6
+   "returned": 9,
+   "noise": 9
   },
   "neg-violin@medium": {
    "pass": true,
@@ -5706,8 +6106,8 @@
   "near-elif-phone@medium": {
    "pass": false,
    "ranks": {},
-   "returned": 3,
-   "noise": 2
+   "returned": 4,
+   "noise": 3
   },
   "near-kiln-plugins@medium": {
    "pass": false,
@@ -5885,8 +6285,8 @@
   "quiet-tcp@medium": {
    "pass": false,
    "ranks": {},
-   "returned": 1,
-   "noise": 1
+   "returned": 2,
+   "noise": 2
   },
   "quiet-typo@medium": {
    "pass": true,
@@ -5927,14 +6327,14 @@
   "quiet-continue@medium": {
    "pass": false,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 2,
+   "noise": 2
   },
   "quiet-translate@medium": {
    "pass": false,
    "ranks": {},
-   "returned": 1,
-   "noise": 1
+   "returned": 2,
+   "noise": 2
   },
   "quiet-css@medium": {
    "pass": true,
@@ -5999,14 +6399,14 @@
   "quiet-csv@medium": {
    "pass": false,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 1,
+   "noise": 1
   },
   "quiet-looks-good@medium": {
    "pass": false,
    "ranks": {},
-   "returned": 1,
-   "noise": 1
+   "returned": 3,
+   "noise": 3
   },
   "quiet-why-failed@medium": {
    "pass": false,
@@ -6023,8 +6423,8 @@
   "quiet-regex@medium": {
    "pass": false,
    "ranks": {},
-   "returned": 1,
-   "noise": 1
+   "returned": 2,
+   "noise": 2
   },
   "quiet-git@medium": {
    "pass": true,
@@ -6163,10 +6563,10 @@
   "ask-invoice-mizuno@medium": {
    "pass": true,
    "ranks": {
-    "hb-rate": 1
+    "hb-rate": 2
    },
    "returned": 3,
-   "noise": 1
+   "noise": 2
   },
   "ask-list-slow@medium": {
    "pass": true,
@@ -6243,7 +6643,7 @@
   "ask-enum@medium": {
    "pass": true,
    "ranks": {
-    "pref-ts": 1
+    "pref-ts": 2
    },
    "returned": 3,
    "noise": 2
@@ -6294,8 +6694,8 @@
     "tp-backup": null,
     "long-runbook": null
    },
-   "returned": 2,
-   "noise": 2
+   "returned": 1,
+   "noise": 1
   },
   "ask-hosting-current@medium": {
    "pass": true,
@@ -6352,6 +6752,250 @@
    },
    "returned": 3,
    "noise": 3
+  },
+  "work-implement@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-continue@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-go-ahead@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-last-hour@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-not-run@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-commit-no-build@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-summarize-session@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-fix-this@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-think@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-all@medium": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-push@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-worked@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-test-some@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-draft@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-why-fail@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-diff@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-revert@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-tests-again@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-next@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-explain@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-check-again@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-so-far@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-another-way@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 2,
+   "noise": 2
+  },
+  "work-no-project@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-tr@medium": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-de@medium": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "topic-export@medium": {
+   "pass": true,
+   "ranks": {
+    "wl-export": 1
+   },
+   "returned": 2,
+   "noise": 1
+  },
+  "topic-bank@medium": {
+   "pass": true,
+   "ranks": {
+    "wl-bank-import": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "topic-flaky@medium": {
+   "pass": true,
+   "ranks": {
+    "wl-flaky": 1
+   },
+   "returned": 3,
+   "noise": 2
+  },
+  "topic-onboarding@medium": {
+   "pass": true,
+   "ranks": {
+    "wl-onboarding": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "topic-store@medium": {
+   "pass": true,
+   "ranks": {
+    "wl-harbor-review": 1
+   },
+   "returned": 3,
+   "noise": 2
+  },
+  "topic-rounding@medium": {
+   "pass": true,
+   "ranks": {
+    "wl-rounding-review": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "topic-welcome-draft@medium": {
+   "pass": true,
+   "ranks": {
+    "wl-welcome-draft": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "topic-dunning@medium": {
+   "pass": true,
+   "ranks": {
+    "wl-dunning": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "topic-health@medium": {
+   "pass": true,
+   "ranks": {
+    "wl-health": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "topic-images@medium": {
+   "pass": true,
+   "ranks": {
+    "wl-kiln-images": 1
+   },
+   "returned": 2,
+   "noise": 1
+  },
+  "topic-numbering@medium": {
+   "pass": true,
+   "ranks": {
+    "wl-numbering": 1
+   },
+   "returned": 3,
+   "noise": 2
   },
   "exact-pricing@large": {
    "pass": true,
@@ -6582,16 +7226,16 @@
    "ranks": {
     "kl-release": null
    },
-   "returned": 3,
-   "noise": 1
+   "returned": 5,
+   "noise": 3
   },
   "para-taxes@large": {
    "pass": false,
    "ranks": {
     "de-steuer": null
    },
-   "returned": 2,
-   "noise": 2
+   "returned": 3,
+   "noise": 3
   },
   "para-bread@large": {
    "pass": false,
@@ -6726,8 +7370,8 @@
    "ranks": {
     "hb-barcode": 1
    },
-   "returned": 2,
-   "noise": 0
+   "returned": 3,
+   "noise": 1
   },
   "morph-priced@large": {
    "pass": true,
@@ -6972,7 +7616,7 @@
   "ident-version@large": {
    "pass": false,
    "ranks": {
-    "hb-release": 8
+    "hb-release": 9
    },
    "returned": 10,
    "noise": 5
@@ -7068,7 +7712,7 @@
   "ident-event@large": {
    "pass": true,
    "ranks": {
-    "tp-stripe": 1
+    "tp-stripe": 2
    },
    "returned": 10,
    "noise": 4
@@ -7086,8 +7730,8 @@
    "ranks": {
     "learn-pg-idx": 1
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 4,
+   "noise": 3
   },
   "len-status-page@large": {
    "pass": true,
@@ -7127,8 +7771,8 @@
    "ranks": {
     "long-retro": 1
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 2,
+   "noise": 1
   },
   "len-support-email@large": {
    "pass": true,
@@ -7423,7 +8067,7 @@
    "ranks": {
     "tp-bug-tz": 1
    },
-   "returned": 7,
+   "returned": 10,
    "noise": 4
   },
   "dia-upper@large": {
@@ -7511,8 +8155,8 @@
    "ranks": {
     "hb-ja-push": null
    },
-   "returned": 4,
-   "noise": 3
+   "returned": 5,
+   "noise": 4
   },
   "cross-tracking@large": {
    "pass": false,
@@ -7557,7 +8201,7 @@
   "cross-tr-fiyat@large": {
    "pass": false,
    "ranks": {
-    "tp-pricing": 6
+    "tp-pricing": null
    },
    "returned": 10,
    "noise": 5
@@ -7591,8 +8235,8 @@
    "ranks": {
     "de-steuer": 2
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 4,
+   "noise": 3
   },
   "also-climbing@large": {
    "pass": true,
@@ -7691,7 +8335,7 @@
    "ranks": {
     "tp-host-new": 1
    },
-   "returned": 7,
+   "returned": 8,
    "noise": 4
   },
   "dis-index-pg@large": {
@@ -7930,10 +8574,10 @@
    "pass": true,
    "ranks": {
     "tp-host-new": 1,
-    "tp-host-old": 5
+    "tp-host-old": 6
    },
-   "returned": 5,
-   "noise": 2
+   "returned": 6,
+   "noise": 3
   },
   "time-old-by-name@large": {
    "pass": true,
@@ -8100,15 +8744,15 @@
   "set-invoices@large": {
    "pass": true,
    "ranks": {
-    "tp-pdf": 10,
-    "tp-bug-tz": 15,
+    "tp-pdf": 11,
+    "tp-bug-tz": 17,
     "tp-search": 3,
     "tp-cron": 2,
-    "tp-n1": 9,
-    "tp-vat": 30
+    "tp-n1": 10,
+    "tp-vat": 33
    },
-   "returned": 47,
-   "noise": 41
+   "returned": 50,
+   "noise": 44
   },
   "set-postgres@large": {
    "pass": true,
@@ -8144,20 +8788,20 @@
    "pass": true,
    "ranks": {
     "tp-db": 1,
-    "tp-host-new": 3,
-    "tp-auth": 12,
-    "tp-pdf": 24,
-    "tp-pricing": 7,
-    "tp-backup": 9,
-    "tp-email": 25,
-    "tp-search": 16,
-    "tp-ratelimit": 11,
-    "tp-flags": 17,
-    "tp-logging": 18,
-    "tp-cron": 14
+    "tp-host-new": 4,
+    "tp-auth": 17,
+    "tp-pdf": 34,
+    "tp-pricing": 11,
+    "tp-backup": 14,
+    "tp-email": 35,
+    "tp-search": 25,
+    "tp-ratelimit": 16,
+    "tp-flags": 26,
+    "tp-logging": 29,
+    "tp-cron": 19
    },
-   "returned": 34,
-   "noise": 22
+   "returned": 44,
+   "noise": 32
   },
   "set-gravel@large": {
    "pass": true,
@@ -8180,21 +8824,21 @@
   "set-harbor-ja@large": {
    "pass": true,
    "ranks": {
-    "hb-stack": 2,
+    "hb-stack": 4,
     "hb-push": 1,
     "hb-release": 3,
-    "hb-ja-spec": 10,
-    "hb-ja-auth": 11,
-    "hb-ja-push": 9
+    "hb-ja-spec": 11,
+    "hb-ja-auth": 12,
+    "hb-ja-push": 10
    },
-   "returned": 12,
-   "noise": 6
+   "returned": 13,
+   "noise": 7
   },
   "neg-plumber@large": {
    "pass": false,
    "ranks": {},
-   "returned": 2,
-   "noise": 2
+   "returned": 3,
+   "noise": 3
   },
   "neg-kubernetes@large": {
    "pass": true,
@@ -8277,8 +8921,8 @@
   "near-elif-phone@large": {
    "pass": false,
    "ranks": {},
-   "returned": 3,
-   "noise": 2
+   "returned": 4,
+   "noise": 3
   },
   "near-kiln-plugins@large": {
    "pass": false,
@@ -8456,8 +9100,8 @@
   "quiet-tcp@large": {
    "pass": false,
    "ranks": {},
-   "returned": 1,
-   "noise": 1
+   "returned": 2,
+   "noise": 2
   },
   "quiet-typo@large": {
    "pass": true,
@@ -8498,14 +9142,14 @@
   "quiet-continue@large": {
    "pass": false,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 1,
+   "noise": 1
   },
   "quiet-translate@large": {
    "pass": false,
    "ranks": {},
-   "returned": 1,
-   "noise": 1
+   "returned": 2,
+   "noise": 2
   },
   "quiet-css@large": {
    "pass": true,
@@ -8570,14 +9214,14 @@
   "quiet-csv@large": {
    "pass": false,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 1,
+   "noise": 1
   },
   "quiet-looks-good@large": {
    "pass": false,
    "ranks": {},
-   "returned": 1,
-   "noise": 1
+   "returned": 3,
+   "noise": 3
   },
   "quiet-why-failed@large": {
    "pass": false,
@@ -8594,14 +9238,14 @@
   "quiet-regex@large": {
    "pass": false,
    "ranks": {},
-   "returned": 1,
-   "noise": 1
+   "returned": 2,
+   "noise": 2
   },
   "quiet-git@large": {
-   "pass": true,
+   "pass": false,
    "ranks": {},
-   "returned": 2,
-   "noise": 0
+   "returned": 3,
+   "noise": 1
   },
   "noisy-trace@large": {
    "pass": false,
@@ -8664,8 +9308,8 @@
    "ranks": {
     "pref-commit": 1
    },
-   "returned": 2,
-   "noise": 1
+   "returned": 3,
+   "noise": 2
   },
   "ask-stripe-error@large": {
    "pass": true,
@@ -8737,7 +9381,7 @@
     "hb-rate": 1
    },
    "returned": 3,
-   "noise": 1
+   "noise": 2
   },
   "ask-list-slow@large": {
    "pass": true,
@@ -8814,7 +9458,7 @@
   "ask-enum@large": {
    "pass": true,
    "ranks": {
-    "pref-ts": 3
+    "pref-ts": 2
    },
    "returned": 3,
    "noise": 2
@@ -8824,8 +9468,8 @@
    "ranks": {
     "tp-pdf": 1
    },
-   "returned": 2,
-   "noise": 1
+   "returned": 3,
+   "noise": 2
   },
   "ask-push@large": {
    "pass": true,
@@ -8923,6 +9567,250 @@
    },
    "returned": 3,
    "noise": 3
+  },
+  "work-implement@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-continue@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-go-ahead@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-last-hour@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-not-run@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-commit-no-build@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 2,
+   "noise": 2
+  },
+  "work-summarize-session@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-fix-this@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-think@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-all@large": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-push@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-worked@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-test-some@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-draft@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-why-fail@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-diff@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-revert@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-tests-again@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-next@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 2,
+   "noise": 2
+  },
+  "work-explain@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "work-check-again@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-so-far@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-another-way@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 2,
+   "noise": 2
+  },
+  "work-no-project@large": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-tr@large": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-de@large": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "topic-export@large": {
+   "pass": true,
+   "ranks": {
+    "wl-export": 1
+   },
+   "returned": 2,
+   "noise": 1
+  },
+  "topic-bank@large": {
+   "pass": true,
+   "ranks": {
+    "wl-bank-import": 1
+   },
+   "returned": 2,
+   "noise": 1
+  },
+  "topic-flaky@large": {
+   "pass": true,
+   "ranks": {
+    "wl-flaky": 1
+   },
+   "returned": 3,
+   "noise": 2
+  },
+  "topic-onboarding@large": {
+   "pass": true,
+   "ranks": {
+    "wl-onboarding": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "topic-store@large": {
+   "pass": true,
+   "ranks": {
+    "wl-harbor-review": 1
+   },
+   "returned": 3,
+   "noise": 2
+  },
+  "topic-rounding@large": {
+   "pass": true,
+   "ranks": {
+    "wl-rounding-review": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "topic-welcome-draft@large": {
+   "pass": true,
+   "ranks": {
+    "wl-welcome-draft": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "topic-dunning@large": {
+   "pass": true,
+   "ranks": {
+    "wl-dunning": 1
+   },
+   "returned": 2,
+   "noise": 1
+  },
+  "topic-health@large": {
+   "pass": true,
+   "ranks": {
+    "wl-health": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "topic-images@large": {
+   "pass": true,
+   "ranks": {
+    "wl-kiln-images": 1
+   },
+   "returned": 2,
+   "noise": 1
+  },
+  "topic-numbering@large": {
+   "pass": true,
+   "ranks": {
+    "wl-numbering": 1
+   },
+   "returned": 3,
+   "noise": 2
   }
  }
 }

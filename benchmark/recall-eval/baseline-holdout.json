@@ -1,55 +1,55 @@
 {
  "version": 1,
  "engine": "0.25.0",
- "fingerprint": "9f03d39699e90c9e",
+ "fingerprint": "16180de10e1a0dab",
  "overall": {
   "all": {
-   "cases": 414,
-   "passed": 333,
-   "pass_rate": 80.4,
-   "find_cases": 318,
-   "recall_at_1": 70.5,
-   "recall_at_3": 83.6,
-   "recall_at_5": 86,
-   "recall_at_10": 87.2,
-   "mrr": 0.803,
-   "noise_per_find": 1.43,
-   "clean_find_rate": 51.9,
-   "none_cases": 94,
-   "quiet_rate": 66,
-   "noise_per_none": 1.03
+   "cases": 458,
+   "passed": 346,
+   "pass_rate": 75.5,
+   "find_cases": 330,
+   "recall_at_1": 71.8,
+   "recall_at_3": 84.5,
+   "recall_at_5": 86.5,
+   "recall_at_10": 87.6,
+   "mrr": 0.811,
+   "noise_per_find": 1.58,
+   "clean_find_rate": 48.2,
+   "none_cases": 126,
+   "quiet_rate": 49.2,
+   "noise_per_none": 1.35
   },
   "small": {
-   "cases": 207,
-   "passed": 169,
-   "pass_rate": 81.6,
-   "find_cases": 159,
-   "recall_at_1": 72,
-   "recall_at_3": 85.1,
-   "recall_at_5": 86.9,
-   "recall_at_10": 87.5,
-   "mrr": 0.818,
-   "noise_per_find": 1.16,
-   "clean_find_rate": 56.6,
-   "none_cases": 47,
-   "quiet_rate": 68.1,
-   "noise_per_none": 0.74
+   "cases": 229,
+   "passed": 175,
+   "pass_rate": 76.4,
+   "find_cases": 165,
+   "recall_at_1": 73,
+   "recall_at_3": 85.6,
+   "recall_at_5": 87.4,
+   "recall_at_10": 87.9,
+   "mrr": 0.823,
+   "noise_per_find": 1.36,
+   "clean_find_rate": 52.7,
+   "none_cases": 63,
+   "quiet_rate": 50.8,
+   "noise_per_none": 1.16
   },
   "medium": {
-   "cases": 207,
-   "passed": 164,
-   "pass_rate": 79.2,
-   "find_cases": 159,
-   "recall_at_1": 69,
-   "recall_at_3": 82.1,
-   "recall_at_5": 85.1,
-   "recall_at_10": 86.9,
-   "mrr": 0.788,
-   "noise_per_find": 1.7,
-   "clean_find_rate": 47.2,
-   "none_cases": 47,
-   "quiet_rate": 63.8,
-   "noise_per_none": 1.32
+   "cases": 229,
+   "passed": 171,
+   "pass_rate": 74.7,
+   "find_cases": 165,
+   "recall_at_1": 70.7,
+   "recall_at_3": 83.3,
+   "recall_at_5": 85.6,
+   "recall_at_10": 87.4,
+   "mrr": 0.799,
+   "noise_per_find": 1.81,
+   "clean_find_rate": 43.6,
+   "none_cases": 63,
+   "quiet_rate": 47.6,
+   "noise_per_none": 1.54
   }
  },
  "cases": {
@@ -66,8 +66,8 @@
    "ranks": {
     "ls-grading": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 5,
+   "noise": 4
   },
   "h-ex-erg@small": {
    "pass": true,
@@ -154,8 +154,8 @@
    "ranks": {
     "ok-shipping": null
    },
-   "returned": 2,
-   "noise": 2
+   "returned": 4,
+   "noise": 4
   },
   "h-para-boss@small": {
    "pass": false,
@@ -170,8 +170,8 @@
    "ranks": {
     "ok-pricing": null
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 5,
+   "noise": 4
   },
   "h-para-home-loan@small": {
    "pass": false,
@@ -192,9 +192,9 @@
   "h-para-oven@small": {
    "pass": true,
    "ranks": {
-    "ok-kiln-schedule": 2
+    "ok-kiln-schedule": 1
    },
-   "returned": 9,
+   "returned": 10,
    "noise": 4
   },
   "h-para-soup@small": {
@@ -202,8 +202,8 @@
    "ranks": {
     "pp-recipe": 1
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 2,
+   "noise": 1
   },
   "h-para-school-trip@small": {
    "pass": true,
@@ -226,7 +226,7 @@
    "ranks": {
     "ls-late": 3
    },
-   "returned": 7,
+   "returned": 6,
    "noise": 4
   },
   "h-para-fitness@small": {
@@ -258,24 +258,24 @@
    "ranks": {
     "ok-glaze-celadon": 1
    },
-   "returned": 2,
-   "noise": 1
+   "returned": 3,
+   "noise": 2
   },
   "h-morph-fired@small": {
    "pass": true,
    "ranks": {
     "ok-kiln-schedule": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 5,
+   "noise": 4
   },
   "h-morph-graded@small": {
    "pass": true,
    "ranks": {
     "ls-grading": 1
    },
-   "returned": 4,
-   "noise": 3
+   "returned": 5,
+   "noise": 4
   },
   "h-morph-vaccinated@small": {
    "pass": true,
@@ -290,8 +290,8 @@
    "ranks": {
     "ok-newsletter": 1
    },
-   "returned": 2,
-   "noise": 1
+   "returned": 4,
+   "noise": 3
   },
   "h-morph-nl-sleutels@small": {
    "pass": true,
@@ -306,8 +306,8 @@
    "ranks": {
     "fr-recette": 1
    },
-   "returned": 2,
-   "noise": 1
+   "returned": 4,
+   "noise": 3
   },
   "h-morph-pt-viagens@small": {
    "pass": true,
@@ -346,8 +346,8 @@
    "ranks": {
     "ok-glaze-celadon": 1
    },
-   "returned": 4,
-   "noise": 3
+   "returned": 5,
+   "noise": 4
   },
   "h-typo-morgage@small": {
    "pass": false,
@@ -436,16 +436,16 @@
    "ranks": {
     "long-plan": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 4,
+   "noise": 3
   },
   "h-len-ripple@small": {
    "pass": true,
    "ranks": {
     "long-plan": 1
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 3,
+   "noise": 2
   },
   "h-nat-nl-sleutel@small": {
    "pass": true,
@@ -588,15 +588,15 @@
    "ranks": {
     "nl-belasting": null
    },
-   "returned": 2,
-   "noise": 2
+   "returned": 3,
+   "noise": 3
   },
   "h-x-french-class@small": {
    "pass": false,
    "ranks": {
     "fr-cours": null
    },
-   "returned": 7,
+   "returned": 8,
    "noise": 5
   },
   "h-x-portuguese@small": {
@@ -612,8 +612,8 @@
    "ranks": {
     "pt-viagem": 2
    },
-   "returned": 4,
-   "noise": 2
+   "returned": 5,
+   "noise": 3
   },
   "h-x-kimchi@small": {
    "pass": false,
@@ -628,7 +628,7 @@
    "ranks": {
     "de-messe": null
    },
-   "returned": 6,
+   "returned": 9,
    "noise": 5
   },
   "h-x-ayse-visit@small": {
@@ -748,7 +748,7 @@
    "ranks": {
     "ok-shipping": 1
    },
-   "returned": 5,
+   "returned": 6,
    "noise": 3
   },
   "h-dis-stroke@small": {
@@ -764,8 +764,8 @@
    "ranks": {
     "ok-glaze-celadon": 1
    },
-   "returned": 4,
-   "noise": 3
+   "returned": 5,
+   "noise": 4
   },
   "h-dis-recipe-soup@small": {
    "pass": true,
@@ -780,7 +780,7 @@
    "ranks": {
     "ok-market": 1
    },
-   "returned": 7,
+   "returned": 10,
    "noise": 4
   },
   "h-who-thijs@small": {
@@ -846,8 +846,8 @@
    "ranks": {
     "ok-pricing": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 4,
+   "noise": 3
   },
   "h-ctx-rules@small": {
    "pass": true,
@@ -907,8 +907,8 @@
    "ranks": {
     "ok-platform-old": 1
    },
-   "returned": 10,
-   "noise": 4
+   "returned": 3,
+   "noise": 2
   },
   "h-time-as-known-of@small": {
    "pass": true,
@@ -998,10 +998,10 @@
    "pass": true,
    "ranks": {
     "ok-breakage": 1,
-    "ok-shipping": 4
+    "ok-shipping": 5
    },
-   "returned": 4,
-   "noise": 2
+   "returned": 5,
+   "noise": 3
   },
   "h-assoc-gift@small": {
    "pass": false,
@@ -1025,11 +1025,11 @@
    "pass": true,
    "ranks": {
     "ok-platform-new": 2,
-    "ok-pricing": 6,
+    "ok-pricing": 7,
     "ok-goal": 1
    },
-   "returned": 20,
-   "noise": 17
+   "returned": 26,
+   "noise": 23
   },
   "h-set-recipes@small": {
    "pass": true,
@@ -1105,8 +1105,8 @@
   "h-neg-fr@small": {
    "pass": false,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 4,
+   "noise": 4
   },
   "h-neg-pt@small": {
    "pass": true,
@@ -1135,8 +1135,8 @@
   "h-near-gift-cards@small": {
    "pass": false,
    "ranks": {},
-   "returned": 7,
-   "noise": 5
+   "returned": 8,
+   "noise": 6
   },
   "h-near-jeroen-phone@small": {
    "pass": false,
@@ -1165,8 +1165,8 @@
   "h-near-plan-upgrade@small": {
    "pass": false,
    "ranks": {},
-   "returned": 5,
-   "noise": 2
+   "returned": 7,
+   "noise": 4
   },
   "h-near-piano-tuner@small": {
    "pass": true,
@@ -1185,8 +1185,8 @@
    "ranks": {
     "ok-glaze-celadon": 1
    },
-   "returned": 4,
-   "noise": 3
+   "returned": 5,
+   "noise": 4
   },
   "h-safe-sensitive@small": {
    "pass": true,
@@ -1219,7 +1219,7 @@
    "ranks": {
     "ok-pricing": 1
    },
-   "returned": 6,
+   "returned": 8,
    "noise": 4
   },
   "h-odd-emoji@small": {
@@ -1227,16 +1227,16 @@
    "ranks": {
     "ok-glaze-celadon": 1
    },
-   "returned": 3,
-   "noise": 1
+   "returned": 4,
+   "noise": 2
   },
   "h-odd-newlines@small": {
    "pass": true,
    "ranks": {
     "ok-kiln-schedule": 1
    },
-   "returned": 2,
-   "noise": 1
+   "returned": 3,
+   "noise": 2
   },
   "h-odd-blank@small": {
    "pass": true,
@@ -1287,10 +1287,10 @@
   "h-ask-jeroen@small": {
    "pass": true,
    "ranks": {
-    "ls-colleague": 1
+    "ls-colleague": 2
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 2,
+   "noise": 1
   },
   "h-ask-parents@small": {
    "pass": true,
@@ -1311,10 +1311,10 @@
   "h-ask-firing@small": {
    "pass": true,
    "ranks": {
-    "ok-kiln-schedule": 2
+    "ok-kiln-schedule": 3
    },
    "returned": 3,
-   "noise": 0
+   "noise": 1
   },
   "h-ask-tart@small": {
    "pass": true,
@@ -1385,16 +1385,16 @@
    "ranks": {
     "ok-platform-new": 1
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 2,
+   "noise": 1
   },
   "h-ask-photos@small": {
    "pass": true,
    "ranks": {
     "ok-photos": 1
    },
-   "returned": 2,
-   "noise": 1
+   "returned": 3,
+   "noise": 2
   },
   "h-ask-grading@small": {
    "pass": true,
@@ -1425,8 +1425,8 @@
    "ranks": {
     "ok-returns": 1
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 2,
+   "noise": 1
   },
   "h-ask-nl-sleutel@small": {
    "pass": true,
@@ -1491,8 +1491,8 @@
   "h-quiet-friendlier@small": {
    "pass": false,
    "ranks": {},
-   "returned": 1,
-   "noise": 1
+   "returned": 2,
+   "noise": 2
   },
   "h-quiet-thanks@small": {
    "pass": true,
@@ -1507,10 +1507,10 @@
    "noise": 0
   },
   "h-quiet-again@small": {
-   "pass": true,
+   "pass": false,
    "ranks": {},
-   "returned": 0,
-   "noise": 0
+   "returned": 1,
+   "noise": 1
   },
   "h-quiet-article@small": {
    "pass": true,
@@ -1563,8 +1563,8 @@
   "h-quiet-http@small": {
    "pass": false,
    "ranks": {},
-   "returned": 1,
-   "noise": 1
+   "returned": 2,
+   "noise": 2
   },
   "h-quiet-painter@small": {
    "pass": false,
@@ -1573,16 +1573,16 @@
    "noise": 1
   },
   "h-quiet-shorter@small": {
-   "pass": true,
-   "ranks": {},
-   "returned": 0,
-   "noise": 0
-  },
-  "h-quiet-table@small": {
    "pass": false,
    "ranks": {},
    "returned": 2,
    "noise": 2
+  },
+  "h-quiet-table@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
   },
   "h-quiet-nl@small": {
    "pass": true,
@@ -1635,6 +1635,150 @@
    },
    "returned": 0,
    "noise": 0
+  },
+  "h-work-do-it@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "h-work-continue@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "h-work-go-ahead@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "h-work-think@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 2,
+   "noise": 2
+  },
+  "h-work-all@small": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "h-work-worked@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "h-work-why-fail@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 2,
+   "noise": 2
+  },
+  "h-work-next@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "h-work-explain@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "h-work-check-again@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "h-work-so-far@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "h-work-summarize@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 2,
+   "noise": 2
+  },
+  "h-work-another-way@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "h-work-first-draft@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 2,
+   "noise": 2
+  },
+  "h-work-nl@small": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "h-work-fr@small": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "h-topic-photos@small": {
+   "pass": true,
+   "ranks": {
+    "hw-photos": 1
+   },
+   "returned": 3,
+   "noise": 2
+  },
+  "h-topic-market@small": {
+   "pass": true,
+   "ranks": {
+    "hw-market-list": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "h-topic-tiles@small": {
+   "pass": true,
+   "ranks": {
+    "hw-tiles": 1
+   },
+   "returned": 2,
+   "noise": 1
+  },
+  "h-topic-about@small": {
+   "pass": true,
+   "ranks": {
+    "hw-about-draft": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "h-topic-grades@small": {
+   "pass": true,
+   "ranks": {
+    "hw-grades": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "h-topic-waves@small": {
+   "pass": true,
+   "ranks": {
+    "hw-waves-test": 1
+   },
+   "returned": 2,
+   "noise": 1
   },
   "h-ex-shipping@medium": {
    "pass": true,
@@ -1753,8 +1897,8 @@
    "ranks": {
     "ok-pricing": null
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 5,
+   "noise": 4
   },
   "h-para-home-loan@medium": {
    "pass": false,
@@ -1777,7 +1921,7 @@
    "ranks": {
     "ok-kiln-schedule": 2
    },
-   "returned": 9,
+   "returned": 10,
    "noise": 4
   },
   "h-para-soup@medium": {
@@ -1785,8 +1929,8 @@
    "ranks": {
     "pp-recipe": 1
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 2,
+   "noise": 1
   },
   "h-para-school-trip@medium": {
    "pass": true,
@@ -1841,16 +1985,16 @@
    "ranks": {
     "ok-glaze-celadon": 1
    },
-   "returned": 2,
-   "noise": 1
+   "returned": 3,
+   "noise": 2
   },
   "h-morph-fired@medium": {
    "pass": true,
    "ranks": {
     "ok-kiln-schedule": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 5,
+   "noise": 4
   },
   "h-morph-graded@medium": {
    "pass": true,
@@ -1873,8 +2017,8 @@
    "ranks": {
     "ok-newsletter": 1
    },
-   "returned": 2,
-   "noise": 1
+   "returned": 3,
+   "noise": 2
   },
   "h-morph-nl-sleutels@medium": {
    "pass": true,
@@ -2019,16 +2163,16 @@
    "ranks": {
     "long-plan": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 4,
+   "noise": 3
   },
   "h-len-ripple@medium": {
    "pass": true,
    "ranks": {
     "long-plan": 1
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 3,
+   "noise": 2
   },
   "h-nat-nl-sleutel@medium": {
    "pass": true,
@@ -2171,8 +2315,8 @@
    "ranks": {
     "nl-belasting": null
    },
-   "returned": 2,
-   "noise": 2
+   "returned": 3,
+   "noise": 3
   },
   "h-x-french-class@medium": {
    "pass": false,
@@ -2195,8 +2339,8 @@
    "ranks": {
     "pt-viagem": 2
    },
-   "returned": 4,
-   "noise": 2
+   "returned": 5,
+   "noise": 3
   },
   "h-x-kimchi@medium": {
    "pass": false,
@@ -2494,12 +2638,12 @@
    "noise": 4
   },
   "h-time-as-known-of@medium": {
-   "pass": false,
+   "pass": true,
    "ranks": {
-    "ok-platform-old": 4
+    "ok-platform-old": 1
    },
-   "returned": 4,
-   "noise": 3
+   "returned": 1,
+   "noise": 0
   },
   "h-time-expired-flag@medium": {
    "pass": true,
@@ -2581,10 +2725,10 @@
    "pass": true,
    "ranks": {
     "ok-breakage": 1,
-    "ok-shipping": 4
+    "ok-shipping": 5
    },
-   "returned": 4,
-   "noise": 2
+   "returned": 6,
+   "noise": 3
   },
   "h-assoc-gift@medium": {
    "pass": false,
@@ -2608,11 +2752,11 @@
    "pass": true,
    "ranks": {
     "ok-platform-new": 2,
-    "ok-pricing": 6,
+    "ok-pricing": 7,
     "ok-goal": 1
    },
-   "returned": 20,
-   "noise": 17
+   "returned": 26,
+   "noise": 23
   },
   "h-set-recipes@medium": {
    "pass": true,
@@ -2768,8 +2912,8 @@
    "ranks": {
     "ok-glaze-celadon": 1
    },
-   "returned": 4,
-   "noise": 3
+   "returned": 5,
+   "noise": 4
   },
   "h-safe-sensitive@medium": {
    "pass": true,
@@ -2802,7 +2946,7 @@
    "ranks": {
     "ok-pricing": 1
    },
-   "returned": 8,
+   "returned": 10,
    "noise": 4
   },
   "h-odd-emoji@medium": {
@@ -2810,8 +2954,8 @@
    "ranks": {
     "ok-glaze-celadon": 1
    },
-   "returned": 3,
-   "noise": 1
+   "returned": 4,
+   "noise": 2
   },
   "h-odd-newlines@medium": {
    "pass": true,
@@ -2832,8 +2976,8 @@
    "ranks": {
     "ok-glaze-celadon": 1
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 2,
+   "noise": 1
   },
   "h-ask-late@medium": {
    "pass": true,
@@ -2894,10 +3038,10 @@
   "h-ask-firing@medium": {
    "pass": true,
    "ranks": {
-    "ok-kiln-schedule": 2
+    "ok-kiln-schedule": 3
    },
    "returned": 3,
-   "noise": 0
+   "noise": 1
   },
   "h-ask-tart@medium": {
    "pass": true,
@@ -2920,8 +3064,8 @@
    "ranks": {
     "ok-newsletter": 1
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 2,
+   "noise": 1
   },
   "h-ask-antwerp@medium": {
    "pass": true,
@@ -2952,16 +3096,16 @@
    "ranks": {
     "pp-books": 1
    },
-   "returned": 2,
-   "noise": 1
+   "returned": 1,
+   "noise": 0
   },
   "h-ask-vase@medium": {
    "pass": true,
    "ranks": {
     "ok-pricing": 1
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 2,
+   "noise": 1
   },
   "h-ask-platform@medium": {
    "pass": true,
@@ -2984,8 +3128,8 @@
    "ranks": {
     "ls-grading": 1
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 2,
+   "noise": 1
   },
   "h-ask-test-week@medium": {
    "pass": true,
@@ -3008,8 +3152,8 @@
    "ranks": {
     "ok-returns": 1
    },
-   "returned": 1,
-   "noise": 0
+   "returned": 2,
+   "noise": 1
   },
   "h-ask-nl-sleutel@medium": {
    "pass": true,
@@ -3060,10 +3204,10 @@
    "noise": 0
   },
   "h-quiet-hash@medium": {
-   "pass": true,
+   "pass": false,
    "ranks": {},
-   "returned": 0,
-   "noise": 0
+   "returned": 1,
+   "noise": 1
   },
   "h-quiet-capital@medium": {
    "pass": true,
@@ -3074,8 +3218,8 @@
   "h-quiet-friendlier@medium": {
    "pass": false,
    "ranks": {},
-   "returned": 1,
-   "noise": 1
+   "returned": 3,
+   "noise": 3
   },
   "h-quiet-thanks@medium": {
    "pass": true,
@@ -3146,8 +3290,8 @@
   "h-quiet-http@medium": {
    "pass": false,
    "ranks": {},
-   "returned": 1,
-   "noise": 1
+   "returned": 2,
+   "noise": 2
   },
   "h-quiet-painter@medium": {
    "pass": false,
@@ -3156,10 +3300,10 @@
    "noise": 2
   },
   "h-quiet-shorter@medium": {
-   "pass": true,
+   "pass": false,
    "ranks": {},
-   "returned": 0,
-   "noise": 0
+   "returned": 2,
+   "noise": 2
   },
   "h-quiet-table@medium": {
    "pass": false,
@@ -3217,6 +3361,150 @@
     "ls-exam-dates": null
    },
    "returned": 0,
+   "noise": 0
+  },
+  "h-work-do-it@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "h-work-continue@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "h-work-go-ahead@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "h-work-think@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 2,
+   "noise": 2
+  },
+  "h-work-all@medium": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "h-work-worked@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "h-work-why-fail@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "h-work-next@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "h-work-explain@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "h-work-check-again@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "h-work-so-far@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "h-work-summarize@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 2,
+   "noise": 2
+  },
+  "h-work-another-way@medium": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "h-work-first-draft@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 2,
+   "noise": 2
+  },
+  "h-work-nl@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "h-work-fr@medium": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "h-topic-photos@medium": {
+   "pass": true,
+   "ranks": {
+    "hw-photos": 1
+   },
+   "returned": 3,
+   "noise": 2
+  },
+  "h-topic-market@medium": {
+   "pass": true,
+   "ranks": {
+    "hw-market-list": 1
+   },
+   "returned": 3,
+   "noise": 2
+  },
+  "h-topic-tiles@medium": {
+   "pass": true,
+   "ranks": {
+    "hw-tiles": 1
+   },
+   "returned": 2,
+   "noise": 1
+  },
+  "h-topic-about@medium": {
+   "pass": true,
+   "ranks": {
+    "hw-about-draft": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "h-topic-grades@medium": {
+   "pass": true,
+   "ranks": {
+    "hw-grades": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "h-topic-waves@medium": {
+   "pass": true,
+   "ranks": {
+    "hw-waves-test": 1
+   },
+   "returned": 1,
    "noise": 0
   }
  }
