@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 ## [Unreleased]
 
 ### Changed
-- **Chat apps: `brain_recall` without a query returns the memories saved last.** An app that called it with no query, at the start of a session or after a save, was turned down and had to search again. It now gets the newest memories first, and the reply says that no query was given. With `project` it is the newest of that project. A call with only `also` searches for the first of those phrasings. A query of only spaces together with `order`, `from` or `to` used to find nothing and now lists by date.
+- **Chat apps: `brain_recall` without a query returns the memories saved last.** An app that called it with no query, at the start of a session or after a save, was turned down and had to search again. It now gets the newest memories first, and the reply says that no query was given: 5 of them, or as many as the `limit` it sends. With `project` it is the newest of that project, and of the whole brain when nothing is filed under that project. A brain with fewer memories returns the ones it has, and an empty one says that it is empty. A call with only `also` searches for the first of those phrasings. A query of only spaces together with `order`, `from` or `to` used to find nothing and now lists by date.
 
 ## [0.25.0] - 2026-12-26
 

@@ -223,7 +223,12 @@ export function adjustmentNote(adjustments: Adjustment[]): string {
  * JSON Schema above all) is the original's. `seen` is told about each adjusted
  * call, keyed by the validated arguments the tool handler will receive.
  */
-export function lenientSchema<S extends object>(schema: S, seen: (validated: object, adjustments: Adjustment[]) => void, forgiven?: Forgiven): S {
+/**
+ * `sent`, when given, is told for every valid call which arguments arrived, as
+ * they were sent: the validated ones no longer say whether a value was given or
+ * is the schema's default.
+ */
+export function lenientSchema<S extends object>(schema: S, seen: (validated: object, adjustments: Adjustment[]) => void, forgiven?: Forgiven, sent?: (validated: object, raw: unknown) => void): S {
   const std = (schema as { "~standard"?: { validate?: (v: unknown) => unknown } })["~standard"];
   if (!std || typeof std.validate !== "function") return schema;
   const lenient = Object.create(std, {
@@ -236,6 +241,7 @@ export function lenientSchema<S extends object>(schema: S, seen: (validated: obj
         const extra = answer && !answer.issues?.length ? unknownArguments(v, value, adjustments) : undefined;
         const all = extra ? [...adjustments, extra] : adjustments;
         if (all.length && value && typeof value === "object") seen(value, all);
+        if (sent && value && typeof value === "object" && !answer?.issues?.length) sent(value, v);
         return result;
       },
     },

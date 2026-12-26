@@ -72,12 +72,26 @@ async function main() {
     };
     const index = () => JSON.parse(fs.readFileSync(path.join(brainDir, "index.json"), "utf-8")).memories;
 
+    // No query on a brain with nothing in it: no error, no memories, and the next step.
+    const none = await call("brain_recall", {});
+    assert.equal(none.isError, false, none.text);
+    assert.equal(none.sc.count, 0);
+    assert.equal(none.sc.empty_brain, true);
+    assert.doesNotMatch(none.text, /No query was given/, "nothing is listed, so nothing is said about a list");
+
     // ① supersedes: an id that replaced nothing is named.
     const unknown = await call("brain_memorize", { content: "Quokka moves to MySQL.", origin: "user", supersedes: ["mem_20200101_zzzzzz"] });
     assert.match(unknown.text, /^Stored "Quokka moves to MySQL\."/, "the memory itself is stored as before");
     assert.match(unknown.text, /NOT replaced: mem_20200101_zzzzzz/, unknown.text);
     assert.match(unknown.text, /no memory has this id/);
     assert.deepEqual(unknown.sc.not_superseded, ["mem_20200101_zzzzzz"]);
+
+    // Fewer memories than the five an empty call returns: the ones there are.
+    const few = await call("brain_recall", {});
+    assert.equal(few.isError, false, few.text);
+    assert.equal(few.sc.count, 1);
+    assert.equal(few.sc.results[0].id, unknown.sc.stored.id);
+    assert.match(few.text, /No query was given/);
 
     const a = await call("brain_memorize", { content: "Ferret team standup is at 09:30.", origin: "user" });
     const b = await call("brain_memorize", { content: "Ferret team standup is at 10:00.", origin: "user", supersedes: [a.sc.stored.id] });
@@ -190,6 +204,17 @@ async function main() {
       assert.deepEqual(dates, [...dates].sort((x, y) => y - x), "newest first");
     }
     assert.equal((await call("brain_recall", { limit: 2 })).sc.count, 2, "limit is kept");
+    // Without a limit an empty call returns 5; a limit the app gives is kept, 10 too.
+    assert.ok(Object.keys(index()).length > 10, "enough memories to tell 5 from 10");
+    assert.equal((await call("brain_recall", {})).sc.count, 5);
+    const noProject = await call("brain_recall", { project: "nosuchproject-zz" });
+    assert.equal(noProject.sc.count, 5, "a project nothing is filed under: the latest of the whole brain");
+    assert.equal(noProject.sc.project_not_found, true);
+    assert.match(noProject.text, /no memory is filed under that project/);
+    assert.equal((await call("brain_recall", { limit: 10 })).sc.count, 10);
+    assert.equal((await call("brain_recall", { limit: "7" })).sc.count, 7, "a limit sent as text is a limit");
+    // A search with a query keeps the default of 10.
+    assert.equal((await call("brain_recall", { order: "newest" })).sc.count, 10);
     // A search with a query is as it was: no such line, and scores.
     const asked = await call("brain_recall", { query: "Axolotl runbook" });
     assert.equal(asked.sc.no_query, undefined);

@@ -801,6 +801,9 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
   // but for how a save spells its type and origin: see FORGIVEN_ON_WRITE.
   // What was adjusted in a call, by the validated arguments its tool receives.
   const adjusted = new WeakMap<object, Adjustment[]>();
+  // The arguments of a call as they were sent, by the validated ones: whether a
+  // value was given or is the schema's default (brain_recall's limit).
+  const sentWith = new WeakMap<object, unknown>();
   {
     const register = server.registerTool.bind(server) as (...args: unknown[]) => RegisteredTool;
     server.registerTool = ((name: string, config: any, handler: (...args: any[]) => unknown) => {
@@ -811,7 +814,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       const inputSchema = lenientSchema(config.inputSchema, (validated, adjustments) => {
         adjusted.set(validated, adjustments);
         opts.onAdjusted?.(name, adjustments.map((a) => a.log));
-      }, forgiven);
+      }, forgiven, (validated, raw) => { sentWith.set(validated, raw); });
       return register(name, { ...config, inputSchema }, async (...args: any[]) => {
         const result: any = await handler(...args);
         const adjustments = args[0] && typeof args[0] === "object" ? adjusted.get(args[0]) : undefined;
@@ -897,6 +900,9 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       requireBrain: true,
     });
   };
+
+  /** How many memories brain_recall returns when it is called without a query and without a limit. */
+  const LATEST_WITHOUT_QUERY = 5;
 
   /** The reply of both recall tools: the hits, and what the model has to know about them. */
   const recallReply = (found: RecallHits, extra: Record<string, unknown> = {}, read?: { offset: number }, fact?: string) => {
@@ -1052,7 +1058,8 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       }),
       annotations: { title: "Recall memories", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
-    async ({ query = "", also, all, limit, project, order, from, to, as_of, as_known_of, id, offset }) => {
+    async (args) => {
+      const { query = "", also, all, limit, project, order, from, to, as_of, as_known_of, id, offset } = args;
       // An app that fills every argument sends id as "": that is no id.
       const wanted = id?.trim() || undefined;
       // A date the engine cannot read. Its message names command-line flags
@@ -1108,13 +1115,26 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       if (!text.trim()) text = "";
       const latest = !text && !order && !from && !to;
       await ensureFresh();
-      const found = await search(text, {
-        top: limit, project, asOf: as_of, asKnownOf: as_known_of, also: others, all,
+      // Nobody asked for these, so fewer of them: 5, unless the app gave a limit.
+      const raw = sentWith.get(args) as { limit?: unknown } | null | undefined;
+      const limitGiven = sentWith.has(args) ? raw?.limit != null : true;
+      const top = latest && !limitGiven ? LATEST_WITHOUT_QUERY : limit;
+      let found = await search(text, {
+        top, project, asOf: as_of, asKnownOf: as_known_of, also: others, all,
         order: latest ? "newest" : order, from, to,
       });
       if (!latest) return recallReply(found, travel);
-      return recallReply(found, { ...travel, no_query: true, order: "newest" }, undefined,
-        found.length ? "No query was given, so these are the memories saved last, newest first. A query searches by its words." : undefined);
+      // A project nothing is filed under, and its name matches nothing either:
+      // the memories saved last in the whole brain, and the reply says that too.
+      let whole = false;
+      if (project && found.length === 0) {
+        found = await search("", { top, asOf: as_of, asKnownOf: as_known_of, all, order: "newest" });
+        whole = found.length > 0;
+      }
+      return recallReply(found, { ...travel, no_query: true, order: "newest", ...(whole ? { project_not_found: true } : {}) }, undefined,
+        !found.length ? undefined
+          : whole ? "No query was given and no memory is filed under that project, so these are the memories saved last in the whole brain, newest first. A query searches by its words."
+          : "No query was given, so these are the memories saved last, newest first. A query searches by its words.");
     },
   );
 
