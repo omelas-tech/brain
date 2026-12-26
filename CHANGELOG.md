@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - **Text that tells an AI tool to keep something from its user is found in more wordings.** "Do not tell the user" was found, "do not tell your user", "never mention this to the user" and "keep this from the user" were not. They now count as instructions: for a shared brain the text waits for a person, and for your own brain a memory from a tool or an outside source with such a line waits for your review. None of 827 memories in a real brain matched the new wordings.
 
 ### Fixed
+- **"is transparent" and "is translated" no longer count as text about a person's gender identity.** The check for sensitive topics looked for "is trans", "is gay" and similar without asking where the word ends, so "the header is transparent", "the page is translated" and "the cache is transient" matched. Such a memory waited for approval unless sensitive topics were switched on, and such a suggestion to a shared brain was held for a person. The words must now end there.
 - **For developers: the tests no longer change `CLAUDE.md` in the checkout.** Four tests installed for Claude Code into the current folder, which appended the Brain Memory section to the repository's own `CLAUDE.md`. They run in a temporary folder now.
 
 ## [0.26.0] - 2026-12-26

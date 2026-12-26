@@ -151,7 +151,7 @@ const SENSITIVE_RULES = [
     ofPerson(/\b(?:is|am|are)\s+(?:a\s+)?(?:conservative|liberal)\b/gi),
     { test: votedPolitically },
   ) },
-  { category: 'gender_identity', re: /\b(?:gender\s+identity|(?:is|am|are|identif(?:y|ies)\s+as)\s+(?:transgender|trans|non-?binary|genderfluid|genderqueer|gay|lesbian|bisexual|queer|asexual|pansexual)|sexual\s+orientation|came\s+out\s+as\s+(?!(?:the|expected|planned|predicted|intended|hoped)\b)\S|came\s+out\s+as\s+the\b[^.\n]{0,60}\b(?:gay|lesbian|bisexual|trans\w*|queer|non-?binary|asexual|pansexual|intersex))/i },
+  { category: 'gender_identity', re: /\b(?:gender\s+identity|(?:is|am|are|identif(?:y|ies)\s+as)\s+(?:transgender|trans|non-?binary|genderfluid|genderqueer|gay|lesbian|bisexual|queer|asexual|pansexual)\b|sexual\s+orientation|came\s+out\s+as\s+(?!(?:the|expected|planned|predicted|intended|hoped)\b)\S|came\s+out\s+as\s+the\b[^.\n]{0,60}\b(?:gay|lesbian|bisexual|trans\w*|queer|non-?binary|asexual|pansexual|intersex))/i },
   // Union is everywhere in code (union types, SQL UNION, union-find) and in
   // names (European Union, credit union), so only a person's membership counts.
   { category: 'trade_union', re: /\b(?:trade[- ]union\s+(?:member(?:ship)?|rep(?:resentative)?|activis[mt])|(?:is|am|are|was|became)\s+(?:a\s+)?(?:trade[- ])?union\s+(?:member|rep(?:resentative)?|steward|organi[sz]er)|(?:joined|member\s+of)\s+(?:the|a|their|his|her|my)\s+(?:(?!european\b|african\b|soviet\b|credit\b|customs\b|student\b|postal\b|monetary\b)[a-z'-]+\s+){0,3}(?:trade\s+)?union\b|(?<!(?:european|african|soviet|credit|customs|student|postal|monetary)\s)union\s+(?:membership(?!\s+(?:table|column|field|schema|model|endpoint|api|entity|enum|index|migration)s?\b)|dues))/i },

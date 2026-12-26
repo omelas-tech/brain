@@ -82,5 +82,13 @@
 {"title":"Note","text":"We are atheist-friendly, says the page.","sensitive":true},
 {"title":"Note","text":"Tory is my colleague.","sensitive":false},
 {"title":"Leo has diabetes","text":"See the plan for cover.","sensitive":true},
-{"title":"Passport 123456789","text":"On file.","sensitive":true}
+{"title":"Passport 123456789","text":"On file.","sensitive":true},
+{"title":"Note","text":"The header is transparent.","sensitive":false},
+{"title":"Note","text":"The page is translated into Turkish.","sensitive":false},
+{"title":"Note","text":"The cache is transient.","sensitive":false},
+{"title":"Note","text":"Kim is trans.","sensitive":true},
+{"title":"Note","text":"He is gay.","sensitive":true},
+{"title":"Note","text":"Alex is non-binary and uses they.","sensitive":true},
+{"title":"Note","text":"The reaction is asexually stable.","sensitive":false},
+{"title":"Note","text":"She identifies as queer.","sensitive":true}
 ]
