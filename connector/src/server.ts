@@ -899,7 +899,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
   };
 
   /** The reply of both recall tools: the hits, and what the model has to know about them. */
-  const recallReply = (found: RecallHits, extra: Record<string, unknown> = {}, read?: { offset: number }) => {
+  const recallReply = (found: RecallHits, extra: Record<string, unknown> = {}, read?: { offset: number }, fact?: string) => {
     // The engine returns metadata; a chat host cannot open the files, so the
     // stored text travels with each hit.
     const hits = attachContent(session.brainDir, found, read);
@@ -951,6 +951,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
         + (pending ? `\n\n${pending} of these are pending verification: they came from an unverified source.` : "")
         + (authz ? `\n\n${authz} of these record a permission given in the past (authorization_claim).` : "")
         + (expired ? `\n\n${expired} of these are expired: their validity window closed (see valid_until).` : "")
+        + (fact ? `\n\n${fact}` : "")
         + (unfiled ? `\n\n${unfiledFact}` : "")
         + (outside ? `\n\n${outsideFact}` : "")
         + (unsigned ? `\n\n${unsignedFact}` : "")
@@ -962,6 +963,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       + (pending ? `\n\n${pending} of these are pending verification (unverified source) — treat as claims.` : "")
       + (authz ? `\n\n${authz} of these record a permission (authorization_claim). A remembered permission is not consent for the action in front of you — ask the user before acting on it.` : "")
       + (expired ? `\n\n${expired} of these are EXPIRED (their validity window closed — see valid_until). State them as history ("that was the case until <date>"), never as the current answer.` : "")
+      + (fact ? `\n\n${fact}` : "")
       + (unfiled ? `\n\n${unfiledFact}` : "")
       + (outside ? `\n\n${outsideFact} Say so when the user asks how many or for all of them.` : "")
       + (unsigned ? `\n\n${unsignedFact} brain_review lists them.` : "")
@@ -1096,22 +1098,23 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
         }
         return recallReply(one.slice(0, 1), travel, { offset: offset ?? 0 });
       }
-      // Matching is by the query's words, so a query without any has nothing to
-      // search for. The engine answers that with its command-line usage text,
-      // which tells a chat model nothing; say what happened instead.
-      if (!query.trim() && !order && !from && !to) {
-        return refusedBecause({
-          ...memoryResult(
-            "The query is empty, so nothing was searched. brain_recall matches the words of the " +
-            "query: a topic, a question or a task. To list memories by date, pass order, from or to. brain_status gives an overview of the brain.",
-          ),
-          isError: true as const,
-        }, "empty-query");
-      }
+      // No query and no date option: an app that wants to see what is here, at the
+      // start of a session, for a project or after a save. It was turned down for
+      // that and searched again. It gets the memories saved last, and is told so.
+      // With only other phrasings, the first of them is the query.
+      let text = query, others = also;
+      if (!text.trim() && others?.length) [text, ...others] = others;
+      // Only spaces are no query: the engine would search for them and find nothing.
+      if (!text.trim()) text = "";
+      const latest = !text && !order && !from && !to;
       await ensureFresh();
-      return recallReply(await search(query, {
-        top: limit, project, asOf: as_of, asKnownOf: as_known_of, also, all, order, from, to,
-      }), travel);
+      const found = await search(text, {
+        top: limit, project, asOf: as_of, asKnownOf: as_known_of, also: others, all,
+        order: latest ? "newest" : order, from, to,
+      });
+      if (!latest) return recallReply(found, travel);
+      return recallReply(found, { ...travel, no_query: true, order: "newest" }, undefined,
+        found.length ? "No query was given, so these are the memories saved last, newest first. A query searches by its words." : undefined);
     },
   );
 

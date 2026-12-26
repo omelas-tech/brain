@@ -134,16 +134,17 @@ async function main() {
     console.log("  ③ a working recall: outcome=ok, with app, duration and its parts");
 
     // A query with no words used to reach the engine, come back as its
-    // command-line usage text, and be logged as an engine error.
+    // command-line usage text, and be logged as an engine error; later it was
+    // refused. Now it is answered with the memories saved last.
     for (const q of ["", "   \n"]) {
       logged.length = 0;
       const empty: any = await client.callTool({ name: "brain_recall", arguments: { query: q } });
-      assert.ok(empty.isError, "an empty query is refused");
-      assert.match(empty.content[0].text, /^The query is empty, so nothing was searched\./);
+      assert.ok(!empty.isError, "an empty query is answered");
+      assert.equal(empty.structuredContent.no_query, true);
       assert.doesNotMatch(empty.content[0].text, /Usage|Command failed/);
       await settle();
       assert.equal(results().length, 1);
-      assert.match(results()[0], /brain_recall brain_act app=chatgpt outcome=refused:empty-query ms=\d+$/);
+      assert.match(results()[0], /brain_recall brain_act app=chatgpt outcome=ok ms=\d+ /);
     }
     // A query that looks like one of the engine's options is searched for, not run.
     for (const q of ["--reindex", "--context", "--zebra-flag", "--all --top"]) {
@@ -228,11 +229,13 @@ async function main() {
     await settle();
     assert.match(results()[0], /outcome=rejected:query\.invalid_type\(number\),limit\.invalid_type\(text\) ms=0$/, "each argument at fault, by our name for it, with the kind of thing that arrived");
 
-    // The query may be left out when a date option is given, so the tool itself refuses here.
+    // Only other phrasings: the first of them is the query.
     logged.length = 0;
     const noQuery: any = await client.callTool({ name: "brain_recall", arguments: { also: ["zebra-a"] } });
-    assert.ok(noQuery.isError);
-    assert.match(results()[0], /outcome=refused:empty-query ms=\d+$/);
+    assert.ok(!noQuery.isError);
+    assert.equal(noQuery.structuredContent.no_query, undefined, "a search, not the latest memories");
+    await settle();
+    assert.match(results()[0], /outcome=ok ms=\d+ /);
     for (const [args, kind] of [[{ query: null }, "null"], [{ query: ["zebra-a"] }, "list"], [{ query: { zebra: "zebra-value" } }, "object"]] as const) {
       logged.length = 0;
       const wrong: any = await client.callTool({ name: "brain_recall", arguments: args as any }).catch((e) => ({ isError: true, e }));

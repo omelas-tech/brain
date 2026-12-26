@@ -228,8 +228,10 @@ async function main() {
       const badDate: any = await client.callTool({ name: "brain_recall", arguments: { from: "2 December" } });
       assert.equal(badDate.isError, true, "a date it cannot read is refused, not ignored");
       const nothing: any = await client.callTool({ name: "brain_recall", arguments: {} });
-      assert.equal(nothing.isError, true, "without a date the query is still needed");
-      assert.match(nothing.content[0].text, /nothing was searched/);
+      assert.ok(!nothing.isError, "without a query or a date, the memories saved last come back");
+      assert.equal(nothing.structuredContent.no_query, true);
+      assert.match(nothing.content[0].text, /No query was given, so these are the memories saved last/);
+      assert.ok(!/swords|hilt/.test(JSON.stringify(nothing)), "a memory waiting for review is not among them");
     }
     await c.close(); await g2.close();
     log("⑧ a newer match waiting for review is counted in the reply, never quoted");

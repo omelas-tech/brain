@@ -178,9 +178,23 @@ async function main() {
     const blank = await call("brain_recall", { query: "Axolotl runbook", id: "" });
     assert.equal(blank.isError, false, blank.text);
     assert.equal(blank.sc.results.find((h: any) => h.id === big.sc.stored.id).content_truncated, true);
-    const blankAlone = await call("brain_recall", { id: "  " });
-    assert.equal(blankAlone.isError, true);
-    assert.match(blankAlone.text, /query is empty/);
+    // No query at all: the memories saved last, newest first, and the reply says so.
+    for (const args of [{ id: "  " }, {}, { query: " \n", limit: 2 }]) {
+      const last = await call("brain_recall", args);
+      assert.equal(last.isError, false, last.text);
+      assert.equal(last.sc.no_query, true);
+      assert.equal(last.sc.results[0].id, big.sc.stored.id, "the memory saved last comes first");
+      assert.match(last.text, /No query was given, so these are the memories saved last/);
+      assert.equal(last.sc.results[0].score, undefined, "ordered by date, so no score");
+      const dates = last.sc.results.map((h: any) => Date.parse(h.created));
+      assert.deepEqual(dates, [...dates].sort((x, y) => y - x), "newest first");
+    }
+    assert.equal((await call("brain_recall", { limit: 2 })).sc.count, 2, "limit is kept");
+    // A search with a query is as it was: no such line, and scores.
+    const asked = await call("brain_recall", { query: "Axolotl runbook" });
+    assert.equal(asked.sc.no_query, undefined);
+    assert.doesNotMatch(asked.text, /No query was given/);
+    assert.ok(asked.sc.results[0].score > 0);
     // No memory has the id, or the value is no id: turned down, nothing read.
     const miss = await call("brain_recall", { query: "Axolotl runbook", id: "mem_20200101_zzzzzz" });
     assert.equal(miss.isError, true);
