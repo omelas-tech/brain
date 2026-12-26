@@ -277,11 +277,11 @@
     { value: 'auto', label: 'Suggest automatically', detail: 'Your AI tools send suggestions to your inbox here without asking in the chat.' },
     { value: 'ask', label: 'Only when I ask', detail: 'Nothing is suggested unless you say so in the chat.' },
   ];
-  // Found when the suggestion was made. Editing does not repeat the check, hence the past tense.
+  // About the text as it is now: the store looks again when a suggestion is edited.
   const WARNINGS = {
-    instructions: 'When it was suggested, this text read like instructions. Teammates\' AI tools will see it: share it only if it is meant as information.',
-    permission: 'When it was suggested, this text read like a permission. Sharing it does not authorize anything in teammates\' AI tools.',
-    sensitive: 'When it was suggested, this text seemed to be about a person\'s health, identity or record. Everyone in this shared brain will be able to read it: share it only if that is right.',
+    instructions: 'This text reads like instructions. Teammates\' AI tools will see it: share it only if it is meant as information.',
+    permission: 'This text reads like a permission. Sharing it does not authorize anything in teammates\' AI tools.',
+    sensitive: 'This text seems to be about a person\'s health, identity or record. Everyone in this shared brain will be able to read it: share it only if that is right.',
   };
   const CHECKED = 'no customer data, password or sensitive personal information';
   // Where the owner allowed customer details (§5.7): the company may be named, its people only as far as needed.
@@ -648,10 +648,7 @@
 
   // -- trusted sources --------------------------------------------------------------
 
-  const SOURCE_WARNINGS = {
-    instructions: 'This text reads like instructions. Teammates\' AI tools will see it: share it only if it is meant as information.',
-    permission: 'This text reads like a permission. Sharing it does not authorize anything in teammates\' AI tools.',
-  };
+  const SOURCE_WARNINGS = WARNINGS; // the same three, found by the store itself
 
   /** A line of text with a button that copies it. */
   function copyBox(text, label) {

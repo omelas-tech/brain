@@ -241,7 +241,9 @@ Body:
 
 `warnings` holds any of `instructions`, `permission` and `sensitive` (about a
 person's health, identity or record): what the client's own
-checks found in the text. The store shows them to the person and never refuses
+checks found in the text. A store looks at the text too and adds what it finds
+(§5.2), so a client that did not look, or looked less, changes nothing about what
+the person is shown. The store shows them to the person and never refuses
 because of them. `similar_to` holds up to three current entries the client
 found to be close.
 
@@ -320,6 +322,18 @@ says whose advice it is, chooses nothing because of it, and keeps a suggestion
 that was not advised `share` out of any way to share several at once.
 
 `PUT /api/team/suggestions/{id}` with `{ "title": "…", "text": "…" }` edits it.
+When the title or the text changed, the store looks at the new text and replaces
+`warnings` by what it finds there: the warnings a person sees are about the text
+they are about to share, not about the one the AI tool sent. `advice` goes too,
+since it was about another text.
+
+**What a store looks for.** Text that reads like instructions or like a
+permission, as the reference client finds it (`src/content-lint.js`), and text
+about a person's health, beliefs, identity or record (`src/sensitivity.js`). The
+reference store repeats both in `store/lib/instructions.js` and
+`store/lib/sensitive.js`. These compare patterns in English, with a short list
+for other languages; they miss things, and a store promises no more than that it
+looked.
 
 `DELETE /api/team/suggestions/{id}` dismisses it.
 
@@ -480,7 +494,8 @@ the suggestion as a new entry when all of this holds, and answers `201` with
 
 Otherwise the suggestion waits as always, and the answer is
 `{ "id": "…", "status": "pending", "held": "<why>" }` with `off`, `unchecked`,
-`warnings`, `similar`, `advice` or `full`. A client treats an unknown value as
+`warnings`, `similar`, `advice` or `full`. `warnings` is also the answer when the
+client sent an empty list and the store itself found something. A client treats an unknown value as
 "it waits". `advice` means that the tool sent an `advice` other than `share`.
 
 - It never replaces an entry and is never marked as disagreeing with one. Only a
@@ -490,7 +505,8 @@ Otherwise the suggestion waits as always, and the answer is
 - The entry carries `auto_shared: true` for as long as it exists, to agents and
   to people. A store records it as an act different from a person's share.
 
-A store cannot verify `warnings` and `similar_to`: they are the client's word. A
+A store cannot verify `similar_to`, and its own look at the text (§5.2) is no
+more than patterns: the rest is the client's word. A
 person who switches this on trusts the tools they connected to that brain, not
 only the store. §8 says what a client owes them.
 
@@ -503,7 +519,8 @@ Meeting notes, a ticket system or a status page produce text all day, and nobody
 wants to press a button for each. A **source** is a program that the owner of a
 shared brain trusts to keep its own entries there. The owner answers for it. What
 it reads may have been written by outsiders, so its entries say where they came
-from, and text that reads like instructions still waits for the owner.
+from, and text that reads like instructions or a permission, or that is about a
+person's health, beliefs, identity or record, still waits for the owner.
 
 **The owner's routes.** They need the person credential of §2. No agent route,
 and no source, can create a source or start one.

@@ -270,7 +270,8 @@ curl -X POST https://store.example.com/api/team/source/entries \
   it together with everything it added.
 - **What it reads may come from outsiders.** Nobody reads these entries first, and
   the sender of an email can write what your mail program passes on. Text that
-  reads like instructions or a permission waits for the owner, but that check
+  reads like instructions or a permission, or that is about a person's health,
+  beliefs, identity or record (since 0.27.0), waits for the owner, but that check
   compares patterns and can miss things. Entries are marked with the name of the
   source, for people and for AI tools.
 

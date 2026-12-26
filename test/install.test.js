@@ -1,4 +1,4 @@
-const { describe, it, beforeEach, afterEach } = require('node:test');
+const { describe, it, beforeEach, afterEach, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
@@ -40,6 +40,14 @@ function readJSON(filePath) {
 // ===========================================================================
 // installForRuntime / uninstallForRuntime — input validation
 // ===========================================================================
+// A local install writes the prompt file into the current folder. These tests
+// send everything else to a temporary one, so they run from one as well: run from
+// the checkout, they appended the Brain Memory section to its CLAUDE.md.
+const startedIn = process.cwd();
+const scratchCwd = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'brain-test-cwd-'));
+before(() => process.chdir(scratchCwd));
+after(() => { process.chdir(startedIn); require('fs').rmSync(scratchCwd, { recursive: true, force: true }); });
+
 describe('installForRuntime — input validation', () => {
   it('throws on invalid runtime', () => {
     assert.throws(

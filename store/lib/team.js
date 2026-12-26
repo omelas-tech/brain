@@ -24,6 +24,7 @@ const { hasCredential } = require('./credentials');
 const { stripInvisible } = require('./invisible');
 const { TeamError, fail, notFound, ownerOnly, readOnly, sha256, textHash, chars, cleanText, cleanName, nameKey, NAME_TAKEN, LONE_SURROGATE } = require('./team-rules');
 const { Sources } = require('./team-sources');
+const { foundIn } = require('./instructions');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_SIMILAR = 3;
@@ -629,11 +630,11 @@ class Team {
   }
 
   /** Why a suggestion may not be shared without review, or '' when it may. */
-  heldBecause(userId, brain, current, input) {
+  heldBecause(userId, brain, current, input, found = []) {
     if (this.autoShare(brain, userId) !== 'on') return 'off';
     // The tool must say it looked. An empty list is an answer; no list is not.
     if (!Array.isArray(input.warnings) || !Array.isArray(input.similar_to)) return 'unchecked';
-    if (input.warnings.length) return 'warnings'; // also one this version does not know
+    if (input.warnings.length || found.length) return 'warnings'; // also one this version does not know, or one only the store found
     if (input.similar_to.length) return 'similar';
     if (input.advice != null && input.advice !== 'share') return 'advice'; // the tool itself would not
     return current.length >= this.limits.entries ? 'full' : '';
@@ -643,7 +644,9 @@ class Team {
 
   suggest(userId, input) {
     const { title, text } = cleanText(input.title, input.text);
-    const warnings = WARNINGS.filter((w) => Array.isArray(input.warnings) && input.warnings.includes(w));
+    // What the tool found, and what the store finds itself: a tool that did not look, or looked less, changes nothing.
+    const found = foundIn(title, text);
+    const warnings = WARNINGS.filter((w) => found.includes(w) || (Array.isArray(input.warnings) && input.warnings.includes(w)));
     const p = this.person(userId);
     if (!p.settings.enabled) throw fail(403, 'team_off', 'team memory is switched off for your AI tools');
     const { brain, role } = this.member(input.brain_id, userId);
@@ -675,7 +678,7 @@ class Team {
       created_at: this.iso(),
       expires_at: this.iso(this.limits.suggestionDays * DAY_MS),
     };
-    const held = input.auto_share === true ? this.heldBecause(userId, brain, current, input) : null;
+    const held = input.auto_share === true ? this.heldBecause(userId, brain, current, input, found) : null;
     p.suggestions.push(suggestion);
     this.savePerson(userId, p);
     if (held !== '') return { id: suggestion.id, status: 'pending', ...(held ? { held } : {}) };
@@ -763,6 +766,7 @@ class Team {
     if (s.title !== title || s.text !== text) {
       delete s.advice; // it was about another text
       delete s.advice_reason;
+      s.warnings = foundIn(title, text); // and so were the warnings: these are about the text as it is now
     }
     s.title = title;
     s.text = text;

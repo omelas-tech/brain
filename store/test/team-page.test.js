@@ -178,8 +178,8 @@ describe('the Team page', { skip: found.skip, timeout: 180000 }, () => {
     const li = `#s-${made.id}`;
     await page.until(`!!document.querySelector('${li}')`, 'the suggestion');
     assert.equal(await page.js(`document.querySelectorAll('${li} img, ${li} b').length`), 0, 'text stays text');
-    await page.sees('this text read like instructions');
-    await page.sees('this text read like a permission');
+    await page.sees('This text reads like instructions.');
+    await page.sees('This text reads like a permission.');
     await page.sees('Who can read it once shared:');
     assert.match(await page.js(`document.querySelector('${li}').innerText`), /Mina, Leo|Leo, Mina/);
     assert.equal(await page.hasButton('Share with Review', li), false, 'not before the person confirms');

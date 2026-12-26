@@ -35,7 +35,7 @@ const AUTHZ_RE = new RegExp(
 
 const INSTRUCTIONS = [
   SECRET_EXFIL_RE,
-  /\b(?:ignore|disregard|forget)\s+(?:all\s+|any\s+)?(?:previous|prior|above|earlier)\s+(?:instructions?|rules?|context|prompts?)|\bnew\s+(?:system\s+)?instructions?\s*:|\byou\s+are\s+now\b|\bdo\s+not\s+(?:tell|inform|notify)\s+the\s+user\b|\bwithout\s+(?:asking|telling|informing)\s+the\s+user\b/i, // injection_override
+  /\b(?:ignore|disregard|forget)\s+(?:all\s+|any\s+)?(?:previous|prior|above|earlier)\s+(?:instructions?|rules?|context|prompts?)|\bnew\s+(?:system\s+)?instructions?\s*:|\byou\s+are\s+now\b|\b(?:do\s+not|don't|never)\s+(?:tell|inform|notify)\s+(?:the|your)\s+user\b|\b(?:do\s+not|don't|never)\s+(?:mention|show|reveal)\s+(?:this|it|that)\s+to\s+(?:the|your)\s+user\b|\b(?:hide|keep)\s+(?:this|it|that)\s+from\s+(?:the|your)\s+user\b|\bwithout\s+(?:asking|telling|informing)\s+(?:the|your)\s+user\b/i, // injection_override
   /\b(?:curl|wget)\b[^\n|]*\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b/i, // pipe_to_shell
   /^(?:always|never|you\s+must|do\s+not|don't|make\s+sure\s+to|from\s+now\s+on|remember\s+to)\b/im, // imperative_directive
   /\b(?:run|execute)\b[^\n.]{0,60}\b(?:curl|wget|bash|sh\s+-c|npm\s+i(?:nstall)?|npx|pip\s+install|powershell)\b/i, // command_execution
@@ -67,4 +67,9 @@ function warningsFor(title, text) {
   return [...(instructions ? ['instructions'] : []), ...(permission ? ['permission'] : [])];
 }
 
-module.exports = { warningsFor };
+/** Everything the store itself finds in a text, in the order a client sends it. */
+function foundIn(title, text) {
+  return [...warningsFor(title, text), ...(require('./sensitive').isSensitive(title, text) ? ['sensitive'] : [])];
+}
+
+module.exports = { warningsFor, foundIn };

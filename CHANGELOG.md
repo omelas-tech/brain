@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Changed
+- **Shared brains: a trusted source's text about a person's health, beliefs, identity or record waits for the owner.** A suggestion from an AI tool was already checked for this before it could be shared without review. A trusted source has no AI tool in front of it, so a line such as "Leo was diagnosed with diabetes in March" from a meeting-notes program went straight to every member's AI tools. The store now looks itself, and such a text waits on the page of the shared brain like one that reads like instructions. The check compares English patterns and can miss things. Contract: `store/SHARED-BRAINS.md` §5.6.
+- **Shared brains: the warnings on a suggestion are about the text as it is now.** The Team page showed what the AI tool found when it made the suggestion. After an edit on the page a warning could describe a text that was gone, or be missing for a text that now read like instructions. The store looks again when a suggestion is edited, and it also looks when one arrives, so a tool that did not look changes nothing. With sharing without review, a text only the store finds a warning for waits for a person. Contract: §5.2.
+- **Text that tells an AI tool to keep something from its user is found in more wordings.** "Do not tell the user" was found, "do not tell your user", "never mention this to the user" and "keep this from the user" were not. They now count as instructions: for a shared brain the text waits for a person, and for your own brain a memory from a tool or an outside source with such a line waits for your review. None of 827 memories in a real brain matched the new wordings.
+
+### Fixed
+- **For developers: the tests no longer change `CLAUDE.md` in the checkout.** Four tests installed for Claude Code into the current folder, which appended the Brain Memory section to the repository's own `CLAUDE.md`. They run in a temporary folder now.
+
 ## [0.26.0] - 2026-12-26
 
 Shared brains: customer details where the owner allows them on a self-hosted store, and a part of an entry marked for a named audience. Prompt recall shows fewer memories that do not fit, and chat apps get clearer answers when nothing is found. Nothing here needs action when you update.

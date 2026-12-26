@@ -10,7 +10,7 @@
  */
 
 const crypto = require('crypto');
-const { warningsFor } = require('./instructions');
+const { foundIn } = require('./instructions');
 const { stripInvisible } = require('./invisible');
 const { TeamError, cleanName, cleanText, notFound, readOnly, sha256, textHash } = require('./team-rules');
 
@@ -318,7 +318,7 @@ class Sources {
       this.seen(brain, source);
       return { status: 'discarded' };
     }
-    const warnings = warningsFor(title, text);
+    const warnings = foundIn(title, text); // instructions, a permission, or about a person's health, identity or record
     if (warnings.length) {
       if (held && !held.discarded && textHash(held.title, held.text) === hash) {
         this.seen(brain, source);

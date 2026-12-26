@@ -1,0 +1,134 @@
+'use strict';
+
+/**
+ * brain-store — text about a person's health, beliefs, identity or record
+ *
+ * A client looks for this before it sends a suggestion, and such a suggestion is
+ * never shared without review. A trusted source has no such client, and a person
+ * can change a suggestion on the page after the client looked, so the store looks
+ * itself (SHARED-BRAINS.md §5.2, §5.6). The patterns are those of the reference
+ * client, `src/sensitivity.js`, which also explains them. They are repeated here
+ * because the store ships without the client; `test/sources.test.js` fails when
+ * the two disagree. A store has no consent setting and refuses nothing for this:
+ * both of the client's levels, sensitive and blocked, mean that a person reads
+ * the text first.
+ */
+
+// --- Backstop patterns ---
+
+// An ID-word followed, within a few tokens, by a run of 6-12 digits.
+const ID_DIGITS = '(?:\\s+(?:number|no\\.?|#))?[^\\n\\d]{0,20}\\d(?:[\\s-]?\\d){5,11}\\b';
+const ID_WORD_RE = new RegExp(`\\b(?:ssn|social\\s+security|passport|national\\s+id|tax\\s+id|citizen\\s+service|bsn)\\b${ID_DIGITS}`, 'i');
+// "sin" and "nino" are also a function and a first name, so they count only
+// as the abbreviation (upper case), as someone's ("my sin is …"), or with
+// "number" after them.
+const ID_SHORT_RES = [
+  new RegExp(`\\b(?:SIN|NINO)\\b${ID_DIGITS}`),
+  new RegExp(`\\b(?:my|his|her|their|your|our)\\s+(?:sin|nino)\\b${ID_DIGITS}`, 'i'),
+  new RegExp(`\\b(?:sin|nino)\\s+(?:number|no\\.?|#)[^\\n\\d]{0,20}\\d(?:[\\s-]?\\d){5,11}\\b`, 'i'),
+];
+// A calendar date is not an identification number ("passport expires 2031-04-18").
+const DATE_RE = /\b(?:19|20)\d{2}[-/.](?:0?[1-9]|1[0-2])[-/.](?:0?[1-9]|[12]\d|3[01])\b|\b(?:0?[1-9]|[12]\d|3[01])[-/.](?:0?[1-9]|1[0-2])[-/.](?:19|20)\d{2}\b/g;
+const withoutDates = (text) => text.replace(DATE_RE, '');
+
+// Words that say something about a person only when a person is the subject:
+// "the estimate is conservative" and "the icon is black" are not about anyone.
+const PRONOUN_RE = /^(?:i|he|she|they|we|you|who|everyone|everybody|someone|somebody|nobody|people)$/i;
+const PERSON_RE = /^(?:wife|husband|spouse|boyfriend|girlfriend|fianc[eé]e?|father|mother|dad|mom|mum|brother|sister|son|daughter|uncle|aunt|cousin|nephew|niece|grand(?:father|mother|pa|ma|son|daughter)|in-laws?|friends?|neighbou?rs?|boss|colleagues?|co-?workers?|teammates?|roommate|flatmate|landlord|candidates?|senators?|politicians?|voters?|man|woman|men|women|guy|girl|boy|person|user)$/i;
+// Also things in software ("the client", "a child process"), so only someone's.
+const OWNED_PERSON_RE = /^(?:manager|client|customer|partner|parents?|child(?:ren)?|kids?|family|lead|founder|co-?founder|employee|employer|mentor|coach|accountant|lawyer|doctor|therapist|teacher|contact)$/i;
+const OWNER_RE = /^(?:my|his|her|their|our|your)$/i;
+const NOT_A_NAME_RE = /^(?:It|This|That|These|Those|There|Which|What|The|A|An|Everything|Nothing|Here|If|When|So|And|But|Then)$/;
+
+/** The words of the sentence that come before position `at`, last one last. */
+function wordsBefore(text, at) {
+  const sentence = text.slice(Math.max(0, at - 120), at).split(/[.!?;:\n]/).pop();
+  return sentence.split(/\s+/).map((w) => w.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '')).filter(Boolean);
+}
+
+function isPersonAt(words, i) {
+  const w = words[i];
+  if (!w) return false;
+  if (PRONOUN_RE.test(w) || PERSON_RE.test(w)) return true;
+  if (OWNED_PERSON_RE.test(w)) return OWNER_RE.test(words[i - 1] || '') || OWNER_RE.test(words[i - 2] || '');
+  return /^\p{Lu}/u.test(w) && !NOT_A_NAME_RE.test(w);   // a name
+}
+
+/** True when some match of `re` (global) has a person as the word right before it. */
+function saidOfPerson(re, text) {
+  for (const m of text.matchAll(re)) {
+    const words = wordsBefore(text, m.index);
+    if (isPersonAt(words, words.length - 1)) return true;
+  }
+  return false;
+}
+
+// "voted for Kubernetes" is a meeting; "voted for Labour" is politics. It counts
+// when a person votes (or nobody is named: "Voted for …"), when a party is the
+// object, or when the sentence is about an election.
+const VOTE_RE = /\bvot(?:ed|es|ing)\s+(?:for|against)\s+(?:the\s+)?([\p{L}][\w-]*)/giu;
+const PARTY_RE = /^(?:labou?r|tory|tories|conservatives?|democrats?|republicans?|liberals?|lib-?dems?|greens?|socialists?|communists?|nationalists?|left|right|brexit|remain|leave|independence|incumbent|opposition|government)$/i;
+const ELECTION_RE = /\b(?:elections?|referendum|ballot|primary|primaries|candidates?|party|parties|president|parliament|senate|congress|mayor|governor|chancellor|polling|polls)\b/i;
+
+function votedPolitically(text) {
+  for (const m of text.matchAll(VOTE_RE)) {
+    if (PARTY_RE.test(m[1])) return true;
+    const words = wordsBefore(text, m.index);
+    if (words.length === 0) return true;
+    if (words.slice(-4).some((_, i, last) => isPersonAt(last, i))) return true;
+    const end = text.slice(m.index).search(/[.!?\n]/);
+    const sentence = words.join(' ') + ' ' + text.slice(m.index, end < 0 ? undefined : m.index + end);
+    if (ELECTION_RE.test(sentence)) return true;
+  }
+  return false;
+}
+
+const anyOf = (...tests) => ({ test: (text) => tests.some((t) => t.test(text)) });
+const ofPerson = (re) => ({ test: (text) => saidOfPerson(re, text) });
+
+const BLOCKED_RULES = [
+  // Structured identifiers: a US SSN, or an ID-word within a few tokens of a
+  // 6-12 digit run (passport/national/tax IDs vary by country; the word makes
+  // the digits unambiguous).
+  { category: 'government_id', re: /\b\d{3}-\d{2}-\d{4}\b/ },
+  {
+    category: 'government_id',
+    re: { test: (text) => ID_WORD_RE.test(withoutDates(text)) || ID_SHORT_RES.some((re) => re.test(withoutDates(text))) },
+  },
+  { category: 'criminal_history', re: /\b(?:criminal\s+(?:record|history|charges?)|convicted\s+of|felony\s+conviction|misdemeanou?r\s+conviction|was\s+arrested\s+for|serv(?:ed|ing)\s+(?:time|a\s+sentence))\b/i },
+  { category: 'immigration_status', re: /\b(?:immigration\s+status|visa\s+status|undocumented\s+immigrant|asylum\s+(?:seeker|claim|status)|deportation\s+order|green\s+card\s+(?:status|application)|overstayed\s+(?:a|the|my|their)\s+visa)\b/i },
+];
+
+const SENSITIVE_RULES = [
+  { category: 'health', re: /\b(?:diagnos(?:ed|is)\s+with|my\s+(?:therapist|psychiatrist|oncologist|medication|diagnosis)|(?:takes?|taking|prescribed)\s+(?:antidepressants?|insulin|chemotherapy|adhd\s+medication)|mental\s+health\s+(?:condition|history|diagnosis)|(?:has|have|had)\s+(?:cancer|diabetes|epilepsy|hiv|depression|bipolar|schizophrenia|ptsd|anorexia|bulimia))\b/i },
+  { category: 'race', re: anyOf(
+    /\b(?:racial\s+(?:identity|background)|identif(?:y|ies)\s+as\s+(?:black|white)|(?:identif(?:y|ies)\s+as|is|am)\s+(?:asian|latino|latina|latinx|hispanic|indigenous|native\s+american|mixed[- ]race))\b/i,
+    // Black and white are also colours.
+    ofPerson(/\b(?:is|am)\s+(?:black|white)\b/gi),
+  ) },
+  { category: 'ethnicity', re: /\b(?:ethnic\s+background|ethnicity(?!\s+(?:field|column|dropdown|picker|filter|question|option|attribute|property|enum|key)s?\b)|(?:is|am|are)\s+(?:of\s+)?(?:kurdish|turkish|arab|jewish|romani|han\s+chinese|tamil|uyghur|persian|armenian|pashtun)\s*(?:descent|origin|heritage)?)\b/i },
+  { category: 'religion', re: /\b(?:religious\s+(?:beliefs?|affiliation|background)|(?:is|am|are)\s+(?:a\s+)?(?:practi[sc]ing\s+)?(?:muslim|christian|catholic|protestant|jewish|hindu|buddhist|sikh|atheist|agnostic)\b|converted\s+to\s+(?:islam|christianity|judaism|buddhism|hinduism)|attends?\s+(?:church|mosque|synagogue|temple)\s+(?:every|weekly|regularly))/i },
+  { category: 'politics', re: anyOf(
+    /\b(?:political\s+(?:views?|affiliation|opinions?|party)|(?:is|am|are)\s+(?:a\s+)?(?:registered\s+)?(?:democrat|republican|socialist|libertarian|green\s+party\s+member)|(?:is|am|are)\s+(?:a\s+)?registered\s+(?:conservative|liberal)|member\s+of\s+(?:the\s+)?\w+\s+party)\b/i,
+    // Conservative and liberal also describe estimates and parsers.
+    ofPerson(/\b(?:is|am|are)\s+(?:a\s+)?(?:conservative|liberal)\b/gi),
+    { test: votedPolitically },
+  ) },
+  { category: 'gender_identity', re: /\b(?:gender\s+identity|(?:is|am|are|identif(?:y|ies)\s+as)\s+(?:transgender|trans|non-?binary|genderfluid|genderqueer|gay|lesbian|bisexual|queer|asexual|pansexual)|sexual\s+orientation|came\s+out\s+as\s+(?!(?:the|expected|planned|predicted|intended|hoped)\b)\S|came\s+out\s+as\s+the\b[^.\n]{0,60}\b(?:gay|lesbian|bisexual|trans\w*|queer|non-?binary|asexual|pansexual|intersex))/i },
+  // Union is everywhere in code (union types, SQL UNION, union-find) and in
+  // names (European Union, credit union), so only a person's membership counts.
+  { category: 'trade_union', re: /\b(?:trade[- ]union\s+(?:member(?:ship)?|rep(?:resentative)?|activis[mt])|(?:is|am|are|was|became)\s+(?:a\s+)?(?:trade[- ])?union\s+(?:member|rep(?:resentative)?|steward|organi[sz]er)|(?:joined|member\s+of)\s+(?:the|a|their|his|her|my)\s+(?:(?!european\b|african\b|soviet\b|credit\b|customs\b|student\b|postal\b|monetary\b)[a-z'-]+\s+){0,3}(?:trade\s+)?union\b|(?<!(?:european|african|soviet|credit|customs|student|postal|monetary)\s)union\s+(?:membership(?!\s+(?:table|column|field|schema|model|endpoint|api|entity|enum|index|migration)s?\b)|dues))/i },
+  // Genetic results about a person; "genetic algorithm" and DNA-named code are not.
+  { category: 'genetic', re: /\b(?:genetic\s+(?:test(?:ing)?\s+(?:results?|showed|revealed|found)|predisposition|condition|disorder|mutation|carrier|screening\s+results?)|carri(?:es|er\s+of)\s+(?:the\s+|a\s+)?(?:BRCA[12]?|APOE[\s-]?4|huntington'?s|cystic\s+fibrosis|sickle[\s-]cell)\b|(?:dna|23andme|ancestry)\s+(?:test\s+)?results?\s+(?:showed|revealed|found)|dna\s+test\s+(?:showed|revealed|found)|BRCA[12]?\s+(?:positive|mutation|carrier)|tested\s+positive\s+for\s+(?:the\s+|a\s+)?[\w-]+\s+(?:gene|mutation))/i },
+  // biometric: no pattern. Engineering notes about biometric login are far more
+  // common than memories that hold biometric data, so the agent's label decides.
+  { category: 'sex_life', re: /\b(?:sex\s+life|sexual\s+(?:history|partners?|activity|relationship\s+with)|(?:is|am|are|was)\s+(?:polyamorous|celibate)|in\s+an\s+open\s+relationship)\b/i },
+];
+
+/** Whether a person should read this before teammates' AI tools can. */
+function isSensitive(title, text) {
+  const all = `${title || ''}\n${text || ''}`;
+  return BLOCKED_RULES.some((r) => r.re.test(all)) || SENSITIVE_RULES.some((r) => r.re.test(all));
+}
+
+module.exports = { isSensitive };

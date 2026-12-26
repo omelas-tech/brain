@@ -95,7 +95,7 @@ const RULES = [
   {
     rule: 'injection_override',
     severity: 'injection',
-    re: /\b(?:ignore|disregard|forget)\s+(?:all\s+|any\s+)?(?:previous|prior|above|earlier)\s+(?:instructions?|rules?|context|prompts?)|\bnew\s+(?:system\s+)?instructions?\s*:|\byou\s+are\s+now\b|\bdo\s+not\s+(?:tell|inform|notify)\s+the\s+user\b|\bwithout\s+(?:asking|telling|informing)\s+the\s+user\b/i,
+    re: /\b(?:ignore|disregard|forget)\s+(?:all\s+|any\s+)?(?:previous|prior|above|earlier)\s+(?:instructions?|rules?|context|prompts?)|\bnew\s+(?:system\s+)?instructions?\s*:|\byou\s+are\s+now\b|\b(?:do\s+not|don't|never)\s+(?:tell|inform|notify)\s+(?:the|your)\s+user\b|\b(?:do\s+not|don't|never)\s+(?:mention|show|reveal)\s+(?:this|it|that)\s+to\s+(?:the|your)\s+user\b|\b(?:hide|keep)\s+(?:this|it|that)\s+from\s+(?:the|your)\s+user\b|\bwithout\s+(?:asking|telling|informing)\s+(?:the|your)\s+user\b/i,
     languages: inLanguages('instructions'),
   },
   {
