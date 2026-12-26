@@ -25,7 +25,7 @@ export default function SupportPage() {
     <div className="min-h-dvh">
       <Header />
 
-      <PageShell title="Support" meta="help, bugs, security and your data">
+      <PageShell title="Support">
 
         <div className="space-y-8 text-[var(--text-secondary)] leading-relaxed text-[0.9375rem]">
           <section>

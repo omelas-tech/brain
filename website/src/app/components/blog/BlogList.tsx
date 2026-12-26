@@ -38,8 +38,8 @@ export default function BlogList({ posts }: { posts: BlogListItem[] }) {
       {first && (
         <Link href={first.href} className="post-row featured">
           <div className="meta">
-            <span>{tag ? first.dateLabel : `latest · ${first.dateLabel}`}</span>
-            <span>{first.tag.toLowerCase()} · {first.readingTime}</span>
+            <time dateTime={first.date}>{first.dateLabel}</time>
+            <span>{first.tag.toLowerCase()}, {first.readingTime}</span>
           </div>
           <div className="body">
             <h2>{first.title}</h2>
@@ -55,7 +55,7 @@ export default function BlogList({ posts }: { posts: BlogListItem[] }) {
             <Link href={p.href} className="post-row">
               <div className="meta">
                 <time dateTime={p.date}>{p.dateLabel}</time>
-                <span>{p.tag.toLowerCase()} · {p.readingTime}</span>
+                <span>{p.tag.toLowerCase()}, {p.readingTime}</span>
               </div>
               <div className="body">
                 <h3>{p.title}</h3>

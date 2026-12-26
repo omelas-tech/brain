@@ -14,7 +14,7 @@ export default function SecurityPage() {
     <div className="min-h-dvh">
       <Header />
 
-      <PageShell title="Security" meta="last updated · december 2026" current="security">
+      <PageShell title="Security" meta="last updated december 2026" current="security">
 
         <div className="space-y-8 text-[var(--text-secondary)] leading-relaxed text-[0.9375rem]">
           <section>

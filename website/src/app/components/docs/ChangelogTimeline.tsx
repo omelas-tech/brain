@@ -108,7 +108,7 @@ export default function ChangelogTimeline() {
                   {section.items.map((item, k) => (
                     <li
                       key={k}
-                      className="text-sm text-[var(--text-secondary)] leading-relaxed pl-4 relative before:content-['—'] before:absolute before:left-0 before:text-[var(--text-tertiary)]"
+                      className="text-sm text-[var(--text-secondary)] leading-relaxed"
                     >
                       {renderInline(item, `${entry.version}-${section.category}-${k}`)}
                     </li>

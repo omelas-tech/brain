@@ -8,7 +8,7 @@ const LEGAL = [
 
 /**
  * Shell for the text pages (privacy, terms, security, support): a large title
- * with a mono meta line, then the body. Legal pages get a side nav between
+ * with a mono meta line where the page has one, then the body. Legal pages get a side nav between
  * the three documents.
  */
 export default function PageShell({
@@ -18,14 +18,14 @@ export default function PageShell({
   children,
 }: {
   title: string;
-  meta: string;
+  meta?: string;
   current?: "privacy" | "terms" | "security";
   children: React.ReactNode;
 }) {
   return (
     <main className="wrap text-page">
       <div className="page-head">
-        <span className="label">{meta}</span>
+        {meta && <span className="label">{meta}</span>}
         <h1>{title}</h1>
       </div>
       <div className="legal">

@@ -12,7 +12,7 @@ export function Step({ number = 1, title, children }: StepProps) {
     <div className="relative flex gap-5 pb-7 last:pb-0">
       <div className="flex flex-col items-center pt-0.5">
         <span className="font-mono text-xs text-[var(--text-tertiary)] tabular-nums">
-          {String(number).padStart(2, "0")}
+          {number}
         </span>
         <div className="mt-3 w-px flex-1 bg-[var(--border)]" />
       </div>

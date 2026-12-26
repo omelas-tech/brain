@@ -22,7 +22,7 @@ export default function TermsPage() {
     <div className="min-h-dvh">
       <Header />
 
-      <PageShell title="Terms of Service" meta="last updated · december 2026" current="terms">
+      <PageShell title="Terms of Service" meta="last updated december 2026" current="terms">
 
         <div className="space-y-8 text-[var(--text-secondary)] leading-relaxed text-[0.9375rem]">
           <section>

@@ -14,7 +14,7 @@ export default function PrivacyPage() {
     <div className="min-h-dvh">
       <Header />
 
-      <PageShell title="Privacy" meta="last updated · december 2026" current="privacy">
+      <PageShell title="Privacy" meta="last updated december 2026" current="privacy">
 
         <div className="space-y-8 text-[var(--text-secondary)] leading-relaxed text-[0.9375rem]">
           <section>
