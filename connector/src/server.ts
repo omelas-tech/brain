@@ -1115,6 +1115,8 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
             memoryResult(said, {
               count: 0, results: [], id: wanted,
               id_status: why === "pending" ? "waiting_for_review" : why === "not-found" ? "not_found" : "not_shown",
+              // Some apps hand the model only this part: the sentence goes along.
+              note: said,
             }),
             why === "pending" ? "pending-verification" : why,
           );
@@ -1271,12 +1273,15 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
         const inUse = cloud.find((b) => b.id === activeId);
         const none = `No brain named "${brain}". This account has: ${names}. ` +
           (inUse ? `Nothing was switched: "${inUse.name ?? "default"}" is still in use.` : "Nothing was switched.");
+        const answer = shared?.named ? shared.text : shared ? `${none} ${shared.text}` : none;
         return answeredNo(
-          memoryResult(shared?.named ? shared.text : shared ? `${none} ${shared.text}` : none, {
+          memoryResult(answer, {
             changed: false,
             ...(shared?.named ? { shared_brain: true } : { no_such_brain: true }),
             ...(inUse ? { active: { id: inUse.id, name: inUse.name ?? "default" } } : {}),
             brains: summarizeBrains(cloud, activeId),
+            // Some apps hand the model only this part: the sentence goes along.
+            note: answer,
           }),
           shared?.named ? "shared-brain" : "no-such-brain",
         );

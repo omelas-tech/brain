@@ -160,6 +160,7 @@ async function main() {
     assert.equal(unknown.content[0].text, 'No brain named "Garage". This account has: "Work", "Home", "Fresh". Nothing was switched: "Home" is still in use.');
     assert.equal(unknown.structuredContent.changed, false);
     assert.equal(unknown.structuredContent.no_such_brain, true);
+    assert.equal(unknown.structuredContent.note, unknown.content[0].text, "the sentence is in the structured part too");
     assert.equal(unknown.structuredContent.active.name, "Home");
     assert.deepEqual(unknown.structuredContent.brains.map((b: any) => b.name), ["Work", "Home", "Fresh"]);
     assert.equal(getBrainChoice(user), "home", "an unknown name changes nothing");

@@ -230,7 +230,7 @@ async function main() {
     const miss = await call("brain_recall", { query: "Axolotl runbook", id: "mem_20200101_zzzzzz" });
     assert.equal(miss.isError, false, "nothing failed: apps show an error result as a failed call");
     assert.match(miss.text, /^Nothing was read: no memory has the id mem_20200101_zzzzzz/);
-    assert.deepEqual(miss.sc, { count: 0, results: [], id: "mem_20200101_zzzzzz", id_status: "not_found" });
+    assert.deepEqual(miss.sc, { count: 0, results: [], id: "mem_20200101_zzzzzz", id_status: "not_found", note: miss.text });
     assert.equal(lastOutcome(), "ok");
     assert.equal(lastSaid(), "not-found", "the journal keeps what kind of answer it was");
     // A call that found something says nothing of the kind.
@@ -251,7 +251,9 @@ async function main() {
     for (const args of [{ id: heldId }, { query: "Quokka vendor note", id: heldId }]) {
       const no = await call("brain_recall", args);
       assert.equal(no.isError, false, JSON.stringify(args));
-      assert.deepEqual(no.sc, { count: 0, results: [], id: heldId, id_status: "waiting_for_review" });
+      // An app that hands the model only the structured part still reads what to do next.
+      assert.deepEqual(no.sc, { count: 0, results: [], id: heldId, id_status: "waiting_for_review", note: no.text });
+      assert.match(no.sc.note, /brain_pending shows it/);
       // The app is told that it is stored and waiting, so it does not take the save for lost.
       assert.match(no.text, new RegExp(`${heldId} is waiting for the user's review`));
       assert.match(no.text, /It is stored\./);

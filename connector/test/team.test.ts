@@ -749,6 +749,7 @@ try {
       assert.ok(!r.error && /^Nothing was switched: "Studio" is a shared brain/.test(r.text), `brain_use ${shared}: ${r.text}`);
       assert.equal(r.data.changed, false);
       assert.equal(r.data.shared_brain, true);
+      assert.equal(r.data.note, r.text, "how a shared brain is used is in the structured part too");
       assert.match(r.text, /team_recall.*team_suggest/);
       assert.match(r.text, /disconnect Brain in this app and connect it again/);
       assert.deepEqual(asks(), ["GET /api/team/agent/status"], "asked once, and for no entries");
