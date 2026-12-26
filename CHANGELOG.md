@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-26
+
+Shared brains check more of the text themselves: a trusted source's entry about a person's health or identity waits for the owner, and the warnings on a suggestion follow its edits. The check for sensitive topics no longer trips over "is transparent". Nothing here needs action when you update.
+
 ### Changed
 - **Shared brains: a trusted source's text about a person's health, beliefs, identity or record waits for the owner.** A suggestion from an AI tool was already checked for this before it could be shared without review. A trusted source has no AI tool in front of it, so a line such as "Leo was diagnosed with diabetes in March" from a meeting-notes program went straight to every member's AI tools. The store now looks itself, and such a text waits on the page of the shared brain like one that reads like instructions. The check compares English patterns and can miss things. Contract: `store/SHARED-BRAINS.md` §5.6.
 - **Shared brains: the warnings on a suggestion are about the text as it is now.** The Team page showed what the AI tool found when it made the suggestion. After an edit on the page a warning could describe a text that was gone, or be missing for a text that now read like instructions. The store looks again when a suggestion is edited, and it also looks when one arrives, so a tool that did not look changes nothing. With sharing without review, a text only the store finds a warning for waits for a person. Contract: §5.2.

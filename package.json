@@ -1,6 +1,6 @@
 {
   "name": "brain-memory",
-  "version": "0.26.0",
+  "version": "0.27.0",
   "description": "Persistent memory for AI agents, stored as Markdown files on your machine.",
   "keywords": [
     "claude-code",
