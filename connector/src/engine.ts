@@ -268,9 +268,12 @@ export async function recall(
     project?: string; task?: string; top?: number; asOf?: string; asKnownOf?: string;
     also?: string[]; all?: boolean;
     order?: "newest" | "oldest"; from?: string; to?: string;
+    /** Only the memory with this id, whatever the query, and only if recall may show it. */
+    id?: string;
   } = {},
 ): Promise<RecallHits> {
   const args = [RECALL_BIN, "--top", String(opts.top ?? 10)];
+  if (opts.id) args.push("--id", opts.id);
   // Other phrasings of the same question, merged by the engine (best score per
   // memory), and --all: every match above the relevance floor, not a top-N.
   for (const alt of opts.also ?? []) args.push("--also", alt);

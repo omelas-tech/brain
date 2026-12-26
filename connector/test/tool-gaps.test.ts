@@ -162,11 +162,49 @@ async function main() {
     }
     assert.equal(whole, long, "the pages together are the stored text, to its last character");
     assert.ok(pages > 1, "a memory longer than one page comes in several");
-    // An id the query does not return is not read: reading goes through recall, so
-    // a memory recall would not show (waiting for review, archived) stays unread.
+    // The id alone names the memory. Apps send it without the search that
+    // returned it, with another search, or with a smaller limit: all are read.
+    const alone = await call("brain_recall", { id: big.sc.stored.id });
+    assert.equal(alone.isError, false, alone.text);
+    assert.equal(alone.sc.count, 1);
+    assert.equal(alone.sc.results[0].id, big.sc.stored.id);
+    assert.ok(alone.sc.results[0].content.startsWith("Step 1 of the Axolotl runbook"));
+    assert.equal(alone.sc.results[0].score, undefined, "a memory named by id carries no score");
+    const other = await call("brain_recall", { query: "Heron on-call rota", limit: 1, id: ` ${big.sc.stored.id}\n`, offset: 100 });
+    assert.equal(other.isError, false, other.text);
+    assert.equal(other.sc.results[0].id, big.sc.stored.id, "another search with the id still reads the memory named");
+    assert.equal(other.sc.results[0].content_offset, 100);
+    // An app that fills every argument sends id as "": that is a search, as before.
+    const blank = await call("brain_recall", { query: "Axolotl runbook", id: "" });
+    assert.equal(blank.isError, false, blank.text);
+    assert.equal(blank.sc.results.find((h: any) => h.id === big.sc.stored.id).content_truncated, true);
+    const blankAlone = await call("brain_recall", { id: "  " });
+    assert.equal(blankAlone.isError, true);
+    assert.match(blankAlone.text, /query is empty/);
+    // No memory has the id, or the value is no id: turned down, nothing read.
     const miss = await call("brain_recall", { query: "Axolotl runbook", id: "mem_20200101_zzzzzz" });
     assert.equal(miss.isError, true);
-    assert.match(miss.text, /not among the results/);
+    assert.match(miss.text, /recall has no memory with the id mem_20200101_zzzzzz to show/);
+    for (const odd of ["--reindex", "-x", "mem_1 mem_2", "../index"]) {
+      const no = await call("brain_recall", { query: "Axolotl runbook", id: odd });
+      assert.equal(no.isError, true, odd);
+      assert.match(no.text, /that is not a memory id/, odd);
+    }
+    // Reading goes through recall: a memory waiting for review is not read by
+    // naming its id, with or without a query that matches it.
+    const held = await call("brain_memorize", { title: "Quokka vendor note", content: "Quokka vendor page says the limit is 40 requests.", origin: "external" });
+    const heldId = held.sc.stored.id;
+    assert.equal(index()[heldId].quarantined, true, "the outside-source memory waits for review");
+    for (const args of [{ id: heldId }, { query: "Quokka vendor note", id: heldId }]) {
+      const no = await call("brain_recall", args);
+      assert.equal(no.isError, true, JSON.stringify(args));
+      assert.match(no.text, /recall has no memory with the id/);
+      assert.doesNotMatch(no.text, /40 requests/);
+    }
+    // It was not true at that date: not read for that date.
+    const early = await call("brain_recall", { id: big.sc.stored.id, as_known_of: "2020-01-01" });
+    assert.equal(early.isError, true);
+    assert.match(early.text, /to show for that date/);
     log("② a memory longer than one recall hit can be read to its end with id and offset");
 
     // ③ a project given at save time is what the project filter finds.

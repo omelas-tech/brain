@@ -423,6 +423,60 @@ describe('recall CLI: newer matches waiting for review are counted, not shown', 
   });
 });
 
+describe('recall CLI: one memory by its id (--id)', () => {
+  beforeEach(() => { setup(); initBrain(); });
+  afterEach(teardown);
+
+  function seedTwo() {
+    const out = seed([
+      { title: 'Postgres connection pooling', type: 'decision', path: 'professional/pg.md', content: 'We use pgbouncer in transaction mode for the API.', tags: ['postgres'] },
+      { title: 'Garden watering schedule', type: 'preference', path: 'personal/garden.md', content: 'Tomatoes are watered every second evening.', tags: ['garden'] },
+    ]);
+    return out.stored.map((m) => m.id);
+  }
+
+  it('returns that memory without a query, and with a query that does not match it', () => {
+    const [pg, garden] = seedTwo();
+    for (const extra of [[], ['tomatoes'], ['--top', '1', '--', 'tomatoes watering']]) {
+      const results = recall(['--id', pg, ...extra]).json;
+      assert.equal(results.length, 1, JSON.stringify(extra));
+      assert.equal(results[0].id, pg);
+      assert.equal(results[0].title, 'Postgres connection pooling');
+      assert.ok(results[0].receipt);
+      assert.equal(results[0].score, undefined, 'named, not ranked');
+      assert.equal(results[0].relevance, undefined);
+    }
+    assert.equal(recall(['--id', garden]).json[0].id, garden);
+  });
+
+  it('returns nothing for an id no memory has', () => {
+    seedTwo();
+    assert.deepEqual(recall(['--id', 'mem_20200101_zzzzzz']).json, []);
+  });
+
+  it('does not return a memory that waits for review', () => {
+    const out = seed([{ title: 'Vendor rate limit', type: 'learning', path: 'professional/vendor.md', content: 'The vendor page says 40 requests a minute.', origin: 'external' }]);
+    const id = out.stored[0].id;
+    assert.deepEqual(recall(['--id', id]).json, []);
+    assert.deepEqual(recall(['--id', id, 'vendor rate limit']).json, []);
+  });
+
+  it('keeps the time gates: not recorded yet at --as-known-of', () => {
+    const [pg] = seedTwo();
+    assert.deepEqual(recall(['--id', pg, '--as-known-of', '2020-01-01']).json, []);
+    assert.equal(recall(['--id', pg, '--as-known-of', '2099-01-01']).json.length, 1);
+  });
+
+  it('refuses a value that is no id', () => {
+    seedTwo();
+    for (const bad of [['--id'], ['--id', ''], ['--id', '--reindex'], ['--id', 'mem 1'], ['--id', '../index']]) {
+      const r = recall(bad);
+      assert.notEqual(r.status, 0, JSON.stringify(bad));
+      assert.match(r.stderr, /Invalid --id value/, JSON.stringify(bad));
+    }
+  });
+});
+
 describe('recall CLI: by save date (--newest, --oldest, --from, --to)', () => {
   const seeded = {};
   const day = (n) => `2026-12-${String(n).padStart(2, '0')}T10:00:00.000Z`;

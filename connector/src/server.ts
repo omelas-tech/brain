@@ -1051,6 +1051,51 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       annotations: { title: "Recall memories", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     },
     async ({ query = "", also, all, limit, project, order, from, to, as_of, as_known_of, id, offset }) => {
+      // An app that fills every argument sends id as "": that is no id.
+      const wanted = id?.trim() || undefined;
+      // A date the engine cannot read. Its message names command-line flags
+      // the app does not have: say it with the tool's own argument names.
+      // Thrown as before, with the engine's output on it, so the journal line
+      // stays `error:input.<argument>` (src/activity.ts).
+      const search = async (text: string, opts: Parameters<typeof recall>[2]): Promise<RecallHits> => {
+        try {
+          return await recall(session.brainDir, text, opts);
+        } catch (e) {
+          const said = badDateArgument(e);
+          if (!said) throw e;
+          throw Object.assign(new Error(said), { stderr: (e as { stderr?: unknown }).stderr });
+        }
+      };
+      const travel = as_of || as_known_of ? { as_of, as_known_of } : {};
+      if (wanted !== undefined) {
+        // Reading one memory on. The id alone names it: apps send it without the
+        // search that returned it, or with another one, and were turned down for
+        // that. It still goes through recall, so a memory recall would not show
+        // (waiting for review, sensitive without consent) is not read by naming it.
+        if (!/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(wanted)) {
+          return refusedBecause({
+            ...memoryResult(
+              "Nothing was read: that is not a memory id. Memory ids look like mem_20260101_abc123 " +
+              "and come from brain_recall results. To search, leave id out and pass a query.",
+            ),
+            isError: true as const,
+          }, "bad-id");
+        }
+        await ensureFresh();
+        const one = await search("", { id: wanted, asOf: as_of, asKnownOf: as_known_of });
+        if (one.length === 0) {
+          return refusedBecause({
+            ...memoryResult(
+              `Nothing was read: recall has no memory with the id ${wanted} to show` +
+              (as_of || as_known_of ? " for that date" : "") + ". Ids come from brain_recall results. " +
+              "A memory waiting for review is not read here: brain_pending lists those. " +
+              "To search, leave id out and pass a query.",
+            ),
+            isError: true as const,
+          }, "bad-id");
+        }
+        return recallReply(one.slice(0, 1), travel, { offset: offset ?? 0 });
+      }
       // Matching is by the query's words, so a query without any has nothing to
       // search for. The engine answers that with its command-line usage text,
       // which tells a chat model nothing; say what happened instead.
@@ -1064,35 +1109,9 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
         }, "empty-query");
       }
       await ensureFresh();
-      let found: RecallHits;
-      try {
-        found = await recall(session.brainDir, query, {
-          top: limit, project, asOf: as_of, asKnownOf: as_known_of, also, all, order, from, to,
-        });
-      } catch (e) {
-        // A date the engine cannot read. Its message names command-line flags
-        // the app does not have: say it with the tool's own argument names.
-        // Thrown as before, with the engine's output on it, so the journal line
-        // stays `error:input.<argument>` (src/activity.ts).
-        const text = badDateArgument(e);
-        if (!text) throw e;
-        throw Object.assign(new Error(text), { stderr: (e as { stderr?: unknown }).stderr });
-      }
-      const travel = as_of || as_known_of ? { as_of, as_known_of } : {};
-      if (id === undefined) return recallReply(found, travel);
-      // Reading one memory on. It is taken from what this search returns, so a
-      // memory recall would not show is not read by naming its id.
-      const one = found.filter((h) => h.id === id.trim());
-      if (one.length === 0) {
-        return refusedBecause({
-          ...memoryResult(
-            "That id is not among the results of this search, so nothing was read. To read a " +
-            "shortened memory, repeat the call that returned it, with the same arguments, and add its id.",
-          ),
-          isError: true as const,
-        }, "bad-id");
-      }
-      return recallReply(one.slice(0, 1), travel, { offset: offset ?? 0 });
+      return recallReply(await search(query, {
+        top: limit, project, asOf: as_of, asKnownOf: as_known_of, also, all, order, from, to,
+      }), travel);
     },
   );
 

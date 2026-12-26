@@ -176,7 +176,7 @@ function relevanceFor(searchIndex, phrasings, tuning = TUNING) {
 }
 
 const OPTIONS = ['--project', '--task', '--topics', '--top', '--context', '--also', '--all', '--newest', '--oldest',
-  '--from', '--to', '--as-of', '--as-known-of', '--excerpts', '--reindex'];
+  '--from', '--to', '--as-of', '--as-known-of', '--id', '--excerpts', '--reindex'];
 
 function main() {
   const args = parseArgs(process.argv.slice(2));
@@ -226,8 +226,13 @@ function main() {
     process.exit(1);
   }
 
+  if (args.id != null && !/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/.test(args.id)) {
+    console.error(JSON.stringify({ error: `Invalid --id value: ${JSON.stringify(args.id)} — expected a memory id (e.g. mem_20260101_abc123)` }));
+    process.exit(1);
+  }
+
   // Need a query for search
-  if (!args.query && !args.context && !isByDate(args)) {
+  if (!args.query && !args.context && !isByDate(args) && args.id == null) {
     console.error(JSON.stringify({ error: 'Usage: brain recall "query" or brain recall --context' }));
     process.exit(1);
   }
@@ -261,6 +266,7 @@ function main() {
  * Throws when index.json is corrupt; returns [] for an empty brain.
  *
  * @param {Object} args - { query, also, all, order, from, to, project, task, topics, top, context, asOf, asKnownOf,
+ *   id: only the memory with this id, whatever the query, and only if recall may show it,
  *   ambient: nobody asked, so reminders are left out }
  * @param {string} [projectRoot] - Filesystem root whose .brain/ to read
  * @param {Function} [excerptOf] - format a validated memory file for a prompt hook
@@ -310,6 +316,11 @@ function computeRecall(args, projectRoot, excerptOf, options = {}) {
   const byDate = isByDate(args);
   const scope = byDate ? dateScope(args, Object.entries(index.memories), searchIndex, tfidfScores, tuning) : null;
   if (scope) tfidfScores = scope.relevance;
+  // One memory, named by its id (--id). It is chosen already, so the query does
+  // not decide whether it comes back. Everything else below still does: a memory
+  // that waits for review, is sensitive without consent, fails its signature or
+  // was not true at --as-of is not returned for being named.
+  const byId = !args.context && args.id != null ? String(args.id) : null;
 
   // Build memory list from index. In enforce mode, quarantined (pending-
   // verification) memories are excluded here — before ranking — which also
@@ -350,8 +361,8 @@ function computeRecall(args, projectRoot, excerptOf, options = {}) {
     {
       associations: associations || undefined,
       recallContext: Object.keys(recallContext).length > 0 ? recallContext : undefined,
-      // By date, the memories are chosen already (dateScope).
-      relevanceFloor: args.context || byDate ? undefined : floor,
+      // By date or by id, the memories are chosen already.
+      relevanceFloor: args.context || byDate || byId != null ? undefined : floor,
       tuning,
       // Bitemporal travel: --as-of filters on valid time (the fact was true
       // then), --as-known-of on record time (the brain had it by then).
@@ -379,7 +390,9 @@ function computeRecall(args, projectRoot, excerptOf, options = {}) {
   // as many as the top-N cut needs. Under signature_mode `enforce` an unsigned
   // or forged memory loses its claimed origin (or is held out entirely when
   // quarantine is enforcing too).
-  const screened = screenRanked(brainDir, ranked, config, {
+  // By id: ranked among all, so the time gates see the memories that replaced it.
+  const candidates = byId == null ? ranked : ranked.filter((mem) => mem.id === byId);
+  const screened = screenRanked(brainDir, candidates, config, {
     hidePending,
     enough: (list) => list.length >= top && capLowTrust(list, top, config.recall_low_trust_max).kept.length >= top,
   });
@@ -450,6 +463,13 @@ function computeRecall(args, projectRoot, excerptOf, options = {}) {
       if (ranked.length > results.length) results[0].total_matches = ranked.length;
       if (scope.projectNotFound) results[0].project_not_found = true;
     }
+  }
+  if (byId != null) {
+    // Named, not ranked: nothing that reads as a match with a query goes along.
+    for (const r of results) {
+      delete r.score; delete r.relevance; delete r.decayed_strength; delete r.context_match; delete r.spreading_bonus;
+    }
+    return results;
   }
   if (all) {
     // Titles, not score breakdowns: the agent opens the few it needs by path.
@@ -553,6 +573,7 @@ function parseArgs(argv) {
     reindex: false,
     asOf: null,
     asKnownOf: null,
+    id: null,
     also: [],
     all: false,
     order: null,
@@ -589,6 +610,9 @@ function parseArgs(argv) {
         break;
       case '--as-known-of':
         args.asKnownOf = argv[++i] ?? '';
+        break;
+      case '--id':
+        args.id = argv[++i] ?? ''; // no value: refused, not ignored
         break;
       case '--also':
         if (argv[i + 1] != null) args.also.push(argv[++i]);
