@@ -176,7 +176,7 @@ export default function Home() {
             <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M7 4.5v15l13-7.5z" fill="currentColor" />
             </svg>
-            Watch<span className="long">· {REMINDERS_FILM.length}</span>
+            Watch<span className="long">{REMINDERS_FILM.length}</span>
           </button>
           <a className="long" href="/docs/commands/remind">How it works →</a>
           <a href="/blog/chatgpt-to-claude-reminder">
@@ -218,7 +218,7 @@ export default function Home() {
 
           <div className="hero-film">
             <FilmPlayer key={watches} eager />
-            <p className="hero-film-note">Brain Memory in one minute · loads from YouTube only when you press play.</p>
+            <p className="small-note">The films load from YouTube only when you press play.</p>
           </div>
         </section>
 
@@ -242,9 +242,8 @@ export default function Home() {
               <div className="player" ref={newsFilm} tabIndex={-1}>
                 <FilmPlayer key={watches} film={REMINDERS_FILM} startPlaying={watches > 0} />
               </div>
-              <p className="hero-film-note">Reminders in 37 seconds · loads from YouTube only when you press play.</p>
               <div className="copy">
-                <p className="label"><time dateTime="2026-12-25">25 Dec 2026</time> · version 0.23.0</p>
+                <p className="label"><time dateTime="2026-12-25">25 Dec 2026</time>, version 0.23.0</p>
                 <h3>Reminders in your coding agent</h3>
                 <p>
                   Say &ldquo;remind me on Monday&rdquo;. Your agent shows it when you start a session, from that
@@ -272,8 +271,7 @@ export default function Home() {
           <h2 className="hm-h2 reveal">How Brain Memory works.</h2>
           <div className="rule-grid reveal" style={{ marginTop: 44 }}>
             {steps.map((s) => (
-              <div key={s.label}>
-                <span className="label" style={{ fontSize: 13 }}>{s.label}</span>
+              <div key={s.title}>
                 <h3>{s.title}</h3>
                 <p>{s.body}</p>
               </div>
@@ -337,7 +335,6 @@ mid-scroll. Cursor on (created_at, id) fixed it.`}</pre>
             </div>
             <div className="player">
               <FilmPlayer film={SHARED_BRAINS_FILM} />
-              <p className="hero-film-note">Shared brains in one minute · loads from YouTube only when you press play.</p>
             </div>
           </div>
         </section>
@@ -403,9 +400,8 @@ mid-scroll. Cursor on (created_at, id) fixed it.`}</pre>
           <h2 className="hm-h2 reveal">Set up Brain Memory.</h2>
           <div className="install-row reveal">
             <div className="install-card">
-              <span className="label">hosted · Brain Cloud account</span>
               <h3>Hosted connector</h3>
-              <p>One MCP server URL for every AI agent, with OAuth sign-in.</p>
+              <p>One MCP server URL for every AI agent. You sign in with a Brain Cloud account.</p>
               <div className="codebox">
                 <code>https://mcp.brainmemory.ai/mcp</code>
                 <CopyButton text="https://mcp.brainmemory.ai/mcp" label="Copy connector URL" />
@@ -420,9 +416,8 @@ mid-scroll. Cursor on (created_at, id) fixed it.`}</pre>
               </dl>
             </div>
             <div className="install-card">
-              <span className="label">local · no account</span>
               <h3>Local plugin</h3>
-              <p>An npm package that stores memories in ~/.brain on your machine.</p>
+              <p>An npm package that stores memories in ~/.brain on your machine. No account needed.</p>
               <pre><span className="c">$</span>{" npm i -g brain-memory\n"}<span className="c">$</span>{" brain --claude\n"}<span className="c"># or --codex, --opencode, --copilot, --kilo</span></pre>
               <p className="note">
                 Antigravity support (--antigravity) is experimental. Brain Cloud sync is optional and free
@@ -518,9 +513,9 @@ const AGENTS = [
 ];
 
 const steps = [
-  { label: "01 · save", title: "Agents save key information", body: "Decisions, conventions and preferences are stored as Markdown files." },
-  { label: "02 · rank", title: "Use determines strength", body: "Unused memories fade over time. Recalled memories become stronger." },
-  { label: "03 · recall", title: "Every agent recalls it", body: "All agents search the same memory and receive the same ranking." },
+  { title: "Agents save key information", body: "Decisions, conventions and preferences are stored as Markdown files." },
+  { title: "Use determines strength", body: "Unused memories fade over time. Recalled memories become stronger." },
+  { title: "Every agent recalls it", body: "All agents search the same memory and receive the same ranking." },
 ];
 
 const neuroRows = [

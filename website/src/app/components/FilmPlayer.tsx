@@ -79,7 +79,7 @@ export default function FilmPlayer({
                 <path d="M7 4.5v15l13-7.5z" fill="currentColor" />
               </svg>
             </span>
-            Watch · {film.length}
+            Watch {film.length}
           </span>
         </button>
       )}

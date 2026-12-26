@@ -285,7 +285,6 @@ p { margin: 0; }
 .hm-hero .more-links { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: -8px; font-size: 16px; }
 
 .hero-film { flex: 1.25 1 507px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
-.hero-film-note { font-family: var(--mono); font-size: 12px; color: var(--fg-3); }
 
 /* One line of news above the menu (home page only) */
 .news-line { background: #0E1418; color: #FFFFFF; font-size: 15px; line-height: 1.4; }
@@ -335,7 +334,6 @@ p { margin: 0; }
 .news-row .lead { flex: 2 1 560px; min-width: 0; }
 .news-row .player { scroll-margin-top: var(--nav-h); border-radius: 12px; }
 .news-row .film-frame { background: var(--surface-2); }  /* light poster: no dark edge at the corners */
-.news-row .lead .hero-film-note { margin-top: 10px; }
 .news-row .lead .copy { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 18px; }
 .news-row .lead h3 { font-size: 26px; line-height: 1.2; }
 .news-row .lead .copy > p:not(.label) { font-size: 16px; line-height: 1.6; color: var(--fg-2); max-width: 640px; }
@@ -372,7 +370,6 @@ p { margin: 0; }
 .film-row .copy h2 { font-size: 30px; line-height: 1.15; }
 .film-row .copy p { font-size: 16px; line-height: 1.6; color: var(--fg-2); }
 .film-row .player { flex: 2 1 560px; min-width: 0; }
-.film-row .player .hero-film-note { margin-top: 10px; }
 
 .install-row { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 36px; }
 .install-card { flex: 1 1 460px; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 28px; display: flex; flex-direction: column; gap: 16px; }
