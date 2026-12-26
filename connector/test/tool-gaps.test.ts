@@ -44,7 +44,10 @@ const realLog = console.log;
 const logged: string[] = [];
 console.log = (...a: unknown[]) => { const line = a.join(" "); if (line.startsWith("[connector]")) logged.push(line); else realLog(...a); };
 /** The outcome of the latest call, as the journal has it. */
-const lastOutcome = () => /outcome=(\S+)/.exec(logged.filter((l) => l.startsWith("[connector] result ")).at(-1) ?? "")?.[1];
+const lastLine = () => logged.filter((l) => l.startsWith("[connector] result ")).at(-1) ?? "";
+const lastOutcome = () => /outcome=(\S+)/.exec(lastLine())?.[1];
+/** The kind of no a working call answered with, as the journal has it at the end of the line. */
+const lastSaid = () => / said=(\S+)$/.exec(lastLine())?.[1];
 
 async function main() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bc-toolgaps-"));
@@ -223,11 +226,17 @@ async function main() {
     assert.equal(asked.sc.no_query, undefined);
     assert.doesNotMatch(asked.text, /No query was given/);
     assert.ok(asked.sc.results[0].score > 0);
-    // No memory has the id, or the value is no id: turned down, nothing read.
+    // No memory has the id: an answer like a search that finds nothing, not an error.
     const miss = await call("brain_recall", { query: "Axolotl runbook", id: "mem_20200101_zzzzzz" });
-    assert.equal(miss.isError, true);
-    assert.match(miss.text, /no memory has the id mem_20200101_zzzzzz/);
-    assert.equal(lastOutcome(), "refused:not-found", "an id no memory has is journalled as that, not as a bad id");
+    assert.equal(miss.isError, false, "nothing failed: apps show an error result as a failed call");
+    assert.match(miss.text, /^Nothing was read: no memory has the id mem_20200101_zzzzzz/);
+    assert.deepEqual(miss.sc, { count: 0, results: [], id: "mem_20200101_zzzzzz", id_status: "not_found" });
+    assert.equal(lastOutcome(), "ok");
+    assert.equal(lastSaid(), "not-found", "the journal keeps what kind of answer it was");
+    // A call that found something says nothing of the kind.
+    await call("brain_recall", { query: "Axolotl runbook" });
+    assert.equal(lastSaid(), undefined);
+    // A value that is no id is the caller's mistake: still turned down.
     for (const odd of ["--reindex", "-x", "mem_1 mem_2", "../index"]) {
       const no = await call("brain_recall", { query: "Axolotl runbook", id: odd });
       assert.equal(no.isError, true, odd);
@@ -241,20 +250,23 @@ async function main() {
     assert.equal(index()[heldId].quarantined, true, "the outside-source memory waits for review");
     for (const args of [{ id: heldId }, { query: "Quokka vendor note", id: heldId }]) {
       const no = await call("brain_recall", args);
-      assert.equal(no.isError, true, JSON.stringify(args));
+      assert.equal(no.isError, false, JSON.stringify(args));
+      assert.deepEqual(no.sc, { count: 0, results: [], id: heldId, id_status: "waiting_for_review" });
       // The app is told that it is stored and waiting, so it does not take the save for lost.
       assert.match(no.text, new RegExp(`${heldId} is waiting for the user's review`));
       assert.match(no.text, /It is stored\./);
       assert.match(no.text, /brain_pending shows it/);
       assert.doesNotMatch(no.text, /approve/, "approving is the user's decision: the answer does not ask for it");
       assert.doesNotMatch(no.text, /40 requests|Quokka/, "nothing of the memory is in the answer");
-      assert.equal(lastOutcome(), "refused:pending-verification");
+      assert.equal(lastOutcome(), "ok");
+      assert.equal(lastSaid(), "pending-verification");
     }
     // It was not true at that date: not read for that date.
     const early = await call("brain_recall", { id: big.sc.stored.id, as_known_of: "2020-01-01" });
-    assert.equal(early.isError, true);
-    assert.match(early.text, /to show for that date/);
-    assert.equal(lastOutcome(), "refused:not-shown");
+    assert.equal(early.isError, false);
+    assert.match(early.text, /^Nothing was read: .* to show for that date/);
+    assert.equal(early.sc.id_status, "not_shown");
+    assert.equal(lastSaid(), "not-shown");
     log("② a memory longer than one recall hit can be read to its end with id and offset");
 
     // ③ a project given at save time is what the project filter finds.

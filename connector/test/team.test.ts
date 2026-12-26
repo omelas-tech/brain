@@ -746,17 +746,20 @@ try {
 
     for (const shared of ["Studio", " studio ", STUDIO]) {
       const r = await use(shared);
-      assert.ok(r.error && /^Nothing was switched: "Studio" is a shared brain/.test(r.text), `brain_use ${shared}: ${r.text}`);
+      assert.ok(!r.error && /^Nothing was switched: "Studio" is a shared brain/.test(r.text), `brain_use ${shared}: ${r.text}`);
+      assert.equal(r.data.changed, false);
+      assert.equal(r.data.shared_brain, true);
       assert.match(r.text, /team_recall.*team_suggest/);
       assert.match(r.text, /disconnect Brain in this app and connect it again/);
       assert.deepEqual(asks(), ["GET /api/team/agent/status"], "asked once, and for no entries");
-      assert.match(journal(), /outcome=refused:shared-brain /);
+      assert.match(journal(), /outcome=ok .* said=shared-brain$/);
       assert.ok(!/studio|1111/i.test(journal()), "the journal does not name it");
     }
 
     const other = await use("Garage");
-    assert.match(other.text, /^No brain named "Garage"\. This account has: "default"\. The user also belongs to shared brains: "Studio" \(/);
-    assert.match(journal(), /outcome=refused:no-such-brain /);
+    assert.ok(!other.error);
+    assert.match(other.text, /^No brain named "Garage"\. This account has: "default"\. Nothing was switched[^.]*\. The user also belongs to shared brains: "Studio" \(/);
+    assert.match(journal(), /outcome=ok .* said=no-such-brain$/);
 
     team = { status: 200, body: overview([brain(STUDIO, "Studio", { role: "reader" })]) };
     const reads = await use("Studio");
@@ -766,10 +769,10 @@ try {
     assert.ok(two.text.includes(STUDIO) && two.text.includes(OTHER), "two of that name: both ids, no guess");
 
     team = { status: 200, body: { settings: { enabled: false }, brains: [], pending_suggestions: 0 } };
-    assert.match((await use("Studio")).text, /^No brain named "Studio"\..* If the user means a shared brain, .*https:\/\/app\.example\.test\/dashboard\/team/);
+    assert.match((await use("Studio")).text, /^No brain named "Studio"\..* Nothing was switched.* If the user means a shared brain, .*https:\/\/app\.example\.test\/dashboard\/team/);
 
     // Nothing to add, or nobody to ask: the answer it always gave.
-    const PLAIN = 'No brain named "Studio". This account has: "default".';
+    const PLAIN = 'No brain named "Studio". This account has: "default". Nothing was switched.';
     team = { status: 200, body: overview([]) };
     assert.equal((await use("Studio")).text, PLAIN);
     team = { status: 500, raw: "down" };

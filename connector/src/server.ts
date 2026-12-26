@@ -38,7 +38,7 @@ import { ReminderRefused, changeRefusal, dueWords, oneLine, overview, overviewTe
 import { rateLimit } from "./ratelimit.js";
 import { securityHeaders, checkOrigin } from "./http-guard.js";
 import { memoryResult } from "./result.js";
-import { clientApp, clientLabel, engineRefusal, observed, refusedBecause, rejectionReason, saveRefused, timeParts, type ClientApp, type EngineRefusal, type OnToolDone } from "./activity.js";
+import { answeredNo, clientApp, clientLabel, engineRefusal, observed, refusedBecause, rejectionReason, saveRefused, timeParts, type ClientApp, type EngineRefusal, type OnToolDone } from "./activity.js";
 import { adjustmentNote, lenientSchema, type Adjustment, type Forgiven } from "./lenient.js";
 import { registerTeamTools, sharedBrainHint, teamInstructions, teamSurface, teamToolsEnabled, TOOLS_HEADER, type TeamSurface } from "./team.js";
 
@@ -1096,7 +1096,8 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
           // The id is well formed. Why nothing is read decides the answer and the
           // journal's word: an id no memory has, a memory that waits for the user's
           // review (an app reads back what it has just saved), or one held back by
-          // another check. Before, all three were journalled as a bad id.
+          // another check. It is an answer like a search that finds nothing, not an
+          // error: apps show an error as a failed call, and nothing failed.
           const why = one.idNotShown ?? "not-shown";
           const said =
             why === "not-found"
@@ -1110,8 +1111,11 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
               (as_of || as_known_of ? " for that date" : "") + ". Ids come from brain_recall results. " +
               "A memory waiting for review is not read here: brain_pending lists those. " +
               "To search, leave id out and pass a query.";
-          return refusedBecause(
-            { ...memoryResult(said), isError: true as const },
+          return answeredNo(
+            memoryResult(said, {
+              count: 0, results: [], id: wanted,
+              id_status: why === "pending" ? "waiting_for_review" : why === "not-found" ? "not_found" : "not_shown",
+            }),
             why === "pending" ? "pending-verification" : why,
           );
         }
@@ -1261,9 +1265,19 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       if (!target) {
         const names = cloud.map((b) => `"${b.name ?? "default"}"`).join(", ") || "none";
         const shared = await sharedBrainHint(session, brain);
-        const none = `No brain named "${brain}". This account has: ${names}.`;
-        return refusedBecause(
-          { ...memoryResult(shared?.named ? shared.text : shared ? `${none} ${shared.text}` : none), isError: true as const },
+        // An answer, not an error: nothing failed, and the reply lists what there is.
+        // It is not an error result, so it has to say itself that nothing was switched.
+        const activeId = pulledBrainId(session.brainDir) ?? session.brainId ?? null;
+        const inUse = cloud.find((b) => b.id === activeId);
+        const none = `No brain named "${brain}". This account has: ${names}. ` +
+          (inUse ? `Nothing was switched: "${inUse.name ?? "default"}" is still in use.` : "Nothing was switched.");
+        return answeredNo(
+          memoryResult(shared?.named ? shared.text : shared ? `${none} ${shared.text}` : none, {
+            changed: false,
+            ...(shared?.named ? { shared_brain: true } : { no_such_brain: true }),
+            ...(inUse ? { active: { id: inUse.id, name: inUse.name ?? "default" } } : {}),
+            brains: summarizeBrains(cloud, activeId),
+          }),
           shared?.named ? "shared-brain" : "no-such-brain",
         );
       }
@@ -2047,8 +2061,9 @@ export function createApp() {
     const unknownClient = app === "other" ? ` client=${clientLabel(session.clientId ? getClient(session.clientId)?.name : undefined, session.clientId)}` : "";
     const unstarted = called.map((c) => c.tool);
     const inputSchemas = new Map<string, unknown>();
-    const ended = (tool: string, outcome: string, ms: number, parts?: EngineTime) =>
-      console.log(`[connector] result ${tool} ${session.userId} app=${app} outcome=${outcome} ms=${ms}${unknownClient}${timeParts(ms, parts)}`);
+    // `said=`: a call that worked and answered no, with the kind of no (answeredNo in src/activity.ts). Last on the line.
+    const ended = (tool: string, outcome: string, ms: number, parts?: EngineTime, said?: string) =>
+      console.log(`[connector] result ${tool} ${session.userId} app=${app} outcome=${outcome} ms=${ms}${unknownClient}${timeParts(ms, parts)}${said ? ` said=${said}` : ""}`);
 
     // A subscription stays open until the client leaves: a restart must not wait for it.
     // It is silent most of the time, and a proxy in front ends a silent response, so

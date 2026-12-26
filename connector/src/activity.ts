@@ -136,9 +136,22 @@ export function rejectionReason(schema: unknown, args: unknown): string {
 }
 
 export type ToolOutcome = "ok" | "refused" | `refused:${string}` | `rejected:${string}` | `error:${string}`;
-export type OnToolDone = (tool: string, outcome: ToolOutcome, ms: number, parts?: EngineTime) => void;
+export type OnToolDone = (tool: string, outcome: ToolOutcome, ms: number, parts?: EngineTime, said?: string) => void;
 
 const refusals = new WeakMap<object, string>();
+const answers = new WeakMap<object, string>();
+
+/**
+ * Mark a result that is a proper answer and says no: the id names no memory, the
+ * brain asked for does not exist. Nothing failed and the caller did nothing
+ * wrong that needs an error, so the result is not one and the call ends `ok`.
+ * The fixed word still goes on the outcome line, as `said=no-such-brain`, so
+ * the journal keeps what kind of answer it was.
+ */
+export function answeredNo<R extends object>(result: R, why: string): R {
+  answers.set(result, why);
+  return result;
+}
 
 /**
  * Mark a result the tool refuses with why, as fixed words of our own
@@ -159,7 +172,8 @@ export function observed<A extends unknown[], R>(tool: string, handler: (...args
       const result = await handler(...args);
       const refused = (result as { isError?: boolean } | undefined)?.isError;
       const why = refused ? refusals.get(result as object) : undefined;
-      done(tool, refused ? (why ? `refused:${why}` : "refused") : "ok", ms(), parts());
+      const said = refused || !result || typeof result !== "object" ? undefined : answers.get(result as object);
+      done(tool, refused ? (why ? `refused:${why}` : "refused") : "ok", ms(), parts(), said);
       return result;
     } catch (e) {
       done(tool, `error:${failureKind(e)}`, ms(), parts());
