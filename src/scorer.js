@@ -464,14 +464,20 @@ function computeSpreadingActivationBatch(scoredMemories, associations, maxDepth 
  * would be a guess. Legacy data stays conservative.
  *
  * @param {Object} mem - Memory or index entry
- * @param {Object} ctx - { asOf: number|null, evaluatedAt: number }
+ * @param {Object} ctx - { asOf: number|null, evaluatedAt: number, replacedAfter: number|null }
+ *   replacedAfter: the `asKnownOf` instant, when the memory's successor was
+ *   recorded after it; otherwise null.
  * @returns {number} Multiplier in (0, 1]
  */
-function temporalPenaltyFor(mem, { asOf = null, evaluatedAt = Date.now() } = {}) {
+function temporalPenaltyFor(mem, { asOf = null, evaluatedAt = Date.now(), replacedAfter = null } = {}) {
   if (asOf != null) {
-    const supersededWithoutWindow = mem.superseded_by && validityOf(mem).until == null;
+    const supersededWithoutWindow = mem.superseded_by && validityOf(mem).until == null && replacedAfter == null;
     return supersededWithoutWindow ? SUPERSEDED_PENALTY : 1;
   }
+  // Record-time travel (`asKnownOf`), and the memory was replaced only after
+  // that instant: the brain did not know of the replacement then, nor of the
+  // end the replacement gave its window. It stands as it stood at the cutoff.
+  if (replacedAfter != null) return temporalState(mem, replacedAfter) === 'current' ? 1 : EXPIRED_PENALTY;
 
   const state = temporalState(mem, evaluatedAt);
   let penalty = 1;
@@ -606,6 +612,13 @@ function rankMemories(memories, relevanceFn, options = {}) {
     });
   }
 
+  // In record-time travel, a replacement recorded after the cutoff had not
+  // happened yet. Only a successor that is in this ranking counts: one that
+  // cannot be seen leaves the older memory as it is.
+  const recordedAt = asKnownOf != null ? new Map(scored.map((mem) => [mem.id, parseInstant(mem.created)])) : null;
+  const replacedAfterCutoff = (mem) => recordedAt != null && mem.superseded_by != null
+    && recordedAt.get(mem.superseded_by) != null && recordedAt.get(mem.superseded_by) > asKnownOf;
+
   // The instant "current" is judged against: the as-of instant in valid-time
   // travel, otherwise now.
   const evaluatedAt = asOf != null ? asOf : Date.now();
@@ -627,7 +640,7 @@ function rankMemories(memories, relevanceFn, options = {}) {
       // (`valid_until`). Take the strongest single penalty, never the product —
       // a memory carrying both is one stale fact, not two. Demote, don't drop:
       // the successor wins, but "this was true until X" stays answerable.
-      const temporalPenalty = temporalPenaltyFor(mem, { asOf, evaluatedAt });
+      const temporalPenalty = temporalPenaltyFor(mem, { asOf, evaluatedAt, replacedAfter: replacedAfterCutoff(mem) ? asKnownOf : null });
 
       const score = fin(computeRecallScore(
         mem.relevance,

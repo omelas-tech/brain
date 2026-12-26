@@ -433,6 +433,9 @@ function search(searchIndex, query) {
   return scores;
 }
 
+/** opts.minMatchMass applies from this many memories on. */
+const MASS_MIN_DOCS = 50;
+
 /**
  * BM25 relevance scoring for a query against all indexed memories.
  *
@@ -454,7 +457,7 @@ function search(searchIndex, query) {
  *
  * @param {Object} searchIndex - The search index
  * @param {string} query - The search query
- * @param {Object} [opts] - { k1 = 1.5, b = 0.75, coveragePower = 1, queryStopwords = [] }
+ * @param {Object} [opts] - { k1 = 1.5, b = 0.75, coveragePower = 1, queryStopwords = [], minMatchMass = 0 }
  * @returns {Object} Map of memoryId → normalized relevance score (0.0-1.0)
  */
 function bm25Search(searchIndex, query, opts = {}) {
@@ -491,6 +494,10 @@ function bm25Search(searchIndex, query, opts = {}) {
   let idfTotal = 0;
   for (const t of qTerms) idfTotal += idf[t];
 
+  // Not in a small brain: with a few dozen memories, often about one thing,
+  // every word looks common and the bar would hide all of them.
+  const minMass = opts.minMatchMass > 0 && N >= MASS_MIN_DOCS ? opts.minMatchMass : 0;
+  const idfMax = Math.log(1 + (N - 1 + 0.5) / (1 + 0.5)); // a word one memory uses
   const raw = {};
   const coverage = {};
   let maxScore = 0;
@@ -505,6 +512,11 @@ function bm25Search(searchIndex, query, opts = {}) {
       score += idf[t] * (f * (k1 + 1)) / denom;
       matchedIdf += idf[t];
     }
+    // An absolute bar (opts.minMatchMass): the matched words must carry this
+    // much information, counted in words that only one memory uses. Relevance
+    // below is relative to the best match, so "ok, go ahead" can reach 1.0 on
+    // one ordinary word; this cannot.
+    if (score > 0 && minMass > 0 && matchedIdf / idfMax < minMass) continue;
     if (score > 0) {
       raw[memoryId] = score;
       coverage[memoryId] = idfTotal > 0 ? matchedIdf / idfTotal : 0;

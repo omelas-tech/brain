@@ -19,6 +19,16 @@ const DEFAULTS = Object.freeze({
   // relevance_floor.
   ambient_relevance_floor: 0.15,
 
+  // For recalls nobody asked for: the words a memory shares with the prompt
+  // must carry at least this much information, where 1 is one word that a
+  // single memory uses and a word half the brain uses counts for little.
+  // 0: no such bar. Brains under 50 memories are exempt (src/tfidf.js).
+  // Off: at 0.75 it quiets 24 evaluations of the main suite and breaks none,
+  // but in a brain about one subject the subject's own words are common, and
+  // the held-out set lost a real question to it ("which platform is the shop
+  // on now?"). Not a default until that is solved.
+  ambient_min_match_mass: 0,
+
   // Weights of the base score, renormalized over the terms a memory has.
   w_relevance: 0.38,
   w_strength: 0.18,

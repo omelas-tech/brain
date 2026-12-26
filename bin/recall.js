@@ -164,9 +164,10 @@ function countPending(entries, qualifies, config, after = -Infinity) {
  * if that had been the query. Max (not sum) keeps the scale, the relevance
  * floor and the order of phrasings irrelevant: same inputs, same ranking.
  */
-function relevanceFor(searchIndex, phrasings, tuning = TUNING) {
+function relevanceFor(searchIndex, phrasings, tuning = TUNING, ambient = false) {
   const merged = {};
-  const opts = { k1: tuning.bm25_k1, b: tuning.bm25_b, coveragePower: tuning.coverage_power, queryStopwords: tuning.query_stopwords };
+  const opts = { k1: tuning.bm25_k1, b: tuning.bm25_b, coveragePower: tuning.coverage_power, queryStopwords: tuning.query_stopwords,
+    minMatchMass: ambient ? tuning.ambient_min_match_mass : 0 };
   for (const q of phrasings) {
     for (const [id, score] of Object.entries(bm25Search(searchIndex, q, opts))) {
       if (!(merged[id] >= score)) merged[id] = score;
@@ -323,7 +324,7 @@ function computeRecall(args, projectRoot, excerptOf, options = {}) {
   // The calling agent can bridge vocabulary the index cannot ("doctors" vs
   // "dermatologist") by passing more phrasings with --also.
   const also = args.context ? [] : (args.also || []).filter((q) => q && String(q).trim()).slice(0, MAX_ALSO);
-  let tfidfScores = relevanceFor(searchIndex, [query, ...also].filter(Boolean), tuning);
+  let tfidfScores = relevanceFor(searchIndex, [query, ...also].filter(Boolean), tuning, Boolean(args.ambient));
   const byDate = isByDate(args);
   const scope = byDate ? dateScope(args, Object.entries(index.memories), searchIndex, tfidfScores, tuning) : null;
   if (scope) tfidfScores = scope.relevance;

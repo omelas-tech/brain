@@ -337,6 +337,36 @@ describe('temporal: recall', () => {
     assert.equal(recall('primary datastore of record', ['--as-known-of', after]).length, 1);
   });
 
+  it('--as-known-of does not demote a memory for a replacement recorded later', () => {
+    const first = memorize({
+      ...base,
+      title: 'Otter service runs on Fly',
+      path: 'professional/projects/otter-one.md',
+      content: 'The otter service is hosted on Fly.',
+    }).stored[0];
+    memorize({
+      ...base,
+      title: 'Otter service runs on Hetzner',
+      path: 'professional/projects/otter-two.md',
+      content: 'The otter service is hosted on Hetzner.',
+      supersedes: [first.id],
+    });
+    // The first was recorded last June, the replacement today.
+    const index = readIndex(tmpDir);
+    index.memories[first.id].created = '2026-06-01T00:00:00.000Z';
+    writeIndex(index, tmpDir);
+
+    // Today the older one is demoted behind its replacement.
+    const now = recall('otter service hosted');
+    assert.equal(now[0].title, 'Otter service runs on Hetzner');
+    const demoted = now.find((r) => r.id === first.id).score;
+
+    // In July the brain knew only the first, and knew nothing of its end.
+    const then = recall('otter service hosted', ['--as-known-of', '2026-07-01']);
+    assert.deepEqual(then.map((r) => r.id), [first.id]);
+    assert.ok(then[0].score > demoted * 2, `score ${then[0].score} is still demoted (${demoted})`);
+  });
+
   it('rejects an unparseable time-travel bound instead of ignoring it', () => {
     memorize({ ...base, title: 'Anything', path: 'professional/projects/anything.md' });
     for (const args of [['--as-of', '2026-02-30'], ['--as-of', '5'], ['--as-known-of', '2026-3-1'], ['--as-of', 'March 1, 2026'], ['--as-of']]) {

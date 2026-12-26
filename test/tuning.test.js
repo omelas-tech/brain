@@ -14,7 +14,7 @@ const { RELEVANCE_FLOOR } = require('../bin/recall');
 
 test('the defaults are the values recall shipped with', () => {
   assert.deepStrictEqual({ ...DEFAULTS, query_stopwords: [...DEFAULTS.query_stopwords] }, {
-    relevance_floor: 0.05, ambient_relevance_floor: 0.15,
+    relevance_floor: 0.05, ambient_relevance_floor: 0.15, ambient_min_match_mass: 0,
     w_relevance: 0.38, w_strength: 0.18, w_recency: 0.08, w_salience: 0.08, w_spreading: 0.14, w_context: 0.14,
     context_project: 0.3, context_topics: 0.4, context_task: 0.3,
     bm25_k1: 1.5, bm25_b: 0.75, coverage_power: 1, query_stopwords: [],
@@ -77,4 +77,20 @@ test('search options left out give the same scores as before', () => {
   // A query stop word no longer matches by itself.
   assert.ok(bm25Search(index, 'horario de la piscina').b > 0);
   assert.deepStrictEqual(bm25Search(index, 'horario de la piscina', { queryStopwords: ['de', 'la'] }), {});
+});
+
+test('the match-mass bar drops a match on common words and keeps one on a rare word', () => {
+  const index = createSearchIndex();
+  for (let i = 0; i < 60; i++) addDocument(index, `work${i}`, { title: `Session ${i}`, content: `Implemented step ${i} and pushed it. Next: continue with the plan.`, tags: [] });
+  addDocument(index, 'rare', { title: 'Sourdough hydration', content: 'Seventy five percent for the country loaf.', tags: [] });
+  // Off, a message with only everyday words still matches the work notes.
+  assert.ok(Object.keys(bm25Search(index, 'ok continue with the plan')).length > 0);
+  assert.deepStrictEqual(bm25Search(index, 'ok continue with the plan', { minMatchMass: 0 }), bm25Search(index, 'ok continue with the plan'));
+  // On, it matches nothing, and a word one memory uses still finds it.
+  assert.deepStrictEqual(bm25Search(index, 'ok continue with the plan', { minMatchMass: 0.85 }), {});
+  assert.ok(bm25Search(index, 'continue with the sourdough', { minMatchMass: 0.85 }).rare > 0);
+  // A small brain is exempt: there every word looks common.
+  const small = createSearchIndex();
+  for (let i = 0; i < 5; i++) addDocument(small, `note${i}`, { title: `Deploy note ${i}`, content: 'We deploy the shop to the new server.', tags: [] });
+  assert.ok(Object.keys(bm25Search(small, 'to which server do we deploy the shop', { minMatchMass: 0.85 })).length === 5);
 });
