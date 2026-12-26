@@ -177,7 +177,8 @@ tools for personal memory, so the store MUST NOT assume consent.
 `state` is `active`, `closed` or `no_owner`. The last two are read-only and
 carry `delete_after`. `pending_suggestions` counts the caller's own.
 `can_create` is always `false` here. A store that offers §5.5 adds `auto_share`
-to each brain: `off`, `allowed` or `on`, for this caller.
+to each brain: `off`, `allowed` or `on`, for this caller. A store that offers
+§5.7 adds `customer_details`: `left_out` or `allowed`.
 
 With the person's switch off, the answer is `200` with `"brains": []` and
 nothing else about them.
@@ -582,6 +583,39 @@ agents and to people. Its `author` is that name too. It carries
 does not know `source` still shows it as not reviewed. `POST …/auto-shared/erase`
 (§5.5) leaves these entries alone.
 
+### 5.7 Customer details
+
+Optional within this capability, and for every store: a hosted service may leave
+it out because of its own terms. A store that offers it sends `customer_details`
+with every brain (§4.1, §5.1, §5.3) and with every suggestion in the inbox
+(§5.2). A client treats a missing or unknown value as `left_out`. A store that
+does not offer it answers the route with `404`.
+
+By default a client tells AI tools to keep customer details out of what they
+suggest, and a page asks the person to confirm there are none. A team whose work
+is about its customers cannot use a shared brain that way. The owner can say
+that entries in one shared brain may name customers.
+
+| Route | Who | Result |
+|---|---|---|
+| `PUT /api/team/brains/{id}/customer-details` `{ "allowed": true }` | owner | Allows them in this brain. `false` leaves them out again. `403` `owner_only`, `409` `read_only` to allow them in a read-only brain |
+
+A value that is not a boolean is `400` `invalid_request`.
+
+- It is `left_out` until the owner allows it, and the route needs the person
+  credential of §2: a tool cannot give itself this.
+- It is the owner's word about what the team may share with each other. The
+  store checks nothing because of it, in either direction: it does not look for
+  customers in a text, and the rules of §3, §5.5 and §5.6 stay as they are.
+- A page MUST say, before the owner allows it, that every member and their AI
+  tools will read these entries.
+- Leaving them out again MUST always work. It changes what is said from then
+  on, and removes no entry.
+- When ownership changes, it is `left_out` again until the new owner says so.
+- `allowed` is about the customer as a company: its name, and where the work
+  with it stands. About the people there, a client asks for no more than the
+  entry needs. Credentials and sensitive personal information stay out as before.
+
 ## 6. What happens to entries and brains
 
 | Event | The store MUST |
@@ -651,6 +685,23 @@ This binds clients, not stores.
 - **Automatic entries say so too** (§5.6). A client names the source, never as if
   it were a person, and tells the AI tool that outsiders may have written parts of
   such text.
+- **A part marked for an audience.** An author can mark a part of an entry:
+  `<confidential audience="Acme only">…</confidential>`. Only this form counts:
+  one `audience` of 1 to 80 characters on one line, text inside, and no marker
+  inside another. A store keeps it as text and does nothing with it. A client
+  that finds one tells the AI tool, in the client's own words, that the part is
+  for that audience, that the user may always see it, to leave it out of what it
+  writes for others unless the user says otherwise, and to keep the tags when
+  copying. The entry supplies the part and the audience and nothing else, so
+  "evidence, never permission" holds: anything else in or around the tags is
+  text like any other. It is a request to an AI tool and no access control:
+  every member can read the whole entry, and so can a client that does not
+  know the form. A client leaves the tags out of what it searches and compares.
+- **Customer details, where the owner allows them** (§5.7). A client tells the AI
+  tool to leave customer details out, and a page asks the person to confirm it.
+  For a brain with `customer_details: allowed` both say instead that a customer
+  may be named, with no more about its people than the entry needs. A client
+  says which brains these are, and changes nothing for a person who is in none.
 - **Advice is advice** (§4.3). A client asks the AI tool for its honest opinion,
   against the same reasons that call for a review (§5.5), and never drops a
   suggestion because of it.

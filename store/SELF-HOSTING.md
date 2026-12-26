@@ -276,6 +276,53 @@ curl -X POST https://store.example.com/api/team/source/entries \
 
 We provide the key and these routes, no reader for a mail or meeting service.
 
+**Customer details** (since 0.26.0). AI tools are told to keep customer details
+out of what they suggest, and the page asks you to confirm an entry has none.
+If your team's work is about its customers, the owner of a shared brain can
+allow them there, on the page of the shared brain under **Customer details**.
+AI tools are then told that an entry in that shared brain may name a customer
+and say where the work with it stands, with no more about the people there than
+the entry needs, and the confirmation on the page says the same. Passwords and
+sensitive personal information stay out as before.
+
+- It is a setting of one shared brain, off until its owner allows it, and a new
+  owner has to allow it again. Other shared brains keep the usual rule.
+- The store checks nothing because of it. It is your team's decision about what
+  its members may share with each other, and every member and their AI tools
+  can read such an entry.
+- Trusted sources were never asked to leave customers out, so this changes
+  nothing for them.
+
+There is nothing to set at the server. The store and the connector must both be
+0.26.0 or newer: with an older connector, AI tools are told to leave customer
+details out as before. Apps keep the wording they read when they connected, so
+reconnect an app, or start a new session, after the owner changes this.
+
+**A part for a named audience** (since 0.26.0). Sometimes the whole team may
+read something, but only some people outside it may be told, for example when a
+customer tells you about a plan and asks you to keep it from other customers.
+Mark that part in the entry:
+
+```
+Acme moves to the new billing module in spring.
+<confidential audience="Acme only">It also plans to change its payment provider.</confidential>
+```
+
+When an AI tool finds such an entry, the connector tells it that the part is for
+that audience: it shows the part to its user and says who it is for, leaves it
+out of what it writes for anyone else unless the user says otherwise, and keeps
+the tags when it copies the text.
+
+- Write it exactly like this: `audience` only, up to 80 characters, on one line.
+  A tag with anything else in it, such as a note, is treated as ordinary text.
+- A person, an AI tool or a trusted source can write it. Nobody approves it
+  separately.
+- **It is a request to an AI tool, not a lock.** Every member can read the whole
+  entry on the page and in their AI tool, and an AI tool can get it wrong. For
+  something only some members may read, use a separate shared brain.
+- The connector must be 0.26.0 or newer. An older one shows the tags as text and
+  says nothing about them.
+
 **Limits.** Set these at the store if the defaults do not fit:
 
 | Variable | Default | |

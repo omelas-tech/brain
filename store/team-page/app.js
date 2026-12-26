@@ -284,6 +284,9 @@
     sensitive: 'When it was suggested, this text seemed to be about a person\'s health, identity or record. Everyone in this shared brain will be able to read it: share it only if that is right.',
   };
   const CHECKED = 'no customer data, password or sensitive personal information';
+  // Where the owner allowed customer details (§5.7): the company may be named, its people only as far as needed.
+  const CHECKED_WITH_CUSTOMERS = 'no password or sensitive personal information, and no more about people at a customer than the entry needs';
+  const checkedFor = (items) => (items.length > 0 && items.every((i) => i.customer_details === 'allowed') ? CHECKED_WITH_CUSTOMERS : CHECKED);
   // Shared in one go: only suggestions that need no decision of their own. One that
   // resembles an existing entry, that carries a warning, or that the AI tool itself
   // would not share, is shared by itself.
@@ -318,7 +321,7 @@
       let relation = item.similar.length === 0 ? 'new' : '';
       const checked = h('input', { type: 'checkbox' });
       const share = button('btn-primary sm', `Share with ${item.brain_name}`, { disabled: true });
-      const own = choice(checked, 'I checked: ' + CHECKED);
+      const own = choice(checked, 'I checked: ' + checkedFor([item]));
       const ready = () => {
         share.disabled = !(checked.checked && relation);
         own.hidden = share.hidden = picked();
@@ -414,7 +417,7 @@
       const n = batch.selected.size;
       all.checked = n === together.length;
       confirmLabel.hidden = n === 0;
-      confirmText.textContent = `I read each of the ${n} selected and checked: ${CHECKED}`;
+      confirmText.textContent = `I read each of the ${n} selected and checked: ${checkedFor(together.filter((i) => batch.selected.has(i.id)))}`;
       share.textContent = `Share ${n} selected`;
       share.disabled = !confirmed.checked || n === 0;
       for (const [itemId, { box, ready }] of batch.boxes) { box.checked = batch.selected.has(itemId); ready(); }
@@ -618,6 +621,29 @@
     return h('section', { 'aria-labelledby': 'b-auto' },
       h('div', { class: 'sec-head' }, h('h2', { id: 'b-auto' }, 'Sharing without review')),
       h('div', { class: 'team-item' }, parts));
+  }
+
+  /* Whether entries here may name the team's customers. The owner decides, and is
+     asked twice to allow it, never to end it. A store that does not offer it sends
+     no `customer_details`, and then nothing is shown. */
+  function customerDetails({ brain, owner, active, run }) {
+    const mode = brain.customer_details;
+    if (!mode || !active) return null;
+    const allowed = mode === 'allowed';
+    if (!owner && !allowed) return null; // as everywhere else: nothing to tell
+    const slot = h('div', {});
+    const text = allowed
+      ? 'Allowed here. An entry may name a customer and say where the work with it stands. About the people there, only what the entry needs.'
+      : 'Left out here. AI tools are told to keep customer details out of what they suggest.';
+    const end = button('btn-ghost sm', 'Leave them out again');
+    end.addEventListener('click', act(end, run('/customer-details', 'PUT', { allowed: false })));
+    const control = !owner ? null : allowed ? end
+      : ask(button('btn-ghost sm', 'Allow them…'), slot,
+        `Allow entries in ${brain.name} to name your customers? ${brain.members === 1 ? 'Its member' : `All ${brain.members} members`} and their AI tools can read them, and text an AI tool has read stays in its conversation. Allow it only if your team may share this with each other.`,
+        'Allow customer details', run('/customer-details', 'PUT', { allowed: true }));
+    return h('section', { 'aria-labelledby': 'b-customers' },
+      h('div', { class: 'sec-head' }, h('h2', { id: 'b-customers' }, 'Customer details')),
+      h('div', { class: 'team-item' }, h('div', { class: 'team-row' }, h('span', { class: 'team-note' }, text), control), slot));
   }
 
   // -- trusted sources --------------------------------------------------------------
@@ -852,6 +878,7 @@
     }
 
     const autoSection = withoutReview({ brain, list, owner, active, run, reload, at });
+    const customersSection = customerDetails({ brain, owner, active, run });
     const sourcesSection = sources ? trustedSources({ brain, active, sources, run, reload, at }) : null;
 
     // Closing or leaving.
@@ -899,6 +926,7 @@
           : h('ul', { class: 'ruled ink team-list' }, shown.map(entry))),
 
       autoSection,
+      customersSection,
       sourcesSection,
 
       h('section', { 'aria-labelledby': 'b-people' },

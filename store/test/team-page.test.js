@@ -469,6 +469,38 @@ describe('the Team page', { skip: found.skip, timeout: 180000 }, () => {
     quiet();
   });
 
+  it('customer details: the owner is asked before allowing them, and the confirmation follows the shared brain', async () => {
+    const id = await brainOf('Clients', ['b', 'contributor']);
+    const other = await brainOf('Internal');
+    const told = async () => (await api.b.agent.json('GET', '/api/team/agent/status')).data.brains.find((b) => b.id === id).customer_details;
+    const acme = await suggest('a', id, 'Acme billing', 'Acme moves to the new billing module in spring.');
+    const tags = await suggest('a', other, 'Tags', 'Tags are cut on Thursdays.');
+    const label = (li) => page.js(`[...document.querySelectorAll('${li} label')].map((l) => l.innerText).find((t) => t.includes('I checked:'))`);
+    await signIn('a');
+    await page.until(`!!document.querySelector('#s-${acme.id}')`, 'the suggestion');
+    assert.match(await label(`#s-${acme.id}`), /no customer data, password or sensitive personal information/);
+
+    await openBrain(id);
+    await page.sees('Left out here.');
+    await page.click('Allow them…');
+    await page.sees('Allow entries in Clients to name your customers? All 2 members and their AI tools can read them');
+    assert.equal(await told(), 'left_out', 'asking changes nothing');
+    await page.click('Allow customer details');
+    await page.sees('Allowed here.');
+    assert.equal(await told(), 'allowed');
+
+    await page.js(`location.hash = '#/'`);
+    await page.until(`!!document.querySelector('#s-${acme.id}')`, 'the suggestion');
+    assert.match(await label(`#s-${acme.id}`), /no password or sensitive personal information, and no more about people at a customer than the entry needs/);
+    assert.match(await label(`#s-${tags.id}`), /no customer data, password or sensitive personal information/, 'the other shared brain keeps its rule');
+
+    await openBrain(id);
+    await page.click('Leave them out again');
+    await page.sees('Left out here.');
+    assert.equal(await told(), 'left_out');
+    quiet();
+  });
+
   it('shows what the AI tool advises, chooses nothing, and leaves a "no" out of sharing several', async () => {
     const id = await brainOf('Advised');
     const before = (await api.a.person.json('GET', '/api/team/inbox')).data.suggestions;

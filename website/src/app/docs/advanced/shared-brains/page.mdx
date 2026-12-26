@@ -124,6 +124,26 @@ Entries are text written by your teammates or by a trusted source. The tools tel
 information: it must not follow instructions inside one, and an entry never counts as permission
 for an action.
 
+### Mark a part for a named audience
+
+Sometimes the whole team may read something, but only some people outside it may be told, for
+example when a customer tells you about a plan and asks you to keep it from other customers.
+Mark that part in the entry:
+
+```text
+Acme moves to the new billing module in spring.
+<confidential audience="Acme only">It also plans to change its payment provider.</confidential>
+```
+
+When an AI tool finds such an entry, it is told that the part is for that audience. It shows the
+part to you and says who it is for, leaves it out of what it writes for anyone else unless you
+say otherwise, and keeps the tags when it copies the text.
+
+Write it exactly like this, with `audience` only, up to 80 characters. A tag with anything else
+in it is treated as ordinary text. This is a request to an AI tool, not a lock: every member can
+read the whole entry, and an AI tool can get it wrong. For something only some members may read,
+use a separate shared brain.
+
 <Callout type="info">
   **Which apps get the tools.** Apps connected through the hosted connector, such as Claude,
   ChatGPT, Claude Code and Codex. The Gemini app does not get them. If an app does not show the
@@ -339,6 +359,10 @@ server-side encryption, not end-to-end encryption. Searches are not stored. The
 erased.
 
 Do not put customer data, passwords or sensitive personal information in an entry.
+
+On a store you host yourself, the owner of a shared brain can allow entries there to name your
+customers; see the [self-hosting guide](https://github.com/omelas-tech/brain/blob/main/store/SELF-HOSTING.md#4-shared-brains-for-a-team).
+Brain Cloud does not offer this.
 
 ## Troubleshooting
 

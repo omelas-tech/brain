@@ -554,6 +554,25 @@ paths:
         "200": { $ref: "#/components/responses/TeamOk" }
         default: { $ref: "#/components/responses/TeamRefusal" }
 
+  /api/team/brains/{id}/customer-details:
+    parameters:
+      - $ref: "#/components/parameters/BrainId"
+    put:
+      tags: [shared-brains-person]
+      summary: Allow entries in this brain to name customers, or leave them out again (owner)
+      description: >
+        Optional (SHARED-BRAINS.md §5.7): a store that does not offer it answers
+        `404`. It changes what clients tell AI tools and people, and nothing the
+        store checks. Allowing it in a read-only brain answers `409` `read_only`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [allowed], properties: { allowed: { type: boolean } } }
+      responses:
+        "200": { $ref: "#/components/responses/TeamOk" }
+        default: { $ref: "#/components/responses/TeamRefusal" }
+
   /api/team/brains/{id}/auto-share/mine:
     parameters:
       - $ref: "#/components/parameters/BrainId"
@@ -1022,6 +1041,7 @@ components:
               role: { type: string, enum: [owner, contributor, reader] }
               state: { type: string, enum: [active, closed, no_owner] }
               auto_share: { type: string, enum: ["off", allowed, "on"], description: "Sharing without review, for this caller. Absent when the store does not offer it." }
+              customer_details: { type: string, enum: [left_out, allowed], description: "Whether the owner allows entries here to name customers. Absent when the store does not offer it, which reads as `left_out`." }
               members: { type: integer }
               delete_after: { type: string, format: date-time, description: Only when closed or without an owner. }
               sources_waiting: { type: integer, description: Texts of trusted sources that wait for the caller. Only for the owner, and never on the agent route. }

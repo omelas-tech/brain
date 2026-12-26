@@ -366,6 +366,7 @@ function createTeamHttp(ctx) {
     ['DELETE', `/brains/${U}/entries/${U}/conflicts/${U}`, 'person', (c, [id, entry, other]) => (team.clearMark(c.userId, id, entry.toLowerCase(), other.toLowerCase()), ok)],
     ['PUT', `/brains/${U}/auto-share`, 'person', (c, [id], b) => (team.allowAutoShare(c.userId, id, b.allowed), ok)],
     ['PUT', `/brains/${U}/auto-share/mine`, 'person', (c, [id], b) => (team.setAutoShare(c.userId, id, b.on), ok)],
+    ['PUT', `/brains/${U}/customer-details`, 'person', (c, [id], b) => (team.allowCustomerDetails(c.userId, id, b.allowed), ok)],
     ['POST', `/brains/${U}/auto-shared/erase`, 'person', (c, [id], b) => ({ erased: team.eraseAutoShared(c.userId, id, b.since) })],
     ['GET', `/brains/${U}/sources`, 'person', (c, [id]) => team.sources.list(c.userId, id)],
     ['POST', `/brains/${U}/sources`, 'person', (c, [id], b) => ({ status: 201, data: team.sources.create(c.userId, id, text(b.name)) })],

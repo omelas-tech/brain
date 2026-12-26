@@ -820,6 +820,43 @@ describe('shared brains', () => {
     });
   });
 
+  // -- §5.7: customer details -----------------------------------------------------------------------
+
+  describe('customer details', () => {
+    let own;
+    let offered = false;
+    const told = async (who) => fine(await who.agent.json('GET', '/api/team/agent/status')).brains.find((b) => b.id === own).customer_details;
+    /** Optional for every store, a complete one too: a service may leave it out because of its own terms. */
+    const may = (name, fn) => when(name, async (t) => (offered ? fn(t) : t.skip('the store does not offer customer details')));
+
+    when('a new shared brain leaves them out, or the store never mentions them', async () => {
+      own = fine(await people.a.page.json('POST', '/api/team/brains', { name: `Customers ${run}` }), 201).id;
+      brains.push({ id: own, owner: 'a' });
+      await joinAs(people.a, people.b, own, 'contributor');
+      const value = await told(people.b);
+      offered = value !== undefined;
+      if (offered) assert.equal(value, 'left_out');
+      else assert.ok(!('customer_details' in fine(await people.a.page.json('GET', `/api/team/brains/${own}`))));
+    });
+
+    may('only the owner allows them, on the page, and ends it the same way', async () => {
+      const at = `/api/team/brains/${own}/customer-details`;
+      refused(await people.b.page.json('PUT', at, { allowed: true }), 403, 'owner_only');
+      refused(await people.c.page.json('PUT', at, { allowed: true }), 404, 'not_found');
+      refused(await people.a.page.json('PUT', at, {}), 400, 'invalid_request');
+      if (pageOnly) refused(await people.a.agent.json('PUT', at, { allowed: true }), 403, 'person_only');
+      assert.equal(await told(people.b), 'left_out');
+      fine(await people.a.page.json('PUT', at, { allowed: true }));
+      assert.equal(await told(people.b), 'allowed');
+      assert.equal(fine(await people.b.page.json('GET', `/api/team/brains/${own}`)).customer_details, 'allowed');
+      const made = fine(await suggest(people.b, own, `Named ${run}`, 'Acme moves to the new billing module in spring.'), 201);
+      assert.equal((await inboxItem(people.b, made.id)).customer_details, 'allowed');
+      fine(await people.b.page.json('DELETE', `/api/team/suggestions/${made.id}`));
+      fine(await people.a.page.json('PUT', at, { allowed: false }));
+      assert.equal(await told(people.b), 'left_out');
+    });
+  });
+
   // -- §4.3, §5.2: what the AI tool thinks of its own suggestion ----------------------------------
 
   describe('advice', () => {

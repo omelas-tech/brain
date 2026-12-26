@@ -321,6 +321,7 @@ class Team {
       role,
       state: this.state(brain),
       auto_share: this.autoShare(brain, userId),
+      customer_details: brain.customer_details ? 'allowed' : 'left_out',
       ...(brain.delete_after ? { delete_after: brain.delete_after } : {}),
       members: brain.members.length,
       ...(role === 'owner' && !agent && brain.waiting && brain.waiting.n ? { sources_waiting: brain.waiting.n } : {}),
@@ -596,6 +597,22 @@ class Team {
     this.record(brain.id, userId, allowed ? 'allowed_auto_share' : 'ended_auto_share');
   }
 
+  // -- customer details (§5.7) --------------------------------------------------
+
+  /**
+   * The owner's word that entries here may name the team's customers. It changes
+   * what AI tools and the page are told, and nothing this store checks.
+   */
+  allowCustomerDetails(userId, brainId, allowed) {
+    const brain = this.owner(brainId, userId);
+    if (typeof allowed !== 'boolean') throw fail(400, 'invalid_request', 'say true or false');
+    if (allowed && !this.writable(brain)) throw readOnly();
+    if (Boolean(brain.customer_details) === allowed) return;
+    if (allowed) brain.customer_details = true; else delete brain.customer_details;
+    this.saveBrain(brain);
+    this.record(brain.id, userId, allowed ? 'allowed_customer_details' : 'ended_customer_details');
+  }
+
   /** One member switches it on or off for their own suggestions. */
   setAutoShare(userId, brainId, on) {
     const { brain, role } = this.member(brainId, userId);
@@ -721,6 +738,7 @@ class Team {
         id: s.id,
         brain_id: brain.id,
         brain_name: brain.name,
+        customer_details: brain.customer_details ? 'allowed' : 'left_out',
         title: s.title,
         text: s.text,
         warnings: s.warnings,
@@ -1054,6 +1072,7 @@ class Team {
     brain.transfer_to = null;
     brain.delete_after = null;
     this.endAutoShare(brain); // the new owner answers for it now, and has not been asked
+    delete brain.customer_details; // the same goes for naming customers
     this.sources.stopAll(brain);
     this.saveBrain(brain);
     this.record(brain.id, userId, 'took_ownership');

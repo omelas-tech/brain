@@ -1218,4 +1218,58 @@ describe('shared brains: sharing without review', () => {
       assert.equal((await entries()).length, 1);
     });
   });
+
+  describe('customer details', () => {
+    const say = (allowed, person = 'a') => who[person].page.json('PUT', at('/customer-details'), { allowed });
+    const told = async (person) => (await who[person].agent.json('GET', '/api/team/agent/status')).data.brains.find((b) => b.id === brain).customer_details;
+    const acts = () => log().map((l) => l.action).filter((x) => x.includes('customer'));
+
+    it('are left out until the owner says otherwise, on the page', async () => {
+      assert.equal(await told('b'), 'left_out');
+      assert.equal(ok(await who.b.page.json('GET', at())).customer_details, 'left_out');
+      refused(await say(true, 'b'), 403, 'owner_only');
+      refused(await say(true, 'c'), 404, 'not_found');
+      refused(await who.a.agent.json('PUT', at('/customer-details'), { allowed: true }), 403, 'person_only');
+      for (const value of ['true', 1, null, undefined]) refused(await say(value), 400, 'invalid_request');
+      assert.equal(await told('a'), 'left_out');
+      assert.deepEqual(acts(), []);
+
+      ok(await say(true)); ok(await say(true));
+      assert.deepEqual([await told('a'), await told('b')], ['allowed', 'allowed']);
+      assert.equal(ok(await who.b.page.json('GET', at())).customer_details, 'allowed');
+      ok(await say(false)); ok(await say(false));
+      assert.equal(await told('b'), 'left_out');
+      assert.deepEqual(acts(), ['allowed_customer_details', 'ended_customer_details'], 'each change once, and never text');
+    });
+
+    it('is the brain\'s own: the inbox says which rule a suggestion is under', async () => {
+      const other = (await who.a.page.json('POST', '/api/team/brains', { name: 'Support' })).data.id;
+      ok(await say(true));
+      ok(await who.a.agent.json('POST', '/api/team/agent/suggestions', { brain_id: brain, title: 'Acme', text: 'Acme moves to the new billing module in spring.', warnings: [], similar_to: [] }), 201);
+      ok(await who.a.agent.json('POST', '/api/team/agent/suggestions', { brain_id: other, title: 'Tags', text: 'Tags are cut on Thursdays.', warnings: [], similar_to: [] }), 201);
+      assert.deepEqual((await inbox('a')).map((x) => [x.title, x.customer_details]).sort(), [['Acme', 'allowed'], ['Tags', 'left_out']]);
+      const brains = (await who.a.agent.json('GET', '/api/team/agent/status')).data.brains;
+      assert.deepEqual(brains.map((b) => [b.name, b.customer_details]).sort(), [['Payments', 'allowed'], ['Support', 'left_out']]);
+    });
+
+    it('changes nothing the store does with an entry', async () => {
+      const send = (title) => ask('b', title, 'Acme moves to the new billing module in spring.', { auto_share: undefined });
+      const before = ok(await send('Before'), 201);
+      ok(await say(true));
+      const after = ok(await send('After'), 201);
+      assert.deepEqual([before.status, after.status], ['pending', 'pending']);
+      const [one, two] = await inbox('b');
+      assert.deepEqual([one.warnings, one.can_share], [two.warnings, two.can_share]);
+    });
+
+    it('ends with the owner who allowed it, and cannot start in a closed brain', async () => {
+      ok(await say(true));
+      ok(await who.a.page.json('PUT', at('/transfer'), { user_id: await idOf('b') })); ok(await who.b.page.json('POST', at('/transfer/accept')));
+      assert.equal(await told('a'), 'left_out', 'the new owner has not been asked');
+      ok(await say(true, 'b'));
+      ok(await who.b.page.json('DELETE', at()));
+      ok(await say(false, 'b'), 200);
+      refused(await say(true, 'b'), 409, 'read_only');
+    });
+  });
 });
