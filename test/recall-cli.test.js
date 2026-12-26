@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 
 // Smoke tests for the `bin/recall.js` CLI (the deterministic recall engine).
 // The underlying scoring math is covered in tfidf/scorer/recall.test.js; this
@@ -465,6 +465,28 @@ describe('recall CLI: one memory by its id (--id)', () => {
     const [pg] = seedTwo();
     assert.deepEqual(recall(['--id', pg, '--as-known-of', '2020-01-01']).json, []);
     assert.equal(recall(['--id', pg, '--as-known-of', '2099-01-01']).json.length, 1);
+  });
+
+  it('says beside the empty list why a named memory is not shown, as one fixed word', () => {
+    const [pg] = seedTwo();
+    const held = seed([{ title: 'Vendor rate limit', type: 'learning', path: 'professional/vendor.md', content: 'The vendor page says 40 requests a minute.', origin: 'external' }]).stored[0].id;
+    const why = (args) => {
+      const r = spawnSync('node', [RECALL, ...args], { env: { ...process.env, BRAIN_DIR: brainDir }, encoding: 'utf-8' });
+      assert.equal(r.status, 0, r.stderr);
+      const lines = r.stderr.split('\n').filter((l) => l.includes('id_not_shown')).map((l) => JSON.parse(l));
+      return { results: JSON.parse(r.stdout), stderr: r.stderr, word: lines[0]?.id_not_shown };
+    };
+    assert.equal(why(['--id', 'mem_20200101_zzzzzz']).word, 'not-found');
+    assert.equal(why(['--id', held]).word, 'pending');
+    assert.equal(why(['--id', held, 'vendor rate limit']).word, 'pending');
+    assert.equal(why(['--id', pg, '--as-known-of', '2020-01-01']).word, 'not-shown');
+    // Nothing of the memory goes along with the word.
+    assert.doesNotMatch(why(['--id', held]).stderr, /Vendor|40 requests/);
+    // A memory that is shown, and a search without --id, say nothing of the kind.
+    const shown = why(['--id', pg]);
+    assert.equal(shown.results.length, 1);
+    assert.equal(shown.word, undefined);
+    assert.equal(why(['no such words anywhere']).word, undefined);
   });
 
   it('refuses a value that is no id', () => {

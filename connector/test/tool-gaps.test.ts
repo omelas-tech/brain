@@ -41,7 +41,10 @@ function seedEmptyBrain(dir: string) {
 }
 
 const realLog = console.log;
-console.log = (...a: unknown[]) => { if (!a.join(" ").startsWith("[connector]")) realLog(...a); };
+const logged: string[] = [];
+console.log = (...a: unknown[]) => { const line = a.join(" "); if (line.startsWith("[connector]")) logged.push(line); else realLog(...a); };
+/** The outcome of the latest call, as the journal has it. */
+const lastOutcome = () => /outcome=(\S+)/.exec(logged.filter((l) => l.startsWith("[connector] result ")).at(-1) ?? "")?.[1];
 
 async function main() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bc-toolgaps-"));
@@ -223,11 +226,13 @@ async function main() {
     // No memory has the id, or the value is no id: turned down, nothing read.
     const miss = await call("brain_recall", { query: "Axolotl runbook", id: "mem_20200101_zzzzzz" });
     assert.equal(miss.isError, true);
-    assert.match(miss.text, /recall has no memory with the id mem_20200101_zzzzzz to show/);
+    assert.match(miss.text, /no memory has the id mem_20200101_zzzzzz/);
+    assert.equal(lastOutcome(), "refused:not-found", "an id no memory has is journalled as that, not as a bad id");
     for (const odd of ["--reindex", "-x", "mem_1 mem_2", "../index"]) {
       const no = await call("brain_recall", { query: "Axolotl runbook", id: odd });
       assert.equal(no.isError, true, odd);
       assert.match(no.text, /that is not a memory id/, odd);
+      assert.equal(lastOutcome(), "refused:bad-id", `${odd}: only a value that is no id is a bad id`);
     }
     // Reading goes through recall: a memory waiting for review is not read by
     // naming its id, with or without a query that matches it.
@@ -237,13 +242,19 @@ async function main() {
     for (const args of [{ id: heldId }, { query: "Quokka vendor note", id: heldId }]) {
       const no = await call("brain_recall", args);
       assert.equal(no.isError, true, JSON.stringify(args));
-      assert.match(no.text, /recall has no memory with the id/);
-      assert.doesNotMatch(no.text, /40 requests/);
+      // The app is told that it is stored and waiting, so it does not take the save for lost.
+      assert.match(no.text, new RegExp(`${heldId} is waiting for the user's review`));
+      assert.match(no.text, /It is stored\./);
+      assert.match(no.text, /brain_pending shows it/);
+      assert.doesNotMatch(no.text, /approve/, "approving is the user's decision: the answer does not ask for it");
+      assert.doesNotMatch(no.text, /40 requests|Quokka/, "nothing of the memory is in the answer");
+      assert.equal(lastOutcome(), "refused:pending-verification");
     }
     // It was not true at that date: not read for that date.
     const early = await call("brain_recall", { id: big.sc.stored.id, as_known_of: "2020-01-01" });
     assert.equal(early.isError, true);
     assert.match(early.text, /to show for that date/);
+    assert.equal(lastOutcome(), "refused:not-shown");
     log("② a memory longer than one recall hit can be read to its end with id and offset");
 
     // ③ a project given at save time is what the project filter finds.

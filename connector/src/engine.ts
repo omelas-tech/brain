@@ -203,7 +203,9 @@ export interface RecallHit {
 }
 
 /** Hits, and when there are none, how many matching memories wait for review. */
-export type RecallHits = RecallHit[] & { pendingMatching?: number };
+/** Why a memory named by its id is not shown: the engine's word (bin/recall.js, whyNotShown). */
+export type IdNotShown = "not-found" | "pending" | "not-shown";
+export type RecallHits = RecallHit[] & { pendingMatching?: number; idNotShown?: IdNotShown };
 
 /** Per-memory and per-reply caps on the memory text recall returns (characters). */
 const CONTENT_MAX_PER_HIT = 1600;
@@ -303,6 +305,8 @@ export async function recall(
   if (hits.length === 0) {
     const n = Number(/"pending_matching":\s*(\d+)/.exec(stderr)?.[1]);
     if (n > 0) hits.pendingMatching = n;
+    const why = /"id_not_shown":\s*"(not-found|pending|not-shown)"/.exec(stderr)?.[1];
+    if (why) hits.idNotShown = why as IdNotShown;
   }
   return hits;
 }

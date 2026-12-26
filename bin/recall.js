@@ -257,6 +257,17 @@ function main() {
       note: 'Matching memories are waiting for your review: brain verify list',
     }));
   }
+  // The same for a memory named by its id that is not shown: the reason goes beside the empty list.
+  if (results.idNotShown) {
+    console.error(JSON.stringify({
+      id_not_shown: results.idNotShown,
+      note: {
+        'not-found': 'No memory has this id. An archived or erased memory is not recalled.',
+        pending: 'This memory is waiting for your review: brain verify list',
+        'not-shown': 'This memory is not shown here: it is sensitive without consent, its signature fails, or it was not true at the date asked.',
+      }[results.idNotShown],
+    }));
+  }
   console.log(JSON.stringify(results, null, 2));
 }
 
@@ -469,6 +480,9 @@ function computeRecall(args, projectRoot, excerptOf, options = {}) {
     for (const r of results) {
       delete r.score; delete r.relevance; delete r.decayed_strength; delete r.context_match; delete r.spreading_bonus;
     }
+    // Nothing to show: say why, as one fixed word, so the caller need not guess
+    // between a wrong id and a memory that is there but held back.
+    if (results.length === 0) results.idNotShown = whyNotShown(index.memories[byId], hidePending);
     return results;
   }
   if (all) {
@@ -509,6 +523,19 @@ function computeRecall(args, projectRoot, excerptOf, options = {}) {
     }
   }
   return results;
+}
+
+/**
+ * Why recall shows nothing for a memory named by its id (--id), as one fixed
+ * word. `not-found`: the index has no memory with this id (a wrong id, or one
+ * that was archived or erased). `pending`: it is there and waits for the user's
+ * review. `not-shown`: it is there, and another check held it back (sensitive
+ * without consent, a signature that fails, not true at the date asked).
+ */
+function whyNotShown(entry, hidePending) {
+  if (!entry) return 'not-found';
+  if (hidePending && entry.quarantined) return 'pending';
+  return 'not-shown';
 }
 
 /**

@@ -1093,15 +1093,27 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
         await ensureFresh();
         const one = await search("", { id: wanted, asOf: as_of, asKnownOf: as_known_of });
         if (one.length === 0) {
-          return refusedBecause({
-            ...memoryResult(
-              `Nothing was read: recall has no memory with the id ${wanted} to show` +
+          // The id is well formed. Why nothing is read decides the answer and the
+          // journal's word: an id no memory has, a memory that waits for the user's
+          // review (an app reads back what it has just saved), or one held back by
+          // another check. Before, all three were journalled as a bad id.
+          const why = one.idNotShown ?? "not-shown";
+          const said =
+            why === "not-found"
+              ? `Nothing was read: no memory has the id ${wanted}. Ids come from brain_recall results, and a ` +
+                "memory that was archived or erased is no longer read. To search, leave id out and pass a query."
+            : why === "pending"
+              ? `Nothing was read: ${wanted} is waiting for the user's review, and recall does not show a memory ` +
+                "before the user has looked at it. It is stored. Tell the user it is waiting; brain_pending shows it. " +
+                "Reading the id again gives the same answer until then."
+            : `Nothing was read: recall has no memory with the id ${wanted} to show` +
               (as_of || as_known_of ? " for that date" : "") + ". Ids come from brain_recall results. " +
               "A memory waiting for review is not read here: brain_pending lists those. " +
-              "To search, leave id out and pass a query.",
-            ),
-            isError: true as const,
-          }, "bad-id");
+              "To search, leave id out and pass a query.";
+          return refusedBecause(
+            { ...memoryResult(said), isError: true as const },
+            why === "pending" ? "pending-verification" : why,
+          );
         }
         return recallReply(one.slice(0, 1), travel, { offset: offset ?? 0 });
       }
