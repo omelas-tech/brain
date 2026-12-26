@@ -1,55 +1,55 @@
 {
  "version": 1,
- "engine": "0.24.0",
- "fingerprint": "33ea1575d10ddde7",
+ "engine": "0.25.0",
+ "fingerprint": "9f03d39699e90c9e",
  "overall": {
   "all": {
    "cases": 414,
-   "passed": 326,
-   "pass_rate": 78.7,
+   "passed": 333,
+   "pass_rate": 80.4,
    "find_cases": 318,
-   "recall_at_1": 70.2,
-   "recall_at_3": 83.3,
-   "recall_at_5": 85.7,
-   "recall_at_10": 86.9,
-   "mrr": 0.8,
-   "noise_per_find": 1.55,
-   "clean_find_rate": 45.3,
+   "recall_at_1": 70.5,
+   "recall_at_3": 83.6,
+   "recall_at_5": 86,
+   "recall_at_10": 87.2,
+   "mrr": 0.803,
+   "noise_per_find": 1.43,
+   "clean_find_rate": 51.9,
    "none_cases": 94,
-   "quiet_rate": 59.6,
-   "noise_per_none": 1.2
+   "quiet_rate": 66,
+   "noise_per_none": 1.03
   },
   "small": {
    "cases": 207,
-   "passed": 168,
-   "pass_rate": 81.2,
+   "passed": 169,
+   "pass_rate": 81.6,
    "find_cases": 159,
    "recall_at_1": 72,
    "recall_at_3": 85.1,
    "recall_at_5": 86.9,
    "recall_at_10": 87.5,
    "mrr": 0.818,
-   "noise_per_find": 1.29,
-   "clean_find_rate": 49.1,
+   "noise_per_find": 1.16,
+   "clean_find_rate": 56.6,
    "none_cases": 47,
-   "quiet_rate": 66,
-   "noise_per_none": 0.81
+   "quiet_rate": 68.1,
+   "noise_per_none": 0.74
   },
   "medium": {
    "cases": 207,
-   "passed": 158,
-   "pass_rate": 76.3,
+   "passed": 164,
+   "pass_rate": 79.2,
    "find_cases": 159,
-   "recall_at_1": 68.5,
-   "recall_at_3": 81.5,
-   "recall_at_5": 84.5,
-   "recall_at_10": 86.3,
-   "mrr": 0.783,
-   "noise_per_find": 1.81,
-   "clean_find_rate": 41.5,
+   "recall_at_1": 69,
+   "recall_at_3": 82.1,
+   "recall_at_5": 85.1,
+   "recall_at_10": 86.9,
+   "mrr": 0.788,
+   "noise_per_find": 1.7,
+   "clean_find_rate": 47.2,
    "none_cases": 47,
-   "quiet_rate": 53.2,
-   "noise_per_none": 1.6
+   "quiet_rate": 63.8,
+   "noise_per_none": 1.32
   }
  },
  "cases": {
@@ -1265,7 +1265,7 @@
    "ranks": {
     "ok-shipping": 1
    },
-   "returned": 3,
+   "returned": 2,
    "noise": 1
   },
   "h-ask-newsletter@small": {
@@ -1273,32 +1273,32 @@
    "ranks": {
     "ok-newsletter": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 1,
+   "noise": 0
   },
   "h-ask-erg@small": {
    "pass": true,
    "ranks": {
     "rw-erg": 1
    },
-   "returned": 2,
-   "noise": 1
+   "returned": 1,
+   "noise": 0
   },
   "h-ask-jeroen@small": {
    "pass": true,
    "ranks": {
     "ls-colleague": 1
    },
-   "returned": 3,
-   "noise": 1
+   "returned": 1,
+   "noise": 0
   },
   "h-ask-parents@small": {
    "pass": true,
    "ranks": {
     "ls-mentor": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 1,
+   "noise": 0
   },
   "h-ask-bisque@small": {
    "pass": true,
@@ -1337,15 +1337,15 @@
    "ranks": {
     "ok-newsletter": 1
    },
-   "returned": 2,
-   "noise": 1
+   "returned": 1,
+   "noise": 0
   },
   "h-ask-antwerp@small": {
    "pass": true,
    "ranks": {
     "ok-bug-checkout": 1
    },
-   "returned": 2,
+   "returned": 1,
    "noise": 0
   },
   "h-ask-studio-cost@small": {
@@ -1369,40 +1369,40 @@
    "ranks": {
     "pp-books": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 1,
+   "noise": 0
   },
   "h-ask-vase@small": {
    "pass": true,
    "ranks": {
     "ok-pricing": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 1,
+   "noise": 0
   },
   "h-ask-platform@small": {
    "pass": true,
    "ranks": {
     "ok-platform-new": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 1,
+   "noise": 0
   },
   "h-ask-photos@small": {
    "pass": true,
    "ranks": {
     "ok-photos": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 2,
+   "noise": 1
   },
   "h-ask-grading@small": {
    "pass": true,
    "ranks": {
     "ls-grading": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 1,
+   "noise": 0
   },
   "h-ask-test-week@small": {
    "pass": true,
@@ -1417,24 +1417,24 @@
    "ranks": {
     "rw-stroke": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 1,
+   "noise": 0
   },
   "h-ask-returns@small": {
    "pass": true,
    "ranks": {
     "ok-returns": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 1,
+   "noise": 0
   },
   "h-ask-nl-sleutel@small": {
    "pass": true,
    "ranks": {
     "nl-buren": 1
    },
-   "returned": 2,
-   "noise": 1
+   "returned": 1,
+   "noise": 0
   },
   "h-ask-fr-cours@small": {
    "pass": true,
@@ -1473,7 +1473,7 @@
    "ranks": {
     "tr-ziyaret": 1
    },
-   "returned": 2,
+   "returned": 1,
    "noise": 0
   },
   "h-quiet-hash@small": {
@@ -1539,8 +1539,8 @@
   "h-quiet-screenshot@small": {
    "pass": false,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 2,
+   "noise": 2
   },
   "h-quiet-podcast@small": {
    "pass": false,
@@ -1569,8 +1569,8 @@
   "h-quiet-painter@small": {
    "pass": false,
    "ranks": {},
-   "returned": 2,
-   "noise": 2
+   "returned": 1,
+   "noise": 1
   },
   "h-quiet-shorter@small": {
    "pass": true,
@@ -1591,10 +1591,10 @@
    "noise": 0
   },
   "h-quiet-fr@small": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 1,
-   "noise": 1
+   "returned": 0,
+   "noise": 0
   },
   "h-quiet-pt@small": {
    "pass": true,
@@ -1625,7 +1625,7 @@
    "ranks": {
     "ok-shipping": null
    },
-   "returned": 3,
+   "returned": 2,
    "noise": 2
   },
   "h-noisy-article-plus@small": {
@@ -2848,7 +2848,7 @@
    "ranks": {
     "ok-shipping": 1
    },
-   "returned": 3,
+   "returned": 2,
    "noise": 1
   },
   "h-ask-newsletter@medium": {
@@ -2868,20 +2868,20 @@
    "noise": 1
   },
   "h-ask-jeroen@medium": {
-   "pass": false,
+   "pass": true,
    "ranks": {
-    "ls-colleague": null
+    "ls-colleague": 3
    },
    "returned": 3,
-   "noise": 3
+   "noise": 2
   },
   "h-ask-parents@medium": {
    "pass": true,
    "ranks": {
     "ls-mentor": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 2,
+   "noise": 1
   },
   "h-ask-bisque@medium": {
    "pass": true,
@@ -2912,23 +2912,23 @@
    "ranks": {
     "pp-holiday": 1
    },
-   "returned": 3,
-   "noise": 1
+   "returned": 2,
+   "noise": 0
   },
   "h-ask-subscribers@medium": {
    "pass": true,
    "ranks": {
     "ok-newsletter": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 1,
+   "noise": 0
   },
   "h-ask-antwerp@medium": {
    "pass": true,
    "ranks": {
     "ok-bug-checkout": 1
    },
-   "returned": 2,
+   "returned": 1,
    "noise": 0
   },
   "h-ask-studio-cost@medium": {
@@ -2952,16 +2952,16 @@
    "ranks": {
     "pp-books": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 2,
+   "noise": 1
   },
   "h-ask-vase@medium": {
    "pass": true,
    "ranks": {
     "ok-pricing": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 1,
+   "noise": 0
   },
   "h-ask-platform@medium": {
    "pass": true,
@@ -2984,8 +2984,8 @@
    "ranks": {
     "ls-grading": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 1,
+   "noise": 0
   },
   "h-ask-test-week@medium": {
    "pass": true,
@@ -3000,16 +3000,16 @@
    "ranks": {
     "rw-stroke": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 2,
+   "noise": 1
   },
   "h-ask-returns@medium": {
    "pass": true,
    "ranks": {
     "ok-returns": 1
    },
-   "returned": 2,
-   "noise": 1
+   "returned": 1,
+   "noise": 0
   },
   "h-ask-nl-sleutel@medium": {
    "pass": true,
@@ -3024,8 +3024,8 @@
    "ranks": {
     "fr-cours": 1
    },
-   "returned": 2,
-   "noise": 1
+   "returned": 1,
+   "noise": 0
   },
   "h-ask-pt-aulas@medium": {
    "pass": true,
@@ -3046,24 +3046,24 @@
   "h-ask-de-markt@medium": {
    "pass": true,
    "ranks": {
-    "de-messe": 2
+    "de-messe": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 1,
+   "noise": 0
   },
   "h-ask-tr-ayse@medium": {
    "pass": true,
    "ranks": {
     "tr-ziyaret": 1
    },
-   "returned": 2,
+   "returned": 1,
    "noise": 0
   },
   "h-quiet-hash@medium": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "h-quiet-capital@medium": {
    "pass": true,
@@ -3096,10 +3096,10 @@
    "noise": 3
   },
   "h-quiet-article@medium": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 1,
-   "noise": 1
+   "returned": 0,
+   "noise": 0
   },
   "h-quiet-convert@medium": {
    "pass": true,
@@ -3120,10 +3120,10 @@
    "noise": 1
   },
   "h-quiet-screenshot@medium": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "h-quiet-podcast@medium": {
    "pass": false,
@@ -3168,10 +3168,10 @@
    "noise": 3
   },
   "h-quiet-nl@medium": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "h-quiet-fr@medium": {
    "pass": false,
@@ -3180,10 +3180,10 @@
    "noise": 3
   },
   "h-quiet-pt@medium": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "h-quiet-ko@medium": {
    "pass": true,
@@ -3208,16 +3208,16 @@
    "ranks": {
     "ok-shipping": null
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 0,
+   "noise": 0
   },
   "h-noisy-article-plus@medium": {
    "pass": false,
    "ranks": {
     "ls-exam-dates": null
    },
-   "returned": 1,
-   "noise": 1
+   "returned": 0,
+   "noise": 0
   }
  }
 }

@@ -14,7 +14,7 @@ const { RELEVANCE_FLOOR } = require('../bin/recall');
 
 test('the defaults are the values recall shipped with', () => {
   assert.deepStrictEqual({ ...DEFAULTS, query_stopwords: [...DEFAULTS.query_stopwords] }, {
-    relevance_floor: 0.05, ambient_relevance_floor: null,
+    relevance_floor: 0.05, ambient_relevance_floor: 0.15,
     w_relevance: 0.38, w_strength: 0.18, w_recency: 0.08, w_salience: 0.08, w_spreading: 0.14, w_context: 0.14,
     context_project: 0.3, context_topics: 0.4, context_task: 0.3,
     bm25_k1: 1.5, bm25_b: 0.75, coverage_power: 1, query_stopwords: [],

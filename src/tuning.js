@@ -14,9 +14,10 @@ const DEFAULTS = Object.freeze({
   // A memory below this relevance (and with no spreading bonus above it) is
   // not returned for a query.
   relevance_floor: 0.05,
-  // The same floor for recalls nobody asked for (the prompt hook, `ambient`).
-  // null: the same as relevance_floor.
-  ambient_relevance_floor: null,
+  // The floor for recalls nobody asked for (the prompt hook, `ambient`), where
+  // a weak match is more often noise than help. null: the same as
+  // relevance_floor.
+  ambient_relevance_floor: 0.15,
 
   // Weights of the base score, renormalized over the terms a memory has.
   w_relevance: 0.38,

@@ -123,7 +123,7 @@ results/before.json` compares with it instead of the committed baseline.
 | Setting | Default | What it does |
 |---|---|---|
 | `relevance_floor` | 0.05 | below this relevance a memory is not returned for a query |
-| `ambient_relevance_floor` | same | the floor for the prompt hook, where nobody asked |
+| `ambient_relevance_floor` | 0.15 | the floor for the prompt hook, where nobody asked (`null`: the same as `relevance_floor`) |
 | `w_relevance`, `w_strength`, `w_recency`, `w_salience` | 0.38, 0.18, 0.08, 0.08 | weights of the base score |
 | `w_context`, `w_spreading` | 0.14 | bonus for a matching context, and for a link to what was found |
 | `context_project`, `context_topics`, `context_task` | 0.3, 0.4, 0.3 | what a context match is made of |

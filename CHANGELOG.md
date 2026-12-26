@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 ## [Unreleased]
 
 ### Changed
+- **Prompt recall shows fewer memories that do not fit.** With the prompt hook (Claude Code, Codex and the other hosts where it runs), a memory is now added to a prompt only when its word match reaches 0.15, up from 0.05. Before, a memory that shared one common word with the prompt was often shown. `brain recall`, the chat apps and session start are unchanged, and a memory left out of a prompt is still found by asking for it.
 - **Chat apps: `brain_recall` without a query returns the memories saved last.** An app that called it with no query, at the start of a session or after a save, was turned down and had to search again. It now gets the newest memories first, and the reply says that no query was given: 5 of them, or as many as the `limit` it sends. With `project` it is the newest of that project, and of the whole brain when nothing is filed under that project. A brain with fewer memories returns the ones it has, and an empty one says that it is empty. A call with only `also` searches for the first of those phrasings. A query of only spaces together with `order`, `from` or `to` used to find nothing and now lists by date.
 
 ## [0.25.0] - 2026-12-26
