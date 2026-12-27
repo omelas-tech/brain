@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-27
+
+Prompt recall stays quiet for more messages that name no subject, and a memory written in another language gets English cues so a question in English finds it. Git sync erases a memory from old encrypted commits in a case it missed. The store contract is stable. Nothing here needs action when you update.
+
 ### Changed
 - **Prompt recall stays quiet for more messages that name no subject.** A memory is added to a prompt only when the words it shares with the prompt say enough: one word that few memories use, or several commoner ones. "Okay, continue" or "are we all done" shared one everyday word with some work note and brought it along. In a replay of 600 real prompts this hid 105 of 1,615 memories, about nine in ten of them unrelated. Brains under 50 memories are not affected, and `brain recall` and `/brain:remember` are unchanged.
 - **Memories in other languages are found from English.** Recall matches words, so a note written in German was not found by a question in English. `/brain:memorize` now asks the agent to write three to five of a memory's cues in English when the memory is in another language. In the recall evaluation, questions across languages found their memory in 30 of 36 cases, up from 8. It applies to memories saved from now on.
