@@ -1,6 +1,6 @@
 # The Brain store contract
 
-**Version 1.2** · Status: draft
+**Version 1.2** · Status: stable since 27 December 2026
 
 This document specifies the HTTP interface between a Brain client and a remote
 store. A client is anything that reads or writes a brain over the network: the
@@ -275,6 +275,19 @@ brain directory.
   [SHARED-BRAINS.md](SHARED-BRAINS.md). Nothing else changes: a store without
   the capability answers its routes with `404`, and every 1.1 client works
   unchanged against a 1.2 store.
+
+**What stable means.** This document was a draft, open for comment in
+[issue 6](https://github.com/omelas-tech/brain/issues/6), from 18 September to
+27 December 2026. From now on:
+
+- A later 1.x version only adds. A client or a store written for an earlier 1.x
+  version keeps working with it unchanged, as has been true for 1.1 and 1.2.
+- A change that would break such a client or store gets a new major version, and
+  is proposed first in a public issue labelled `rfc` that stays open for at
+  least seven days.
+- This covers this document. [SHARED-BRAINS.md](SHARED-BRAINS.md), the optional
+  capability of 1.2, has open questions of its own (its §9) and still changes
+  between releases; it says so itself.
 
 The rules for what a client puts into an archive and takes out of one
 ([Archive contents](#6-what-a-client-does)) bind clients only. They change nothing

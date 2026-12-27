@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Changed
+- **The store contract is stable.** `store/CONTRACT.md` (version 1.2) was a draft, open for comment in issue 6 since 18 September; nobody objected and two stores implement it. From now on a later 1.x version only adds to it, and a change that would break an existing client or store gets a new major version and a public proposal first. The optional part for shared brains (`store/SHARED-BRAINS.md`) is not covered and still changes between releases. Nothing changes in the code.
+
 ## [0.27.0] - 2026-12-26
 
 Shared brains check more of the text themselves: a trusted source's entry about a person's health or identity waits for the owner, and the warnings on a suggestion follow its edits. The check for sensitive topics no longer trips over "is transparent". Nothing here needs action when you update.
