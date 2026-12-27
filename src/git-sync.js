@@ -586,9 +586,12 @@ function historyHolds(brainDir, ids) {
   ]) !== '';
   const any = `(${ids.map((id) => id.replace(/\./g, '\\.')).join('|')})`;
   const indexes = [INDEX_FILE, ARCHIVE_INDEX];
-  // A plain index has one line that starts with a brace, its first. A commit that
-  // changes this in an existing index turned encryption on or off.
-  return changes(`"${any}"`, indexes) || changes('^\\{', indexes, '--diff-filter=M')
+  // A commit that turned encryption on or off changed an existing index between
+  // plain and encrypted. A plain index names its memories once; encrypted bytes
+  // do not hold that text. An index without the name still has one line that
+  // starts with a brace, its first, but so have some encrypted ones, by chance.
+  return changes(`"${any}"`, indexes) || changes('"memories"[ \t]*:', indexes, '--diff-filter=M')
+    || changes('^\\{', indexes, '--diff-filter=M')
     || changes(`^id:[ \t]*["']?${any}["']?[ \t\r]*$`, ['*.md']); // a file no index lists
 }
 

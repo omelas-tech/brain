@@ -175,12 +175,14 @@ describe('an erased memory leaves the history too', () => {
     assert.deepEqual(filesHold(b, SECRET), []);
   });
 
-  it('encryption turned off later: older commits that can not be searched count as holding it', () => {
+  /** A computer that pushed with encryption, erased mem_early, and then pushed without. */
+  function encryptedThenPlain(afterEncrypted = () => {}) {
     const a = computer('a');
     git.writeSyncConfig(a, { ...git.getSyncConfig(a), encrypt: true });
     add(a, 'mem_early');
     add(a, 'mem_other');
     sent(git.push(a, null, 'correct horse'));
+    afterEncrypted(a);
     // Erased from the brain before the first plain commit, so no plain commit has it.
     git.writeSyncConfig(a, { ...git.getSyncConfig(a), encrypt: false });
     const index = readJSON(a, 'index.json');
@@ -188,9 +190,27 @@ describe('an erased memory leaves the history too', () => {
     delete index.memories.mem_early;
     writeJSON(a, 'index.json', index);
     sent(git.push(a));
+    return a;
+  }
+  const historyIsReplaced = (a) => {
     assert.ok(eraseCLI(a, 'mem_early').git_history);
     assert.equal(sent(git.push(a)).history, 'replaced');
     assert.equal(commits(remote).length, 1);
+  };
+
+  it('encryption turned off later: older commits that can not be searched count as holding it', () => {
+    historyIsReplaced(encryptedThenPlain());
+  });
+
+  it('also when the encrypted index has one line that starts with a brace, as a plain index has', () => {
+    // Encrypted bytes are random, so this happens: once in a hundred small indexes, far more often in a large one.
+    // Bytes that are also valid text stand in for them here, since some systems do not search a file that is not.
+    historyIsReplaced(encryptedThenPlain((a) => {
+      const repo = repoOf(a);
+      fs.writeFileSync(path.join(repo, 'index.json'), '{\u0001\u0013 stands for an encrypted index\n[\u0002');
+      inGit(repo, ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--amend', '-a', '-m', 'encrypted']);
+      inGit(repo, ['push', '-q', '-f', 'origin', 'main']);
+    }));
   });
 
   it('its file that comes back without an entry is not taken, and leaves the history too', () => {

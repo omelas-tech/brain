@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 ### Changed
 - **The store contract is stable.** `store/CONTRACT.md` (version 1.2) was a draft, open for comment in issue 6 since 18 September; nobody objected and two stores implement it. From now on a later 1.x version only adds to it, and a change that would break an existing client or store gets a new major version and a public proposal first. The optional part for shared brains (`store/SHARED-BRAINS.md`) is not covered and still changes between releases. Nothing changes in the code.
 
+### Fixed
+- **Git sync: erasing a memory replaces the history also when the encrypted index looked like a plain one.** After encryption was turned off, `/brain:forget --deep` decides whether older, encrypted commits can still hold the memory. It recognised the switch by a line that starts with a brace, which encrypted bytes can also have by chance: about once in a hundred for a small brain, more often for a large one. In that case the history was not replaced, and the memory stayed in the old encrypted commits. It now looks for the name every plain index holds.
+
 ## [0.27.0] - 2026-12-26
 
 Shared brains check more of the text themselves: a trusted source's entry about a person's health or identity waits for the owner, and the warnings on a suggestion follow its edits. The check for sensitive topics no longer trips over "is transparent". Nothing here needs action when you update.
