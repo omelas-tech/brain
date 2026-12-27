@@ -21,7 +21,7 @@ import * as tar from "tar";
 
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 
-import { createApp, pendingWriteCount, purgeEndedSession } from "../src/server.js";
+import { createApp, loadDailyCounts, pendingWriteCount, purgeEndedSession, saveDailyCounts } from "../src/server.js";
 import { issueToken } from "../src/auth.js";
 import { resolveBrainDir } from "../src/oauth.js";
 import { hasUnsyncedWrite } from "../src/store.js";
@@ -207,6 +207,41 @@ async function main() {
     await sleep(INTERVAL + 300);
     assert.equal(await count(), before + 2, "the refused write was not saved");
     log("④ daily cap: the 3rd write of 2 allowed is refused, logged once, and not saved");
+
+    // ④b A restart does not hand out a fresh day: the counts are kept in a file and read back.
+    const countsDir = fs.mkdtempSync(path.join(os.tmpdir(), "daily-counts-"));
+    const countsFile = path.join(countsDir, "daily-counts.json");
+    const stateDirBefore = process.env.CONNECTOR_STATE_DIR;
+    process.env.CONNECTOR_STATE_DIR = countsDir;
+    try {
+      saveDailyCounts(true);
+      const today = new Date().toISOString().slice(0, 10);
+      const kept = JSON.parse(fs.readFileSync(countsFile, "utf-8"));
+      assert.equal(kept.day, today);
+      assert.ok(kept.write.brain_capped >= 2, "the capped account's writes are in the file");
+      assert.ok(loadDailyCounts() >= 1, "read back, as after a restart");
+      let again: any;
+      try { again = await save(capped, "Four"); } catch (e) { again = { isError: true, content: [{ text: (e as Error).message }] }; }
+      assert.equal(again.isError, true, "still at the cap after the restart");
+      assert.match(again.content[0].text, /Daily limit of 2 memory writes reached/);
+      // Yesterday's file, or a broken one, counts for nothing.
+      fs.writeFileSync(countsFile, JSON.stringify({ ...kept, day: "2000-01-01" }));
+      assert.equal(loadDailyCounts(), 0, "a file from another day is ignored");
+      await save(capped, "Five");
+      fs.writeFileSync(countsFile, "{not json");
+      assert.equal(loadDailyCounts(), 0, "an unreadable file starts from zero and does not throw");
+      // Without a state folder nothing is written.
+      fs.rmSync(countsFile);
+      delete process.env.CONNECTOR_STATE_DIR;
+      await save(capped, "Six");
+      saveDailyCounts(true);
+      assert.ok(!fs.existsSync(countsFile), "no state folder, no file");
+    } finally {
+      if (stateDirBefore === undefined) delete process.env.CONNECTOR_STATE_DIR; else process.env.CONNECTOR_STATE_DIR = stateDirBefore;
+      fs.rmSync(countsDir, { recursive: true, force: true });
+    }
+    await sleep(INTERVAL + 300);
+    log("④b daily cap: the counts are kept over a restart; another day's file or a broken one starts from zero");
 
     // ⑤ A brain switch while a write waits and the store answers 429. The switch
     //    is refused, and the choice must not be saved: it used to be, so the next

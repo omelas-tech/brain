@@ -161,7 +161,12 @@ async function main() {
     assert.ok((await stored()).includes(`${MARK} waiting 1`), "the waiting write is in the store after the exit");
     assert.deepEqual(puts, [200], "one upload");
     assert.ok(p.out.some((l) => /shutdown: uploaded waiting writes for 1 of 1 working copy/.test(l)), p.out.join("\n"));
-    assert.deepEqual(files(stateDir).map((f) => path.relative(stateDir, f)).sort(), stateBefore, "shutdown adds no file to the state directory");
+    // The one file shutdown may add holds today's write counts per account: numbers, nothing of a memory.
+    const added = files(stateDir).map((f) => path.relative(stateDir, f)).filter((f) => !stateBefore.includes(f));
+    assert.deepEqual(added, ["daily-counts.json"], "shutdown adds only the daily counts to the state directory");
+    const counts = fs.readFileSync(path.join(stateDir, "daily-counts.json"), "utf-8");
+    assert.ok(!counts.includes(MARK), "the daily counts hold nothing of a memory");
+    assert.deepEqual(Object.values(JSON.parse(counts).write), [2], "the two writes of the one account are counted");
     said.push(...p.out);
     log("① stop with a write waiting → it is in the store when the process has exited; the reply had said 'saved on the connector, reaches Brain Cloud within Ns'");
 

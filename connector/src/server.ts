@@ -400,7 +400,8 @@ export async function flushAllPending(opts: { budgetMs?: number } = {}): Promise
 /**
  * What the entry point does on SIGTERM / SIGINT, for drainOnSignal: requests in
  * flight finish, then the sign-in state is saved (quick, and a sign-in page that
- * is open must still work after the restart), waiting writes are uploaded and the
+ * is open must still work after the restart) and so are today's write counts,
+ * waiting writes are uploaded and the
  * engine workers are stopped. A second signal ends it at once.
  */
 export function shutdownSteps(): Pick<DrainOpts, "graceMs" | "exitMs" | "beforeExit" | "onCutShort" | "log"> {
@@ -408,7 +409,7 @@ export function shutdownSteps(): Pick<DrainOpts, "graceMs" | "exitMs" | "beforeE
   return {
     graceMs: Number(process.env.CONNECTOR_SHUTDOWN_GRACE_MS) || undefined,
     exitMs: uploadMs + 2_000, // the uploads end themselves at uploadMs; this is the backstop
-    beforeExit: async () => { saveOAuthState(); await flushAllPending({ budgetMs: uploadMs }); await stopEngine(); },
+    beforeExit: async () => { saveOAuthState(); saveDailyCounts(true); await flushAllPending({ budgetMs: uploadMs }); await stopEngine(); },
     onCutShort: reportWaitingWritesLost,
     log: (line) => console.log(line),
   };
@@ -652,7 +653,8 @@ async function beginSwitch(brainDir: string): Promise<() => void> {
 // ---- Daily write cap ----------------------------------------------------------
 //
 // A person saving by hand, even in a long session, stays far below this. A client
-// stuck in a loop would not. In memory: it resets when the connector restarts.
+// stuck in a loop would not. Counted in memory; today's counts are also kept in
+// a file (see saveDailyCounts), so a restart does not hand everyone a fresh day.
 const writesToday = new Map<string, { day: string; count: number }>();
 // Forget, unpin and reject are counted apart, with a cap of the same size: a
 // person at the write cap can still clean up what was written, and a client
@@ -664,6 +666,58 @@ const cleanupsToday = new Map<string, { day: string; count: number }>();
 const remindersToday = new Map<string, { day: string; count: number }>();
 type DailyKind = "write" | "cleanup" | "reminder";
 const dailyCounter = (kind: DailyKind) => (kind === "cleanup" ? cleanupsToday : kind === "reminder" ? remindersToday : writesToday);
+// Today's counts on disk, in a file of their own next to the sign-in state: a
+// deploy restarts the connector, and a count that started again from zero let one
+// account write past the cap. Without CONNECTOR_STATE_DIR nothing is kept.
+const DAILY_FILE = "daily-counts.json";
+const DAILY_KINDS: DailyKind[] = ["write", "cleanup", "reminder"];
+let dailyDirty = false;
+const dailyFile = () => (process.env.CONNECTOR_STATE_DIR ? path.join(process.env.CONNECTOR_STATE_DIR, DAILY_FILE) : null);
+/** Write today's counts, when they changed since the last write (or `force`). Never throws: a count that cannot be kept must not stop a save or a shutdown. */
+export function saveDailyCounts(force = false): void {
+  const file = dailyFile();
+  if (!file || (!dailyDirty && !force)) return;
+  try {
+    const day = new Date().toISOString().slice(0, 10);
+    const out: Record<string, unknown> = { version: 1, day };
+    for (const kind of DAILY_KINDS) {
+      out[kind] = Object.fromEntries([...dailyCounter(kind)].filter(([, w]) => w.day === day && w.count > 0).map(([u, w]) => [u, w.count]));
+    }
+    const tmp = `${file}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(out), { mode: 0o600 });
+    fs.renameSync(tmp, file);
+    dailyDirty = false;
+  } catch (e) {
+    console.error(`[connector] failed to keep the daily counts: ${(e as Error).message}`);
+  }
+}
+/** Start from the counts on disk if they are today's, from zero otherwise (also when the file is missing or unreadable). Returns how many accounts had a count. */
+export function loadDailyCounts(): number {
+  for (const kind of DAILY_KINDS) dailyCounter(kind).clear();
+  dailyDirty = false;
+  const file = dailyFile();
+  if (!file) return 0;
+  try {
+    if (!fs.existsSync(file)) return 0;
+    const data = JSON.parse(fs.readFileSync(file, "utf-8"));
+    const day = new Date().toISOString().slice(0, 10);
+    if (data?.version !== 1 || data.day !== day) return 0;
+    const users = new Set<string>();
+    for (const kind of DAILY_KINDS) {
+      const counts = data[kind];
+      if (!counts || typeof counts !== "object") continue;
+      for (const [userId, n] of Object.entries(counts)) {
+        if (typeof n !== "number" || !Number.isFinite(n) || n <= 0) continue;
+        dailyCounter(kind).set(userId, { day, count: Math.floor(n) });
+        users.add(userId);
+      }
+    }
+    return users.size;
+  } catch (e) {
+    console.error(`[connector] could not read the daily counts, starting from zero: ${(e as Error).message}`);
+    return 0;
+  }
+}
 function dailyWriteCap(): number {
   const v = Number(process.env.CONNECTOR_DAILY_WRITE_CAP ?? 500);
   return Number.isFinite(v) && v > 0 ? v : 500;
@@ -684,9 +738,11 @@ function takeDailyWrite(userId: string, kind: DailyKind = "write"): boolean {
   if (w.count >= cap) {
     if (w.count === cap) console.error(`[connector] daily ${DAILY_WORD[kind]} cap (${cap}) reached for ${userId}`);
     w.count++;
+    dailyDirty = true;
     return false;
   }
   w.count++;
+  dailyDirty = true;
   return true;
 }
 /** The day's writes are used up: nothing was written. Answered as a refusal, with its own word in the journal. */
@@ -705,7 +761,7 @@ const dailyCapResult = (e: DailyCapReached, nothing: "saved" | "changed") =>
 /** Give back a write that was counted and then turned down by the engine: nothing was written. */
 function returnDailyWrite(userId: string, kind: DailyKind = "write"): void {
   const w = dailyCounter(kind).get(userId);
-  if (w && w.day === new Date().toISOString().slice(0, 10) && w.count > 0) w.count--;
+  if (w && w.day === new Date().toISOString().slice(0, 10) && w.count > 0) { w.count--; dailyDirty = true; }
 }
 
 /**
@@ -2197,6 +2253,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
         "to log in again.",
     );
   }
+  // Today's write counts carry over a restart. They are written at shutdown, and
+  // every half minute when they changed, so a crash loses little.
+  const counted = loadDailyCounts();
+  if (counted) console.log(`  daily counts: carried over for ${counted} account${counted === 1 ? "" : "s"}`);
+  setInterval(() => saveDailyCounts(), 30_000).unref();
   // Garbage-collect expired auth codes / pending logins / tokens (they are only
   // pruned lazily on use otherwise). Unref'd so it never holds the process open.
   // Session end: when a user's last token expires, purge their plaintext working
