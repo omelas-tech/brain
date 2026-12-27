@@ -1424,7 +1424,8 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
           "Up to 12 cues: the later situations where this memory should come back, in the words the " +
           "user would use then, specific to this memory (e.g. 'dog gets carsick on long drives' → " +
           "'car trip with the dog', 'moving to another city'). Used only to find the memory, never to " +
-          "link it. Plain words or phrases with spaces, never hyphens.",
+          "link it. Plain words or phrases with spaces, never hyphens. When the memory is not in " +
+          "English, write three to five of the cues in English, so a later question in English finds it.",
         ),
         project: z.string().max(120).optional().describe(
           "Name of the project this memory belongs to, when it belongs to one. brain_recall's " +

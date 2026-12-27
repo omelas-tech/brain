@@ -216,7 +216,7 @@
             "type": "string"
           },
           "cues": {
-            "description": "Up to 12 cues: the later situations where this memory should come back, in the words the user would use then, specific to this memory (e.g. 'dog gets carsick on long drives' → 'car trip with the dog', 'moving to another city'). Used only to find the memory, never to link it. Plain words or phrases with spaces, never hyphens.",
+            "description": "Up to 12 cues: the later situations where this memory should come back, in the words the user would use then, specific to this memory (e.g. 'dog gets carsick on long drives' → 'car trip with the dog', 'moving to another city'). Used only to find the memory, never to link it. Plain words or phrases with spaces, never hyphens. When the memory is not in English, write three to five of the cues in English, so a later question in English finds it.",
             "items": {
               "type": "string"
             },
