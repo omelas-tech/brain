@@ -1,28 +1,28 @@
 {
  "version": 1,
  "engine": "0.27.0",
- "fingerprint": "e620bf0092636ad1",
+ "fingerprint": "2bcd82cf41e738b6",
  "overall": {
   "all": {
    "cases": 547,
-   "passed": 414,
-   "pass_rate": 75.7,
+   "passed": 427,
+   "pass_rate": 78.1,
    "find_cases": 345,
    "recall_at_1": 71.6,
    "recall_at_3": 84.6,
    "recall_at_5": 86.5,
    "recall_at_10": 87.6,
    "mrr": 0.809,
-   "noise_per_find": 1.55,
-   "clean_find_rate": 48.4,
+   "noise_per_find": 1.53,
+   "clean_find_rate": 49.3,
    "none_cases": 199,
-   "quiet_rate": 58.3,
-   "noise_per_none": 1.1
+   "quiet_rate": 64.8,
+   "noise_per_none": 0.9
   },
   "small": {
    "cases": 229,
-   "passed": 175,
-   "pass_rate": 76.4,
+   "passed": 176,
+   "pass_rate": 76.9,
    "find_cases": 165,
    "recall_at_1": 73,
    "recall_at_3": 85.6,
@@ -32,40 +32,40 @@
    "noise_per_find": 1.36,
    "clean_find_rate": 52.7,
    "none_cases": 63,
-   "quiet_rate": 50.8,
-   "noise_per_none": 1.16
+   "quiet_rate": 52.4,
+   "noise_per_none": 1.11
   },
   "medium": {
    "cases": 229,
-   "passed": 171,
-   "pass_rate": 74.7,
+   "passed": 175,
+   "pass_rate": 76.4,
    "find_cases": 165,
    "recall_at_1": 70.7,
    "recall_at_3": 83.3,
    "recall_at_5": 85.6,
    "recall_at_10": 87.4,
    "mrr": 0.799,
-   "noise_per_find": 1.81,
-   "clean_find_rate": 43.6,
+   "noise_per_find": 1.79,
+   "clean_find_rate": 44.2,
    "none_cases": 63,
-   "quiet_rate": 47.6,
-   "noise_per_none": 1.54
+   "quiet_rate": 54,
+   "noise_per_none": 1.35
   },
   "focus": {
    "cases": 89,
-   "passed": 68,
-   "pass_rate": 76.4,
+   "passed": 76,
+   "pass_rate": 85.4,
    "find_cases": 15,
    "recall_at_1": 66.7,
    "recall_at_3": 86.7,
    "recall_at_5": 86.7,
    "recall_at_10": 86.7,
    "mrr": 0.767,
-   "noise_per_find": 0.93,
-   "clean_find_rate": 53.3,
+   "noise_per_find": 0.6,
+   "clean_find_rate": 66.7,
    "none_cases": 73,
-   "quiet_rate": 74,
-   "noise_per_none": 0.66
+   "quiet_rate": 84.9,
+   "noise_per_none": 0.33
   }
  },
  "cases": {
@@ -1683,10 +1683,10 @@
    "noise": 0
   },
   "h-work-worked@small": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "h-work-why-fail@small": {
    "pass": false,
@@ -3128,8 +3128,8 @@
    "ranks": {
     "ok-platform-new": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 1,
+   "noise": 0
   },
   "h-ask-photos@medium": {
    "pass": true,
@@ -3250,10 +3250,10 @@
    "noise": 0
   },
   "h-quiet-again@medium": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "h-quiet-article@medium": {
    "pass": true,
@@ -3410,22 +3410,22 @@
    "noise": 0
   },
   "h-work-worked@medium": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "h-work-why-fail@medium": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "h-work-next@medium": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "h-work-explain@medium": {
    "pass": false,
@@ -3818,16 +3818,16 @@
    "noise": 0
   },
   "h-work-continue@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "h-work-go-ahead@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "h-work-think@focus": {
    "pass": true,
@@ -3842,10 +3842,10 @@
    "noise": 0
   },
   "h-work-worked@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "h-work-why-fail@focus": {
    "pass": true,
@@ -3866,16 +3866,16 @@
    "noise": 0
   },
   "h-work-check-again@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "h-work-so-far@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "h-work-summarize@focus": {
    "pass": true,
@@ -3960,8 +3960,8 @@
    "ranks": {
     "du-season": null
    },
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "h-focus-wifi@focus": {
    "pass": true,
@@ -4000,8 +4000,8 @@
    "ranks": {
     "du-reception": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 1,
+   "noise": 0
   },
   "h-focus-bread@focus": {
    "pass": true,
@@ -4028,22 +4028,22 @@
    "noise": 0
   },
   "h-focus-quiet-do-that@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "h-focus-quiet-back@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "h-focus-quiet-ready@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "h-focus-quiet-difference@focus": {
    "pass": true,

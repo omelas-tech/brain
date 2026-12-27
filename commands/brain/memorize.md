@@ -51,6 +51,7 @@ For each memory, determine:
   - A dog that gets carsick → a car trip with the dog, a move to another city, a visit to the vet.
   - Choosing SQLite because the app must work offline → a later proposal to add a server, a sync feature, a switch of database.
   - Wanting to retire by 55 → a job offer, buying a house, a large purchase, a savings plan.
+  - **Another language:** recall matches words, so a later question in another language finds nothing. When the memory is not written in English, write three to five of its cues in English: what it is about, in plain words, with names in Latin letters. When the user writes in more than one language, do the same in their other language.
 
 **Values and standing constraints:** when the user states a value, priority or standing rule ("I'd rather…", "I never…", "we always…"), store it as `type: preference`, give it cues for the decisions it will bear on, and offer to pin it (see below). Pin only if the user says yes.
 

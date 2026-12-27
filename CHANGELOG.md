@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 ## [Unreleased]
 
 ### Changed
+- **Prompt recall stays quiet for more messages that name no subject.** A memory is added to a prompt only when the words it shares with the prompt say enough: one word that few memories use, or several commoner ones. "Okay, continue" or "are we all done" shared one everyday word with some work note and brought it along. In a replay of 600 real prompts this hid 105 of 1,615 memories, about nine in ten of them unrelated. Brains under 50 memories are not affected, and `brain recall` and `/brain:remember` are unchanged.
+- **Memories in other languages are found from English.** Recall matches words, so a note written in German was not found by a question in English. `/brain:memorize` now asks the agent to write three to five of a memory's cues in English when the memory is in another language. In the recall evaluation, questions across languages found their memory in 30 of 36 cases, up from 8. It applies to memories saved from now on.
 - **The store contract is stable.** `store/CONTRACT.md` (version 1.2) was a draft, open for comment in issue 6 since 18 September; nobody objected and two stores implement it. From now on a later 1.x version only adds to it, and a change that would break an existing client or store gets a new major version and a public proposal first. The optional part for shared brains (`store/SHARED-BRAINS.md`) is not covered and still changes between releases. Nothing changes in the code.
 
 ### Fixed

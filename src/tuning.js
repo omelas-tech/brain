@@ -23,12 +23,13 @@ const DEFAULTS = Object.freeze({
   // must carry at least this much information, where 1 is one word that a
   // single memory uses and a word half the brain uses counts for little.
   // 0: no such bar. Brains under 50 memories are exempt (src/tfidf.js).
-  // Off. From 0.4 to 0.85 it quiets prompts in the main suite and breaks
-  // nothing, also in the brains about one subject. At 0.75 the held-out set
-  // lost a real question whose memory shares one word with it ("which platform
-  // is the shop on now?": the memory says Shopify, not platform); at 0.6 it
-  // lost none.
-  ambient_min_match_mass: 0,
+  // From 0.4 to 0.85 it quiets prompts in the main suite and breaks nothing,
+  // also in the brains about one subject. At 0.75 the held-out set lost a
+  // real question whose memory shares one word with it ("which platform is
+  // the shop on now?": the memory says Shopify, not platform); at 0.6 it lost
+  // none. On a real brain 0.6 hid 105 of 1,615 memories shown for 600 prompts,
+  // about nine in ten of them unrelated.
+  ambient_min_match_mass: 0.6,
 
   // Weights of the base score, renormalized over the terms a memory has.
   w_relevance: 0.38,

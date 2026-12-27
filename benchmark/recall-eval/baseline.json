@@ -1,23 +1,23 @@
 {
  "version": 1,
  "engine": "0.27.0",
- "fingerprint": "e620bf0092636ad1",
+ "fingerprint": "2bcd82cf41e738b6",
  "overall": {
   "all": {
    "cases": 1384,
-   "passed": 1027,
-   "pass_rate": 74.2,
+   "passed": 1054,
+   "pass_rate": 76.2,
    "find_cases": 972,
    "recall_at_1": 68.7,
    "recall_at_3": 78.6,
    "recall_at_5": 80.6,
    "recall_at_10": 82.9,
    "mrr": 0.808,
-   "noise_per_find": 1.81,
-   "clean_find_rate": 47,
+   "noise_per_find": 1.8,
+   "clean_find_rate": 47.6,
    "none_cases": 402,
-   "quiet_rate": 50,
-   "noise_per_none": 1.38
+   "quiet_rate": 56.7,
+   "noise_per_none": 1.18
   },
   "tiny": {
    "cases": 180,
@@ -37,67 +37,67 @@
   },
   "small": {
    "cases": 365,
-   "passed": 277,
-   "pass_rate": 75.9,
+   "passed": 280,
+   "pass_rate": 76.7,
    "find_cases": 285,
    "recall_at_1": 69.2,
    "recall_at_3": 82.2,
    "recall_at_5": 84.9,
    "recall_at_10": 87.1,
    "mrr": 0.832,
-   "noise_per_find": 1.39,
-   "clean_find_rate": 47.4,
+   "noise_per_find": 1.38,
+   "clean_find_rate": 47.7,
    "none_cases": 78,
-   "quiet_rate": 34.6,
-   "noise_per_none": 1.68
+   "quiet_rate": 38.5,
+   "noise_per_none": 1.56
   },
   "medium": {
    "cases": 365,
-   "passed": 267,
-   "pass_rate": 73.2,
+   "passed": 273,
+   "pass_rate": 74.8,
    "find_cases": 285,
    "recall_at_1": 65.8,
    "recall_at_3": 76.9,
    "recall_at_5": 79.4,
    "recall_at_10": 82.5,
    "mrr": 0.796,
-   "noise_per_find": 2.21,
-   "clean_find_rate": 42.1,
+   "noise_per_find": 2.19,
+   "clean_find_rate": 42.8,
    "none_cases": 78,
-   "quiet_rate": 35.9,
-   "noise_per_none": 2.14
+   "quiet_rate": 43.6,
+   "noise_per_none": 1.91
   },
   "large": {
    "cases": 365,
-   "passed": 263,
-   "pass_rate": 72.1,
+   "passed": 268,
+   "pass_rate": 73.4,
    "find_cases": 285,
    "recall_at_1": 65.8,
    "recall_at_3": 74.5,
    "recall_at_5": 76,
    "recall_at_10": 78.5,
    "mrr": 0.785,
-   "noise_per_find": 2.31,
-   "clean_find_rate": 42.8,
+   "noise_per_find": 2.29,
+   "clean_find_rate": 43.5,
    "none_cases": 78,
-   "quiet_rate": 37.2,
-   "noise_per_none": 2.05
+   "quiet_rate": 43.6,
+   "noise_per_none": 1.85
   },
   "focus": {
    "cases": 109,
-   "passed": 74,
-   "pass_rate": 67.9,
+   "passed": 87,
+   "pass_rate": 79.8,
    "find_cases": 17,
    "recall_at_1": 76.5,
    "recall_at_3": 76.5,
    "recall_at_5": 76.5,
    "recall_at_10": 76.5,
    "mrr": 0.765,
-   "noise_per_find": 1.35,
-   "clean_find_rate": 35.3,
+   "noise_per_find": 1.12,
+   "clean_find_rate": 41.2,
    "none_cases": 90,
-   "quiet_rate": 65.6,
-   "noise_per_none": 0.76
+   "quiet_rate": 80,
+   "noise_per_none": 0.34
   }
  },
  "cases": {
@@ -3490,10 +3490,10 @@
    "noise": 2
   },
   "quiet-typo@small": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "quiet-weather@small": {
    "pass": true,
@@ -3943,8 +3943,8 @@
    "ranks": {
     "de-bahn": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 1,
+   "noise": 0
   },
   "ask-wrong-project@small": {
    "pass": false,
@@ -3979,10 +3979,10 @@
    "noise": 1
   },
   "work-not-run@small": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-commit-no-build@small": {
    "pass": false,
@@ -3997,10 +3997,10 @@
    "noise": 2
   },
   "work-fix-this@small": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-think@small": {
    "pass": false,
@@ -6323,10 +6323,10 @@
    "noise": 0
   },
   "quiet-thanks@medium": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "quiet-yes@medium": {
    "pass": true,
@@ -6758,16 +6758,16 @@
    "ranks": {
     "de-bahn": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 1,
+   "noise": 0
   },
   "ask-wrong-project@medium": {
    "pass": false,
    "ranks": {
     "hb-release": null
    },
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-implement@medium": {
    "pass": false,
@@ -6794,10 +6794,10 @@
    "noise": 3
   },
   "work-not-run@medium": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-commit-no-build@medium": {
    "pass": false,
@@ -6812,10 +6812,10 @@
    "noise": 1
   },
   "work-fix-this@medium": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-think@medium": {
    "pass": false,
@@ -6836,10 +6836,10 @@
    "noise": 3
   },
   "work-worked@medium": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-test-some@medium": {
    "pass": false,
@@ -6854,10 +6854,10 @@
    "noise": 1
   },
   "work-why-fail@medium": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-diff@medium": {
    "pass": false,
@@ -6878,10 +6878,10 @@
    "noise": 3
   },
   "work-next@medium": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-explain@medium": {
    "pass": false,
@@ -7010,8 +7010,8 @@
    "ranks": {
     "wl-numbering": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 2,
+   "noise": 1
   },
   "exact-pricing@large": {
    "pass": true,
@@ -9573,16 +9573,16 @@
    "ranks": {
     "de-bahn": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 1,
+   "noise": 0
   },
   "ask-wrong-project@large": {
    "pass": false,
    "ranks": {
     "hb-release": null
    },
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-implement@large": {
    "pass": false,
@@ -9609,10 +9609,10 @@
    "noise": 3
   },
   "work-not-run@large": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-commit-no-build@large": {
    "pass": false,
@@ -9627,10 +9627,10 @@
    "noise": 1
   },
   "work-fix-this@large": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-think@large": {
    "pass": false,
@@ -9651,10 +9651,10 @@
    "noise": 3
   },
   "work-worked@large": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-test-some@large": {
    "pass": false,
@@ -9669,10 +9669,10 @@
    "noise": 1
   },
   "work-why-fail@large": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-diff@large": {
    "pass": false,
@@ -9683,8 +9683,8 @@
   "work-revert@large": {
    "pass": false,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 1,
+   "noise": 1
   },
   "work-tests-again@large": {
    "pass": false,
@@ -9693,10 +9693,10 @@
    "noise": 3
   },
   "work-next@large": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 2,
-   "noise": 2
+   "returned": 0,
+   "noise": 0
   },
   "work-explain@large": {
    "pass": false,
@@ -9825,8 +9825,8 @@
    "ranks": {
     "wl-numbering": 1
    },
-   "returned": 3,
-   "noise": 2
+   "returned": 2,
+   "noise": 1
   },
   "neg-plumber@focus": {
    "pass": true,
@@ -10123,10 +10123,10 @@
    "noise": 1
   },
   "quiet-looks-good@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "quiet-why-failed@focus": {
    "pass": true,
@@ -10153,22 +10153,22 @@
    "noise": 2
   },
   "work-implement@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-continue@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-go-ahead@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-last-hour@focus": {
    "pass": true,
@@ -10177,10 +10177,10 @@
    "noise": 0
   },
   "work-not-run@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-commit-no-build@focus": {
    "pass": false,
@@ -10213,16 +10213,16 @@
    "noise": 0
   },
   "work-push@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-worked@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-test-some@focus": {
    "pass": true,
@@ -10243,16 +10243,16 @@
    "noise": 0
   },
   "work-diff@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-revert@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "work-tests-again@focus": {
    "pass": false,
@@ -10337,8 +10337,8 @@
    "ranks": {
     "fo-pricing": null
    },
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "focus-week@focus": {
    "pass": true,
@@ -10361,8 +10361,8 @@
    "ranks": {
     "fo-photos": null
    },
-   "returned": 3,
-   "noise": 3
+   "returned": 2,
+   "noise": 2
   },
   "focus-search@focus": {
    "pass": false,
@@ -10445,10 +10445,10 @@
    "noise": 1
   },
   "focus-quiet-do-it@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 1,
-   "noise": 1
+   "returned": 0,
+   "noise": 0
   },
   "focus-quiet-undo@focus": {
    "pass": true,
@@ -10463,10 +10463,10 @@
    "noise": 0
   },
   "focus-quiet-changed@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "focus-quiet-next-one@focus": {
    "pass": false,
@@ -10475,10 +10475,10 @@
    "noise": 3
   },
   "focus-quiet-commit@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   },
   "focus-quiet-options@focus": {
    "pass": true,
@@ -10511,10 +10511,10 @@
    "noise": 1
   },
   "focus-quiet-wrong@focus": {
-   "pass": false,
+   "pass": true,
    "ranks": {},
-   "returned": 3,
-   "noise": 3
+   "returned": 0,
+   "noise": 0
   }
  }
 }
