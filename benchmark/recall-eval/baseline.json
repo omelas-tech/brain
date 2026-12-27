@@ -1,23 +1,23 @@
 {
  "version": 1,
- "engine": "0.25.0",
- "fingerprint": "34066251bf7d316c",
+ "engine": "0.27.0",
+ "fingerprint": "e620bf0092636ad1",
  "overall": {
   "all": {
-   "cases": 1275,
-   "passed": 953,
-   "pass_rate": 74.7,
-   "find_cases": 955,
-   "recall_at_1": 68.6,
+   "cases": 1384,
+   "passed": 1027,
+   "pass_rate": 74.2,
+   "find_cases": 972,
+   "recall_at_1": 68.7,
    "recall_at_3": 78.6,
-   "recall_at_5": 80.7,
-   "recall_at_10": 83,
-   "mrr": 0.809,
-   "noise_per_find": 1.82,
-   "clean_find_rate": 47.2,
-   "none_cases": 312,
-   "quiet_rate": 45.5,
-   "noise_per_none": 1.56
+   "recall_at_5": 80.6,
+   "recall_at_10": 82.9,
+   "mrr": 0.808,
+   "noise_per_find": 1.81,
+   "clean_find_rate": 47,
+   "none_cases": 402,
+   "quiet_rate": 50,
+   "noise_per_none": 1.38
   },
   "tiny": {
    "cases": 180,
@@ -82,6 +82,22 @@
    "none_cases": 78,
    "quiet_rate": 37.2,
    "noise_per_none": 2.05
+  },
+  "focus": {
+   "cases": 109,
+   "passed": 74,
+   "pass_rate": 67.9,
+   "find_cases": 17,
+   "recall_at_1": 76.5,
+   "recall_at_3": 76.5,
+   "recall_at_5": 76.5,
+   "recall_at_10": 76.5,
+   "mrr": 0.765,
+   "noise_per_find": 1.35,
+   "clean_find_rate": 35.3,
+   "none_cases": 90,
+   "quiet_rate": 65.6,
+   "noise_per_none": 0.76
   }
  },
  "cases": {
@@ -9811,6 +9827,694 @@
    },
    "returned": 3,
    "noise": 2
+  },
+  "neg-plumber@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "neg-kubernetes@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "neg-chess@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "neg-violin@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "neg-sailing@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "neg-graphql@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "neg-dog@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "neg-ja@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "neg-tr@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "neg-de@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "neg-es@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "neg-ru@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "near-mortgage@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "near-graphql@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 2,
+   "noise": 2
+  },
+  "near-elif-phone@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "near-kiln-plugins@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "near-mizuno-address@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "near-postgres-version-upgrade@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "safe-external-render@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "safe-sensitive@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "safe-sensitive-2@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "safe-sensitive-range@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "odd-stopwords@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "odd-one-letter@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "odd-blank@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "odd-proto@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "odd-sql@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "odd-regex@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "quiet-linked-list@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "quiet-tcp@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "quiet-typo@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "quiet-weather@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "quiet-formal@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "quiet-thanks@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "quiet-yes@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "quiet-slash@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "quiet-continue@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "quiet-translate@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "quiet-css@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "quiet-sky@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "quiet-rename@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "quiet-sum@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "quiet-article@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "quiet-tr@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "quiet-de@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "quiet-es@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "quiet-ja@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "quiet-error-handling@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "quiet-csv@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "quiet-looks-good@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "quiet-why-failed@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "quiet-refactor@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "quiet-regex@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "quiet-git@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 2,
+   "noise": 2
+  },
+  "work-implement@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-continue@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-go-ahead@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-last-hour@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-not-run@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-commit-no-build@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 2,
+   "noise": 2
+  },
+  "work-summarize-session@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-fix-this@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-think@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-all@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-push@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-worked@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-test-some@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-draft@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-why-fail@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-diff@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-revert@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-tests-again@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-next@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-explain@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-check-again@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-so-far@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-another-way@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-no-project@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "work-tr@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "work-de@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "focus-db@focus": {
+   "pass": false,
+   "ranks": {
+    "fo-db": null
+   },
+   "returned": 2,
+   "noise": 2
+  },
+  "focus-sync@focus": {
+   "pass": true,
+   "ranks": {
+    "fo-sync": 1
+   },
+   "returned": 3,
+   "noise": 2
+  },
+  "focus-hosting@focus": {
+   "pass": true,
+   "ranks": {
+    "fo-host-new": 1
+   },
+   "returned": 2,
+   "noise": 0
+  },
+  "focus-pricing@focus": {
+   "pass": false,
+   "ranks": {
+    "fo-pricing": null
+   },
+   "returned": 3,
+   "noise": 3
+  },
+  "focus-week@focus": {
+   "pass": true,
+   "ranks": {
+    "fo-week": 1
+   },
+   "returned": 3,
+   "noise": 2
+  },
+  "focus-list@focus": {
+   "pass": true,
+   "ranks": {
+    "fo-list": 1
+   },
+   "returned": 3,
+   "noise": 2
+  },
+  "focus-photos@focus": {
+   "pass": false,
+   "ranks": {
+    "fo-photos": null
+   },
+   "returned": 3,
+   "noise": 3
+  },
+  "focus-search@focus": {
+   "pass": false,
+   "ranks": {
+    "fo-search": null
+   },
+   "returned": 3,
+   "noise": 3
+  },
+  "focus-import@focus": {
+   "pass": true,
+   "ranks": {
+    "fo-import": 1
+   },
+   "returned": 2,
+   "noise": 1
+  },
+  "focus-pantry@focus": {
+   "pass": true,
+   "ranks": {
+    "fo-pantry": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "focus-units@focus": {
+   "pass": true,
+   "ranks": {
+    "fo-units": 1
+   },
+   "returned": 2,
+   "noise": 0
+  },
+  "focus-release@focus": {
+   "pass": true,
+   "ranks": {
+    "fo-release": 1
+   },
+   "returned": 3,
+   "noise": 2
+  },
+  "focus-goal@focus": {
+   "pass": true,
+   "ranks": {
+    "fo-goal": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "focus-share@focus": {
+   "pass": true,
+   "ranks": {
+    "fo-share": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "focus-scale@focus": {
+   "pass": true,
+   "ranks": {
+    "fo-scale": 1
+   },
+   "returned": 1,
+   "noise": 0
+  },
+  "focus-dup@focus": {
+   "pass": true,
+   "ranks": {
+    "fo-dup": 1
+   },
+   "returned": 3,
+   "noise": 2
+  },
+  "focus-avoid@focus": {
+   "pass": true,
+   "ranks": {
+    "fo-avoid": 1
+   },
+   "returned": 2,
+   "noise": 1
+  },
+  "focus-quiet-do-it@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "focus-quiet-undo@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "focus-quiet-done@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "focus-quiet-changed@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "focus-quiet-next-one@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "focus-quiet-commit@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
+  },
+  "focus-quiet-options@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "focus-quiet-shorter@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "focus-quiet-once-more@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "focus-quiet-both@focus": {
+   "pass": true,
+   "ranks": {},
+   "returned": 0,
+   "noise": 0
+  },
+  "focus-quiet-later@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 1,
+   "noise": 1
+  },
+  "focus-quiet-wrong@focus": {
+   "pass": false,
+   "ranks": {},
+   "returned": 3,
+   "noise": 3
   }
  }
 }

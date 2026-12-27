@@ -4,7 +4,7 @@
  * the difference to a baseline.
  */
 
-const SIZE_ORDER = ['tiny', 'small', 'medium', 'large'];
+const SIZE_ORDER = ['tiny', 'small', 'medium', 'large', 'focus'];
 const FLOORS = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5];
 
 const pct = (n, d) => (d ? Math.round((n / d) * 1000) / 10 : null);

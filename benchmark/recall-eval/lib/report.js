@@ -218,7 +218,7 @@ ${matrixHtml('By surface', 'explicit: the agent calls recall with a query it wro
 ${sweepHtml(s.floor_sweep)}
 <section><h2>Latency</h2><p class="hint">One recall, in this process, reading the index from disk each time as the command does. Depends on the machine: compare runs from the same one only.</p><div class="scroll"><table><tr><th>brain</th><th class="n">memories</th><th class="n">p50 ms</th><th class="n">p95 ms</th><th class="n">max ms</th></tr>${latency}</table></div></section>
 
-<section><h2>Failing cases (${failed.length})</h2><p class="hint">One square per brain size: T tiny, S small, M medium, L large. Open a case for what came back and how each result was scored. Highlighted rows are the wanted memories; grey rows are noise.</p>
+<section><h2>Failing cases (${failed.length})</h2><p class="hint">One square per brain size: T tiny, S small, M medium, L large, F the one-subject brain. Open a case for what came back and how each result was scored. Highlighted rows are the wanted memories; grey rows are noise.</p>
 ${failed.map(([id, rows]) => caseHtml(id, rows, s.sizes)).join('') || '<p class="hint">None.</p>'}</section>
 <section><h2>Passing cases (${passed.length})</h2>
 ${passed.map(([id, rows]) => caseHtml(id, rows, s.sizes)).join('')}</section>

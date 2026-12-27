@@ -231,4 +231,4 @@ function generateFiller(n, seed = 20270115, vocab = MAIN_VOCAB) {
   return out;
 }
 
-module.exports = { generateFiller, RESERVED, CORE_NAMES, MAIN_VOCAB };
+module.exports = { generateFiller, createRng, RESERVED, CORE_NAMES, MAIN_VOCAB };

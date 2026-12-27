@@ -8,6 +8,8 @@ const { test } = require('node:test');
 const assert = require('node:assert');
 
 const { HOLDOUT } = require('../recall-eval/corpus/holdout');
+const { HOLDOUT_FOCUS, ANSWERS } = require('../recall-eval/corpus/holdout-focus');
+const { FOCUS } = require('../recall-eval/corpus/focus');
 const { CORE } = require('../recall-eval/corpus/core');
 const { generateFiller, MAIN_VOCAB } = require('../recall-eval/corpus/filler');
 const { HOLDOUT_VOCAB, RESERVED, CORE_NAMES } = require('../recall-eval/corpus/holdout-filler');
@@ -16,13 +18,13 @@ const { memoriesFor } = require('../recall-eval/lib/build');
 const cases = require('../recall-eval/cases/holdout');
 const mainCases = require('../recall-eval/cases');
 
-const keys = new Set(HOLDOUT.map((mem) => mem.key));
+const keys = new Set([...HOLDOUT, ...HOLDOUT_FOCUS].map((mem) => mem.key));
 const hidden = new Set(HOLDOUT.filter((mem) => mem.hidden).map((mem) => mem.key));
 const words = (text) => String(text).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 const filler = generateFiller(940, 4711, HOLDOUT_VOCAB);
 
 test('held-out memories have unique keys and paths', () => {
-  assert.strictEqual(keys.size, HOLDOUT.length);
+  assert.strictEqual(keys.size, HOLDOUT.length + HOLDOUT_FOCUS.length);
   assert.strictEqual(new Set(HOLDOUT.map((mem) => mem.path)).size, HOLDOUT.length);
 });
 
@@ -76,4 +78,23 @@ test('held-out filler never names the core and never touches a reserved subject'
 
 test('held-out filler stays out of the last four weeks', () => {
   assert.ok(filler.every((mem) => mem.age >= 30));
+});
+
+test('the held-out one-subject brain: own memories, own cases, no reserved subject', () => {
+  const answers = new Set(ANSWERS.map((mem) => mem.key));
+  const mainFocus = new Set(FOCUS.map((mem) => mem.path));
+  assert.strictEqual(new Set(HOLDOUT_FOCUS.map((mem) => mem.key)).size, HOLDOUT_FOCUS.length);
+  const banned = new Set(RESERVED);
+  for (const mem of HOLDOUT_FOCUS) {
+    assert.ok(!mainFocus.has(mem.path), `${mem.key} shares a path with the main set`);
+    assert.ok(mem.age >= 30, `${mem.key} is younger than four weeks`);
+    for (const word of words(`${mem.title} ${mem.content} ${(mem.tags || []).join(' ')}`)) {
+      assert.ok(!banned.has(word), `${mem.key} contains "${word}"`);
+    }
+  }
+  for (const spec of cases) {
+    if (!spec.only) continue;
+    assert.deepStrictEqual(spec.only, ['focus'], `${spec.id}`);
+    for (const key of labelledKeys(spec)) assert.ok(answers.has(key), `${spec.id} names ${key}, which is not a hand-written memory of the one-subject brain`);
+  }
 });

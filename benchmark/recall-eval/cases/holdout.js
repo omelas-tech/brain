@@ -11,6 +11,9 @@
 
 const c = (id, cat, query, spec = {}) => ({ id: `h-${id}`, cat, query, ...spec });
 const p = (id, cat, query, spec = {}) => c(id, cat, query, { surface: 'prompt', ...spec });
+const du = { opts: { project: 'duinrand' }, only: ['focus'] };
+const f = (id, query, spec = {}) => p(`focus-${id}`, 'focus-ask', query, { ...du, ...spec });
+const fq = (id, query) => p(`focus-quiet-${id}`, 'focus-quiet', query, { ...du, none: true });
 
 const ARTICLE = 'The tides rise and fall twice a day because the moon pulls on the water nearest to it more strongly than on the far side of the planet. ' +
   'The sun adds a smaller pull of its own, and when the two line up the range between high and low water is at its largest. ' +
@@ -297,4 +300,32 @@ module.exports = [
   p('topic-about', 'working-topic', 'write the next draft of the about page', { opts: { project: 'oeverklei' }, expect: ['hw-about-draft'] }),
   p('topic-grades', 'working-topic', 'is the grade sheet for 5A done?', { opts: { project: 'lesplan' }, expect: ['hw-grades'] }),
   p('topic-waves', 'working-topic', 'go ahead with the test on waves for 4B', { opts: { project: 'lesplan' }, expect: ['hw-waves-test'] }),
+
+  // ── the one-subject brain (../corpus/holdout-focus.js): asked only there ──
+  f('booking', 'how do guests book a pitch now?', { expect: ['du-booking-new'], before: [['du-booking-new', 'du-booking-old']], ok: ['du-booking-old', 'du-deposit'] }),
+  f('deposit', 'how much is the deposit for a booking?', { expect: ['du-deposit'], ok: ['du-cancel'] }),
+  f('prices', 'what does a pitch cost a night in the high season?', { expect: ['du-prices'] }),
+  f('arrival', 'from what hour can guests arrive?', { expect: ['du-arrival'], ok: ['du-reception'] }),
+  f('dogs', 'can a guest bring a dog into a cabin?', { expect: ['du-dogs'] }),
+  f('cabins', 'who cleans the cabins, and on which day?', { expect: ['du-cabins'] }),
+  f('season', 'when does the season end?', { expect: ['du-season'] }),
+  f('wifi', 'a guest on field C asks about wifi', { expect: ['du-wifi'] }),
+  f('power', 'how many amps does a pitch have?', { expect: ['du-power'] }),
+  f('cancel', 'a guest wants to cancel ten days before arrival', { expect: ['du-cancel'], ok: ['du-deposit'] }),
+  f('groups', 'a group of twelve guests wants to book', { expect: ['du-groups'] }),
+  f('reception', 'what are the hours of reception?', { expect: ['du-reception'] }),
+  f('bread', 'until when can guests order bread at the camp shop?', { expect: ['du-bread'] }),
+  f('goal', 'what is the goal for bookings in June?', { expect: ['du-goal'] }),
+  f('waste', 'on which days is the waste collected?', { expect: ['du-waste'] }),
+
+  fq('do-that', 'good, do that'),
+  fq('back', 'no, put it back'),
+  fq('ready', 'is that ready now?'),
+  fq('difference', 'so what is the difference?'),
+  fq('next', 'fine. and the next one?'),
+  fq('send', 'send it like that'),
+  fq('choose', 'i can not choose, which would you take?'),
+  fq('longer', 'a bit longer please'),
+  fq('stop', 'look at it once more, then stop'),
+  fq('first', 'only the first one'),
 ];

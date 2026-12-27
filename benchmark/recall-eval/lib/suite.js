@@ -58,7 +58,7 @@ function parseTuning(pairs) {
  */
 async function runSuite({ set = 'main', sizes, cases, tuning = null, rebuild = false, log = () => {} }) {
   const hook = await loadHook();
-  const hiddenKeys = new Set(setOf(set).core.filter((mem) => mem.hidden).map((mem) => mem.key));
+  const hiddenKeys = new Set([...setOf(set).core, ...setOf(set).focus].filter((mem) => mem.hidden).map((mem) => mem.key));
   const rows = [];
   const brains = [];
   for (const size of sizes) {
@@ -71,6 +71,7 @@ async function runSuite({ set = 'main', sizes, cases, tuning = null, rebuild = f
     const env = { computeRecall, hook, hiddenKeys, tuning, promptTop: Number(readConfig().prompt_recall_top) || 3 };
     computeRecall({ query: 'warm up', top: 1 }); // the first call may rebuild the search index
     for (const spec of cases) {
+      if (spec.only && !spec.only.includes(size)) continue; // written for another brain
       if (neededKeys(spec).some((key) => !brain.ids[key])) continue; // its memories are not in this brain
       const row = evaluate(spec, brain, env);
       rows.push({ ...row, cat: spec.cat, lang: spec.lang, surface: spec.surface, query: spec.query, note: spec.note,

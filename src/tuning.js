@@ -23,10 +23,11 @@ const DEFAULTS = Object.freeze({
   // must carry at least this much information, where 1 is one word that a
   // single memory uses and a word half the brain uses counts for little.
   // 0: no such bar. Brains under 50 memories are exempt (src/tfidf.js).
-  // Off: at 0.75 it quiets 24 evaluations of the main suite and breaks none,
-  // but in a brain about one subject the subject's own words are common, and
-  // the held-out set lost a real question to it ("which platform is the shop
-  // on now?"). Not a default until that is solved.
+  // Off. From 0.4 to 0.85 it quiets prompts in the main suite and breaks
+  // nothing, also in the brains about one subject. At 0.75 the held-out set
+  // lost a real question whose memory shares one word with it ("which platform
+  // is the shop on now?": the memory says Shopify, not platform); at 0.6 it
+  // lost none.
   ambient_min_match_mass: 0,
 
   // Weights of the base score, renormalized over the terms a memory has.

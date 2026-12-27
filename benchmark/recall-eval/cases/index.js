@@ -8,4 +8,5 @@ module.exports = [
   ...require('./restraint'),
   ...require('./prompt'),
   ...require('./working'),
+  ...require('./focus'),
 ];

@@ -22,11 +22,16 @@ const { CORE } = require('../corpus/core');
 const { generateFiller } = require('../corpus/filler');
 const { HOLDOUT } = require('../corpus/holdout');
 const { HOLDOUT_VOCAB } = require('../corpus/holdout-filler');
+const { FOCUS } = require('../corpus/focus');
+const { HOLDOUT_FOCUS } = require('../corpus/holdout-focus');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 
-/** name → total memories. `tiny` is the marked subset of the core; `small` is the whole core. */
-const SIZES = { tiny: 0, small: 0, medium: 1000, large: 5000 };
+/**
+ * name → total memories. `tiny` is the marked subset of the core; `small` is the whole core.
+ * `focus` is not a size but another brain: one person, one subject (corpus/focus.js).
+ */
+const SIZES = { tiny: 0, small: 0, medium: 1000, large: 5000, focus: 0 };
 
 /**
  * The two sets of brains. `main` is what the engine is tuned on. `holdout` is
@@ -34,8 +39,8 @@ const SIZES = { tiny: 0, small: 0, medium: 1000, large: 5000 };
  * good in general (see README.md).
  */
 const SETS = {
-  main: { core: CORE, sizes: SIZES, filler: (n) => generateFiller(n) },
-  holdout: { core: HOLDOUT, sizes: { small: 0, medium: 1000 }, filler: (n) => generateFiller(n, 4711, HOLDOUT_VOCAB) },
+  main: { core: CORE, focus: FOCUS, sizes: SIZES, filler: (n) => generateFiller(n) },
+  holdout: { core: HOLDOUT, focus: HOLDOUT_FOCUS, sizes: { small: 0, medium: 1000, focus: 0 }, filler: (n) => generateFiller(n, 4711, HOLDOUT_VOCAB) },
 };
 
 function setOf(name) {
@@ -44,8 +49,9 @@ function setOf(name) {
 }
 
 function memoriesFor(size, set = 'main') {
-  const { core, sizes, filler } = setOf(set);
+  const { core, focus, sizes, filler } = setOf(set);
   if (!(size in sizes)) throw new Error(`Unknown size "${size}". Sizes: ${Object.keys(sizes).join(', ')}`);
+  if (size === 'focus') return focus.slice();
   if (size === 'tiny') return core.filter((mem) => mem.tiny);
   if (size === 'small') return core.slice();
   return [...core, ...filler(sizes[size] - core.length)];
