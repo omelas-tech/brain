@@ -171,6 +171,35 @@ try {
   await isReviewedSurface(person(), "API answering nonsense");
   ok("switch on: no access, errors and nonsense all give the reviewed surface");
 
+  // An app can hold the team tools without this account having had them: ChatGPT
+  // offers every user the tools it found on one account.
+  {
+    answer = (r) => r.path === "/api/team/agent/status"
+      ? { status: 200, body: { settings: { enabled: false }, brains: [], pending_suggestions: 0, can_create: false } }
+      : { status: 403, body: { error: "team memory is switched off for your AI tools", code: "team_off" } };
+    seen = [];
+    teamInternals.reset();
+    const p = person();
+    await isReviewedSurface(p, "before a team tool is called");
+    for (const [name, args] of [["team_status", {}], ["team_recall", { query: "x" }], ["team_suggest", { title: "t", text: "some text" }]] as const) {
+      const r = await tool(p, name, args);
+      assert.ok(r.error, `${name}: an error`);
+      assert.match(r.text, /not switched on for this account's AI tools/, name);
+      assert.match(r.text, /switches them on, on the Team page: https?:\/\/\S+\/dashboard\/team\./, `${name}: says where`);
+      assert.doesNotMatch(r.text, /not found|unknown/i, `${name}: ${r.text}`);
+    }
+    assert.ok(!seen.some((x) => x.method === "POST"), "nothing is sent");
+    assert.match((await tool(p, "team_nothing", {})).text, /not found/i, "a name that is no tool stays unknown");
+    await isReviewedSurface(p, "after a team tool was called");
+    assert.match((await tool(p, "brain_status")).text, /memor/i, "personal tools go on working");
+    answer = () => ({ status: 502, raw: "nope" });
+    teamInternals.reset();
+    assert.match((await tool(person(), "team_status")).text, /cannot be reached right now/, "an outage still says so");
+    assert.ok(!names(await tools(person("gem-off", { profile: "gemini" }))).some((n) => n.startsWith("team_")));
+    assert.match((await tool(person("gem-off", { profile: "gemini" }), "team_status")).text, /not found/i, "Gemini is left alone");
+    ok("shared brains off for the account: a team tool called by name says where to switch them on, and the list stays the reviewed one");
+  }
+
   answer = () => ({ status: 200, body: overview(), delayMs: 5000 });
   {
     const p = person();

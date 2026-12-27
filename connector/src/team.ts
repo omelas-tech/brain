@@ -83,7 +83,11 @@ class TeamError extends Error {
   constructor(message: string, readonly kind: "off" | "refused" | "down") { super(message); }
 }
 
-const OFF = () => `Team memory is not switched on for this account. The user can switch it on at ${teamPage()}.`;
+// Also the answer to a team tool called by an account that was never shown one (teamSurface).
+const OFF = () =>
+  "Shared brains are not switched on for this account's AI tools, so nothing was searched or sent. " +
+  `To use them, the user first switches them on, on the Team page: ${teamPage()}. Then this works when asked again. ` +
+  "Tell the user. Personal memory is not affected.";
 const DOWN = "Team memory cannot be reached right now. Personal memory is not affected. Try again shortly.";
 
 const EMPTY_ENTRY = "Refused: an entry needs a title and a text, and one of them is empty. Nothing was sent.";
@@ -223,8 +227,12 @@ export async function teamSurface(session: Session, body: unknown, header: strin
   // Asked for by name: show them and let a call explain what is wrong, instead of
   // an empty server, or the personal tools this connection asked not to have.
   if (only) return { only };
-  // A call during an outage should say so rather than "unknown tool".
-  if (a.state === "unknown" && calls && !lists) return { only };
+  // A team tool called by name, by an account that is not shown them: the call should
+  // say that shared brains are switched off here and where to switch them on, or that
+  // there is an outage, rather than "unknown tool". An app can hold the tools without
+  // this account having had them: ChatGPT offers all its users the tools it found on
+  // one account. Only this call gets them; what is listed stays as it was.
+  if (calls && !lists) return { only };
   return undefined;
 }
 
