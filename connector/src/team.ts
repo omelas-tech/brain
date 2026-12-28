@@ -20,6 +20,7 @@ import { createRequire } from "node:module";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z, type ZodRawShape } from "zod";
 
+import { refusedBecause } from "./activity.js";
 import { hasScope, type Session } from "./auth.js";
 import { memoryResult, type ToolResult } from "./result.js";
 
@@ -78,9 +79,9 @@ interface Overview {
 interface Entry { id: string; title: string; text: string; author: string; shared_at: string; conflicts_with?: string[]; auto_shared?: boolean; source?: string }
 interface EntryList { brain_id: string; brain_name: string; version: string; unchanged?: boolean; unreadable?: number; entries: Entry[] }
 
-/** A refusal or failure, with a message written for the agent to pass on. */
+/** A refusal or failure, with a message written for the agent to pass on. `why` goes on the journal's outcome line. */
 class TeamError extends Error {
-  constructor(message: string, readonly kind: "off" | "refused" | "down") { super(message); }
+  constructor(message: string, readonly kind: "off" | "refused" | "down", readonly why?: "team-off") { super(message); }
 }
 
 // Also the answer to a team tool called by an account that was never shown one (teamSurface).
@@ -88,13 +89,20 @@ const OFF = () =>
   "Shared brains are not switched on for this account's AI tools, so nothing was searched or sent. " +
   `To use them, the user first switches them on, on the Team page: ${teamPage()}. Then this works when asked again. ` +
   "Tell the user. Personal memory is not affected.";
+/**
+ * The person's own switch is off, as the API says it: a normal answer, journalled
+ * as `refused:team-off`. An API that does not serve shared brains at all gives the
+ * person the same words but no reason in the journal, because that is no choice
+ * of theirs. Whether the person is in a shared brain is not known here: with the
+ * switch off the API says nothing else about them.
+ */
+const switchedOff = () => new TeamError(OFF(), "off", "team-off");
 const DOWN = "Team memory cannot be reached right now. Personal memory is not affected. Try again shortly.";
 
 const EMPTY_ENTRY = "Refused: an entry needs a title and a text, and one of them is empty. Nothing was sent.";
 
 /** Refusals the agent can act on. Anything else becomes a general message. */
 const REFUSALS: Record<string, () => string> = {
-  team_off: OFF,
   busy: () => "Team memory is busy. Try again in a few seconds.",
   daily_limit: () => "The daily limit of suggestions is reached. Nothing was sent. Tell the user; more can be sent tomorrow.",
   credential: () => "Refused: the text looks like it contains a password, key or token. Nothing was sent.",
@@ -139,8 +147,9 @@ async function call<T>(session: Session, path: string, opts: { body?: unknown; t
     throw new TeamError(DOWN, "down");
   }
   if (res.ok && body && typeof body === "object") return body as T;
+  if (body?.code === "team_off") throw switchedOff();
   const known = REFUSALS[body?.code];
-  if (known) throw new TeamError(known(), body.code === "team_off" ? "off" : body.code === "busy" ? "down" : "refused");
+  if (known) throw new TeamError(known(), body.code === "busy" ? "down" : "refused");
   if (res.status === 401) throw new TeamError("The sign-in for this connection has expired. Ask the user to reconnect Brain.", "refused");
   if (res.status === 429) throw new TeamError("Too many team memory requests. Try again in a minute.", "down");
   // 404 with a code: that shared brain is not (or no longer) the caller's. Without
@@ -430,7 +439,8 @@ async function guarded(run: () => Promise<ToolResult>): Promise<ToolResult> {
     return await run();
   } catch (e) {
     if (!(e instanceof TeamError)) console.error(`[connector] team tool failed: ${(e as Error)?.name ?? "error"}`);
-    return refuse(e instanceof TeamError ? e.message : DOWN);
+    if (!(e instanceof TeamError)) return refuse(DOWN);
+    return e.why ? refusedBecause(refuse(e.message), e.why) : refuse(e.message);
   }
 }
 
@@ -525,7 +535,7 @@ export async function sharedBrainHint(session: Session, wanted: string): Promise
 /** The shared brain meant by a call. Never a guess: several brains and no clear name is a question back. */
 async function chooseBrain(session: Session, wanted: string | undefined): Promise<TeamBrain> {
   const o = await call<Overview>(session, "/agent/status");
-  if (!o.settings?.enabled) throw new TeamError(OFF(), "off");
+  if (!o.settings?.enabled) throw switchedOff();
   if (o.brains.length === 0) {
     throw new TeamError(
       `The user does not belong to a shared brain yet, so nothing was searched or sent. They can create one or accept an invitation at ${teamPage()}. ` +
@@ -726,7 +736,7 @@ export function registerTeamTools(
     },
     () => guarded(async () => {
       const o = await call<Overview>(session, "/agent/status");
-      if (!o.settings?.enabled) throw new TeamError(OFF(), "off");
+      if (!o.settings?.enabled) throw switchedOff();
       const brains = o.brains.map((b) => ({ ...b, name: oneLine(b.name) }));
       const note = (b: TeamBrain) =>
         b.state === "closed" ? `, closed${b.delete_after ? `, deleted after ${day(b.delete_after)}` : ""}` : b.state === "no_owner" ? ", no owner, read only"

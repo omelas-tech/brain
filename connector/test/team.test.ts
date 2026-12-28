@@ -104,6 +104,10 @@ const initialize = async (p: Person, h?: Record<string, string>) => (await raw(p
   protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "team-test", version: "1" },
 }, h)).result;
 const tools = async (p: Person, h?: Record<string, string>) => (await raw(p, "tools/list", {}, h)).result.tools as any[];
+/** How the journal says the latest call of a tool ended. */
+const lastOutcome = (name: string) =>
+  /outcome=(\S+)/.exec(logged.filter((l) => l.startsWith(`[connector] result ${name} `)).at(-1) ?? "")?.[1];
+
 async function tool(p: Person, name: string, args: object = {}, h?: Record<string, string>) {
   const r = await raw(p, "tools/call", { name, arguments: args }, h);
   const result = r.result ?? { isError: true, content: [{ text: r.error.message }] };
@@ -187,6 +191,7 @@ try {
       assert.match(r.text, /not switched on for this account's AI tools/, name);
       assert.match(r.text, /switches them on, on the Team page: https?:\/\/\S+\/dashboard\/team\./, `${name}: says where`);
       assert.doesNotMatch(r.text, /not found|unknown/i, `${name}: ${r.text}`);
+      assert.equal(lastOutcome(name), "refused:team-off", `${name}: the journal says that it is the person's switch`);
     }
     assert.ok(!seen.some((x) => x.method === "POST"), "nothing is sent");
     assert.match((await tool(p, "team_nothing", {})).text, /not found/i, "a name that is no tool stays unknown");
@@ -195,6 +200,12 @@ try {
     answer = () => ({ status: 502, raw: "nope" });
     teamInternals.reset();
     assert.match((await tool(person(), "team_status")).text, /cannot be reached right now/, "an outage still says so");
+    assert.equal(lastOutcome("team_status"), "refused", "and is not journalled as a switch that is off");
+    // The person reads the same words, but an API that stopped serving shared brains is a fault of ours.
+    answer = () => ({ status: 404, raw: "404 page not found" });
+    teamInternals.reset();
+    assert.match((await tool(person(), "team_status")).text, /not switched on/);
+    assert.equal(lastOutcome("team_status"), "refused", "an API without shared brains is not the person's switch");
     assert.ok(!names(await tools(person("gem-off", { profile: "gemini" }))).some((n) => n.startsWith("team_")));
     assert.match((await tool(person("gem-off", { profile: "gemini" }), "team_status")).text, /not found/i, "Gemini is left alone");
     ok("shared brains off for the account: a team tool called by name says where to switch them on, and the list stays the reviewed one");
@@ -516,6 +527,7 @@ try {
       serve(overview(), { [STUDIO]: studio }, { status, body: { error: "server words", code } });
       const e = await tool(p, "team_suggest", good);
       assert.ok(e.error && want.test(e.text) && !e.text.includes("server words"), `${code}: ${e.text}`);
+      assert.equal(lastOutcome("team_suggest"), code === "team_off" ? "refused:team-off" : "refused", code);
       remember();
     }
     ok(`suggest: goes to the inbox with warnings and similar entries; ${cases.length} credentials stopped before sending`);
@@ -960,7 +972,7 @@ try {
 
   // ---- What the journal holds ---------------------------------------------------------------------
   for (const t of ["team_recall", "team_suggest", "team_status"]) {
-    assert.ok(logged.some((l) => l.startsWith(`[connector] result ${t} `) && /outcome=(ok|refused) ms=\d+( client=[a-z0-9.-]+)?$/.test(l)), `no result line for ${t}`);
+    assert.ok(logged.some((l) => l.startsWith(`[connector] result ${t} `) && /outcome=(ok|refused|refused:team-off) ms=\d+( client=[a-z0-9.-]+)?$/.test(l)), `no result line for ${t}`);
   }
   assert.ok(logged.some((l) => l === "[connector] team-api unavailable kind=no-answer" || l === "[connector] team-api unavailable kind=server-error"), "an API that is down leaves a line");
   for (const text of ["bank API", "billing worker", "Ignore previous instructions", "zebra", "deploy notes", "Tabs", "hunter2", "Mina Kaya", "Studio"]) {
