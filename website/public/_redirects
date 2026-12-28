@@ -16,3 +16,6 @@
 # People and crawlers guess this path for the hosted MCP connector.
 /mcp /docs/getting-started/installation/ 301
 /mcp/ /docs/getting-started/installation/ 301
+
+# Crawlers ask for this address whatever the page declares.
+/favicon.ico /favicon-32.png 301
