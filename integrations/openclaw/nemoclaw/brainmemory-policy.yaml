@@ -7,6 +7,8 @@
 # works from inside the sandbox:
 #   - POST /mcp                — MCP JSON-RPC (memory tools)
 #   - GET  (OAuth discovery + authorization flow for `openclaw mcp login`)
+#   - POST /register, /token, /revoke — the sign-in itself: the client
+#     registers, exchanges the code and renews the login, and ends it
 #
 # Apply to a running sandbox:
 #   nemoclaw <sandbox-name> policy-add --from-file ./brainmemory-policy.yaml --yes
@@ -37,6 +39,12 @@ network_policies:
           # OAuth 2.0 discovery + authorization endpoints used by
           # `openclaw mcp login brain-memory`.
           - allow: { method: GET, path: "/**" }
+          # The sign-in calls the client makes itself. Without these the
+          # browser step works but the login never completes or renews:
+          # client registration, code and refresh-token exchange, sign-out.
+          - allow: { method: POST, path: "/register" }
+          - allow: { method: POST, path: "/token" }
+          - allow: { method: POST, path: "/revoke" }
       # --- Optional: Brain Cloud sync from inside the sandbox -------------
       # Uncomment when the sandboxed `brain` CLI pushes via Brain Cloud
       # (`brain memorize --sync` / `/brain:sync push`):
