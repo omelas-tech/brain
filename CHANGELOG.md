@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Changed
+- **Shared brains: creating or joining one lets your AI tools use it.** Each person also had to find a switch on the Team page, and until then their AI tools answered that shared brains were off, even for the owner. The switch now comes on with your first shared brain, and the page says so before you create or join. Your AI tools can then search the shared brain and suggest an entry only when you ask. Whoever set the switch before keeps it as it is, on or off, and it can be switched off at any time. Sharing without review is not affected: it stays off until you switch it on. On a self-hosted store this needs an update of the store. Contract: `store/SHARED-BRAINS.md` §4.
+
 ## [0.28.0] - 2026-12-27
 
 Prompt recall stays quiet for more messages that name no subject, and a memory written in another language gets English cues so a question in English finds it. Git sync erases a memory from old encrypted commits in a case it missed. The store contract is stable. Nothing here needs action when you update.

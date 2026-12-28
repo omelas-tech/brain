@@ -302,8 +302,10 @@ export default function PrivacyPage() {
             <h2 className="font-semibold text-[var(--text-primary)] mb-2">Shared brains</h2>
             <p>
               A shared brain is a separate place where the members of a team keep short entries they chose
-              to share. It is off unless you switch it on, and nothing from your personal brain is ever
-              placed in it automatically.
+              to share. It is off until you create or join one. From then on, the AI tools you connected
+              can search it, and suggest an entry only when you ask, unless you choose otherwise on the
+              Team page. You can switch this off there at any time. Nothing from your personal brain is
+              ever placed in a shared brain automatically.
             </p>
             <p className="mt-3">
               <strong className="text-[var(--text-primary)]">What we store.</strong> For each shared
