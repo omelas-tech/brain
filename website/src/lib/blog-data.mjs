@@ -16,6 +16,17 @@
 /** @type {BlogPost[]} */
 export const blogPosts = [
   {
+    title: "Shared AI memory for teams: one team memory across Claude Code, Codex and ChatGPT",
+    description:
+      "A team whose members use different AI tools can give them one shared memory. This article compares three ways to share what a team knows, explains how a shared brain works and states its limits.",
+    href: "/blog/shared-ai-memory-for-teams",
+    date: "2026-12-28",
+    readingTime: "6 min",
+    tag: "Guides",
+    coverAlt:
+      "Three overlapping circles named Ada, Ben and Chloe. Only the middle, where all three overlap, is bright and marked shared.",
+  },
+  {
     title: "Case study: a reminder set in ChatGPT, read in Claude two minutes later",
     description:
       "A reminder was set in ChatGPT on a computer and read back in the Claude app on a phone about two minutes later, through one memory connected to both. This case study documents the record, the mechanism, further scenarios and the limits.",

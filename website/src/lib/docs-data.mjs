@@ -335,7 +335,7 @@ export const docPages = [
   {
     title: "Shared Brains",
     description:
-      "A shared brain holds short entries that teammates chose to share. An AI tool suggests an entry, a person approves it, and every member's AI tools can find it.",
+      "Give your team's AI tools one shared memory. Claude, ChatGPT, Claude Code and Codex find the team's decisions and conventions. Free for up to 3 members.",
     href: "/docs/advanced/shared-brains",
     category: "Advanced",
     order: 9,

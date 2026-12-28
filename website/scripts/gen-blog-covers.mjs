@@ -35,6 +35,19 @@ const grid = (n, cols, gap, r, fill) =>
 
 // Every drawing is a 480 x 480 field built from the logo's parts. Figures come from the post.
 const covers = {
+  "shared-ai-memory-for-teams": {
+    line: ["Shared AI memory", "for teams"],
+    // Three members' own memories as circles; only the part where all three overlap is bright.
+    art: (() => {
+      const R = 140, c = [[240, 150], [318, 285], [162, 285]];
+      const own = [["Ada", 240, 92, [[196, 62], [284, 62], [240, 40]]], ["Ben", 376, 338, [[404, 288], [414, 372], [356, 390]]], ["Chloe", 104, 338, [[76, 288], [66, 372], [124, 390]]]];
+      return `<defs>${c.slice(0, 2).map(([x, y], i) => `<clipPath id="c${i}"><circle cx="${x}" cy="${y}" r="${R}"/></clipPath>`).join("")}</defs>` +
+        c.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${R}" fill="${PAPER}" fill-opacity="0.07" stroke="${PAPER}" stroke-opacity="0.5" stroke-width="4"/>`).join("") +
+        `<g clip-path="url(#c0)"><g clip-path="url(#c1)"><circle cx="${c[2][0]}" cy="${c[2][1]}" r="${R}" fill="${CYAN}"/></g></g>` +
+        own.map(([name, x, y, dots]) => label(x, y, name, 0.85, "middle") + dots.map(([dx, dy]) => `<circle cx="${dx}" cy="${dy}" r="7" fill="${PAPER}" fill-opacity="0.35"/>`).join("")).join("") +
+        `<text x="240" y="247" fill="${INK}" font-family="JB, monospace" font-size="21" font-weight="700" text-anchor="middle">shared</text>`;
+    })(),
+  },
   "chatgpt-to-claude-reminder": {
     line: ["Set in ChatGPT,", "read in Claude"],
     art: line(80, 150, 240, 250, 1, CYAN, 14) + line(240, 250, 400, 150, 1, CYAN, 14) + line(240, 250, 240, 420, 0.3, PAPER, 12) +

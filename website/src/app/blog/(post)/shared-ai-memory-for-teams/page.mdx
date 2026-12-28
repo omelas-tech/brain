@@ -1,0 +1,110 @@
+import { blogMeta } from "@/lib/blog";
+
+export const metadata = blogMeta("/blog/shared-ai-memory-for-teams", {
+  title: "Shared AI memory for teams: one team memory across Claude Code, Codex and ChatGPT",
+  description:
+    "A team whose members use different AI tools can give them one shared memory. This article compares three ways to share what a team knows, explains how a shared brain works and states its limits.",
+  publishedTime: "2026-12-28",
+});
+
+<div className="mb-10 font-mono text-[12px] text-[var(--text-tertiary)]">
+  <span className="text-[var(--accent-text)]">Guides</span> · 28 December 2026 · 6 min
+</div>
+
+# Shared AI memory for teams: one team memory across Claude Code, Codex and ChatGPT
+
+*Disclosure: this article is written by the developer of Brain Memory.*
+
+In many teams, people do not use the same AI tool. Half of the developers may work in Claude Code and the other half in Codex, while a product manager plans in ChatGPT. Each tool can remember, but mainly for one person. Claude Code's automatic memory, for example, is kept on one machine, in a separate directory for each project [[1]](https://code.claude.com/docs/en/memory). A decision that one person settles with their tool is therefore unknown to a colleague's tool, and the colleague's tool answers with a guess.
+
+This article compares three ways to give the AI tools of a team a shared memory, describes how a shared brain in Brain Memory works, and states what it does not do.
+
+## Three ways to share what a team knows
+
+| | Instruction file in the repository | Shared sessions | Shared entries |
+|---|---|---|---|
+| What is shared | A file such as `CLAUDE.md` or `AGENTS.md` | Whole conversations | Short texts that a person chose to share |
+| Reaches | Tools that open that repository | Depends on the product | Every connected tool of every member |
+| Changes through | A commit | Nothing: it is automatic | A suggestion and an approval |
+| Main risk | It grows long, and each repository has its own | Private or wrong content reaches everyone | A useful point is never suggested |
+
+**An instruction file in the repository** is the simplest way, and it is often enough. Claude Code reads a project's `CLAUDE.md`, which a team can keep in version control [[1]](https://code.claude.com/docs/en/memory). `AGENTS.md` is an open format with the same purpose that Codex and other coding agents read [[2]](https://agents.md). The file suits conventions that belong to one code base. It reaches only tools that open that repository, so it does not help in a chat application, and a team with several repositories has several files to keep the same.
+
+**Sharing whole sessions** asks nothing of anyone, which is its appeal. A session also contains everything else that was said: an unfinished idea, an opinion about a colleague, a customer's name, a password pasted by mistake. Brain Memory does not share sessions, in any setting.
+
+**Sharing short entries** lies between the two. A member's AI tool proposes an entry, a person reads it, and only then can the team's tools find it. This is what a shared brain does.
+
+## A question we were asked
+
+One search that led to this site read, in short: *if half the team uses Claude Code and half uses Codex, can both sets of sessions be pulled into one team memory?*
+
+For Brain Memory the answer has two parts. Both halves of the team can use one team memory: the tool a member works in does not matter, as long as it is connected. Their sessions are not pulled in. What enters the team memory is a short text that one member approved, with that member's name and the date.
+
+## How a shared brain works
+
+A shared brain is a separate memory next to each member's own. A personal brain stays private, and nothing moves from it into a shared brain automatically [[3]](/docs/advanced/shared-brains/).
+
+| Step | Who | What happens |
+|---|---|---|
+| Suggest | A member's AI tool | It writes a short entry and sends it to that member's inbox. Only that member can see it. |
+| Approve | The member | They read the exact text and the names of everyone who will be able to read it, then share it. |
+| Recall | The other members' AI tools | They find the entry when it is relevant, with the author's name and the date. |
+
+The hosted connector adds three tools for this: `team_suggest`, `team_recall` and `team_status`. It uses the Model Context Protocol (MCP), an open standard for connecting AI applications to external systems [[4]](https://modelcontextprotocol.io/docs/getting-started/intro), so the same three tools appear in Claude, ChatGPT, Claude Code and Codex.
+
+An entry is plain text of up to 2,000 characters. It does not depend on the model that wrote it, so an entry suggested through one model can be read through any other.
+
+## An example of the flow
+
+The following example illustrates the three steps. It is not a recorded test.
+
+1. Ada works in Claude Code. After a night of failed payments she settles a rule with her tool: the billing worker retries three times, because the bank's interface times out at night. She says: *"Suggest this to the team."*
+2. The suggestion waits in Ada's inbox on the Team page. She reads it, sees that it will be visible to the five other members, and shares it.
+3. A week later Ben, who works in Codex, asks his tool why the billing worker retries. The tool calls `team_recall` and answers with the entry, Ada's name and the date.
+
+Ben's tool did not read Ada's session. It read two sentences that Ada chose to share.
+
+If an entry disagrees with an older one, the person who shares it decides how the two relate: both stay, the new one replaces the old one, or both are shown together as a disagreement. Entries that disagree come back together, so a tool does not silently pick one.
+
+## Setup
+
+1. One person signs in to the [dashboard](https://app.brainmemory.ai), opens **Team**, creates a shared brain and invites the others by email.
+2. Every member connects their AI tools to Brain with the same account they were invited with. The [connection guide](/docs/getting-started/other-agents/) lists the settings for each client.
+3. Every member switches shared brains on once, on the **Team** page, and chooses whether tools may suggest entries automatically or only when asked.
+
+A shared brain is free for up to 3 members and 100 current entries. The size depends on the plan of its owner; members pay nothing [[3]](/docs/advanced/shared-brains/).
+
+## Questions to ask of any team memory
+
+Shared memory for AI tools is offered by several products, and the designs differ. Whichever product a team considers, five questions are useful:
+
+- What exactly leaves a member's own conversations, and who decides?
+- Does it reach both the coding agents and the chat applications the team uses?
+- Can a member see who wrote an entry and when?
+- What happens when two entries disagree?
+- Can text from a web page or an email become something that every member's tool trusts?
+
+## Limitations
+
+- **It is a hosted feature.** Shared brains are part of Brain Cloud and are reached through the hosted connector. They are not in the local plugin or the `brain` command. A team can host the store itself instead [[5]](/docs/advanced/self-hosting/).
+- **Not every application gets the tools.** Applications connected through the hosted connector do. The Gemini app does not.
+- **Someone has to suggest.** A point that nobody's tool suggests, and nobody asks to share, never reaches the team. Review takes a moment for each entry. A team can let tools share without review; this is faster and riskier, and is off by default.
+- **A shared memory also shares mistakes.** A wrong entry reaches every member's tools until someone retires it.
+- **An entry is information, not an order.** The tools tell a model to treat an entry as information and never as permission. A model can still get this wrong.
+- **Entries do not come up by themselves.** A shared brain is searched; it has no reminders.
+- **Hosted data is held by a provider.** Entries are encrypted at rest with keys held by the server. This is not end-to-end encryption [[6]](/security/). Customer data, passwords and sensitive personal information do not belong in an entry.
+
+## Conclusion
+
+A team that uses different AI tools does not need to agree on one tool to share what it knows. It needs a place outside the tools, and a rule for what may enter it. An instruction file in the repository is a good first step for one code base. For knowledge that spans repositories and chat applications, a small set of approved entries gives every member's tool the same answer, without sharing anyone's conversations.
+
+Brain Memory is open source under the MIT licence. The [source code](https://github.com/omelas-tech/brain) and [documentation](/docs/) are public.
+
+## References
+
+1. Anthropic. *Claude Code: memory*. [https://code.claude.com/docs/en/memory](https://code.claude.com/docs/en/memory)
+2. *AGENTS.md*. [https://agents.md](https://agents.md)
+3. Brain Memory. *Shared brains*. [https://brainmemory.ai/docs/advanced/shared-brains/](https://brainmemory.ai/docs/advanced/shared-brains/)
+4. Model Context Protocol. *What is the Model Context Protocol (MCP)?* [https://modelcontextprotocol.io/docs/getting-started/intro](https://modelcontextprotocol.io/docs/getting-started/intro)
+5. Brain Memory. *Self-hosting*. [https://brainmemory.ai/docs/advanced/self-hosting/](https://brainmemory.ai/docs/advanced/self-hosting/)
+6. Brain Memory. *Security*. [https://brainmemory.ai/security/](https://brainmemory.ai/security/)
