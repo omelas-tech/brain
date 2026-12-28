@@ -104,10 +104,20 @@ describe('the Team page', { skip: found.skip, timeout: 180000 }, () => {
   it('switches AI tools on, changes how they suggest, and switches them off', async () => {
     const settings = async () => (await api.a.person.json('GET', '/api/team')).data.settings;
     await signIn('a');
+    await page.sees('You are not in a shared brain yet.');
+    assert.equal(await page.js(`document.body.innerText.includes('Use shared brains in your AI tools')`), false, 'nothing to switch on yet');
+    await page.click('New shared brain');
+    await page.sees('The AI tools you connected to this store can then search it, and suggest an entry only when you ask.');
+    await page.fill('#t-name', 'First');
+    await page.click('Create');
+    await page.sees('you are the owner');
+    assert.deepEqual(await settings(), { enabled: true, suggest_mode: 'ask' }, 'creating is the choice to use it');
+    const first = await page.js(`location.hash.split('/').pop()`);
+    await page.js(`location.hash = ''`);
+    await page.sees('In your AI tools');
+    await page.click('Switch off');
     await page.sees('Use shared brains in your AI tools');
-    assert.equal(await page.hasButton('Switch on'), false, 'nothing is chosen for the person');
-    await page.choose('Only when I ask');
-    await page.click('Switch on');
+    await page.click('Switch on'); // one click, with the quiet choice
     await page.sees('In your AI tools');
     assert.deepEqual(await settings(), { enabled: true, suggest_mode: 'ask' });
     await page.choose('Suggest automatically');
@@ -117,6 +127,7 @@ describe('the Team page', { skip: found.skip, timeout: 180000 }, () => {
     await page.click('Switch off');
     await page.sees('Use shared brains in your AI tools');
     assert.equal((await settings()).enabled, false);
+    await api.a.person.json('DELETE', `/api/team/brains/${first}`);
     for (const k of ['a', 'b', 'c']) await api[k].person.json('PUT', '/api/team/settings', { enabled: true, suggest_mode: 'ask' });
     quiet();
   });

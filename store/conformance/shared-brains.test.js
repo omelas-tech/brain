@@ -247,8 +247,12 @@ describe('shared brains', () => {
       for (const name of [`Payments ${run}`, `  PAYMENTS ${run.toUpperCase()} `]) {
         refused(await people.a.page.json('POST', '/api/team/brains', { name }), 409, 'brain_name_taken');
       }
+      // Switched off by the person: creating one does not undo that (§4).
+      fine(await people.c.page.json('PUT', '/api/team/settings', { enabled: false }));
       const theirs = fine(await people.c.page.json('POST', '/api/team/brains', { name: `Payments ${run}` }), 201).id;
+      assert.equal(fine(await people.c.agent.json('GET', '/api/team/agent/status')).settings.enabled, false);
       fine(await people.c.page.json('DELETE', `/api/team/brains/${theirs}`));
+      fine(await people.c.page.json('PUT', '/api/team/settings', { enabled: true, suggest_mode: 'ask' }));
     });
 
     when('appears in its owner\'s status with role, state and member count', async () => {

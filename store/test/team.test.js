@@ -327,6 +327,49 @@ describe('shared brains: on disk, over time, and when an account is removed', ()
     team.closeBrain(id.a, brain);
   });
 
+  it('the switch for AI tools comes on with a first shared brain, and never against an earlier choice', () => {
+    const person = (n) => s.store.users.upsertOidc(s.idp.issuer, { sub: `switch-${n}`, email: `switch-${n}@example.test`, email_verified: true, name: n }).user.id;
+    const settings = (who) => {
+      const shown = team.overview(who).settings;
+      assert.equal(team.overview(who, { agent: true }).settings.enabled, shown.enabled, 'the page and the AI tools hear the same');
+      return shown;
+    };
+    const join = (who, n, brain, from) => team.acceptInvite(who, team.invite(from, brain, { email: `switch-${n}@example.test`, role: 'reader' }));
+    const [owner, joins, off, never, old] = ['owner', 'joins', 'off', 'never', 'old'].map(person);
+
+    assert.deepEqual(settings(owner), { enabled: false });
+    assert.throws(() => team.createBrain(owner, ' '), { code: 'invalid_name' });
+    assert.deepEqual(settings(owner), { enabled: false }, 'a refused create switches nothing on');
+    const brain = team.createBrain(owner, 'Switch');
+    assert.deepEqual(settings(owner), { enabled: true, suggest_mode: 'ask' });
+
+    const token = team.invite(owner, brain, { email: 'switch-joins@example.test', role: 'reader' });
+    team.previewInvite(joins, token);
+    assert.deepEqual(settings(joins), { enabled: false }, 'looking at an invitation switches nothing on');
+    team.acceptInvite(joins, token);
+    assert.deepEqual(settings(joins), { enabled: true, suggest_mode: 'ask' });
+    team.closeBrain(owner, brain);
+
+    // Off after on, off without ever having been on, and automatic: all stay.
+    team.setSettings(owner, { enabled: false });
+    team.createBrain(owner, 'Switch two');
+    assert.deepEqual(settings(owner), { enabled: false, suggest_mode: 'ask' });
+    const other = team.createBrain(joins, 'Switch three');
+    team.setSettings(off, { enabled: false });
+    join(off, 'off', other, joins);
+    assert.deepEqual(settings(off), { enabled: false });
+    team.setSettings(never, { enabled: true, suggest_mode: 'auto' });
+    join(never, 'never', other, joins);
+    assert.deepEqual(settings(never), { enabled: true, suggest_mode: 'auto' });
+
+    // Switched off with a version from before this one: only the mode shows it.
+    const p = team.person(old);
+    p.settings = { enabled: false, suggest_mode: 'auto' };
+    team.savePerson(old, p);
+    team.createBrain(old, 'Switch four');
+    assert.deepEqual(settings(old), { enabled: false, suggest_mode: 'auto' });
+  });
+
   it('one person cannot own two shared brains of the same name; brains that already do keep working', () => {
     const first = team.createBrain(id.a, 'Road Map');
     for (const name of ['Road Map', 'road map', '  ROAD   MAP ']) {

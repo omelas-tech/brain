@@ -459,9 +459,13 @@
     const form = h('form', { class: 'inline-form', hidden: true },
       h('div', { class: 'form-group' }, h('label', { class: 'form-label', for: 't-name' }, 'Name'), name),
       create, cancel);
+    // Only for someone who never set the switch: creating leaves everybody else's as it is.
+    const turnsOn = overview.settings.enabled || overview.settings.suggest_mode ? null
+      : h('p', { class: 'team-note', hidden: true }, 'The AI tools you connected to this store can then search it, and suggest an entry only when you ask. You can change that on this page.');
+    const show = (on) => { form.hidden = !on; open.hidden = on; if (turnsOn) turnsOn.hidden = !on; };
     const open = button('btn-ghost sm', 'New shared brain');
-    open.addEventListener('click', () => { form.hidden = false; open.hidden = true; name.focus(); });
-    cancel.addEventListener('click', () => { form.hidden = true; open.hidden = false; name.value = ''; open.focus(); });
+    open.addEventListener('click', () => { show(true); name.focus(); });
+    cancel.addEventListener('click', () => { show(false); name.value = ''; open.focus(); });
     form.addEventListener('submit', act(create, async () => {
       const made = await api('POST', '/brains', { name: name.value });
       location.hash = '#/brain/' + made.id;
@@ -475,6 +479,7 @@
     return h('section', { 'aria-labelledby': 't-brains' },
       h('div', { class: 'sec-head' }, h('h2', { id: 't-brains' }, 'Shared brains'), mayCreate ? open : null),
       mayCreate ? form : null,
+      mayCreate ? turnsOn : null,
       overview.can_create && ownsMost ? h('p', { class: 'muted', role: 'status' },
         `You own ${count(overview.owned, 'shared brain', 'shared brains')}, the most this store allows.`) : null,
       overview.brains.length === 0
@@ -490,13 +495,11 @@
 
   function toolsSection(overview, reload) {
     const { enabled, suggest_mode: saved } = overview.settings;
-    let mode = saved || '';
+    // The quiet choice, unless the person made another: also what a first shared brain sets.
+    let mode = saved || 'ask';
     const save = h('button', { type: 'submit', class: 'btn btn-primary sm' }, enabled ? 'Save' : 'Switch on');
     const off = button('btn-ghost sm', 'Switch off');
-    const ready = () => {
-      save.hidden = enabled && (!mode || mode === saved);
-      save.disabled = !mode;
-    };
+    const ready = () => { save.hidden = enabled && mode === saved; };
     const radios = MODES.map((m) => {
       const radio = h('input', { type: 'radio', name: 'suggest-mode', value: m.value, checked: mode === m.value });
       radio.addEventListener('change', () => { mode = m.value; ready(); });
@@ -555,7 +558,8 @@
       newFlash(),
       inboxSection,
       brainsSection(overview),
-      stale ? null : toolsSection(overview, reload),
+      // Without a shared brain there is nothing to switch on: creating or joining one does it.
+      !stale && (overview.settings.enabled || overview.brains.length > 0) ? toolsSection(overview, reload) : null,
     ];
   }
 
@@ -976,6 +980,7 @@
         `${preview.owner_name} invites you to a shared brain with ${count(preview.members, 'member', 'members')}, as a ${preview.role}.`,
         preview.role === 'reader' ? ' You can search and read its entries.' : ' You can read its entries and share your own.'),
       h('p', { class: 'team-note' }, 'Members see your name. Your own memories stay private: nothing is shared until you share it yourself, or choose to let your AI tools do it.'),
+      h('p', { class: 'team-note' }, 'Once you join, the AI tools you connected to this store can search this shared brain, unless you switched that off. You can change it on the Team page.'),
       newFlash(),
       h('div', { class: 'btn-row' }, join, later));
   }

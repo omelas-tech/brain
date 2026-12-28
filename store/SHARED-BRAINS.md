@@ -159,6 +159,14 @@ Each person has a switch, off by default, that allows their AI tools to use
 shared brains at all (`PUT /api/team/settings`, §5.1). People connected those
 tools for personal memory, so the store MUST NOT assume consent.
 
+Creating or joining a shared brain is a choice to use it. For someone who never
+set the switch, a store SHOULD then switch it on, with `suggest_mode` `ask`, so
+that their AI tools can search the shared brain and suggest nothing by
+themselves. A page MUST say so before the person creates or joins. A store MUST
+NOT switch it on for them at any other moment, and MUST NOT change it for
+someone who set it before, on or off. Sharing without review (§5.5) never comes
+on this way.
+
 ### 4.1 `GET /api/team/agent/status`
 
 `200` with:

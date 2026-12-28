@@ -402,7 +402,7 @@ class Team {
   overview(userId, { agent } = {}) {
     const p = this.person(userId);
     const settings = { enabled: Boolean(p.settings.enabled), ...(p.settings.suggest_mode ? { suggest_mode: p.settings.suggest_mode } : {}) };
-    // Nothing about a person reaches their AI tools until they switch it on.
+    // Nothing about a person reaches their AI tools while their switch is off.
     if (agent && !settings.enabled) {
       return { settings: { enabled: false }, brains: [], pending_suggestions: 0, can_create: false };
     }
@@ -433,7 +433,20 @@ class Team {
     const p = this.person(userId);
     // Switching off says nothing about the mode: the one chosen before is kept.
     const kept = mode || (!enabled && p.settings.suggest_mode) || '';
-    p.settings = { enabled, ...(kept ? { suggest_mode: kept } : {}) };
+    p.settings = { enabled, chosen: true, ...(kept ? { suggest_mode: kept } : {}) };
+    this.savePerson(userId, p);
+  }
+
+  /**
+   * Lets the AI tools of someone who just created or joined a shared brain use it:
+   * that is what the brain is for. They suggest only when asked. Whoever ever set
+   * the switch, on or off, keeps it as it is. Files from before `chosen` existed
+   * show that by the mode, which switching off keeps.
+   */
+  switchOnFirst(userId) {
+    const p = this.person(userId);
+    if (p.settings.enabled || p.settings.chosen || p.settings.suggest_mode) return;
+    p.settings = { enabled: true, suggest_mode: 'ask' };
     this.savePerson(userId, p);
   }
 
@@ -881,6 +894,7 @@ class Team {
       invites: [],
     };
     this.saveBrain(brain);
+    this.switchOnFirst(userId);
     this.record(brain.id, userId, 'created');
     return brain.id;
   }
@@ -1005,6 +1019,7 @@ class Team {
     }
     brain.invites = brain.invites.filter((i) => i.id !== invite.id);
     this.saveBrain(brain);
+    this.switchOnFirst(userId);
     this.record(brain.id, userId, 'joined');
     return brain.id;
   }
