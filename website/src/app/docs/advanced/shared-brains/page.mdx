@@ -29,6 +29,18 @@ sessions are never shared.
   operator switches them on.
 </Callout>
 
+## What to put in it
+
+| Kind | Example entry | The question it answers later |
+|---|---|---|
+| A decision and its reason | "We retry the billing worker three times, because the bank API times out at night." | "Why does the billing worker retry?" |
+| A convention | "Database migrations are named with the date first, then what they change." | "How do we name migrations?" |
+| A lesson that cost time | "The staging database is reset every Sunday night. Do not keep test accounts there." | "Where did my test account go?" |
+| How something is done | "To release: tag the commit, wait for the checks, then run the deploy script." | "How do we release?" |
+
+A good entry is one or two sentences that a new teammate would otherwise have to ask someone.
+Leave out personal preferences, customer details, passwords and unfinished ideas.
+
 ## What your teammates can see
 
 | | Can your teammates see it? |
@@ -72,6 +84,15 @@ source](#trusted-sources). A suggestion that you do not share is deleted after 1
     On the **Team** page, under **Use shared brains in your AI tools**, choose when your tools may
     suggest an entry and press **Switch on**. Every member does this once, for their own account.
     If a tool does not show the team tools afterwards, disconnect Brain in it and connect it again.
+  </Step>
+  <Step title="Share the first entry">
+    In your AI tool, say *"Suggest this to the team:"* followed by one thing your team decided, for
+    example *"we deploy on Tuesdays, because support is fully staffed then"*. Open the **Team**
+    page, read the suggestion and share it.
+  </Step>
+  <Step title="Let a teammate try it">
+    They ask their own AI tool *"Check the team memory:"* and a question the entry answers, such as
+    *"when do we deploy?"*. The answer comes back with your name and the date.
   </Step>
 </Steps>
 

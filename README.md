@@ -91,6 +91,50 @@ to recall and when to offer to save. The Claude apps page has the download.
 If you also use the local installation, `brain cloud login` followed by `brain cloud sync` merges
 `~/.brain/` and the cloud copy in both directions.
 
+The connector gives the application these tools:
+
+| Tool | Purpose |
+|---|---|
+| `brain_recall` | Search the memories, by words, date or both. |
+| `brain_memorize` | Store a memory. |
+| `brain_remind` | Set a reminder, list reminders, finish one or move it to a later date. |
+| `brain_status` | Show the state of the brain and the open reminders. |
+| `brain_pin`, `brain_unpin` | Load a memory in every session, or stop doing so. |
+| `brain_forget` | Archive a memory. |
+| `brain_pending`, `brain_verify` | List the memories that wait for your approval, and approve or reject them. |
+| `brain_review` | List duplicates and likely replaced memories. Changes nothing. |
+| `brain_use` | Switch to another of your brains. |
+| `team_recall`, `team_suggest`, `team_status` | Search a shared brain, suggest an entry for it, and list the shared brains you belong to. See [Shared brains for a team](#shared-brains-for-a-team). |
+
+## Reminders
+
+A reminder is a note with a date. Brain shows it when a session starts, from that date on, until
+you say it is handled. It is a note to you: an agent does not start the work it describes unless
+you ask.
+
+- In an agent: `/brain:remind renew the certificate on 11 January`, or say "remind me to ...".
+- On the command line: `brain remind "Renew the certificate" --at 2027-01-11`, `brain remind list`,
+  `brain remind done <id>` and `brain remind snooze <id> --at <date>`.
+- Through the connector: the `brain_remind` tool, in Claude, ChatGPT and other applications.
+
+Reminders are private to you. See [Reminders](https://brainmemory.ai/docs/commands/remind).
+
+## Shared brains for a team
+
+A shared brain is a small, separate memory that the AI tools of a whole team can search. It holds
+short entries that its members chose to share: a decision and its reason, a convention, a lesson
+that cost time. A teammate who asks "how do we name database migrations?" gets the team's answer,
+with the author and the date.
+
+1. An AI tool suggests an entry with `team_suggest`. Only you can see the suggestion.
+2. You read it on the Team page of the dashboard and share it.
+3. Your teammates' AI tools find it with `team_recall`.
+
+Your own brain stays private, and nothing moves from it into a shared brain automatically. Shared
+brains are part of [Brain Cloud](https://app.brainmemory.ai), free for up to 3 members, and are
+reached through the hosted connector, not through `~/.brain/` or the `brain` CLI. The self-hosted
+`brain-store` offers them too. See [Shared brains](https://brainmemory.ai/docs/advanced/shared-brains).
+
 ## Usage
 
 After installation, agents recall relevant memories at the start of each session and offer to store
@@ -116,6 +160,7 @@ Some command-line commands are used directly:
 |---|---|
 | `brain cloud sync` | Merge `~/.brain/` and Brain Cloud, memory by memory, in both directions. |
 | `brain cloud auto on` | Do that automatically in the background from now on. Off by default. |
+| `brain remind "<title>" [--at <date>]` | Set a reminder. `brain remind list`, `done <id>` and `snooze <id>` manage them. |
 | `brain review` | List duplicates, likely replaced memories, summaries built on a replaced memory, faded memories and signature problems. Changes nothing. |
 | `brain sleep begin\|end\|undo\|status` | The record around a sleep cycle: a backup before it, a log entry and audit event after it, and `undo` to put the backup back. |
 | `brain keys` | Show this machine's signing key and manage trusted signers. |
@@ -157,6 +202,8 @@ Uninstalling keeps `~/.brain/`. Add `--delete-data` to `brain uninstall` to remo
 - [Concepts](https://brainmemory.ai/docs/concepts/memory-types)
 - [Configuration](https://brainmemory.ai/docs/reference/configuration)
 - [Moving memory between systems](https://brainmemory.ai/docs/advanced/moving-memory)
+- [Reminders](https://brainmemory.ai/docs/commands/remind)
+- [Shared brains](https://brainmemory.ai/docs/advanced/shared-brains)
 - [Self-hosting](https://brainmemory.ai/docs/advanced/self-hosting)
 - [Benchmarks](https://brainmemory.ai/docs/benchmarks)
 - [Integrations](integrations/) for OpenClaw, NVIDIA NemoClaw and Hermes Agent
