@@ -198,6 +198,7 @@ describe('search index by word: a damaged file', () => {
     'cut off in the words': (s) => s.slice(0, s.indexOf('cherri')),
     'without its end': (s) => s.slice(0, -4),
     'with zeros at the end': (s) => s.slice(0, -40) + '\0'.repeat(40),
+    'with bytes missing before its last line': (s) => s.replace(/",\n"":""/, '"":""'),
     'with an end of zeros': (s) => s.slice(0, -8) + '\0'.repeat(8),
     'with a memory listed twice': (s) => s.replace('mem_b', 'mem_a'),
     'with a length that is no number': (s) => s.replace(/\["mem_a",\d+\]/, '["mem_a","x"]'),
@@ -218,6 +219,7 @@ describe('search index by word: a damaged file', () => {
     'a step of nothing': '"cherri":"0"',
     'an empty line': '"cherri":""',
     'a gap': '"cherri":"2  1"',
+    'something else between two numbers': '"cherri":"2,1"',
   };
   for (const [what, line] of Object.entries(lines)) {
     it(`${what}: found when the word is looked up, and the index is built again`, () => {
