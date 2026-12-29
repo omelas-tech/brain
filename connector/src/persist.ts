@@ -97,6 +97,7 @@ export interface PendingLogin {
 }
 
 const STATE_FILE = "oauth-state.json";
+const USED_DIR = "used-tokens";
 const KEY_FILE = "state.key";
 
 let stateDir: string | null = null;
@@ -272,6 +273,8 @@ export function initOAuthState(opts?: { dir?: string | null; key?: string | null
         }
         pendingLogins.set(id, login);
       }
+      const inStateFile = new Set(grants.keys()); // the state file is the newer word on a token that is in both
+      loadUsedGrants(stateDir, now, (hash, grant) => { if (!inStateFile.has(hash)) setGrant(hash, grant); });
       if (dropped) console.error(`[connector] dropped ${dropped} refresh grant(s) that no longer decrypt (state key changed?) — those users must reconnect`);
     }
     return { persistent: true, dir: stateDir };
@@ -282,6 +285,40 @@ export function initOAuthState(opts?: { dir?: string | null; key?: string | null
     return { persistent: false, dir: null };
   }
 }
+
+/**
+ * Used refresh tokens that a newer version of the connector keeps outside the
+ * state file: one file for each day they expire on, a [hash, grant] on each line,
+ * the last line about a token counting. Read here so that going back to this
+ * version forgets none of them; it writes them all to the state file, as ever.
+ */
+function loadUsedGrants(dir: string, now: number, keep: (hash: string, grant: RefreshGrant) => void): void {
+  const folder = path.join(dir, USED_DIR);
+  let bad = 0;
+  try {
+    if (!fs.existsSync(folder)) return;
+    const today = usedFile(now);
+    for (const name of fs.readdirSync(folder).sort()) {
+      if (!/^\d{4}-\d\d-\d\d\.jsonl$/.test(name) || name < today) continue;
+      for (const line of fs.readFileSync(path.join(folder, name), "utf-8").split("\n")) {
+        if (!line) continue;
+        try {
+          const [hash, g] = JSON.parse(line);
+          if (typeof hash !== "string" || typeof g.familyId !== "string" || typeof g.exp !== "number") throw new Error("not a grant");
+          if (g.exp >= now) keep(hash, g);
+        } catch {
+          bad++; // cut short by a crash while it was written
+        }
+      }
+    }
+  } catch (e) {
+    console.error(`[connector] used-token files could not be read: ${(e as Error).message}`);
+  }
+  if (bad) console.error(`[connector] skipped ${bad} unreadable line(s) about used refresh tokens`);
+}
+
+/** The file for used tokens that expire at `exp`: one for each day (UTC). */
+const usedFile = (exp: number) => `${new Date(exp).toISOString().slice(0, 10)}.jsonl`;
 
 function ensureLoaded(): void {
   if (!loaded) initOAuthState();
