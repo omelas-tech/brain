@@ -449,6 +449,48 @@ describe('recall CLI: one memory by its id (--id)', () => {
     assert.equal(recall(['--id', garden]).json[0].id, garden);
   });
 
+  // The search index and the associations are by far the largest files of a big
+  // brain, and reading them is most of the time a recall takes.
+  it('does not read the files that only a ranking needs, and an empty search leaves out the associations', () => {
+    const { computeRecall } = require('../bin/recall');
+    const [pg] = seedTwo();
+    const read = (args) => {
+      const names = [];
+      const real = fs.readFileSync;
+      const before = process.env.BRAIN_DIR;
+      process.env.BRAIN_DIR = brainDir;
+      fs.readFileSync = (file, ...rest) => { names.push(path.basename(String(file))); return real(file, ...rest); };
+      try { return { hits: computeRecall({ also: [], ...args }).length, names }; } finally {
+        fs.readFileSync = real;
+        if (before === undefined) delete process.env.BRAIN_DIR; else process.env.BRAIN_DIR = before;
+      }
+    };
+    const ranked = ['search-index.json', 'associations.json'];
+    const reads = (r) => ranked.filter((f) => r.names.includes(f));
+    const match = read({ query: 'pgbouncer' });
+    assert.deepEqual([match.hits, reads(match)], [1, ranked], 'a search that matches reads both');
+    for (const args of [{ id: pg }, { id: pg, query: 'pgbouncer' }, { id: 'mem_20200101_zzzzzz' }]) {
+      const byId = read(args);
+      assert.deepEqual([byId.hits, reads(byId)], [args.id === pg ? 1 : 0, []], JSON.stringify(args));
+    }
+    const empty = read({ query: 'zeppelin' });
+    assert.deepEqual([empty.hits, reads(empty)], [0, ['search-index.json']], 'nothing matched, so nothing to spread');
+    for (const args of [{ context: true, project: 'x' }, { order: 'newest' }]) {
+      assert.ok(reads(read(args)).includes('associations.json'), `${JSON.stringify(args)}: every memory takes part, so the associations count`);
+    }
+  });
+
+  it('finds the memory when the search index is broken or missing', () => {
+    const [pg] = seedTwo();
+    const file = path.join(brainDir, 'search-index.json');
+    fs.writeFileSync(file, '{broken');
+    assert.equal(recall(['--id', pg]).json[0].id, pg);
+    fs.rmSync(file);
+    assert.equal(recall(['--id', pg]).json[0].id, pg);
+    assert.equal(recall(['pgbouncer']).json[0].id, pg, 'and the next search builds the index again');
+    assert.ok(fs.existsSync(file));
+  });
+
   it('returns nothing for an id no memory has', () => {
     seedTwo();
     assert.deepEqual(recall(['--id', 'mem_20200101_zzzzzz']).json, []);

@@ -297,10 +297,20 @@ function computeRecall(args, projectRoot, excerptOf, options = {}) {
   const index = readIndex(projectRoot);
   if (!index || !index.memories || Object.keys(index.memories).length === 0) return [];
 
+  // One memory, named by its id (--id). It is chosen already, so the query does
+  // not decide whether it comes back. Everything else below still does: a memory
+  // that waits for review, is sensitive without consent, fails its signature or
+  // was not true at --as-of is not returned for being named.
+  const byId = !args.context && args.id != null ? String(args.id) : null;
+  const byDate = isByDate(args);
+  // Its scores are not reported either, so what only they need is not read: the
+  // search index and the associations, by far the largest files of a big brain.
+  const unscored = byId != null && !byDate;
+
   // Ensure search index exists
   let searchIndex;
   try {
-    searchIndex = readSearchIndex(brainDir);
+    searchIndex = unscored ? null : readSearchIndex(brainDir);
   } catch (_) {
     searchIndex = null;
   }
@@ -309,7 +319,7 @@ function computeRecall(args, projectRoot, excerptOf, options = {}) {
   // (forget, sleep/consolidate, sync pull, manual edit) — and a present-but-
   // empty index silently makes every relevance score 0. Compare the doc set,
   // not just presence.
-  if (isSearchIndexStale(searchIndex, index)) {
+  if (!unscored && isSearchIndexStale(searchIndex, index)) {
     searchIndex = rebuildIndex(brainDir, index);
     writeSearchIndex(brainDir, searchIndex);
   }
@@ -324,15 +334,9 @@ function computeRecall(args, projectRoot, excerptOf, options = {}) {
   // The calling agent can bridge vocabulary the index cannot ("doctors" vs
   // "dermatologist") by passing more phrasings with --also.
   const also = args.context ? [] : (args.also || []).filter((q) => q && String(q).trim()).slice(0, MAX_ALSO);
-  let tfidfScores = relevanceFor(searchIndex, [query, ...also].filter(Boolean), tuning, Boolean(args.ambient));
-  const byDate = isByDate(args);
+  let tfidfScores = unscored ? {} : relevanceFor(searchIndex, [query, ...also].filter(Boolean), tuning, Boolean(args.ambient));
   const scope = byDate ? dateScope(args, Object.entries(index.memories), searchIndex, tfidfScores, tuning) : null;
   if (scope) tfidfScores = scope.relevance;
-  // One memory, named by its id (--id). It is chosen already, so the query does
-  // not decide whether it comes back. Everything else below still does: a memory
-  // that waits for review, is sensitive without consent, fails its signature or
-  // was not true at --as-of is not returned for being named.
-  const byId = !args.context && args.id != null ? String(args.id) : null;
 
   // Build memory list from index. In enforce mode, quarantined (pending-
   // verification) memories are excluded here — before ranking — which also
@@ -352,10 +356,15 @@ function computeRecall(args, projectRoot, excerptOf, options = {}) {
     .filter(([, entry]) => !(args.context || args.ambient) || !isReminder(entry))
     .map(([id, entry]) => ({ ...(isReminder(entry) ? forRecall(entry, stateOf(entry, stateFiles().get(id) || [])) : entry), id }));
 
-  // Load associations for spreading activation
+  // By date or by id, the memories are chosen already.
+  const relevanceFloor = args.context || byDate || byId != null ? undefined : floor;
+
+  // Load associations for spreading activation. It starts from the memories that
+  // match the query: when none does, there is nothing to spread.
   let associations;
+  const spreads = !unscored && (relevanceFloor == null || memories.some((mem) => (tfidfScores[mem.id] || 0) >= relevanceFloor));
   try {
-    associations = readAssociations(projectRoot);
+    associations = spreads ? readAssociations(projectRoot) : null;
   } catch (_) {
     associations = null;
   }
@@ -373,8 +382,7 @@ function computeRecall(args, projectRoot, excerptOf, options = {}) {
     {
       associations: associations || undefined,
       recallContext: Object.keys(recallContext).length > 0 ? recallContext : undefined,
-      // By date or by id, the memories are chosen already.
-      relevanceFloor: args.context || byDate || byId != null ? undefined : floor,
+      relevanceFloor,
       tuning,
       // Bitemporal travel: --as-of filters on valid time (the fact was true
       // then), --as-known-of on record time (the brain had it by then).
