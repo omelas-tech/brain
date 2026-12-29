@@ -104,7 +104,12 @@ let stateKey: Buffer | null = null;
 let loaded = false;
 
 const clients = new Map<string, RegisteredClient>();
-const grants = new Map<string, RefreshGrant>(); // key: hashToken(refresh token)
+const grants = new Map<string, Readonly<RefreshGrant>>(); // key: hashToken(refresh token)
+// What each grant looks like in the state file, its secrets encrypted. Nearly all
+// grants are used tokens that never change again, and every save writes all of
+// them. A grant is replaced, never edited (setGrant freezes it), so its text
+// stays right for as long as the object is in use.
+let grantText = new WeakMap<Readonly<RefreshGrant>, string>();
 // Which Brain Cloud brain each user chose to serve (brain_use). Absent → the
 // account's oldest brain. Keyed by brain user id; survives restarts like a login.
 const brainChoices = new Map<string, string>();
@@ -191,6 +196,8 @@ export function initOAuthState(opts?: { dir?: string | null; key?: string | null
   sessions.clear();
   pendingLogins.clear();
   ended.clear();
+  grantText = new WeakMap(); // made with the key in use until now
+  unsaved = false;
   loaded = true;
   stateDir = opts?.dir !== undefined ? opts.dir : process.env.CONNECTOR_STATE_DIR || null;
   stateKey = null;
@@ -233,7 +240,7 @@ export function initOAuthState(opts?: { dir?: string | null; key?: string | null
           dropped++; // key changed — the grant can't renew identity; force re-login
           continue;
         }
-        grants.set(hash, grant);
+        setGrant(hash, grant);
       }
       const now = Date.now();
       for (const [hash, a] of Object.entries<any>(raw.sessions ?? {})) {
@@ -280,22 +287,59 @@ function ensureLoaded(): void {
   if (!loaded) initOAuthState();
 }
 
-/** Atomic write of the whole state file. Cheap at connector scale; never throws. */
+/** Keep a grant, or put a changed copy in its place. Frozen: an edit in place would never reach the file. */
+function setGrant(hash: string, grant: RefreshGrant): void {
+  grants.set(hash, Object.freeze({ ...grant }));
+}
+
+/** A grant as the state file holds it. Made once for each grant: see grantText. */
+function savedGrant(g: Readonly<RefreshGrant>): string {
+  let text = grantText.get(g);
+  if (text === undefined) {
+    const { fbRefreshToken, successorToken, ...rest } = g;
+    const enc: Record<string, string> = {};
+    if (fbRefreshToken && stateKey) enc.fbRefreshTokenEnc = encryptSecret(fbRefreshToken, stateKey);
+    if (successorToken && stateKey) enc.successorTokenEnc = encryptSecret(successorToken, stateKey);
+    text = JSON.stringify({ ...rest, ...enc });
+    grantText.set(g, text);
+  }
+  return text;
+}
+
+// Set while saveOnce runs: how deep, and whether something it changed has to be written.
+let holding = 0;
+let unsaved = false;
+
+/**
+ * Make several changes and write the state file once, after the last one. The
+ * file is written before this returns, so a token is on disk before anyone is
+ * given it. Also written when `change` throws: what it changed until then counts.
+ *
+ * `change` has to be synchronous. With an async one the write happens at its first
+ * await, and each change after that is written by itself: slower, nothing lost.
+ */
+export function saveOnce<T>(change: () => T): T {
+  holding++;
+  try {
+    return change();
+  } finally {
+    holding--;
+    if (holding === 0 && unsaved) persistNow();
+  }
+}
+
+/**
+ * Atomic write of the whole state file; never throws. It holds up every request
+ * while it runs, and the file grows with each renewal (a used token is kept until
+ * it expires): changes that belong together go through saveOnce.
+ */
 function persistNow(): void {
   if (!stateDir) return;
+  if (holding > 0) { unsaved = true; return; }
+  unsaved = false;
   try {
-    const out = {
-      version: 1,
-      clients: Object.fromEntries(clients),
-      grants: Object.fromEntries(
-        [...grants].map(([hash, g]) => {
-          const { fbRefreshToken, successorToken, ...rest } = g;
-          const enc: Record<string, string> = {};
-          if (fbRefreshToken && stateKey) enc.fbRefreshTokenEnc = encryptSecret(fbRefreshToken, stateKey);
-          if (successorToken && stateKey) enc.successorTokenEnc = encryptSecret(successorToken, stateKey);
-          return [hash, { ...rest, ...enc }];
-        }),
-      ),
+    const grantsText = [...grants].map(([hash, g]) => `${JSON.stringify(hash)}:${savedGrant(g)}`).join(",");
+    const others = {
       brainChoices: Object.fromEntries(brainChoices),
       brainSwitches: Object.fromEntries(brainSwitches),
       sessions: Object.fromEntries(
@@ -316,7 +360,8 @@ function persistNow(): void {
     };
     const file = path.join(stateDir, STATE_FILE);
     const tmp = `${file}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(out), { mode: 0o600 });
+    const text = `{"version":1,"clients":${JSON.stringify(Object.fromEntries(clients))},"grants":{${grantsText}},${JSON.stringify(others).slice(1)}`;
+    fs.writeFileSync(tmp, text, { mode: 0o600 });
     fs.renameSync(tmp, file);
   } catch (e) {
     console.error(`[connector] failed to persist OAuth state: ${(e as Error).message}`);
@@ -551,12 +596,12 @@ export function liveSessions(): Iterable<AccessSession> {
 export function createRefreshGrant(grant: RefreshGrant): string {
   ensureLoaded();
   const token = "rt_" + crypto.randomBytes(32).toString("base64url");
-  grants.set(hashToken(token), grant);
+  setGrant(hashToken(token), grant);
   persistNow();
   return token;
 }
 
-export function lookupGrant(token: string): { hash: string; grant: RefreshGrant } | null {
+export function lookupGrant(token: string): { hash: string; grant: Readonly<RefreshGrant> } | null {
   ensureLoaded();
   const hash = hashToken(token);
   const grant = grants.get(hash);
@@ -574,10 +619,10 @@ export function rotateGrant(oldHash: string, next: RefreshGrant): string {
   ensureLoaded();
   const token = "rt_" + crypto.randomBytes(32).toString("base64url");
   const newHash = hashToken(token);
-  grants.set(newHash, next);
+  setGrant(newHash, next);
   const old = grants.get(oldHash);
   if (old) {
-    grants.set(oldHash, {
+    setGrant(oldHash, {
       ...old,
       rotatedTo: newHash,
       rotatedAt: Date.now(),
@@ -594,7 +639,7 @@ export function updateGrant(hash: string, patch: Partial<RefreshGrant>): void {
   ensureLoaded();
   const g = grants.get(hash);
   if (!g) return;
-  grants.set(hash, { ...g, ...patch });
+  setGrant(hash, { ...g, ...patch });
   persistNow();
 }
 
@@ -622,7 +667,7 @@ export function revokeFamily(familyId: string, opts: { accountGone?: boolean } =
   let n = 0;
   for (const [hash, g] of grants) {
     if (g.familyId === familyId && !g.revoked) {
-      grants.set(hash, { ...g, revoked: true, fbRefreshToken: undefined, successorToken: undefined, ...(opts.accountGone ? { accountGone: true } : {}) });
+      setGrant(hash, { ...g, revoked: true, fbRefreshToken: undefined, successorToken: undefined, ...(opts.accountGone ? { accountGone: true } : {}) });
       n++;
     }
   }
@@ -643,7 +688,7 @@ export function sweepGrants(now = Date.now()): void {
       grants.delete(hash);
       n++;
     } else if (g.successorToken && g.rotatedAt != null && now - g.rotatedAt > refreshGraceMs()) {
-      grants.set(hash, { ...g, successorToken: undefined });
+      setGrant(hash, { ...g, successorToken: undefined });
       n++;
     }
   }

@@ -43,6 +43,7 @@ import {
   revokeSession,
   getSession,
   getClient,
+  saveOnce,
   sweepGrants,
   refreshGraceMs,
   putPendingLogin,
@@ -499,23 +500,26 @@ export function registerOAuthRoutes(app: Express): void {
     // Gemini (Google Connected Apps) logins: told apart by Google's callback host.
     const profile = isGoogleConnectedAppsRedirect(entry.redirectUri) ? "gemini" as const : undefined;
     const familyId = "fam_" + rand();
-    const access_token = issueToken(entry.userId, resolveBrainDir(entry.userId), {
-      scope: entry.scope,
-      aud: entry.resource, // RFC 8707 audience binding
-      brainId: entry.brainId, idToken: entry.idToken, // for write sync-back
-      identityNote: entry.identityNote, // login-time identity-hygiene hint
-      profile,
-      clientId: entry.clientId, familyId,
-    });
-    const now = Date.now();
-    const refresh_token = createRefreshGrant({
-      familyId,
-      clientId: entry.clientId, userId: entry.userId, scope: entry.scope, aud: entry.resource,
-      brainId: entry.brainId, identityNote: entry.identityNote, fbRefreshToken: entry.fbRefreshToken,
-      exp: now + refreshTtlMs(), createdAt: now, lastUsedAt: now,
-      // Google keeps one refresh token per link and does not take a new one back
-      // ("Persistent Linking"): rotating would log Gemini users out at the next refresh.
-      ...(profile ? { profile, persistent: true } : {}),
+    const { access_token, refresh_token } = saveOnce(() => {
+      const access_token = issueToken(entry.userId, resolveBrainDir(entry.userId), {
+        scope: entry.scope,
+        aud: entry.resource, // RFC 8707 audience binding
+        brainId: entry.brainId, idToken: entry.idToken, // for write sync-back
+        identityNote: entry.identityNote, // login-time identity-hygiene hint
+        profile,
+        clientId: entry.clientId, familyId,
+      });
+      const now = Date.now();
+      const refresh_token = createRefreshGrant({
+        familyId,
+        clientId: entry.clientId, userId: entry.userId, scope: entry.scope, aud: entry.resource,
+        brainId: entry.brainId, identityNote: entry.identityNote, fbRefreshToken: entry.fbRefreshToken,
+        exp: now + refreshTtlMs(), createdAt: now, lastUsedAt: now,
+        // Google keeps one refresh token per link and does not take a new one back
+        // ("Persistent Linking"): rotating would log Gemini users out at the next refresh.
+        ...(profile ? { profile, persistent: true } : {}),
+      });
+      return { access_token, refresh_token };
     });
     res.json({ access_token, token_type: "Bearer", expires_in: ACCESS_TOKEN_TTL_S, refresh_token, scope: entry.scope });
   });
@@ -547,8 +551,10 @@ export function registerOAuthRoutes(app: Express): void {
       return;
     }
     if (grant) {
-      revokeFamily(grant.familyId);
-      revokeFamilySessions(grant.familyId);
+      saveOnce(() => {
+        revokeFamily(grant.familyId);
+        revokeFamilySessions(grant.familyId);
+      });
       console.log(`[connector] login revoked by its client for ${grant.userId}`);
     } else if (session) {
       revokeSession(b.token);
@@ -681,34 +687,39 @@ async function renewSession(
       console.error(`[connector] concurrent refresh-token reuse for ${grant.userId} — revoked ${n} grant(s) in family`);
       return invalid("Refresh token reuse detected. Refresh tokens for this login were revoked. Existing access tokens remain valid until they expire (up to one hour).");
     }
-    updateGrant(raced.hash, { brainId, identityNote, fbRefreshToken, lastUsedAt: now });
+    const access_token = saveOnce(() => {
+      updateGrant(raced.hash, { brainId, identityNote, fbRefreshToken, lastUsedAt: now });
+      return issueToken(grant.userId, brainDir, { scope: grant.scope, aud: grant.aud, brainId, idToken, identityNote, profile: grant.profile, clientId: grant.clientId, familyId: grant.familyId });
+    });
     logRenewed(grant);
-    const access_token = issueToken(grant.userId, brainDir, { scope: grant.scope, aud: grant.aud, brainId, idToken, identityNote, profile: grant.profile, clientId: grant.clientId, familyId: grant.familyId });
     res.json({ access_token, token_type: "Bearer", expires_in: ACCESS_TOKEN_TTL_S, refresh_token: current.successorToken, scope: grant.scope });
     return;
   }
 
-  let refresh_token: string;
-  if (opts.rotate) {
-    refresh_token = rotateGrant(hash, {
-      ...grant,
-      brainId, identityNote, fbRefreshToken,
-      exp: now + refreshTtlMs(), // sliding window restarts on every use
-      lastUsedAt: now,
+  const { access_token, refresh_token } = saveOnce(() => {
+    let refresh_token: string;
+    if (opts.rotate) {
+      refresh_token = rotateGrant(hash, {
+        ...grant,
+        brainId, identityNote, fbRefreshToken,
+        exp: now + refreshTtlMs(), // sliding window restarts on every use
+        lastUsedAt: now,
+      });
+    } else {
+      // Grace replay: hand back the SAME successor token; just keep its grant current
+      // (Google may have rotated the Firebase refresh token underneath us). A
+      // persistent grant also slides its expiry, as a rotation would have.
+      refresh_token = opts.presentedToken;
+      updateGrant(hash, {
+        brainId, identityNote, fbRefreshToken, lastUsedAt: now,
+        ...(grant.persistent ? { exp: now + refreshTtlMs() } : {}),
+      });
+    }
+    const access_token = issueToken(grant.userId, brainDir, {
+      scope: grant.scope, aud: grant.aud, brainId, idToken, identityNote, profile: grant.profile,
+      clientId: grant.clientId, familyId: grant.familyId,
     });
-  } else {
-    // Grace replay: hand back the SAME successor token; just keep its grant current
-    // (Google may have rotated the Firebase refresh token underneath us). A
-    // persistent grant also slides its expiry, as a rotation would have.
-    refresh_token = opts.presentedToken;
-    updateGrant(hash, {
-      brainId, identityNote, fbRefreshToken, lastUsedAt: now,
-      ...(grant.persistent ? { exp: now + refreshTtlMs() } : {}),
-    });
-  }
-  const access_token = issueToken(grant.userId, brainDir, {
-    scope: grant.scope, aud: grant.aud, brainId, idToken, identityNote, profile: grant.profile,
-    clientId: grant.clientId, familyId: grant.familyId,
+    return { access_token, refresh_token };
   });
   logRenewed(grant);
   res.json({ access_token, token_type: "Bearer", expires_in: ACCESS_TOKEN_TTL_S, refresh_token, scope: grant.scope });

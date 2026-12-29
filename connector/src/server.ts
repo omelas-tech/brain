@@ -26,7 +26,7 @@ import {
   type Session,
 } from "./auth.js";
 import { registerOAuthRoutes, mcpResource, sweepExpired } from "./oauth.js";
-import { getClient, initOAuthState, liveSessions, recordBrainSwitch, saveOAuthState, setBrainChoice, toldBrainSwitch, untoldBrainSwitch, type BrainSwitch } from "./persist.js";
+import { getClient, initOAuthState, liveSessions, recordBrainSwitch, saveOAuthState, saveOnce, setBrainChoice, toldBrainSwitch, untoldBrainSwitch, type BrainSwitch } from "./persist.js";
 import { activeProvider, providerProblem } from "./identity.js";
 import {
   ensureUserBrain, syncBack, purgeBrain, startBrainReaper,
@@ -2263,8 +2263,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   // Session end: when a user's last token expires, purge their plaintext working
   // copy from the host so it doesn't linger after they disconnect.
   setInterval(() => {
-    sweepExpired();
-    for (const dir of sweepExpiredTokens()) void purgeEndedSession(dir);
+    const over = saveOnce(() => { sweepExpired(); return sweepExpiredTokens(); });
+    for (const dir of over) void purgeEndedSession(dir);
   }, 60_000).unref();
 
   // Idle reaper: even on the prod RAM tmpfs, a live-host compromise can read every
