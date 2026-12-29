@@ -558,6 +558,32 @@ describe('tfidf.readSearchIndex error handling', () => {
     fs.writeFileSync(path.join(dir, 'search-index.json'), '{ corrupt');
     assert.throws(() => readSearchIndex(dir));
   });
+
+  it('an index read from disk scores and saves like the one in memory, also for words every object inherits', () => {
+    const { bm25Search, search, removeDocument } = require('../src/tfidf');
+    const file = path.join(dir, 'search-index.json');
+    const bytes = (si) => { writeSearchIndex(dir, si); return fs.readFileSync(file, 'utf8'); };
+    const inMemory = createSearchIndex();
+    addDocument(inMemory, 'm1', { title: 'Constructor injection', body: 'the constructor takes a clock', tags: ['di'] });
+    addDocument(inMemory, 'm2', { title: 'Clock drift', body: 'a clock on the server 2026 42', tags: ['time'] });
+    bytes(inMemory);
+    const loaded = readSearchIndex(dir);
+
+    for (const q of ['constructor', 'constructor clock', 'valueOf toString hasOwnProperty __proto__', 'clock 42', 'nothing here']) {
+      assert.deepEqual(bm25Search(loaded, q), bm25Search(inMemory, q), q);
+      assert.deepEqual(search(loaded, q), search(inMemory, q), q);
+    }
+    assert.equal(bm25Search(loaded, 'constructor').m2, undefined, 'm2 does not hold the word');
+
+    // Replace one, add one, remove one: the same file either way.
+    for (const si of [inMemory, loaded]) {
+      addDocument(si, 'm1', { title: 'Constructor injection', body: 'no clock any more', tags: ['di'] });
+      addDocument(si, 'm3', { title: 'A constructor again', body: 'constructor constructor', tags: [] });
+      removeDocument(si, 'm2');
+    }
+    assert.equal(loaded.df.constructor, 2);
+    assert.equal(bytes(loaded), bytes(inMemory));
+  });
 });
 
 // ===========================================================================

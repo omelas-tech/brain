@@ -159,16 +159,20 @@ function own(map, key) {
   return map && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
 }
 
-/** Give the word maps of a parsed search index no prototype. */
+/**
+ * Make a parsed search index safe for any word. `df` is written to by
+ * addDocument, so it gets no prototype: on a plain object "__proto__" is a
+ * setter and the count would be lost.
+ *
+ * The word map of each memory (`tf`) stays as JSON.parse made it. It is never
+ * written to, only read, and every read has to go through own(), Object.keys or
+ * Object.entries, which see no inherited word. Copying these maps too took about
+ * half of the time it takes to load the index of a large brain, on every recall
+ * and every write.
+ */
 function reviveSearchIndex(searchIndex) {
   if (!searchIndex || typeof searchIndex !== 'object') return searchIndex;
   if (searchIndex.df && typeof searchIndex.df === 'object') searchIndex.df = termMap(searchIndex.df);
-  const docs = searchIndex.documents;
-  if (docs && typeof docs === 'object') {
-    for (const id of Object.keys(docs)) {
-      if (docs[id] && docs[id].tf && typeof docs[id].tf === 'object') docs[id].tf = termMap(docs[id].tf);
-    }
-  }
   return searchIndex;
 }
 
