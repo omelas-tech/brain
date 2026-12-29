@@ -132,7 +132,7 @@ async function main() {
     await new Promise((r) => setTimeout(r, 5));
     sweepGrants();
     delete process.env.CONNECTOR_REFRESH_GRACE_MS;
-    assert.equal(onDisk().grants[hashToken(moving)].successorTokenEnc, undefined, "the successor kept for the grace window is gone from the file");
+    assert.equal(onDisk().grants[hashToken(moving)], undefined, "after the grace window a used token leaves the file (used-tokens.test.ts), and the successor kept for it is gone");
     for (let i = 0; i < 2; i++) {
       restart();
       assert.equal(lookupGrant(still)!.grant.fbRefreshToken, "secret-still");

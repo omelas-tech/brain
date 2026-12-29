@@ -19,6 +19,15 @@
 // key file auto-generated next to the data (0600) when the env key is unset.
 // With no CONNECTOR_STATE_DIR at all, everything stays in-memory (dev/tests).
 //
+// Used refresh tokens are kept apart. A renewal uses one up, and it is remembered
+// until it expires, 30 days later, because one that comes back means the login was
+// stolen. They were 94% of the state file, and writing that file holds up every
+// request. So once nothing about a used token changes any more (its grace window
+// has closed) its grant moves to used-tokens/<day it expires>.jsonl: lines are only
+// ever added, and a file is deleted when its day is over. A version from before
+// this ignores the folder: every login goes on working there, but it takes such a
+// token for an unknown one.
+//
 // Access tokens are kept here too. Some hosts (ChatGPT) do not refresh after a
 // 401: they show the user a "reconnect" prompt, so a token lost in a restart
 // logged those users out on every deploy. Tokens are stored hashed, like refresh
@@ -106,10 +115,12 @@ let loaded = false;
 
 const clients = new Map<string, RegisteredClient>();
 const grants = new Map<string, Readonly<RefreshGrant>>(); // key: hashToken(refresh token)
-// What each grant looks like in the state file, its secrets encrypted. Nearly all
-// grants are used tokens that never change again, and every save writes all of
-// them. A grant is replaced, never edited (setGrant freezes it), so its text
-// stays right for as long as the object is in use.
+// Grants of used tokens that live in the used-token files, not in the state file.
+// A token is in one of the two maps, never in both.
+const usedGrants = new Map<string, Readonly<RefreshGrant>>();
+// What each grant looks like in the state file, its secrets encrypted: most do not
+// change between two saves. A grant is replaced, never edited (setGrant freezes
+// it), so its text stays right for as long as the object is in use.
 let grantText = new WeakMap<Readonly<RefreshGrant>, string>();
 // Which Brain Cloud brain each user chose to serve (brain_use). Absent → the
 // account's oldest brain. Keyed by brain user id; survives restarts like a login.
@@ -192,6 +203,7 @@ function resolveKey(dir: string, keyOverride?: string | null): Buffer {
 export function initOAuthState(opts?: { dir?: string | null; key?: string | null }): { persistent: boolean; dir: string | null } {
   clients.clear();
   grants.clear();
+  usedGrants.clear();
   brainChoices.clear();
   brainSwitches.clear();
   sessions.clear();
@@ -273,8 +285,9 @@ export function initOAuthState(opts?: { dir?: string | null; key?: string | null
         }
         pendingLogins.set(id, login);
       }
-      const inStateFile = new Set(grants.keys()); // the state file is the newer word on a token that is in both
-      loadUsedGrants(stateDir, now, (hash, grant) => { if (!inStateFile.has(hash)) setGrant(hash, grant); });
+      loadUsedGrants(stateDir, now, (hash, grant) => {
+        if (!grants.has(hash)) usedGrants.set(hash, Object.freeze(grant)); // in both: the state file is the newer word
+      });
       if (dropped) console.error(`[connector] dropped ${dropped} refresh grant(s) that no longer decrypt (state key changed?) — those users must reconnect`);
     }
     return { persistent: true, dir: stateDir };
@@ -286,12 +299,7 @@ export function initOAuthState(opts?: { dir?: string | null; key?: string | null
   }
 }
 
-/**
- * Used refresh tokens that a newer version of the connector keeps outside the
- * state file: one file for each day they expire on, a [hash, grant] on each line,
- * the last line about a token counting. Read here so that going back to this
- * version forgets none of them; it writes them all to the state file, as ever.
- */
+/** Read the used-token files: a [hash, grant] on each line, the last line about a token counting. */
 function loadUsedGrants(dir: string, now: number, keep: (hash: string, grant: RefreshGrant) => void): void {
   const folder = path.join(dir, USED_DIR);
   let bad = 0;
@@ -320,12 +328,64 @@ function loadUsedGrants(dir: string, now: number, keep: (hash: string, grant: Re
 /** The file for used tokens that expire at `exp`: one for each day (UTC). */
 const usedFile = (exp: number) => `${new Date(exp).toISOString().slice(0, 10)}.jsonl`;
 
+/**
+ * Write these grants to the used-token files, and take them out of the state file
+ * with its next write. If that fails they stay in (or go back to) the state file,
+ * so a full disk loses nothing. A crash between the two writes leaves a token in
+ * both places, which is fine: see loadUsedGrants. Each line starts with the line
+ * break, so one that a crash cut short does not spoil the next.
+ */
+function keepAsUsed(list: [string, Readonly<RefreshGrant>][]): void {
+  if (!stateDir || !list.length) return;
+  const files = new Map<string, [string, Readonly<RefreshGrant>][]>();
+  for (const entry of list) {
+    const name = usedFile(entry[1].exp);
+    const same = files.get(name);
+    if (same) same.push(entry); else files.set(name, [entry]);
+  }
+  const folder = path.join(stateDir, USED_DIR);
+  for (const [name, entries] of files) {
+    try {
+      fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
+      fs.appendFileSync(path.join(folder, name), entries.map((e) => "\n" + JSON.stringify(e)).join(""), { mode: 0o600 });
+      for (const [hash, g] of entries) { usedGrants.set(hash, g); grants.delete(hash); }
+    } catch (e) {
+      console.error(`[connector] used-token file not written, ${entries.length} token(s) stay in the state file: ${(e as Error).message}`);
+      for (const [hash, g] of entries) setGrant(hash, g);
+    }
+  }
+}
+
+/** Nothing about this grant changes any more, unless its whole login is revoked, and it holds no secret. */
+const isSettled = (g: Readonly<RefreshGrant>) => g.rotatedTo != null && !g.successorToken && !g.fbRefreshToken;
+
+/** Delete the used-token files whose day is over: every token in them has expired. */
+function dropOldUsedFiles(now: number): void {
+  if (!stateDir) return;
+  const folder = path.join(stateDir, USED_DIR);
+  try {
+    if (!fs.existsSync(folder)) return;
+    for (const name of fs.readdirSync(folder)) {
+      if (/^\d{4}-\d\d-\d\d\.jsonl$/.test(name) && name < usedFile(now)) fs.rmSync(path.join(folder, name));
+    }
+  } catch (e) {
+    console.error(`[connector] old used-token file not deleted: ${(e as Error).message}`);
+  }
+}
+
+/** Every grant, used ones included. */
+function* allGrants(): Iterable<Readonly<RefreshGrant>> {
+  yield* grants.values();
+  yield* usedGrants.values();
+}
+
 function ensureLoaded(): void {
   if (!loaded) initOAuthState();
 }
 
 /** Keep a grant, or put a changed copy in its place. Frozen: an edit in place would never reach the file. */
 function setGrant(hash: string, grant: RefreshGrant): void {
+  usedGrants.delete(hash);
   grants.set(hash, Object.freeze({ ...grant }));
 }
 
@@ -367,8 +427,8 @@ export function saveOnce<T>(change: () => T): T {
 
 /**
  * Atomic write of the whole state file; never throws. It holds up every request
- * while it runs, and the file grows with each renewal (a used token is kept until
- * it expires): changes that belong together go through saveOnce.
+ * while it runs: changes that belong together go through saveOnce, and used tokens
+ * are kept elsewhere (keepAsUsed).
  */
 function persistNow(): void {
   if (!stateDir) return;
@@ -455,7 +515,7 @@ export function putClient(clientId: string, client: RegisteredClient): void {
 export function removeUnusedClient(alsoInUse: Iterable<string> = []): string | undefined {
   ensureLoaded();
   const inUse = new Set<string>(alsoInUse);
-  for (const g of grants.values()) inUse.add(g.clientId);
+  for (const g of allGrants()) inUse.add(g.clientId);
   for (const s of sessions.values()) if (s.clientId) inUse.add(s.clientId);
   for (const l of pendingLogins.values()) inUse.add(l.clientId);
   for (const id of clients.keys()) {
@@ -506,7 +566,7 @@ export function recordBrainSwitch(session: AccessSession, sw: Omit<BrainSwitch, 
   const me = loginKey(session);
   const now = Date.now();
   const logins = new Set<string>();
-  for (const g of grants.values()) {
+  for (const g of allGrants()) {
     if (g.userId === session.userId && !g.revoked && g.exp > now) logins.add(g.familyId);
   }
   for (const [hash, s] of sessions) {
@@ -641,7 +701,7 @@ export function createRefreshGrant(grant: RefreshGrant): string {
 export function lookupGrant(token: string): { hash: string; grant: Readonly<RefreshGrant> } | null {
   ensureLoaded();
   const hash = hashToken(token);
-  const grant = grants.get(hash);
+  const grant = grants.get(hash) ?? usedGrants.get(hash);
   return grant ? { hash, grant } : null;
 }
 
@@ -657,7 +717,7 @@ export function rotateGrant(oldHash: string, next: RefreshGrant): string {
   const token = "rt_" + crypto.randomBytes(32).toString("base64url");
   const newHash = hashToken(token);
   setGrant(newHash, next);
-  const old = grants.get(oldHash);
+  const old = grants.get(oldHash) ?? usedGrants.get(oldHash);
   if (old) {
     setGrant(oldHash, {
       ...old,
@@ -674,7 +734,7 @@ export function rotateGrant(oldHash: string, next: RefreshGrant): string {
 /** Patch a grant in place (e.g. Google rotated the Firebase refresh token). */
 export function updateGrant(hash: string, patch: Partial<RefreshGrant>): void {
   ensureLoaded();
-  const g = grants.get(hash);
+  const g = grants.get(hash) ?? usedGrants.get(hash);
   if (!g) return;
   setGrant(hash, { ...g, ...patch });
   persistNow();
@@ -689,7 +749,7 @@ export function loginState(familyId: string, now = Date.now()): "live" | "ended"
   ensureLoaded();
   let known = false;
   let gone = false;
-  for (const g of grants.values()) {
+  for (const g of allGrants()) {
     if (g.familyId !== familyId) continue;
     if (!g.revoked && !g.rotatedTo && g.exp > now) return "live";
     known = true;
@@ -708,6 +768,14 @@ export function revokeFamily(familyId: string, opts: { accountGone?: boolean } =
       n++;
     }
   }
+  const used: [string, Readonly<RefreshGrant>][] = [];
+  for (const [hash, g] of usedGrants) {
+    if (g.familyId === familyId && !g.revoked) {
+      used.push([hash, Object.freeze({ ...g, revoked: true, ...(opts.accountGone ? { accountGone: true } : {}) })]);
+    }
+  }
+  keepAsUsed(used); // one more line about each: the last one counts
+  n += used.length;
   if (n) persistNow();
   return n;
 }
@@ -715,11 +783,13 @@ export function revokeFamily(familyId: string, opts: { accountGone?: boolean } =
 /**
  * Drop expired grants (revoked ones go when they expire too) and scrub successor
  * plaintext from rotated grants whose grace window has closed — past that point
- * the only legitimate holder of the successor is the client itself.
+ * the only legitimate holder of the successor is the client itself, and the grant
+ * leaves the state file (see keepAsUsed).
  */
 export function sweepGrants(now = Date.now()): void {
   ensureLoaded();
   let n = 0;
+  const settled: [string, Readonly<RefreshGrant>][] = [];
   for (const [hash, g] of grants) {
     if (g.exp < now) {
       grants.delete(hash);
@@ -729,5 +799,9 @@ export function sweepGrants(now = Date.now()): void {
       n++;
     }
   }
+  if (stateDir) for (const entry of grants) if (isSettled(entry[1])) settled.push(entry);
+  if (settled.length) { keepAsUsed(settled); n++; }
+  for (const [hash, g] of usedGrants) if (g.exp < now) usedGrants.delete(hash);
+  dropOldUsedFiles(now);
   if (n) persistNow();
 }

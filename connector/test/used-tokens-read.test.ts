@@ -1,8 +1,8 @@
-// Used refresh tokens kept outside the state file, by a newer version, are read back.
+// Used refresh tokens kept outside the state file are read back.
 //
-// A newer connector moves used refresh tokens out of oauth-state.json into
-// used-tokens/<day they expire>.jsonl. Going back from it must forget none of
-// them: a used token that comes back is how a stolen login is noticed. Pinned:
+// They are in used-tokens/<day they expire>.jsonl. None may be forgotten: a used
+// token that comes back is how a stolen login is noticed. How they get there is in
+// used-tokens.test.ts. Pinned here:
 //   ① tokens in the files are known after a start, the last line about one counts,
 //      and the state file is the newer word on a token that is in both;
 //   ② a line cut short by a crash, a foreign file or an expired day does no harm;
@@ -16,7 +16,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { createRefreshGrant, hashToken, initOAuthState, loginState, lookupGrant, revokeFamily, rotateGrant, type RefreshGrant } from "../src/persist.js";
+import { createRefreshGrant, hashToken, initOAuthState, loginState, lookupGrant, revokeFamily, type RefreshGrant } from "../src/persist.js";
 
 const log = (s: string) => console.log(`  ${s}`);
 const DAY = 86_400_000;
@@ -87,11 +87,8 @@ try {
   initOAuthState({ dir });
   assert.equal(lookupGrant(live)?.grant.revoked, true);
   assert.equal(lookupGrant(used)?.grant.revoked, true, "and it stays that way after a restart");
-  const next = createRefreshGrant(grant({ familyId: "fam_c" }));
-  rotateGrant(hashToken(next), grant({ familyId: "fam_c" }));
-  assert.ok(JSON.parse(fs.readFileSync(path.join(dir, "oauth-state.json"), "utf-8")).grants[hashToken(used)], "this version keeps them all in the state file");
   log("③ a used token from a file still ends its login when it comes back");
-  console.log("\n✅ USED TOKENS: what a newer version put in the files is known.");
+  console.log("\n✅ USED TOKENS: what is in the files is known.");
 } catch (e) {
   realError("\n❌ used tokens test failed:", e);
   process.exitCode = 1;
