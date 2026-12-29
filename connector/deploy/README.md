@@ -1,11 +1,12 @@
 # Deploying the connector
 
-Three parts serve `mcp.brainmemory.ai`. Only the first changes with the code.
+Four parts serve `mcp.brainmemory.ai`. Only the first changes with the code.
 
 | Part | Where | Deployed by | When |
 |---|---|---|---|
 | The connector (Node service) | the server, `/opt/brain-connector`, systemd `brain-connector` | `VPS=user@host ./connector/deploy/deploy.sh` | every code change |
 | The origin entry (nginx) | the server, `/etc/nginx/sites-available/mcp-origin` | by hand, from `nginx-mcp-origin.conf` | only when that file changes |
+| The backup route (nginx) | the server, `/etc/nginx/sites-available/mcp.brainmemory.ai` | by hand, from `nginx-mcp.conf` | only when that file changes |
 | The edge (Cloudflare Worker `mcp-edge`) | Cloudflare, account omelas.tech | `npx wrangler deploy` in `edge/` | only when `edge/` changes |
 
 `deploy.sh` does not touch the origin entry or the Worker, and does not need to: a
@@ -49,12 +50,34 @@ ssh root@HOST 'nginx -t && systemctl reload nginx'
 Every deploy compares the server's copy with the repository's
 (`check-origin-entry.sh`) and prints a warning when they differ. It changes nothing.
 
-Reload only after `nginx -t` passes. The certificate for `mcp-origin.brainmemory.ai`
-is renewed by certbot like the others.
+Reload only after `nginx -t` passes. The backup route is changed the same way, with
+`nginx-mcp.conf` and `/etc/nginx/sites-available/mcp.brainmemory.ai`.
 
-Cloudflare's address ranges are listed twice in that file (`geo` and
-`set_real_ip_from`). If Cloudflare adds a range (https://www.cloudflare.com/ips/),
-requests from it get 403 until both lists have it.
+## Certificates
+
+- `mcp-origin.brainmemory.ai` is renewed by certbot's nginx method, like the others.
+- `mcp.brainmemory.ai` is used only by the backup route, but has to stay valid for the
+  day it is needed. Let's Encrypt's check for it arrives through the Worker at the origin
+  entry, where the nginx method does not put its answer. So certbot writes the answer to
+  `/var/www/acme` (webroot method) and both nginx entries serve that folder.
+
+To see that it still renews (changes nothing):
+
+```
+ssh root@HOST 'certbot renew --cert-name mcp.brainmemory.ai --dry-run'
+```
+
+On a new server, get the certificate before installing `nginx-mcp.conf`, then:
+
+```
+install -d /var/www/acme
+certbot reconfigure --cert-name mcp.brainmemory.ai --authenticator webroot --webroot-path /var/www/acme
+```
+
+Cloudflare's address ranges are listed twice in the origin entry (`geo` and
+`set_real_ip_from`) and once in the backup route. If Cloudflare adds a range
+(https://www.cloudflare.com/ips/), requests from it get 403 until the origin entry has
+it in both lists. Update all three together.
 
 ## Taking the edge out
 
