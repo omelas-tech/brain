@@ -11,18 +11,35 @@
 // that answers only Cloudflare and serves the connector under its public name
 // (nginx-mcp-origin.conf). It logs nothing and keeps nothing.
 //
+// When the server gives no answer (it restarts, or is down), the Worker answers
+// in its place and says so (outage.js). An answer from the server is never changed.
+//
 // To take it out: set the DNS record mcp.brainmemory.ai back to "DNS only".
+import { answerForServer, copyForOutage, firstOf, noAnswer, note } from "./outage.js";
+
 const ORIGIN = "mcp-origin.brainmemory.ai";
 
 export default {
-  async fetch(request) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.protocol === "http:") {
       url.protocol = "https:";
       return Response.redirect(url.toString(), 301);
     }
     url.hostname = ORIGIN;
+    const copy = copyForOutage(request);
     // "manual": a sign-in redirect belongs to the caller, not to this Worker.
-    return fetch(new Request(url, request), { redirect: "manual" });
+    const pending = fetch(new Request(url, request), { redirect: "manual" });
+    // null: the connection broke.
+    const answered = pending.catch(() => null);
+    ctx.waitUntil(answered.then((r) => note(r?.status)));
+    const response = await firstOf(answered);
+    if (response && !noAnswer(response.status)) {
+      copy?.drop();
+      return response;
+    }
+    const answer = await answerForServer(request, copy, response?.status).catch(() => null);
+    if (!answer) return response ?? pending; // what the caller got before
+    return answer;
   },
 };

@@ -33,6 +33,30 @@ Why it exists: apps such as Claude call from North America and open a new connec
 for every call. That cost about 300 ms across the Atlantic. Now the caller connects to
 a Cloudflare location next to it.
 
+## When the server does not answer
+
+The Worker answers for it (`edge/outage.js`), so an app can tell its user what is going on:
+
+- **A tool call** comes back as a tool error with a text for the model: Brain Memory cannot
+  be reached, most likely a restart, try again in a few minutes. A change that may have
+  reached the server is reported as unknown, never as failed.
+- **The handshake and the tool list** are answered from `edge/surface.json`, because many apps
+  repeat them just before a call. Accounts with shared brains see only the personal tools then.
+- **Sign-in pages** say it in words. `/token` answers 503, so apps keep their sign-in.
+- **`/health` and `/health/full`** are left alone: the check from outside has to fail.
+
+It steps in only at 502, 504, 520 to 526, 530 or a broken connection. Every other answer,
+errors included, is passed on as it came.
+
+If the machine is off, it says nothing, and Cloudflare waits about 20 seconds before it gives
+up. After that the Worker waits 3 seconds for each next request, until the server answers
+again. Every running copy of the Worker finds this out for itself, so during a short outage
+some requests still wait the 20 seconds.
+
+`edge/surface.json` is a copy of what the connector says. `test/edge-outage.test.ts` fails when
+the tools or the instructions change. Then run `UPDATE_SNAPSHOT=1 npx tsx
+test/edge-outage.test.ts` and, after the connector's release, deploy the Worker too.
+
 ## Changing the Worker
 
 ```
@@ -40,6 +64,8 @@ cd connector/deploy/edge
 npx wrangler deploy        # signed in to the omelas.tech account
 curl -sI https://mcp.brainmemory.ai/health | grep -i cf-placement   # expect remote-FRA
 ```
+
+To go back: `npx wrangler deployments list`, then `npx wrangler rollback <version-id>`.
 
 ## Changing the origin entry
 
