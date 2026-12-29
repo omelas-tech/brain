@@ -39,12 +39,9 @@ const fs = require('fs');
 const path = require('path');
 
 const {
-  readSearchIndex,
-  writeSearchIndex,
+  currentSearchIndex,
   search,
   bm25Search,
-  rebuildIndex,
-  isSearchIndexStale,
 } = require('../src/tfidf');
 
 const {
@@ -301,12 +298,7 @@ function computeSessionStart(projectRoot, args = {}) {
   // runs (e.g. right after a `sync pull`), so it is the most likely path to hit
   // a search index that has drifted out of sync with index.json. A present-but-
   // stale index silently zeroes every relevance score (matches recall.js).
-  let searchIndex = null;
-  try { searchIndex = readSearchIndex(brainDir); } catch (_) { searchIndex = null; }
-  if (isSearchIndexStale(searchIndex, index)) {
-    searchIndex = rebuildIndex(brainDir, index);
-    writeSearchIndex(brainDir, searchIndex);
-  }
+  const searchIndex = currentSearchIndex(brainDir, index);
 
   const tfidfScores = bm25Search(searchIndex, buildContextQuery(args));
   // Enforce-mode quarantine: pending-verification memories are excluded from

@@ -14,6 +14,7 @@ const path = require('path');
 const { retryBusy } = require('./fs-retry');
 const { readMemoryFile } = require('./memory-file');
 const { porter2 } = require('./stemmer');
+const { WordIndex, DamagedIndexError } = require('./word-index');
 
 const SEARCH_INDEX_FILE = 'search-index.json';
 
@@ -172,6 +173,9 @@ function own(map, key) {
  */
 function reviveSearchIndex(searchIndex) {
   if (!searchIndex || typeof searchIndex !== 'object') return searchIndex;
+  // An older version that changed an index laid out by word filled the empty
+  // half it knows and kept the rest, which is out of date from then on.
+  if (searchIndex.layout) { delete searchIndex.layout; delete searchIndex.docs; delete searchIndex.words; }
   if (searchIndex.df && typeof searchIndex.df === 'object') searchIndex.df = termMap(searchIndex.df);
   return searchIndex;
 }
@@ -286,8 +290,24 @@ function buildMemoryText(memory) {
 // Search Index Management
 // ─────────────────────────────────────────────────────────
 
+// The search index has two layouts (src/word-index.js). Every function below that
+// takes a search index takes either: a plain object, laid out by memory, or a
+// WordIndex. Both give the same results.
+
 /**
- * Read the search index from disk.
+ * From how many memories on an index is written by word, or Infinity for never.
+ * BRAIN_SEARCH_LAYOUT=words turns it on; "words:<n>" also sets the number. A
+ * small index is read in no time either way and stays in the layout that every
+ * version knows.
+ */
+const WORDS_FROM = 50;
+function wordsFrom() {
+  const m = /^words(?::(\d+))?$/.exec(process.env.BRAIN_SEARCH_LAYOUT || '');
+  return m ? Number(m[1] ?? WORDS_FROM) : Infinity;
+}
+
+/**
+ * Read the search index from disk, in whichever layout it has.
  *
  * @param {string} brainDir - Absolute path to ~/.brain/
  * @returns {Object|null} Search index or null if not found
@@ -295,11 +315,21 @@ function buildMemoryText(memory) {
 function readSearchIndex(brainDir) {
   const indexPath = path.join(brainDir, SEARCH_INDEX_FILE);
   try {
-    return reviveSearchIndex(JSON.parse(fs.readFileSync(indexPath, 'utf-8')));
+    const bytes = fs.readFileSync(indexPath);
+    return WordIndex.parse(bytes) || reviveSearchIndex(JSON.parse(bytes.toString('utf-8')));
   } catch (err) {
     if (err.code === 'ENOENT') return null;
     throw err;
   }
+}
+
+/** The text or bytes of search-index.json for an index of either layout. */
+function serialize(searchIndex) {
+  if (searchIndex.doc_count >= wordsFrom()) {
+    const words = searchIndex instanceof WordIndex ? searchIndex : WordIndex.from(searchIndex);
+    if (words) return words.toBuffer();
+  }
+  return JSON.stringify(searchIndex instanceof WordIndex ? searchIndex.toObject() : searchIndex, null, 2) + '\n';
 }
 
 /**
@@ -312,7 +342,15 @@ function writeSearchIndex(brainDir, searchIndex) {
   const indexPath = path.join(brainDir, SEARCH_INDEX_FILE);
   const crypto = require('crypto');
   const tmpPath = indexPath + '.tmp.' + crypto.randomBytes(4).toString('hex');
-  fs.writeFileSync(tmpPath, JSON.stringify(searchIndex, null, 2) + '\n');
+  let content;
+  try { content = serialize(searchIndex); } catch (err) {
+    if (!(err instanceof DamagedIndexError)) throw err;
+    // The memories themselves are written. Without the file, the next recall
+    // builds the index from them.
+    fs.rmSync(indexPath, { force: true });
+    return;
+  }
+  fs.writeFileSync(tmpPath, content);
   retryBusy(() => fs.renameSync(tmpPath, indexPath));
 }
 
@@ -357,14 +395,19 @@ function computeIdf(searchIndex) {
  * @returns {Object} The mutated search index
  */
 function addDocument(searchIndex, memoryId, memory) {
+  const text = buildMemoryText(memory);
+  const tokens = tokenize(text);
+  const tf = termFrequencies(tokens);
+
+  if (searchIndex instanceof WordIndex) {
+    searchIndex.add(memoryId, tf, tokens.length);
+    return searchIndex;
+  }
+
   // Remove old version if re-indexing
   if (searchIndex.documents[memoryId]) {
     removeDocument(searchIndex, memoryId);
   }
-
-  const text = buildMemoryText(memory);
-  const tokens = tokenize(text);
-  const tf = termFrequencies(tokens);
 
   searchIndex.documents[memoryId] = {
     tf,
@@ -388,6 +431,11 @@ function addDocument(searchIndex, memoryId, memory) {
  * @returns {Object} The mutated search index
  */
 function removeDocument(searchIndex, memoryId) {
+  if (searchIndex instanceof WordIndex) {
+    searchIndex.remove(memoryId);
+    return searchIndex;
+  }
+
   const doc = searchIndex.documents[memoryId];
   if (!doc) return searchIndex;
 
@@ -416,6 +464,7 @@ function removeDocument(searchIndex, memoryId) {
  */
 function search(searchIndex, query) {
   if (!searchIndex || searchIndex.doc_count === 0) return {};
+  if (searchIndex instanceof WordIndex) searchIndex = searchIndex.toObject();
 
   const queryTokens = tokenize(query);
   if (queryTokens.length === 0) return {};
@@ -435,6 +484,22 @@ function search(searchIndex, query) {
   }
 
   return scores;
+}
+
+/** What the scoring asks of an index laid out by memory, in the shape of a WordIndex. */
+function byMemory(searchIndex) {
+  const entries = Object.entries(searchIndex.documents);
+  return {
+    docs: entries.map(([id, doc]) => [id, doc.length || 0]),
+    postings(term) {
+      const list = [];
+      entries.forEach(([, doc], i) => {
+        const count = own(doc.tf, term) || 0;
+        if (count !== 0) list.push([i, count]);
+      });
+      return list;
+    },
+  };
 }
 
 /** opts.minMatchMass applies from this many memories on. */
@@ -465,6 +530,16 @@ const MASS_MIN_DOCS = 50;
  * @returns {Object} Map of memoryId → normalized relevance score (0.0-1.0)
  */
 function bm25Search(searchIndex, query, opts = {}) {
+  try {
+    return bm25Scores(searchIndex, query, opts);
+  } catch (err) {
+    // A damaged line of an index by word shows only when it is read.
+    if (!(err instanceof DamagedIndexError) || !searchIndex.rebuild) throw err;
+    return bm25Scores(searchIndex.rebuild(), query, opts);
+  }
+}
+
+function bm25Scores(searchIndex, query, opts) {
   if (!searchIndex || searchIndex.doc_count === 0) return {};
 
   let queryTokens = tokenize(query);
@@ -477,51 +552,57 @@ function bm25Search(searchIndex, query, opts = {}) {
   const k1 = opts.k1 != null ? opts.k1 : 1.5;
   const b = opts.b != null ? opts.b : 0.75;
   const N = searchIndex.doc_count;
+  const byWord = searchIndex instanceof WordIndex;
+  const { docs, postings } = byWord
+    ? { docs: searchIndex.docs, postings: (t) => searchIndex.postings(t) }
+    : byMemory(searchIndex);
 
   // Average document length (for length normalization).
   let totalLen = 0;
-  for (const d of Object.values(searchIndex.documents)) totalLen += d.length || 0;
+  for (const d of docs) if (d) totalLen += d[1]; // null: removed, not written yet
   const avgdl = N > 0 ? totalLen / N : 0;
 
   // BM25 IDF per (deduped) query term, floored at 0 so a term present in nearly
   // every document can't contribute a negative score.
   const qTerms = [...new Set(queryTokens)];
-  const idf = termMap();
-  for (const t of qTerms) {
-    const df = own(searchIndex.df, t) || 0;
-    idf[t] = Math.max(0, Math.log(1 + (N - df + 0.5) / (df + 0.5)));
-  }
+  const lists = qTerms.map(postings);
+  const idf = qTerms.map((t, i) => {
+    const df = byWord ? lists[i].length : own(searchIndex.df, t) || 0;
+    return Math.max(0, Math.log(1 + (N - df + 0.5) / (df + 0.5)));
+  });
 
   // Total informative mass of the query. Terms absent from the corpus (df=0)
   // carry high IDF and can never be matched — a query mostly about things the
   // brain doesn't know SHOULD yield low relevance everywhere.
   let idfTotal = 0;
-  for (const t of qTerms) idfTotal += idf[t];
+  for (const weight of idf) idfTotal += weight;
 
   // Not in a small brain: with a few dozen memories, often about one thing,
   // every word looks common and the bar would hide all of them.
   const minMass = opts.minMatchMass > 0 && N >= MASS_MIN_DOCS ? opts.minMatchMass : 0;
   const idfMax = Math.log(1 + (N - 1 + 0.5) / (1 + 0.5)); // a word one memory uses
+  const scoreOf = new Float64Array(docs.length);
+  const matchedOf = new Float64Array(docs.length);
+  lists.forEach((list, i) => {
+    for (const [doc, f] of list) {
+      const denom = f + k1 * (1 - b + b * (avgdl > 0 ? docs[doc][1] / avgdl : 0));
+      scoreOf[doc] += idf[i] * (f * (k1 + 1)) / denom;
+      matchedOf[doc] += idf[i];
+    }
+  });
   const raw = {};
   const coverage = {};
   let maxScore = 0;
-  for (const [memoryId, doc] of Object.entries(searchIndex.documents)) {
-    const dl = doc.length || 0;
-    let score = 0;
-    let matchedIdf = 0;
-    for (const t of qTerms) {
-      const f = own(doc.tf, t) || 0;
-      if (f === 0) continue;
-      const denom = f + k1 * (1 - b + b * (avgdl > 0 ? dl / avgdl : 0));
-      score += idf[t] * (f * (k1 + 1)) / denom;
-      matchedIdf += idf[t];
-    }
+  for (let doc = 0; doc < docs.length; doc++) {
+    const score = scoreOf[doc];
+    const matchedIdf = matchedOf[doc];
     // An absolute bar (opts.minMatchMass): the matched words must carry this
     // much information, counted in words that only one memory uses. Relevance
     // below is relative to the best match, so "ok, go ahead" can reach 1.0 on
     // one ordinary word; this cannot.
     if (score > 0 && minMass > 0 && matchedIdf / idfMax < minMass) continue;
     if (score > 0) {
+      const memoryId = docs[doc][0];
       raw[memoryId] = score;
       coverage[memoryId] = idfTotal > 0 ? matchedIdf / idfTotal : 0;
       if (score > maxScore) maxScore = score;
@@ -584,11 +665,11 @@ function refreshDocuments(brainDir, index, ids) {
   if (!index || !index.memories || typeof index.memories !== 'object') return false;
   let searchIndex;
   try { searchIndex = readSearchIndex(brainDir); } catch { return false; }
-  if (!searchIndex || !searchIndex.documents || typeof searchIndex.documents !== 'object') return false;
-  if ((searchIndex.version || 1) !== TOKENIZER_VERSION || hasDamagedCounts(searchIndex)) return false;
+  const listed = searchIndex && idsOf(searchIndex);
+  if (!listed || (searchIndex.version || 1) !== TOKENIZER_VERSION || hasDamagedCounts(searchIndex)) return false;
 
   let changed = false;
-  for (const id of Object.keys(searchIndex.documents)) {
+  for (const id of listed) {
     if (!Object.prototype.hasOwnProperty.call(index.memories, id)) { removeDocument(searchIndex, id); changed = true; }
   }
   for (const id of ids || Object.keys(index.memories)) {
@@ -608,6 +689,36 @@ function refreshDocuments(brainDir, index, ids) {
   return changed;
 }
 
+/** The memories an index lists, or null when it is no search index. */
+function idsOf(searchIndex) {
+  if (searchIndex instanceof WordIndex) return searchIndex.ids();
+  return searchIndex.documents && typeof searchIndex.documents === 'object' ? Object.keys(searchIndex.documents) : null;
+}
+
+/**
+ * The search index of a brain, as it is on disk or, when that one is missing,
+ * cannot be read or is stale, built again and written.
+ *
+ * @param {string} brainDir
+ * @param {Object} index parsed index.json
+ * @returns {Object} a search index that lists exactly the memories of `index`
+ */
+function currentSearchIndex(brainDir, index) {
+  let fresh = null;
+  const rebuild = () => {
+    if (!fresh) {
+      fresh = rebuildIndex(brainDir, index);
+      writeSearchIndex(brainDir, fresh);
+    }
+    return fresh;
+  };
+  let searchIndex;
+  try { searchIndex = readSearchIndex(brainDir); } catch { searchIndex = null; }
+  if (isSearchIndexStale(searchIndex, index)) return rebuild();
+  if (searchIndex instanceof WordIndex) searchIndex.rebuild = rebuild;
+  return searchIndex;
+}
+
 /**
  * Is the persisted search index out of sync with index.json?
  *
@@ -621,10 +732,12 @@ function refreshDocuments(brainDir, index, ids) {
  * @returns {boolean} true when a rebuild is required
  */
 function isSearchIndexStale(searchIndex, index) {
-  if (!searchIndex || !searchIndex.documents) return true;
+  const byWord = searchIndex instanceof WordIndex;
+  if (!searchIndex || !(byWord || searchIndex.documents)) return true;
   if ((searchIndex.version || 1) !== TOKENIZER_VERSION) return true;
   if (hasDamagedCounts(searchIndex)) return true;
   const memIds = Object.keys((index && index.memories) || {});
+  if (byWord) return searchIndex.doc_count !== memIds.length || !memIds.every((id) => searchIndex.has(id));
   const docCount = searchIndex.doc_count != null
     ? searchIndex.doc_count
     : Object.keys(searchIndex.documents).length;
@@ -647,6 +760,7 @@ module.exports = {
   createSearchIndex,
   readSearchIndex,
   writeSearchIndex,
+  currentSearchIndex,
   addDocument,
   removeDocument,
   computeIdf,

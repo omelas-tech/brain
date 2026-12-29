@@ -35,13 +35,12 @@ const { readMemoryFile } = require('../src/memory-file');
 const os = require('os');
 
 const {
-  readSearchIndex,
   writeSearchIndex,
+  currentSearchIndex,
   search,
   bm25Search,
   rebuildIndex,
   createSearchIndex,
-  isSearchIndexStale,
 } = require('../src/tfidf');
 
 const {
@@ -308,21 +307,12 @@ function computeRecall(args, projectRoot, excerptOf, options = {}) {
   const unscored = byId != null && !byDate;
 
   // Ensure search index exists
-  let searchIndex;
-  try {
-    searchIndex = unscored ? null : readSearchIndex(brainDir);
-  } catch (_) {
-    searchIndex = null;
-  }
   // Rebuild when ABSENT *or* STALE. The search index drifts out of sync with
   // index.json whenever memories change outside memorize's addDocument path
   // (forget, sleep/consolidate, sync pull, manual edit) — and a present-but-
   // empty index silently makes every relevance score 0. Compare the doc set,
   // not just presence.
-  if (!unscored && isSearchIndexStale(searchIndex, index)) {
-    searchIndex = rebuildIndex(brainDir, index);
-    writeSearchIndex(brainDir, searchIndex);
-  }
+  const searchIndex = unscored ? null : currentSearchIndex(brainDir, index);
 
   // Context mode: build query from project context
   const query = args.context

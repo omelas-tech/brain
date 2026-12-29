@@ -1439,10 +1439,7 @@ function rebuildSearchIndex(brainDir) {
   try {
     const index = require('./index-manager').setAsideDamaged(JSON.parse(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf-8')));
     const tfidf = require('./tfidf');
-    const file = path.join(brainDir, tfidf.SEARCH_INDEX_FILE);
-    const tmp = `${file}.tmp.${require('crypto').randomBytes(4).toString('hex')}`;
-    fs.writeFileSync(tmp, JSON.stringify(tfidf.rebuildIndex(brainDir, index), null, 2) + '\n');
-    retryBusy(() => fs.renameSync(tmp, file));
+    tfidf.writeSearchIndex(brainDir, tfidf.rebuildIndex(brainDir, index));
     return true;
   } catch {
     return false;
