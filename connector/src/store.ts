@@ -125,6 +125,17 @@ export function pushWaitMs(brainDir: string, opts: { ignoreInterval?: boolean; n
   return Math.max(0, interval, p.backoffUntil - now);
 }
 
+/**
+ * How hard an upload is compressed. Level 4 packs a brain in about 40% less time
+ * than gzip's default (6), and the result is about 5% larger. A store counts the
+ * compressed size against the account's limit, so a brain that fits only at the
+ * default level must not be refused for this: when the store answers 413, the
+ * brain is packed at the default and sent once more, and it stays at the default
+ * for as long as the working copy is here.
+ */
+const LIGHT_GZIP = { level: 4 };
+const packTight = new Set<string>();
+
 /** Retry-After in ms (seconds form only), bounded to 1s..5min; 60s when absent. */
 function retryAfterMs(res: Response): number {
   const raw = Number(res.headers?.get?.("Retry-After"));
@@ -157,6 +168,7 @@ export function recordBrainActivity(brainDir: string, now = Date.now()): void {
 /** Drop all in-memory state we hold for a brainDir (freshness + activity). */
 function clearBrainState(brainDir: string): void {
   pullState.delete(brainDir);
+  packTight.delete(brainDir);
   standIns.delete(brainDir);
   lastActivity.delete(brainDir);
 }
@@ -524,27 +536,38 @@ export async function syncBack(opts: { brainDir: string; brainId?: string; idTok
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "brain-push-"));
   const tmp = path.join(work, "brain.tar.gz");
   try {
-    // Pack the brain (exclude any local-only sync/cloud state, like the CLI does).
-    await tar.c(
-      { gzip: true, file: tmp, cwd: opts.brainDir, portable: true, filter: notLocalState },
-      ["."],
-    );
-    const form = new FormData();
-    form.append("brain", new Blob([fs.readFileSync(tmp)], { type: "application/gzip" }), "brain.tar.gz");
-    // Conditional upload (store contract 1.1): only replace the archive this
-    // working copy was pulled from. If another device pushed in the meantime the
-    // store answers 412 and nothing is overwritten. A store that predates 1.1
-    // ignores these headers and behaves as before.
-    const base = pullState.get(opts.brainDir)?.checksum ?? null;
-    const precondition: Record<string, string> = base ? { "If-Match": `"${base}"` } : { "If-None-Match": "*" };
-    const p = pace.get(opts.brainDir) ?? { lastAttemptAt: 0, backoffUntil: 0 };
-    p.lastAttemptAt = Date.now();
-    pace.set(opts.brainDir, p);
-    const res = await fetch(`${cloudApi()}/api/brains/${brainId}/sync`, {
-      method: "PUT",
-      headers: { Authorization: `Bearer ${opts.idToken}`, ...precondition },
-      body: form,
-    });
+    let p!: PushPace;
+    const upload = async (gzip: true | { level: number }): Promise<Response> => {
+      // Pack the brain (exclude any local-only sync/cloud state, like the CLI does).
+      await tar.c(
+        { gzip, file: tmp, cwd: opts.brainDir, portable: true, filter: notLocalState },
+        ["."],
+      );
+      const form = new FormData();
+      form.append("brain", new Blob([fs.readFileSync(tmp)], { type: "application/gzip" }), "brain.tar.gz");
+      // Conditional upload (store contract 1.1): only replace the archive this
+      // working copy was pulled from. If another device pushed in the meantime the
+      // store answers 412 and nothing is overwritten. A store that predates 1.1
+      // ignores these headers and behaves as before.
+      const base = pullState.get(opts.brainDir)?.checksum ?? null;
+      const precondition: Record<string, string> = base ? { "If-Match": `"${base}"` } : { "If-None-Match": "*" };
+      // Looked up after packing: another upload of this copy may have started meanwhile.
+      p = pace.get(opts.brainDir) ?? { lastAttemptAt: 0, backoffUntil: 0 };
+      p.lastAttemptAt = Date.now();
+      pace.set(opts.brainDir, p);
+      return fetch(`${cloudApi()}/api/brains/${brainId}/sync`, {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${opts.idToken}`, ...precondition },
+        body: form,
+      });
+    };
+    const light = !packTight.has(opts.brainDir);
+    let res = await upload(light ? LIGHT_GZIP : true);
+    if (res.status === 413 && light) {
+      await res.body?.cancel().catch(() => undefined);
+      packTight.add(opts.brainDir);
+      res = await upload(true);
+    }
     if (res.status === 412) {
       // The write is NOT marked dirty: the caller discards this working copy,
       // starts again from the store's current brain, and re-applies the write.
