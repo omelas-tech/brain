@@ -373,6 +373,7 @@ export async function flushAllPending(opts: { budgetMs?: number } = {}): Promise
         if (Date.now() + asked + 500 > deadline) return; // it would answer 429 again before then
         await new Promise((r) => setTimeout(r, asked + 50));
       }
+      const joined = uploadUnderWay(dir) !== null;
       const r: FlushResult = await flushPending(dir).catch(() => ({ pushed: false, error: "upload failed" }));
       if (r.pushed || (!r.error && !r.conflict)) {
         if (pendingWriteCount(dir) === 0) { uploaded.add(dir); return; }
@@ -380,7 +381,8 @@ export async function flushAllPending(opts: { budgetMs?: number } = {}): Promise
       }
       // Tried again after a conflict, or after the wait a 429 asked for. Anything
       // else (the store is down or refused the upload) is not hammered at exit.
-      if (!r.conflict && r.retryInMs == null) return;
+      // An upload that was running already when this started does not count as its try.
+      if (!joined && !r.conflict && r.retryInMs == null) return;
     }
   };
   let timer: NodeJS.Timeout | undefined;
@@ -454,7 +456,13 @@ function useForUploads(session: Session): void {
  */
 export async function purgeEndedSession(brainDir: string): Promise<void> {
   if (pendingWriteCount(brainDir) > 0) {
+    const joined = uploadUnderWay(brainDir) !== null;
     await flushPending(brainDir).catch(() => undefined);
+    // The upload that was running failed: this is the last chance, so one more try,
+    // unless the store asked to wait.
+    if (joined && pendingWriteCount(brainDir) > 0 && pushWaitMs(brainDir, { ignoreInterval: true }) === 0) {
+      await flushPending(brainDir).catch(() => undefined);
+    }
     // The user signed in again while the upload ran: the copy is in use.
     const now = Date.now();
     for (const s of liveSessions()) if (s.brainDir === brainDir && s.exp >= now && !s.revoked) return;
@@ -474,8 +482,17 @@ function scheduleFlush(brainDir: string, inMs: number): void {
   p.timer.unref?.(); // never hold the process open
 }
 
+/** The upload of this working copy that runs now, if there is one. */
+function uploadUnderWay(brainDir: string): Promise<FlushResult> | null {
+  return pendingSync.get(brainDir)?.inflight ?? null;
+}
+
 /**
  * Upload a working copy's waiting writes now (one upload covers all of them).
+ * One upload runs at a time. Who comes while it runs waits for it, and takes its
+ * answer when it failed: the next try is planned already, and a try by each caller
+ * was as many uploads the store refused. When it worked, what it did not hold is
+ * uploaded next, for a caller that needs everything in the store before it goes on.
  * On a conflict, start from the store's current brain and apply them again.
  * On failure, schedule a retry: after the store's Retry-After for a 429, else
  * with a growing delay. `last` is the result of the last write if it was re-applied.
@@ -484,7 +501,9 @@ export async function flushPending(brainDir: string): Promise<FlushResult> {
   const p = pendingSync.get(brainDir);
   if (!p || p.ops.length === 0) return { pushed: true };
   if (p.inflight) {
-    await p.inflight.catch(() => undefined);
+    const r: FlushResult | undefined = await p.inflight.catch(() => undefined);
+    // `last` and `lastFailed` are about a write of the call that started it.
+    if (r?.error || r?.conflict) return { pushed: false, error: r.error, conflict: r.conflict, retryInMs: r.retryInMs };
     return flushPending(brainDir); // writes may have arrived while that upload ran
   }
   if (p.timer) { clearTimeout(p.timer); p.timer = null; }
@@ -945,7 +964,12 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
     // the pacing allows: a call inside the wait would be one more upload refused.
     useForUploads(session);
     if (hasUnsyncedWrite(session.brainDir) && pushWaitMs(session.brainDir) === 0) {
-      if (pendingWriteCount(session.brainDir) > 0) await flushPending(session.brainDir);
+      // Calls sent together all come here while the first one's upload is being packed.
+      // They wait for it, and leave what it does not hold to the upload it plans next:
+      // one by each of them, right after one that worked, used up what the store allows.
+      const running = uploadUnderWay(session.brainDir);
+      if (running) await running.catch(() => undefined);
+      else if (pendingWriteCount(session.brainDir) > 0) await flushPending(session.brainDir);
       else await syncBack({ brainDir: session.brainDir, brainId: session.brainId, idToken: session.idToken });
     }
     return ensureUserBrain({
