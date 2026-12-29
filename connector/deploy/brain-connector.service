@@ -55,6 +55,11 @@ Environment=CONNECTOR_STATE_DIR=/var/lib/brain-connector
 # Memory Inspector (MCP App): brain_verify links a read-only view of the review
 # queue for hosts that render MCP Apps. Other hosts get the same result as text.
 Environment=CONNECTOR_ENABLE_UI=1
+# The engine writes the search index of a brain of 50 memories or more by word
+# (src/word-index.js), so a large brain is searched and saved to without reading
+# all of it. A brain changes at its next save. Without this line the engine still
+# reads both layouts, and writes the old one again at the next save.
+Environment=BRAIN_SEARCH_LAYOUT=words
 
 # --- Sandbox hardening -----------------------------------------------------
 # The service handles user-supplied brain bundles (tar). Even with the in-app
