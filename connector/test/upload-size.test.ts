@@ -59,6 +59,8 @@ function brain(user: string): string {
   fs.writeFileSync(path.join(dir, "index.json"), '{"memories":{}}');
   const text = fs.readFileSync(new URL("../src/server.ts", import.meta.url), "utf-8");
   for (let i = 0; i < 40; i++) fs.writeFileSync(path.join(dir, "professional", `n${i}.md`), text.slice(i * 2000, i * 2000 + 6000));
+  // One date for all, or two brains made in different seconds pack to different sizes.
+  for (const p of [...fs.readdirSync(path.join(dir, "professional")).map((f) => path.join("professional", f)), "professional", "index.json", "."]) fs.utimesSync(path.join(dir, p), 1e9, 1e9);
   return dir;
 }
 /** The archive as it was packed before: gzip's default level. */
