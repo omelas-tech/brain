@@ -1,12 +1,13 @@
 # Deploying the connector
 
-Four parts serve `mcp.brainmemory.ai`. Only the first changes with the code.
+Five parts serve `mcp.brainmemory.ai`. Only the first changes with the code.
 
 | Part | Where | Deployed by | When |
 |---|---|---|---|
 | The connector (Node service) | the server, `/opt/brain-connector`, systemd `brain-connector` | `VPS=user@host ./connector/deploy/deploy.sh` | every code change |
 | The origin entry (nginx) | the server, `/etc/nginx/sites-available/mcp-origin` | by hand, from `nginx-mcp-origin.conf` | only when that file changes |
 | The backup route (nginx) | the server, `/etc/nginx/sites-available/mcp.brainmemory.ai` | by hand, from `nginx-mcp.conf` | only when that file changes |
+| The health address (nginx) | the server, `/etc/nginx/snippets/mcp-health-full.conf` | by hand, from `nginx-mcp-health-full.conf` | only when that file changes |
 | The edge (Cloudflare Worker `mcp-edge`) | Cloudflare, account omelas.tech | `npx wrangler deploy` in `edge/` | only when `edge/` changes |
 
 `deploy.sh` does not touch the origin entry or the Worker, and does not need to: a
@@ -52,6 +53,16 @@ Every deploy compares the server's copy with the repository's
 
 Reload only after `nginx -t` passes. The backup route is changed the same way, with
 `nginx-mcp.conf` and `/etc/nginx/sites-available/mcp.brainmemory.ai`.
+
+## The check from outside
+
+Sentry (project `omelas/brain-cloud`, one uptime monitor) asks
+`https://mcp.brainmemory.ai/health/full` every minute and sends an email after three
+failures in a row, and again when it works. The address answers 200 only when the Worker,
+nginx, the connector, the API and the database all work. `nginx-mcp-health-full.conf` says
+which status code means what. Both nginx entries include it, so the check keeps working on
+the backup route. Install the snippet before the entries: nginx refuses an entry whose
+include is missing.
 
 ## Certificates
 
