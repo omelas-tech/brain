@@ -43,6 +43,13 @@ export const MCP_MAX_BATCH = int("CONNECTOR_MCP_MAX_BATCH", 8);
  * waits behind it.
  */
 export const STORE_TIMEOUT_MS = int("CONNECTOR_STORE_TIMEOUT_MS", 10_000);
+/**
+ * How long one upload of a brain may take: this, and 4 seconds for each MB of the
+ * archive, so a store at the end of a slow line still gets it (2 Mbit a second is
+ * enough). While an upload runs, the next one for the same brain waits behind it.
+ */
+export const UPLOAD_TIMEOUT_MS = int("CONNECTOR_UPLOAD_TIMEOUT_MS", 30_000);
+export const uploadTimeoutMs = (bytes: number) => UPLOAD_TIMEOUT_MS + Math.ceil(bytes / 1e6 * 4000);
 
 /**
  * The user's brain could not be loaded and there is no working copy to fall back

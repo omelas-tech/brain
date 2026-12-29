@@ -16,7 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { execFileSync } from "node:child_process";
-import { ENGINE_TIMEOUT_MS, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_ENTRIES, MAX_EXTRACTED_BYTES, STORE_TIMEOUT_MS, StoreUnavailableError } from "./limits.js";
+import { ENGINE_TIMEOUT_MS, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_ENTRIES, MAX_EXTRACTED_BYTES, STORE_TIMEOUT_MS, StoreUnavailableError, uploadTimeoutMs } from "./limits.js";
 import { fileURLToPath } from "node:url";
 import * as tar from "tar";
 import { getBrainChoice } from "./persist.js";
@@ -342,7 +342,7 @@ export function signupClientOf(redirectUri: string, clientName?: string): string
   }
 }
 
-/** Thrown when a store request passes STORE_TIMEOUT_MS. */
+/** Thrown when a store request passes its time limit. */
 const STORE_TIMED_OUT = "store timed out";
 
 /**
@@ -350,8 +350,8 @@ const STORE_TIMED_OUT = "store timed out";
  * `work` gets the signal to pass to fetch; a body read that outlives the
  * deadline is aborted with it.
  */
-async function withStoreDeadline<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const signal = AbortSignal.timeout(STORE_TIMEOUT_MS);
+async function withStoreDeadline<T>(work: (signal: AbortSignal) => Promise<T>, ms = STORE_TIMEOUT_MS): Promise<T> {
+  const signal = AbortSignal.timeout(ms);
   let onAbort: (() => void) | undefined;
   const deadline = new Promise<never>((_, reject) => {
     onAbort = () => reject(new Error(STORE_TIMED_OUT));
@@ -537,14 +537,18 @@ export async function syncBack(opts: { brainDir: string; brainId?: string; idTok
   const tmp = path.join(work, "brain.tar.gz");
   try {
     let p!: PushPace;
-    const upload = async (gzip: true | { level: number }): Promise<Response> => {
+    // Answers with the body read, which the time limit covers too. When it runs out
+    // the store may have taken the upload all the same: the next one is then a
+    // conflict, and applying the writes again to a brain that has them changes nothing.
+    const upload = async (gzip: true | { level: number }): Promise<{ res: Response; checksum: string | null }> => {
       // Pack the brain (exclude any local-only sync/cloud state, like the CLI does).
       await tar.c(
         { gzip, file: tmp, cwd: opts.brainDir, portable: true, filter: notLocalState },
         ["."],
       );
+      const archive = new Blob([fs.readFileSync(tmp)], { type: "application/gzip" });
       const form = new FormData();
-      form.append("brain", new Blob([fs.readFileSync(tmp)], { type: "application/gzip" }), "brain.tar.gz");
+      form.append("brain", archive, "brain.tar.gz");
       // Conditional upload (store contract 1.1): only replace the archive this
       // working copy was pulled from. If another device pushed in the meantime the
       // store answers 412 and nothing is overwritten. A store that predates 1.1
@@ -555,18 +559,25 @@ export async function syncBack(opts: { brainDir: string; brainId?: string; idTok
       p = pace.get(opts.brainDir) ?? { lastAttemptAt: 0, backoffUntil: 0 };
       p.lastAttemptAt = Date.now();
       pace.set(opts.brainDir, p);
-      return fetch(`${cloudApi()}/api/brains/${brainId}/sync`, {
-        method: "PUT",
-        headers: { Authorization: `Bearer ${opts.idToken}`, ...precondition },
-        body: form,
-      });
+      return withStoreDeadline(async (signal) => {
+        const res = await fetch(`${cloudApi()}/api/brains/${brainId}/sync`, {
+          method: "PUT",
+          headers: { Authorization: `Bearer ${opts.idToken}`, ...precondition },
+          body: form,
+          signal,
+        });
+        let checksum: string | null = null;
+        try { checksum = ((await res.json()) as { checksum?: string }).checksum ?? null; } catch (e) {
+          if (signal.aborted) throw e; // else: the body is optional
+        }
+        return { res, checksum };
+      }, uploadTimeoutMs(archive.size));
     };
     const light = !packTight.has(opts.brainDir);
-    let res = await upload(light ? LIGHT_GZIP : true);
+    let { res, checksum } = await upload(light ? LIGHT_GZIP : true);
     if (res.status === 413 && light) {
-      await res.body?.cancel().catch(() => undefined);
       packTight.add(opts.brainDir);
-      res = await upload(true);
+      ({ res, checksum } = await upload(true));
     }
     if (res.status === 412) {
       // The write is NOT marked dirty: the caller discards this working copy,
@@ -591,8 +602,6 @@ export async function syncBack(opts: { brainDir: string; brainId?: string; idTok
     }
     // The working copy now matches the cloud; record the new checksum so a TTL
     // re-pull right after a write sees "unchanged" and skips the download.
-    let checksum: string | null = null;
-    try { checksum = ((await res.json()) as { checksum?: string }).checksum ?? null; } catch { /* body optional */ }
     markSynced(opts.brainDir, checksum);
     return { pushed: true };
   } catch (e) {
