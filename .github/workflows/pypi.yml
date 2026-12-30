@@ -66,6 +66,8 @@ jobs:
           path: packaging/pypi/dist/*.whl
           if-no-files-found: error
 
+  # One job per system, so a run asks GitHub for one Mac. "Not acquired by Runner"
+  # means no Mac was free: re-run it, or leave it to the next night.
   test:
     needs: [build]
     if: needs.build.outputs.build == 'true'
@@ -75,19 +77,27 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
-        python: ["3.9", "3.13"]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
-          python-version: ${{ matrix.python }}
+          python-version: "3.13"
       - uses: actions/download-artifact@v4
         with:
           name: wheel
           path: dist
+      # uv brings the Python versions: GitHub no longer offers the oldest on every system.
       - shell: bash
-        run: pip install dist/*.whl
-      - run: python -m unittest discover -s packaging/pypi/tests
+        run: |
+          pip install uv
+          for version in 3.9 3.13; do
+            echo "== Python $version"
+            uv venv --python "$version" ".venv-$version"
+            python=".venv-$version/bin/python"
+            if [ "$RUNNER_OS" = Windows ]; then python=".venv-$version/Scripts/python.exe"; fi
+            uv pip install --python "$python" dist/*.whl
+            "$python" -m unittest discover -s packaging/pypi/tests
+          done
 
   publish:
     needs: [build, test]
