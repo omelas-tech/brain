@@ -1,0 +1,108 @@
+name: PyPI
+
+# Puts each npm release of brain-memory on PyPI too (packaging/pypi). Once a day it
+# looks whether PyPI lacks the newest npm version; if so it builds the package from
+# the npm one, tests it on Linux, Windows and macOS, and publishes it. PyPI accepts
+# the upload from this workflow (trusted publishing), so there is no token to keep.
+#
+#   gh workflow run pypi.yml                    build and test only
+#   gh workflow run pypi.yml -f publish=true    publish now instead of tonight
+#
+# The very first version is published only by hand, with publish=true.
+
+on:
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to PyPI after the tests
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pypi
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+      publish: ${{ steps.decide.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - id: plan
+        run: python packaging/pypi/build.py --plan
+      - id: decide
+        env:
+          BY_HAND: ${{ github.event_name == 'workflow_dispatch' }}
+          ASKED: ${{ inputs.publish == true }}
+          FIRST: ${{ steps.plan.outputs.first }}
+          MISSING: ${{ steps.plan.outputs.missing }}
+        run: |
+          publish=false
+          if [ "$MISSING" = true ]; then
+            if [ "$BY_HAND" = true ]; then publish=$ASKED
+            elif [ "$FIRST" = false ]; then publish=true
+            fi
+          fi
+          build=$publish
+          if [ "$BY_HAND" = true ]; then build=true; fi
+          echo "build=$build" | tee -a "$GITHUB_OUTPUT"
+          echo "publish=$publish" | tee -a "$GITHUB_OUTPUT"
+      - if: steps.decide.outputs.build == 'true'
+        run: pip install uv && python packaging/pypi/build.py --version ${{ steps.plan.outputs.version }}
+      - if: steps.decide.outputs.build == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: wheel
+          path: packaging/pypi/dist/*.whl
+          if-no-files-found: error
+
+  test:
+    needs: [build]
+    if: needs.build.outputs.build == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheel
+          path: dist
+      - shell: bash
+        run: pip install dist/*.whl
+      - run: python -m unittest discover -s packaging/pypi/tests
+
+  publish:
+    needs: [build, test]
+    if: needs.build.outputs.publish == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/project/brain-memory/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheel
+          path: dist
+      # Pinned to a commit: this step may publish in our name.
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3

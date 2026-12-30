@@ -1,0 +1,7 @@
+dist/
+.venv*/
+__pycache__/
+# Written by build.py
+src/brain_memory/_npm/
+src/brain_memory/_version.py
+LICENSE

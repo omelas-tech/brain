@@ -41,6 +41,10 @@ npm dist-tag add brain-memory@<version> latest   # promote to `latest` so `npm i
 git push --follow-tags
 ```
 
+PyPI follows by itself: `.github/workflows/pypi.yml` looks once a day for a new npm
+version and publishes the same files there (`packaging/pypi/`). To not wait:
+`gh workflow run pypi.yml -f publish=true`.
+
 ## Other
 
 - `add-command-frontmatter.js` — one-off: adds YAML frontmatter to command files.

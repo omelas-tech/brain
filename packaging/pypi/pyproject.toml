@@ -1,0 +1,54 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "brain-memory"
+dynamic = ["version"]
+description = "Persistent memory for AI agents, stored as Markdown files on your machine."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Omelas", email = "onur@omelas.tech" }]
+requires-python = ">=3.9"
+# Node for the platforms that have a ready-made wheel. Elsewhere pip would compile
+# Node from source for hours, so there the launcher uses the Node on the PATH.
+dependencies = [
+    "nodejs-wheel-binaries>=22,<25; platform_machine in 'x86_64 amd64 AMD64 arm64 ARM64 aarch64'",
+]
+keywords = ["memory", "ai-agent", "claude-code", "openai-codex", "opencode", "mcp", "agent-memory", "local-first"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: JavaScript",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Utilities",
+]
+
+[project.urls]
+Homepage = "https://brainmemory.ai"
+Documentation = "https://brainmemory.ai/docs"
+Repository = "https://github.com/omelas-tech/brain"
+Changelog = "https://github.com/omelas-tech/brain/blob/main/CHANGELOG.md"
+Issues = "https://github.com/omelas-tech/brain/issues"
+
+[project.scripts]
+brain = "brain_memory.cli:main"
+# `uvx brain-memory` runs the command named like the package.
+brain-memory = "brain_memory.cli:main"
+brain-store = "brain_memory.cli:store"
+
+[tool.hatch.version]
+path = "src/brain_memory/_version.py"
+
+[tool.hatch.build.targets.wheel]
+# Newer metadata versions are rejected by current upload tools.
+core-metadata-version = "2.4"
+packages = ["src/brain_memory"]
+# Git ignores these two; the wheel needs them.
+artifacts = ["src/brain_memory/_npm/**", "src/brain_memory/_version.py"]
