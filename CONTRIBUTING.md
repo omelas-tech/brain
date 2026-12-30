@@ -102,8 +102,12 @@ npm run release:minor   # 0.1.1 → 0.2.0
 npm run release:major   # 0.2.0 → 1.0.0
 ```
 
+Each push runs the checks its files need (`scripts/ci-scope.mjs`). A release needs
+the **Full check** as well: every Node version on Linux, Windows and macOS. It runs
+every night; start it by hand with `gh workflow run full.yml --ref main`.
+
 Each release command:
-1. Runs the full test suite
+1. Stops unless this plugin code has passed the Full check, then runs the test suite
 2. Bumps the version in `package.json` — the `version` lifecycle script then
    syncs `.claude-plugin/plugin.json`, `.codex-plugin/plugin.json` and the
    marketplace entry to the same version (`test/plugin-manifests.test.js`

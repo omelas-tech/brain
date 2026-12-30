@@ -1,22 +1,41 @@
-name: macOS
+name: Full check
 
-# The same tests as ci.yml, on a Mac. One job for all Node versions, so a push
-# asks GitHub for one Mac instead of four. If this run was cancelled with "not
-# acquired by Runner", no Mac was free: re-run it. Anything else is a real failure.
+# Every Node version we support on Linux, Windows and macOS. Each push gets the
+# smaller set in ci.yml; this one runs at night, and must have passed before a
+# plugin release (scripts/require-full-check.mjs). Start it by hand with
+#   gh workflow run full.yml --ref main
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  schedule:
+    - cron: "23 2 * * *"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   test:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [18, 20, 22, 24]
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node-version }}
+      - run: npm test
+
+  # One job for all Node versions, so a run asks GitHub for one Mac instead of
+  # four. If it was cancelled with "not acquired by Runner", no Mac was free:
+  # re-run it. Anything else is a real failure.
+  macos:
     runs-on: macos-latest
     timeout-minutes: 20
     steps:

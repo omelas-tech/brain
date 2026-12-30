@@ -15,8 +15,50 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # ─── What changed ────────────────────────────────────────
+  # Each part of the repository gets its own checks (scripts/ci-scope.mjs has the
+  # rules). Every Node version and macOS run in full.yml, at night and before a
+  # release. A push is compared with the last commit whose CI passed, not with the
+  # push before it: that one may have been cancelled or failed, and its changes
+  # would then never be tested.
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      matrix: ${{ steps.scope.outputs.matrix }}
+      test: ${{ steps.scope.outputs.test }}
+      connector: ${{ steps.scope.outputs.connector }}
+      plugin: ${{ steps.scope.outputs.plugin }}
+      integrations: ${{ steps.scope.outputs.integrations }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        # Named, bash stops on a failure inside a pipe too: a scope that could not
+        # be worked out must fail the run, not skip every check.
+        shell: bash
+        run: |
+          base=""
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            base="$PR_BASE"
+          elif [ "$GITHUB_EVENT_NAME" = push ]; then
+            for sha in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=30" --jq '.workflow_runs[].head_sha' || true); do
+              if [ "$sha" != "$GITHUB_SHA" ] && git merge-base --is-ancestor "$sha" HEAD 2>/dev/null; then base="$sha"; break; fi
+            done
+          fi
+          node scripts/ci-scope.mjs "$base" | tee -a "$GITHUB_OUTPUT"
+
   # ─── Tests ───────────────────────────────────────────────
   test:
+    needs: [scope]
+    if: needs.scope.outputs.test == 'true'
     runs-on: ${{ matrix.os }}
     # A healthy run takes well under a minute. Without a bound, a test process that
     # fails to exit holds the runner (and the website deploy behind it) for the
@@ -25,21 +67,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [18, 20, 22, 24]
-        # macOS runs in macos.yml: GitHub is often short of Macs, and a job that
-        # never gets one fails the run and skips the website deploy.
-        os: [ubuntu-latest, windows-latest]
+        include: ${{ fromJSON(needs.scope.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: ${{ matrix.node }}
       - run: npm test
 
   # ─── MCP connector (remote server) ──────────────────────────────
   # Its own job: the connector is a separate TS package (not published to npm,
   # excluded from the root matrix) with its own deps and tsx-run test suite.
   connector:
+    needs: [scope]
+    if: needs.scope.outputs.connector == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -56,6 +97,8 @@ jobs:
   # Its own job, and not one the website deploy waits for: a browser that will not
   # start on a runner says nothing about the website.
   team-page:
+    needs: [scope]
+    if: needs.scope.outputs.plugin == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -70,6 +113,8 @@ jobs:
   # runtime and the Hermes provider is Python — neither belongs in the
   # core Node 18–24 matrix.
   integrations:
+    needs: [scope]
+    if: needs.scope.outputs.integrations == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -91,9 +136,14 @@ jobs:
   # ─── Deploy Website to Cloudflare Workers ─────────────────
   deploy-website:
     name: Deploy Website
-    needs: [test]
+    needs: [scope, test]
     runs-on: ubuntu-latest
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    # A website change always gets a test run; "skipped" is a push without one.
+    if: >-
+      !cancelled() && needs.scope.result == 'success' &&
+      (needs.test.result == 'success' || needs.test.result == 'skipped') &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/main'
     defaults:
       run:
         working-directory: website
