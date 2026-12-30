@@ -9,10 +9,13 @@
 // ③ an IP literal is refused before any connection is attempted
 // ④ a hostname is checked by the lookup the socket itself uses, so the check
 //   and the connection see the same answer (no DNS rebinding window)
+// ⑤ the fetch names itself: sites behind some firewalls answer 403 to a request
+//   without a User-Agent, and their users could then never sign in
 //
 // Run: npm test   (from connector/)
 
 import assert from "node:assert/strict";
+import https from "node:https";
 
 import { privateAddress, guardedLookup, fetchPublicJson } from "../src/clients.js";
 
@@ -48,5 +51,20 @@ assert.equal(lookupErr?.code, "ENONPUBLIC", "localhost must be refused by the lo
 // Through the real fetch path: refused by the guard, not by a connection attempt
 // (port 1 would otherwise give ECONNREFUSED).
 await assert.rejects(fetchPublicJson("https://localhost:1/client.json"), /non-public/);
+
+console.log("  ⑤ the fetch sends a User-Agent");
+const realGet = https.get;
+let sent: Record<string, string> | undefined;
+https.get = ((_url: unknown, options: { headers?: Record<string, string> }) => {
+  sent = options.headers;
+  throw new Error("stopped before connecting");
+}) as unknown as typeof https.get;
+try {
+  await assert.rejects(fetchPublicJson("https://example.com/client.json"), /stopped before connecting/);
+} finally {
+  https.get = realGet;
+}
+assert.equal(sent?.["user-agent"], "BrainMemory-Connector");
+assert.equal(sent?.accept, "application/json");
 
 console.log("✓ ssrf guard tests passed");

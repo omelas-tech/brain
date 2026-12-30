@@ -34,6 +34,8 @@ const METADATA_TTL_MS = 3600_000;
 const JWKS_TTL_MS = 600_000;
 const FETCH_TIMEOUT_MS = 5000;
 const MAX_DOC_BYTES = 64 * 1024;
+// Some sites' firewalls answer 403 to a request that does not say who it is.
+const FETCH_USER_AGENT = "BrainMemory-Connector";
 const MAX_REDIRECT_URIS = 10;
 // A registration is stored, so what it may hold is bounded. Far above what apps
 // register (a callback URL is under 200 characters).
@@ -135,7 +137,7 @@ export function fetchPublicJson(url: string): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const req = https.get(u, {
       lookup: guardedLookup as unknown as typeof import("node:dns").lookup,
-      headers: { accept: "application/json" },
+      headers: { accept: "application/json", "user-agent": FETCH_USER_AGENT },
       timeout: FETCH_TIMEOUT_MS,
     }, (res) => {
       // A metadata document must be served at its own URL: no redirects.
