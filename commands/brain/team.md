@@ -83,7 +83,8 @@ setting unless they then ask you to.
 connected. Only the shared brain is missing, or this app has not noticed it yet:
 
 1. Open https://app.brainmemory.ai/dashboard/team and create a shared brain, or accept the invitation.
-   If they are already in one, check there that **In your AI tools** is switched on.
+   If they are already in one and the page shows **Use shared brains in your AI tools**, choose
+   **Switch on** there.
 2. Start a new session here. If the team tools are still missing, disconnect Brain in this app and connect
    it again.
 

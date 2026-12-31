@@ -110,6 +110,8 @@ With `CONNECTOR_TEAM_TOOLS=1`, accounts that use team memory in Brain Cloud get 
 | `team_suggest` | write | Put a suggestion in the caller's own inbox. A person shares it, in the dashboard. |
 | `team_status` | read | The caller's shared brains, their role, and how many suggestions wait for them. |
 
+In a coding agent with the local plugin, `/brain:team` uses these tools and explains the setup when they are missing.
+
 Shared entries are kept in memory only, for 15 idle minutes at most, and never enter the personal brain.
 A connection that sends the header `X-Brain-Tools: team` gets only these three tools: for people whose
 personal memory is the local plugin.

@@ -31,7 +31,7 @@ brain/
 ├── commands/brain/             # Slash command prompts (/brain:remember, /brain:memorize,
 │                               #   /brain:status, /brain:pin, /brain:remind, /brain:forget,
 │                               #   /brain:import, /brain:sync, /brain:skills, /brain:sleep,
-│                               #   /brain:verify)
+│                               #   /brain:verify, /brain:team)
 ├── prompts/                    # Instruction files the installer injects, one per agent
 ├── hooks/                      # Session lifecycle hooks (session start/end, prompt recall)
 ├── integrations/               # Native integrations for individual agents
