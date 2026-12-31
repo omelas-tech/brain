@@ -201,10 +201,15 @@ refuses to start with shared brains on and no identity provider.
    `BRAIN_TEAM_PAGE_URL=https://store.example.com/team`. In the Compose setup,
    set `STORE_SHARED_BRAINS=1` and `CONNECTOR_TEAM_TOOLS=1` in `.env`; the two
    addresses follow from `STORE_DOMAIN`.
-3. Each person opens the Team page, signs in, and switches team memory on for
-   their AI tools. Until they do, their tools see nothing of it. An owner
-   creates a shared brain and invites people by address. The store sends no
-   email: the page shows a link once, and the owner passes it on.
+3. Each person opens the Team page and signs in. An owner creates a shared
+   brain and invites people by address. The store sends no email: the page
+   shows a link once, and the owner passes it on. Creating or joining the
+   first shared brain switches team memory on for that person's AI tools
+   (before 0.29.0, each person switches it on there). They can switch it off
+   on the same page at any time, and an earlier choice stays as it is.
+
+In a coding agent with the local plugin, `/brain:team` searches a shared brain
+or suggests an entry, once the agent is connected to your connector.
 
 **The sign-in time.** The page asks your provider when the person signed in
 (the `auth_time` claim) and gives no session without it. Sharing works for 12
