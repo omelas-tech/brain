@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Added
+- **`/brain:team`: ask your team's shared brain from a coding agent.** `/brain:team how do we name migrations?` searches it, `/brain:team suggest ...` puts an entry in your own inbox, and `/brain:team status` lists the shared brains you are in. Shared brains need an account and the hosted connector. When one is missing, the command says which, and how to set it up; for a team with its own store it points to whoever runs that store. It uses the connector's tools and nothing else: the `brain` command line has no part in shared brains, and nothing moves between them and `~/.brain/` unless you ask. If you do not use it, nothing changes except one more entry in your agent's list of commands: session start and the instructions loaded in every session are the same as before.
+
 ### Changed
 - **Shared brains: creating or joining one lets your AI tools use it.** Each person also had to find a switch on the Team page, and until then their AI tools answered that shared brains were off, even for the owner. The switch now comes on with your first shared brain, and the page says so before you create or join. Your AI tools can then search the shared brain and suggest an entry only when you ask. Whoever set the switch before keeps it as it is, on or off, and it can be switched off at any time. Sharing without review is not affected: it stays off until you switch it on. On a self-hosted store this needs an update of the store. Contract: `store/SHARED-BRAINS.md` §4.
 

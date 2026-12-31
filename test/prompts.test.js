@@ -304,6 +304,66 @@ describe('Hook files — reference notes', () => {
 });
 
 // ===========================================================================
+// /brain:team — the only part of the core that knows shared brains
+// ===========================================================================
+describe('/brain:team', () => {
+  const read = (...p) => fs.readFileSync(path.join(PACKAGE_ROOT, ...p), 'utf-8').replace(/\r\n/g, '\n');
+  const command = read('commands', 'brain', 'team.md');
+  const connector = read('connector', 'src', 'team.ts');
+  const toolsIn = (text) => [...new Set(text.match(/\bteam_(?:recall|suggest|status)\b/g) || [])].sort();
+
+  it('has a description, without which Claude Code skips the command', () => {
+    assert.match(command, /^---\ndescription: \S.*\nargument-hint: ".+"\n---\n/);
+  });
+
+  it('names exactly the tools the connector registers', () => {
+    const registered = [...connector.matchAll(/registerTool\(\s*"(team_\w+)"/g)].map((m) => m[1]).sort();
+    assert.ok(registered.length > 0);
+    assert.deepEqual([...new Set(command.match(/\bteam_[a-z]\w*/g))].sort(), registered);
+  });
+
+  it('sends the user to the addresses the connector uses, and to the ones in the README', () => {
+    const dashboard = connector.match(/BRAIN_DASHBOARD_URL \|\| "([^"]+)"/)[1];
+    const api = connector.match(/BRAIN_CLOUD_API_URL \|\| "([^"]+)"/)[1];
+    assert.match(connector, /\/dashboard\/team`/);
+    assert.ok(command.includes(`${dashboard}/dashboard/team`));
+    assert.ok(command.includes(api));
+    const readme = read('README.md');
+    for (const line of command.match(/`(?:claude|codex) mcp add [^`]+`/g)) {
+      assert.ok(readme.includes(line.slice(1, -1)), `${line} is not in the README`);
+    }
+  });
+
+  it('reads the labels `brain cloud status` prints', () => {
+    const cli = read('bin', 'cloud-sync.js');
+    for (const label of ['API', 'User']) {
+      assert.ok(command.includes(`\`${label}\``) && cli.includes(`  ${label}:`), label);
+    }
+  });
+
+  it('says what is missing and leaves setting it up to the user', () => {
+    const missing = command.slice(command.indexOf('## When the tools are missing'));
+    for (const want of [/create a free account/, /own store. Do not send the user to Brain Cloud/, /Do not connect anything, sign in or change a\nsetting unless/, /connecting does not upload `~\/\.brain\/`/]) {
+      assert.match(missing, want);
+    }
+  });
+
+  it('is the only file of the core that mentions the team tools', () => {
+    const found = [];
+    const walk = (dir) => {
+      for (const e of fs.readdirSync(path.join(PACKAGE_ROOT, dir), { withFileTypes: true })) {
+        const at = `${dir}/${e.name}`;
+        if (e.isDirectory()) walk(at);
+        else if (toolsIn(read(at)).length || /\/brain[:/-]team\b|\$brain-team\b/.test(read(at))) found.push(at);
+      }
+    };
+    for (const dir of ['src', 'bin', 'hooks', 'prompts', 'commands']) walk(dir);
+    assert.deepEqual(found, ['commands/brain/team.md']);
+    assert.doesNotMatch(command, /`brain team\b/, 'there is no such command line');
+  });
+});
+
+// ===========================================================================
 // Integration: full install + brain init round-trip
 // ===========================================================================
 describe('Integration: install + init round-trip', () => {
@@ -336,6 +396,7 @@ describe('Integration: install + init round-trip', () => {
     assert.ok(commands.includes('sleep.md'));
     assert.ok(commands.includes('sync.md'));
     assert.ok(commands.includes('status.md'));
+    assert.ok(commands.includes('team.md'));
   });
 
   it('full OpenAI install creates skill directories', () => {
@@ -347,6 +408,7 @@ describe('Integration: install + init round-trip', () => {
     assert.ok(skills.includes('brain-remember'));
     assert.ok(skills.includes('brain-memorize'));
     assert.ok(skills.includes('brain-sync'));
+    assert.ok(skills.includes('brain-team'));
 
     // Each skill has SKILL.md
     for (const skill of skills) {
@@ -414,6 +476,8 @@ describe('Integration: install + init round-trip', () => {
     assert.ok(fs.existsSync(path.join(tmpDir, '.claude', 'commands', 'brain', 'memorize.md')));
     // OpenCode (flat commands)
     assert.ok(fs.existsSync(path.join(tmpDir, '.opencode', 'commands', 'brain', 'memorize.md')));
+    const team = fs.readFileSync(path.join(tmpDir, '.opencode', 'commands', 'brain', 'team.md'), 'utf-8');
+    assert.ok(team.includes('run `/brain/team` again') && !team.includes('/brain:team'));
     // Codex (skills at ~/.agents/skills)
     assert.ok(fs.existsSync(path.join(tmpDir, '.agents', 'skills', 'brain-memorize', 'SKILL.md')));
   });

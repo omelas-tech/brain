@@ -133,6 +133,17 @@ with the author and the date.
 2. You read it on the Team page of the dashboard and share it.
 3. Your teammates' AI tools find it with `team_recall`.
 
+Ask in your own words, or use the command in an agent with the local installation:
+
+| In your own words | Command |
+|---|---|
+| "Check the team memory: how do we name database migrations?" | `/brain:team how do we name database migrations?` |
+| "Suggest this to the team: we deploy on Tuesdays, because support is fully staffed then." | `/brain:team suggest we deploy on Tuesdays, because support is fully staffed then` |
+| "Which shared brains am I in?" | `/brain:team status` |
+
+A shared brain needs a Brain Cloud account and the hosted connector. If one of them is missing,
+`/brain:team` says which and how to set it up.
+
 Your own brain stays private, and nothing moves from it into a shared brain automatically. Shared
 brains are part of [Brain Cloud](https://app.brainmemory.ai), free for up to 3 members, and are
 reached through the hosted connector, not through `~/.brain/` or the `brain` CLI. The self-hosted
@@ -150,6 +161,7 @@ new ones at the end. The following commands are also available in the agent:
 | `/brain:status` | Show the state of the memory store. |
 | `/brain:pin [id]` | Load a memory in every session. |
 | `/brain:remind [what] [when]` | Set a reminder, shown at the start of a session until it is finished. |
+| `/brain:team [question]` | Search your team's shared brain, or suggest an entry for it. Needs an account: see [Shared brains for a team](#shared-brains-for-a-team). |
 | `/brain:forget [target]` | Archive or erase memories. |
 | `/brain:import` | Create initial memories from past agent sessions. |
 | `/brain:verify` | Review memories that are waiting for approval. |
