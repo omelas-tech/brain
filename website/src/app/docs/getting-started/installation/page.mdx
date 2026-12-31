@@ -95,6 +95,13 @@ The first command installs the package globally — this gives you both the inte
 The second command runs the setup wizard, which asks which runtime(s) to configure (Claude Code, OpenAI Codex CLI, OpenCode, GitHub Copilot CLI, Kilo, Antigravity, Gemini CLI, Qwen Code, Factory Droid, Devin CLI, or Pi) and whether to install globally or for the current project.
 
 <Callout type="info">
+  **Python user?** Run `uv tool install brain-memory` (or `pipx install brain-memory`) instead of the
+  first command. It is the same program and brings its own copy of Node.js, but the hooks that some
+  agents run still need Node.js 18 or later on your `PATH`. Install it one way, not both. To update:
+  `uv tool upgrade brain-memory`, then `brain update`.
+</Callout>
+
+<Callout type="info">
   Antigravity native support is **experimental** — it writes `GEMINI.md` plus skills under
   `~/.gemini/skills/`. For Antigravity, the [MCP connector](#the-hosted-mcp-connector-universal) is the more reliable path.
 </Callout>

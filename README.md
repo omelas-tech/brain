@@ -43,6 +43,9 @@ brain
 The first command installs the package and the `brain` command. The second command starts the
 setup program, which configures the agents you select.
 
+Python users can run `uv tool install brain-memory` (or `pipx install brain-memory`) instead of the
+first command. Install it one way, not both.
+
 To configure agents without the setup program:
 
 ```bash
