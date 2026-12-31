@@ -24,7 +24,8 @@ sessions are never shared.
 
 <Callout type="info">
   Shared brains are part of [Brain Cloud](https://app.brainmemory.ai) and are reached through the
-  hosted connector. They are not in the local plugin or the `brain` CLI. The self-hosted
+  hosted connector. In a coding agent with the local plugin, [`/brain:team`](/docs/commands/team/)
+  uses that connection; the `brain` CLI cannot read or change them. The self-hosted
   `brain-store` [offers them too](/docs/advanced/self-hosting#shared-brains-for-a-team), when its
   operator switches them on.
 </Callout>
@@ -142,6 +143,9 @@ You can ask in your own words:
 
 > *"Suggest this to the team: we retry the billing worker three times, because the bank API times
 > out at night."*
+
+In a coding agent with the local plugin, version 0.29.0 or later, there is also a command:
+[`/brain:team`](/docs/commands/team/) with a question, with `suggest` and your entry, or with `status`.
 
 If you belong to more than one shared brain, say which one you mean.
 

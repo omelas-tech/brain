@@ -153,9 +153,11 @@ Your own store offers [shared brains](/docs/advanced/shared-brains) too: short e
     In Compose, set `STORE_SHARED_BRAINS=1` and `CONNECTOR_TEAM_TOOLS=1` in `.env` and run `docker compose up -d --build`. The [full guide](https://github.com/omelas-tech/brain/blob/main/store/SELF-HOSTING.md#4-shared-brains-for-a-team) lists the settings for other setups and notes on each provider.
   </Step>
   <Step title="Open the Team page">
-    It is at `https://store.example.com/team`. Each person signs in there and switches shared brains on for their AI tools. The store sends no email: the page shows an invitation link, and the owner passes it on.
+    It is at `https://store.example.com/team`. Each person signs in there. Creating or joining a first shared brain switches shared brains on for that person's AI tools; before 0.29.0, each person switches them on there. The store sends no email: the page shows an invitation link, and the owner passes it on.
   </Step>
 </Steps>
+
+**In a coding agent**, since 0.29.0: [`/brain:team`](/docs/commands/team/) searches a shared brain or suggests an entry, once the agent is connected to your connector.
 
 **Sharing without review**, since 0.19.0: the owner of a shared brain can allow members to let their AI tools share at once, without reading each entry first. Each member then decides for themselves, on the same page. There is nothing to set at the server. Read [what it does and what it risks](/docs/advanced/shared-brains#sharing-without-review) first.
 

@@ -1,0 +1,57 @@
+import Callout from "@/app/components/docs/Callout";
+
+import { docMeta } from "@/lib/docs";
+
+export const metadata = docMeta("/docs/commands/team", {
+  title: "/brain:team: Ask Your Team's Shared Brain - Brain Memory",
+  description:
+    "Search your team's shared brain from Claude Code, Codex and other coding agents, or suggest an entry for it. If something is missing, the command says what to set up.",
+  category: "Commands",
+  order: 5,
+});
+
+# /brain:team
+
+Search your team's [shared brain](/docs/advanced/shared-brains/) from your coding agent, or suggest an entry for it. A shared brain holds short entries that teammates chose to share, such as a decision and its reason. It is separate from your own brain.
+
+<Callout type="info">
+  Since version 0.29.0. [Update](/docs/getting-started/installation/#update) if your agent does not know the command.
+</Callout>
+
+## Usage
+
+```
+/brain:team [question] | suggest <what> | status
+```
+
+| You type | What happens |
+|---|---|
+| `/brain:team how do we name database migrations?` | Searches the shared brain. The answer names the author and the date of each entry it uses. |
+| `/brain:team suggest we deploy on Tuesdays, because support is fully staffed then` | Sends a suggestion to your own inbox and gives you the link. Teammates see it after you share it on the Team page. |
+| `/brain:team status` | Lists the shared brains you are in, your role in each, and how many of your suggestions wait. |
+
+Your own words work as well: *"Check the team memory: how do we name database migrations?"* If you are in more than one shared brain, say which one you mean.
+
+## What It Needs
+
+1. **A shared brain.** Create one on the [Team page](https://app.brainmemory.ai/dashboard/team), or accept a teammate's invitation. This needs a Brain Cloud account. The account is free, and so is a shared brain with up to 3 members.
+2. **The hosted connector in your agent**, signed in with the same account:
+
+   ```bash
+   # Claude Code
+   claude mcp add --transport http brain https://mcp.brainmemory.ai/mcp
+
+   # Codex
+   codex mcp add brain --url https://mcp.brainmemory.ai/mcp
+   ```
+
+   For other agents, see [Connect other agents](/docs/getting-started/other-agents/). Then start a new session.
+
+If one of these is missing, the command tells you which one and what to do. It does not connect or sign in to anything by itself. If your team runs [its own store](/docs/advanced/self-hosting/#shared-brains-for-a-team), ask the person who runs it for the address of the connector.
+
+## Your Own Brain Stays Separate
+
+- Connecting does not upload `~/.brain/`.
+- Nothing moves between your own brain and a shared brain unless you ask for it.
+- The command works through the connector's tools. The `brain` command line cannot read or change a shared brain.
+- Inviting people, sharing a suggestion and removing entries stay with you, on the Team page.

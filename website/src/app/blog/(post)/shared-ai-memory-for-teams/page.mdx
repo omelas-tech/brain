@@ -70,7 +70,7 @@ If an entry disagrees with an older one, the person who shares it decides how th
 
 1. One person signs in to the [dashboard](https://app.brainmemory.ai), opens **Team**, creates a shared brain and invites the others by email.
 2. Every member connects their AI tools to Brain with the same account they were invited with. The [connection guide](/docs/getting-started/other-agents/) lists the settings for each client.
-3. Every member switches shared brains on once, on the **Team** page, and chooses whether tools may suggest entries automatically or only when asked.
+3. Creating or joining a shared brain lets a member's AI tools use it. On the **Team** page, every member can choose whether tools may suggest entries automatically or only when asked, or switch shared brains off.
 
 A shared brain is free for up to 3 members and 100 current entries. The size depends on the plan of its owner; members pay nothing [[3]](/docs/advanced/shared-brains/).
 
@@ -86,7 +86,7 @@ Shared memory for AI tools is offered by several products, and the designs diffe
 
 ## Limitations
 
-- **It is a hosted feature.** Shared brains are part of Brain Cloud and are reached through the hosted connector. They are not in the local plugin or the `brain` command. A team can host the store itself instead [[5]](/docs/advanced/self-hosting/).
+- **It is a hosted feature.** Shared brains are part of Brain Cloud and are reached through the hosted connector. The local plugin has a command for them, [`/brain:team`](/docs/commands/team/), which uses the same connector. A team can host the store itself instead [[5]](/docs/advanced/self-hosting/).
 - **Not every application gets the tools.** Applications connected through the hosted connector do. The Gemini app does not.
 - **Someone has to suggest.** A point that nobody's tool suggests, and nobody asks to share, never reaches the team. Review takes a moment for each entry. A team can let tools share without review; this is faster and riskier, and is off by default.
 - **A shared memory also shares mistakes.** A wrong entry reaches every member's tools until someone retires it.

@@ -211,12 +211,20 @@ export const docPages = [
     order: 4,
   },
   {
+    title: "team",
+    description:
+      "Search your team's shared brain from a coding agent, or suggest an entry for it. Says what to set up when something is missing.",
+    href: "/docs/commands/team",
+    category: "Commands",
+    order: 5,
+  },
+  {
     title: "forget",
     description:
       "Decay or archive memories. With --deep, performs forensic erasure — traces and removes every reference.",
     href: "/docs/commands/forget",
     category: "Commands",
-    order: 5,
+    order: 6,
   },
   {
     title: "import",
@@ -224,7 +232,7 @@ export const docPages = [
       "Cold-start a brain from transcripts your agents already wrote. Incremental — safe to re-run.",
     href: "/docs/commands/import",
     category: "Commands",
-    order: 6,
+    order: 7,
   },
   {
     title: "sync",
@@ -232,7 +240,7 @@ export const docPages = [
       "Sync via Brain Cloud, Git remote, or export/import (auto-initializes the brain on first run).",
     href: "/docs/commands/sync",
     category: "Commands",
-    order: 7,
+    order: 8,
   },
   {
     title: "skill",
@@ -240,7 +248,7 @@ export const docPages = [
       "Manage procedural skills — reusable how-to workflows with progressive disclosure.",
     href: "/docs/commands/skill",
     category: "Commands",
-    order: 8,
+    order: 9,
   },
   {
     title: "verify",
@@ -248,7 +256,7 @@ export const docPages = [
       "Review and resolve memories pending verification — writes from untrusted sources held in quarantine.",
     href: "/docs/commands/verify",
     category: "Commands",
-    order: 9,
+    order: 10,
   },
   {
     title: "sleep",
@@ -256,7 +264,7 @@ export const docPages = [
       "Full maintenance cycle: replay, homeostasis, consolidation, review reinforcement, pruning, and REM dreaming. Usually runs in the background.",
     href: "/docs/commands/sleep",
     category: "Commands",
-    order: 10,
+    order: 11,
   },
 
   // Advanced
