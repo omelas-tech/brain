@@ -5,7 +5,7 @@ export const dynamic = "force-static";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Brain Memory — Memory for AI Agents",
+    name: "Brain Memory — Long-Term Memory for Your AI Tools, Agents and Team",
     short_name: "Brain Memory",
     description:
       "A hierarchical, file-system-based memory system for AI coding agents, inspired by human neuroscience.",

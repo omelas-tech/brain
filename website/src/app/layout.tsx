@@ -18,11 +18,9 @@ const jbmono = JetBrains_Mono({
   display: "swap",
 });
 
-const TITLE = "Brain Memory — Memory for AI Agents";
+const TITLE = "Brain Memory — Long-Term Memory for Your AI Tools, Agents and Team";
 const DESCRIPTION =
-  "Long-term memory for AI agents. Decisions and preferences are stored as Markdown files and recalled in Claude Code, Codex, ChatGPT and other agents.";
-const OG_DESCRIPTION =
-  "Long-term memory for AI agents, stored as Markdown files and shared by every agent you use.";
+  "Keep your memory when you switch AI tools. Decisions, preferences, reminders and shared team memory, recalled in Claude, ChatGPT, Codex and more. Open source.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -79,7 +77,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: TITLE,
-    description: OG_DESCRIPTION,
+    description: DESCRIPTION,
     type: "website",
     url: SITE_URL,
     siteName: "Brain Memory",
@@ -89,7 +87,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: TITLE,
-    description: OG_DESCRIPTION,
+    description: DESCRIPTION,
     // twitter:image is generated automatically from app/opengraph-image.tsx.
   },
 };
@@ -112,7 +110,7 @@ const structuredData = {
       "@id": `${SITE_URL}/#website`,
       url: SITE_URL,
       name: "Brain Memory",
-      description: OG_DESCRIPTION,
+      description: DESCRIPTION,
       publisher: { "@id": "https://omelas.tech/#organization" },
       inLanguage: "en",
     },
