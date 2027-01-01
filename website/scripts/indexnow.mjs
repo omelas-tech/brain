@@ -27,12 +27,13 @@ export const addresses = (sitemap) => [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/
 /**
  * What a reader or a search result sees of a page: title, description and the text of <main>.
  * The HTML itself differs in every build, and Cloudflare hides email addresses in the live one.
+ * Spaces do not count: a code example is sometimes built with colours and sometimes without, which splits its words differently.
  */
 export function visible(html) {
   const title = html.match(/<title>([^<]*)/)?.[1] ?? "", description = html.match(/<meta name="description" content="([^"]*)/)?.[1] ?? "";
   const main = html.match(/<main[\s\S]*<\/main>/)?.[0] ?? html;
   const text = main.replace(/<(script|style)[\s\S]*?<\/\1>/g, "").replace(/<[^>]+>/g, " ")
-    .replace(/\[email(?:&#160;|&nbsp;|\s)protected\]|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "@").replace(/\s+/g, " ").trim();
+    .replace(/\[email(?:&#160;|&nbsp;|\s)protected\]|[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "@").replace(/\s+/g, "");
   return [title, description, text].join("\n");
 }
 

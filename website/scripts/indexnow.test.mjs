@@ -17,6 +17,11 @@ test("an address that Cloudflare hides on the live page is not a change", () => 
   assert.equal(visible(page('write to <a href="mailto:support@example.com">support@example.com</a>')), visible(page('write to <a href="/cdn-cgi/l/email-protection#1"><span class="__cf_email__">[email&#160;protected]</span></a>')));
 });
 
+test("a code example built with or without colours is not a change", () => {
+  assert.equal(visible(page("<code><span>id: mem_1</span></code>")), visible(page('<code><span style="a">id</span><span style="b">: </span><span style="c">mem_1</span></code>')));
+  assert.notEqual(visible(page("<code><span>id: mem_1</span></code>")), visible(page("<code><span>id: mem_2</span></code>")));
+});
+
 test("lists new, changed and removed pages, and leaves out one that could not be read", async () => {
   const live = { [A]: page("same"), [B]: page("old") };
   const urls = await changed({
