@@ -30,7 +30,7 @@ import { getClient, initOAuthState, liveSessions, recordBrainSwitch, saveOAuthSt
 import { activeProvider, providerProblem } from "./identity.js";
 import {
   ensureUserBrain, syncBack, purgeBrain, startBrainReaper,
-  listCloudBrains, matchBrain, summarizeBrains, describeIdentity, pulledBrainId, hasUnsyncedWrite, type BrainSummary,
+  listCloudBrains, matchBrain, summarizeBrains, describeIdentity, pulledBrainId, hasUnsyncedWrite, noRoom, type BrainSummary,
   markUnsynced, pushWaitMs, writeStarted,
 } from "./store.js";
 import { memorize, pin, unpin, forget, verifyList, verifyApprove, verifyReject, setReminder, changeReminder, openReminders, type VerifyError } from "./write.js";
@@ -105,6 +105,7 @@ function toolCalls(body: unknown): { tool: string; args: unknown }[] {
     .map((m: any) => ({ tool: String(m.params.name).slice(0, 64), args: m.params.arguments }));
 }
 import { INSPECTOR_URI, INSPECTOR_MIME, INSPECTOR_TOOL_META, inspectorHtml } from "./inspector.js";
+import { megabytes } from "./brain-size.js";
 import { attachSkills, brainSkillCatalog } from "./skills.js";
 import { EngineBusyError, MCP_MAX_BATCH, MCP_RATE_PER_IP_ANON, MCP_RATE_PER_IP_AUTHED, MCP_RATE_PER_USER, type EngineTime } from "./limits.js";
 
@@ -958,7 +959,7 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
   // overwrites an unsynced local write, so a CLI `brain cloud push` mid-session shows
   // up without forcing a re-auth.
   const FRESH_TTL_MS = Number(process.env.CONNECTOR_REPULL_TTL_MS ?? 120_000);
-  const ensureFresh = async () => {
+  const ensureFresh = async (maxAgeMs: number | undefined = FRESH_TTL_MS > 0 ? FRESH_TTL_MS : undefined) => {
     // A write whose upload failed lives only in this working copy, which is purged
     // when idle. Every later call is a chance to get it into the store, as long as
     // the pacing allows: a call inside the wait would be one more upload refused.
@@ -976,9 +977,27 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
       userId: session.userId,
       brainDir: session.brainDir,
       idToken: session.idToken,
-      ttlMs: FRESH_TTL_MS > 0 ? FRESH_TTL_MS : undefined,
+      ttlMs: maxAgeMs,
       requireBrain: true,
     });
+  };
+
+  /**
+   * Why this brain cannot take a new memory, after ensureFresh, or null. Asked
+   * before anything is saved: a memory the store will not take is never said to
+   * be saved. Room made in another app, or a larger plan, counts right away: the
+   * store is asked again (at most every 10 seconds) before a save is turned down.
+   */
+  const whyNoRoom = async (): Promise<string | null> => {
+    if (!noRoom(session.brainDir)) return null;
+    await ensureFresh(10_000);
+    const full = noRoom(session.brainDir);
+    if (!full) return null;
+    const holds = full.limit !== undefined
+      ? `this brain is full. It holds ${megabytes(full.bytes)} and its plan has room for ${megabytes(full.limit)}, uncompressed`
+      : `the store did not take the last upload, because this brain is too large (${megabytes(full.bytes)} uncompressed)`;
+    return `${holds}. Everything saved before is still there, and searching, changing and forgetting work as usual. ` +
+      "Forgetting memories makes room: a forgotten memory can be recovered and does not count.";
   };
 
   /** How many memories brain_recall returns when it is called without a query and without a limit. */
@@ -1573,6 +1592,8 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
         }, "empty-content");
       }
       await ensureFresh();
+      const full = await whyNoRoom();
+      if (full) return refusedBecause({ ...memoryResult(`Nothing was saved: ${full}`), isError: true as const }, "brain-full");
       // Which of the memories to replace were replaced before, and by what: the
       // engine replaces them again without saying that the earlier replacement stays current.
       const replacedBefore = new Map<string, { id: string; title?: string }>();
@@ -1813,6 +1834,11 @@ export function buildServer(session: Session, opts: { app?: ClientApp; brainEmpt
         let written;
         try {
           await ensureFresh();
+          const full = await whyNoRoom();
+          if (full) {
+            returnDailyWrite(session.userId, "reminder");
+            return no(`No reminder was set: ${full}`, "brain-full");
+          }
           written = await writeThenSync(() => setReminder(session.brainDir, {
             title, note, project: inProject, sensitive, agent: opts.app,
             ...(when ? { due: when.at.toISOString() } : {}),

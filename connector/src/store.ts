@@ -19,6 +19,7 @@ import { execFileSync } from "node:child_process";
 import { ENGINE_TIMEOUT_MS, MAX_ARCHIVE_BYTES, MAX_ARCHIVE_ENTRIES, MAX_EXTRACTED_BYTES, STORE_TIMEOUT_MS, StoreUnavailableError, uploadTimeoutMs } from "./limits.js";
 import { fileURLToPath } from "node:url";
 import * as tar from "tar";
+import { brainSize, sizeLimitIn, type SizeLimit } from "./brain-size.js";
 import { getBrainChoice } from "./persist.js";
 
 const RECALL_BIN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "bin", "recall.js");
@@ -165,10 +166,44 @@ export function recordBrainActivity(brainDir: string, now = Date.now()): void {
   lastActivity.set(brainDir, now);
 }
 
+// ---- Room for new memories ------------------------------------------------
+
+/** The size limit Brain Cloud named for this copy's account, if it named one. */
+const sizeLimits = new Map<string, SizeLimit>();
+/**
+ * Copies whose last upload the store refused for its size (413). A memory saved
+ * now would get no further than the copy, and would be gone with it, so nothing
+ * new is taken until an upload goes through: after some were forgotten, or once
+ * the store has more room.
+ */
+const refusedForSize = new Set<string>();
+
+function setSizeLimit(brainDir: string, headers: Headers | undefined): void {
+  const limit = sizeLimitIn(headers);
+  if (limit) sizeLimits.set(brainDir, limit);
+  else sizeLimits.delete(brainDir);
+}
+
+/** What a brain holds when it has no room for a new memory; `limit` when the store named one. */
+export interface NoRoom { bytes: number; limit?: number }
+
+/** Null while there is room, which for a brain without a limit is known without counting. */
+export function noRoom(brainDir: string, now = Date.now()): NoRoom | null {
+  const limit = sizeLimits.get(brainDir);
+  const limited = limit !== undefined && now >= limit.from;
+  const refused = refusedForSize.has(brainDir);
+  if (!limited && !refused) return null;
+  const bytes = brainSize(brainDir, notLocalState);
+  if (limited && bytes >= limit.bytes) return { bytes, limit: limit.bytes };
+  return refused ? { bytes } : null;
+}
+
 /** Drop all in-memory state we hold for a brainDir (freshness + activity). */
 function clearBrainState(brainDir: string): void {
   pullState.delete(brainDir);
   packTight.delete(brainDir);
+  sizeLimits.delete(brainDir);
+  refusedForSize.delete(brainDir);
   standIns.delete(brainDir);
   lastActivity.delete(brainDir);
 }
@@ -372,13 +407,17 @@ async function withStoreDeadline<T>(work: (signal: AbortSignal) => Promise<T>, m
  * that creates the account on first sight, so it carries `signupClient` then.
  */
 export async function listCloudBrains(idToken: string, signupClient?: string): Promise<CloudBrain[]> {
+  return (await askForBrains(idToken, signupClient)).brains;
+}
+
+async function askForBrains(idToken: string, signupClient?: string): Promise<{ brains: CloudBrain[]; headers: Headers }> {
   const headers: Record<string, string> = { Authorization: `Bearer ${idToken}` };
   if (signupClient) headers["X-Brain-Signup-Client"] = signupClient;
   return withStoreDeadline(async (signal) => {
     const res = await fetch(`${cloudApi()}/api/brains`, { headers, signal });
     if (!res.ok) throw new Error(`brains list ${res.status}`);
     const raw = await res.json();
-    return (Array.isArray(raw) ? raw : []) as CloudBrain[];
+    return { brains: (Array.isArray(raw) ? raw : []) as CloudBrain[], headers: res.headers };
   });
 }
 
@@ -540,7 +579,7 @@ export async function syncBack(opts: { brainDir: string; brainId?: string; idTok
     // Answers with the body read, which the time limit covers too. When it runs out
     // the store may have taken the upload all the same: the next one is then a
     // conflict, and applying the writes again to a brain that has them changes nothing.
-    const upload = async (gzip: true | { level: number }): Promise<{ res: Response; checksum: string | null }> => {
+    const upload = async (gzip: true | { level: number }): Promise<{ res: Response; checksum: string | null; full?: string }> => {
       // Pack the brain (exclude any local-only sync/cloud state, like the CLI does).
       await tar.c(
         { gzip, file: tmp, cwd: opts.brainDir, portable: true, filter: notLocalState },
@@ -566,18 +605,19 @@ export async function syncBack(opts: { brainDir: string; brainId?: string; idTok
           body: form,
           signal,
         });
-        let checksum: string | null = null;
-        try { checksum = ((await res.json()) as { checksum?: string }).checksum ?? null; } catch (e) {
+        let said: { checksum?: string; code?: string; error?: string } = {};
+        try { said = ((await res.json()) ?? {}) as typeof said; } catch (e) {
           if (signal.aborted) throw e; // else: the body is optional
         }
-        return { res, checksum };
+        // `full`: too large unpacked, whatever it is packed to.
+        return { res, checksum: said.checksum ?? null, ...(said.code === "brain_full" ? { full: "this brain is full" } : {}) };
       }, uploadTimeoutMs(archive.size));
     };
     const light = !packTight.has(opts.brainDir);
-    let { res, checksum } = await upload(light ? LIGHT_GZIP : true);
-    if (res.status === 413 && light) {
+    let { res, checksum, full } = await upload(light ? LIGHT_GZIP : true);
+    if (res.status === 413 && light && !full) {
       packTight.add(opts.brainDir);
-      ({ res, checksum } = await upload(true));
+      ({ res, checksum, full } = await upload(true));
     }
     if (res.status === 412) {
       // The write is NOT marked dirty: the caller discards this working copy,
@@ -597,12 +637,15 @@ export async function syncBack(opts: { brainDir: string; brainId?: string; idTok
       // The write is in the local working copy but not the cloud — mark dirty so a
       // TTL re-pull won't clobber it before the next successful push / login.
       markDirty(opts.brainDir);
+      if (res.status === 413) refusedForSize.add(opts.brainDir);
       console.error(`[connector] sync-back failed for ${who}: upload answered ${res.status}`);
-      return { pushed: false, error: `sync upload ${res.status}` };
+      return { pushed: false, error: full ?? `sync upload ${res.status}` };
     }
     // The working copy now matches the cloud; record the new checksum so a TTL
     // re-pull right after a write sees "unchanged" and skips the download.
     markSynced(opts.brainDir, checksum);
+    refusedForSize.delete(opts.brainDir);
+    setSizeLimit(opts.brainDir, res.headers);
     return { pushed: true };
   } catch (e) {
     markDirty(opts.brainDir);
@@ -809,8 +852,9 @@ async function pullFromBrainCloud(
 ): Promise<{ brainId: string | null; brainCount: number; checksum: string | null; downloaded: boolean; served: CloudBrain | null; brains: CloudBrain[] }> {
   const headers = { Authorization: `Bearer ${idToken}` };
   const t0 = performance.now();
-  const brains = await listCloudBrains(idToken, signupClient);
+  const { brains, headers: answered } = await askForBrains(idToken, signupClient);
   const listMs = performance.now() - t0;
+  setSizeLimit(brainDir, answered);
   if (brains.length === 0) return { brainId: null, brainCount: 0, checksum: null, downloaded: false, served: null, brains };
   const served = servedBrain(brains, choice);
   const brainId = served.id;
@@ -822,6 +866,7 @@ async function pullFromBrainCloud(
   if (previous && previous !== brainId) {
     fs.rmSync(brainDir, { recursive: true, force: true });
     pullState.delete(brainDir);
+    refusedForSize.delete(brainDir);
   }
 
   // Unchanged since our last pull/push → nothing to download (cheap freshness check).

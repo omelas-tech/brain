@@ -137,6 +137,13 @@ Other failures: `400` when the `brain` field is missing; `413` when the archive
 exceeds the store's size limit or the account's quota; `429` when rate limited,
 with a `Retry-After` header.
 
+Optional: a store that limits how much a brain holds *uncompressed* may say so on
+`GET /api/brains` and on a successful upload, with `X-Brain-Size-Limit` (bytes) and
+`X-Brain-Size-Limit-From` (when the limit starts, RFC 3339). The hosted connector then
+turns down a new memory in a full brain before it saves it, instead of meeting a `413`
+afterwards. Everything counts except `_archived/` and `search-index.json`. Such a `413`
+carries `"code": "brain_full"`. A store without a limit sends none of this.
+
 **Conditional upload (1.1).** Two clients that share a brain can otherwise
 overwrite each other without noticing. A client SHOULD therefore make its
 uploads conditional:

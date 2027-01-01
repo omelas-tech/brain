@@ -213,6 +213,11 @@ against any store that implements it, including a self-hosted
 device pushed first, the connector discards its working copy, starts again from the store's
 brain, re-applies the write and pushes again, so nobody's memories are overwritten.
 
+A memory the store will not take must never be called saved. When the store names a size
+limit (`X-Brain-Size-Limit`, see the contract), or has refused an upload for its size, a new
+memory or reminder is turned down before anything is written (`src/brain-size.ts`);
+everything else keeps working, and forgetting makes room.
+
 ## Identity providers (`src/identity.ts`)
 
 Who is logging in, and what the connector presents to the store for them, sits behind one

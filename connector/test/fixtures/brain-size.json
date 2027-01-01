@@ -1,0 +1,20 @@
+{
+  "about": "What counts towards the size limit of a brain. The same file is in brain-cloud (internal/service/testdata) and brain (connector/test/fixtures): keep them equal, both sides are tested against it.",
+  "files": [
+    { "name": "./index.json", "bytes": 1000, "counts": true, "memory": false },
+    { "name": "./associations.json", "bytes": 300, "counts": true, "memory": false },
+    { "name": "./search-index.json", "bytes": 5000, "counts": false, "memory": false },
+    { "name": "./audit.log", "bytes": 70, "counts": true, "memory": false },
+    { "name": "./professional/work/a.md", "bytes": 800, "counts": true, "memory": true },
+    { "name": "personal/b.md", "bytes": 600, "counts": true, "memory": true },
+    { "name": "./_consolidated/c.md", "bytes": 400, "counts": true, "memory": true },
+    { "name": "./reminders/d.md", "bytes": 90, "counts": true, "memory": true },
+    { "name": "./skills/deploy/SKILL.md", "bytes": 210, "counts": true, "memory": true },
+    { "name": "./_archived/index.json", "bytes": 2000, "counts": false, "memory": false },
+    { "name": "./_archived/professional/work/e.md", "bytes": 9000, "counts": false, "memory": false },
+    { "name": "./professional/search-index.json", "bytes": 11, "counts": true, "memory": false },
+    { "name": "./professional/_archived/f.md", "bytes": 13, "counts": true, "memory": true }
+  ],
+  "content_bytes": 3494,
+  "memories": 6
+}

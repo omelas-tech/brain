@@ -623,6 +623,14 @@ describe('cloud-sync: a refusal from the store comes with what to do next', () =
     routes['PUT /api/brains/:id/sync'] = (req, res) => send(res, 413, { error: 'request body too large' });
     await assert.rejects(cloud.push(brainDir), /^Error: Push failed \(413\): request body too large\. The upload is \d+(\.\d)? (B|KB), more than the store accepts/);
     await assert.rejects(cloud.sync(brainDir), /^Error: Sync upload failed \(413\): request body too large\. The upload is \d+(\.\d)? (B|KB), more than the store accepts/);
+    // Full unpacked: the store says what helps. The size of the upload, far under the limit, would only confuse.
+    const full = 'this brain is full: with the new memories it is 21.3 MB uncompressed, and the Free plan has room for 20 MB. Nothing was lost.';
+    routes['PUT /api/brains/:id/sync'] = (req, res) => send(res, 413, { error: full, code: 'brain_full' });
+    const before = fs.readFileSync(path.join(brainDir, 'index.json'), 'utf-8');
+    for (const [run, what] of [[cloud.push, 'Push'], [cloud.sync, 'Sync upload']]) {
+      await assert.rejects(run(brainDir), (e) => e.message === `${what} failed (413): ${full}`);
+    }
+    assert.equal(fs.readFileSync(path.join(brainDir, 'index.json'), 'utf-8'), before, 'the memories on this device stay as they are');
   });
 
   it('an error the store gives no way round stays as it was', async () => {

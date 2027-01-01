@@ -76,6 +76,8 @@ function nextStep(status, text, uploadBytes) {
   if (status === 404 && /version not found/i.test(text)) return ' Run `brain restore --list --from cloud` to see the versions there are.';
   if (status === 404 && /archive not found/i.test(text)) return ' Nothing has been uploaded to this brain yet, so there is nothing to download. `brain cloud push` uploads the memories of this device.';
   if (status === 404 && /brain not found/i.test(text)) return ' This brain no longer exists in the cloud. Run `brain cloud brains` to choose one.';
+  // A brain that is full unpacked: the store says so, with its size. The size of the upload says nothing about it.
+  if (status === 413 && /brain is full/i.test(text)) return '';
   if (status === 413 && uploadBytes > 0) return ` The upload is ${sizeText(uploadBytes)}, more than the store accepts. Free up space there or raise its limit, then sync again.`;
   return '';
 }
