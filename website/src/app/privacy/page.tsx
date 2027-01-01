@@ -14,7 +14,7 @@ export default function PrivacyPage() {
     <div className="min-h-dvh">
       <Header />
 
-      <PageShell title="Privacy" meta="last updated december 2026" current="privacy">
+      <PageShell title="Privacy" meta="last updated january 2027" current="privacy">
 
         <div className="space-y-8 text-[var(--text-secondary)] leading-relaxed text-[0.9375rem]">
           <section>
@@ -295,6 +295,11 @@ export default function PrivacyPage() {
               encrypted backups within 30 days (our backup-retention window). We may retain limited
               billing and account records longer where the law requires it (for example, tax and
               accounting obligations).
+            </p>
+            <p className="mt-3">
+              When you delete your account, the dashboard asks why you are leaving. Answering is
+              optional and changes nothing about the deletion. We keep an answer for one year, with
+              the day it was given and without your name, email address or account number.
             </p>
           </section>
 
