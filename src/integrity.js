@@ -46,6 +46,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { readIndexedFile } = require('./memory-file');
 
 /**
  * SHA-256 of a memory's on-disk bytes, hex-encoded.
@@ -69,14 +70,11 @@ function contentHash(text) {
  *
  * @param {string} brainDir - Absolute path to ~/.brain/
  * @param {string} relPath - Index entry's `path`
- * @returns {string|null} Digest, or null when the file is unreadable/missing
+ * @returns {string|null} Digest, or null when the file is unreadable, missing or outside the brain
  */
 function hashMemoryFile(brainDir, relPath) {
-  try {
-    return contentHash(fs.readFileSync(path.join(brainDir, relPath), 'utf-8'));
-  } catch {
-    return null;
-  }
+  const file = readIndexedFile(brainDir, relPath);
+  return file && contentHash(file.raw);
 }
 
 /**
@@ -246,10 +244,11 @@ function noteTextEdits(brainDir, index, opts = {}) {
     let mtime;
     try {
       const file = path.join(brainDir, entry.path);
-      const st = fs.lstatSync(file);
-      if (!st.isFile()) continue;
-      raw = fs.readFileSync(file, 'utf-8');
-      mtime = st.mtimeMs;
+      if (!fs.lstatSync(file).isFile()) continue; // not through a link
+      const read = readIndexedFile(brainDir, entry.path);
+      if (!read) continue;
+      raw = read.raw;
+      mtime = read.mtimeMs;
     } catch { continue; }
     const h = textHash(raw);
     if (entry.text_seen === h) continue;

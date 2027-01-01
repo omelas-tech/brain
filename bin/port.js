@@ -37,6 +37,7 @@ const { execFileSync } = require('child_process');
 const { getBrainDir, readIndex, readConfig } = require('../src/index-manager');
 const { ADAPTERS, FIDELITY } = require('../src/adapters');
 const { isSensitiveHidden } = require('../src/sensitivity');
+const { readIndexedFile } = require('../src/memory-file');
 const { temporalState } = require('../src/temporal');
 const { isReminder, readStateFiles, stateOf, forRecall } = require('../src/reminders');
 
@@ -81,13 +82,9 @@ function loadExportable(brainDir) {
     if (entry.quarantined) { skipped.pending_verification++; continue; }
     if (isSensitiveHidden(entry, config)) { skipped.sensitive_hidden++; continue; }
     if (temporalState(entry, now) === 'expired') { skipped.expired++; continue; }
-    let content;
-    try {
-      content = stripFrontmatter(fs.readFileSync(path.join(brainDir, entry.path), 'utf-8'));
-    } catch (_) {
-      skipped.unreadable++;
-      continue;
-    }
+    const file = readIndexedFile(brainDir, entry.path);
+    if (!file) { skipped.unreadable++; continue; }
+    const content = stripFrontmatter(file.raw);
     memories.push({
       id, title: entry.title, type: entry.type, content, tags: Array.isArray(entry.tags) ? entry.tags : [], created: entry.created, origin: entry.origin,
       supersedes: entry.supersedes, valid_from: entry.valid_from, valid_until: entry.valid_until,

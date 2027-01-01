@@ -59,4 +59,33 @@ function readMemoryFile(brainDir, id, relativePath) {
   }
 }
 
-module.exports = { readMemoryFile, memoryBody, isMemoryPath };
+/**
+ * Read the file an index entry points at, whatever its frontmatter says: for
+ * hashing, auditing and exporting, where a file without a matching id still
+ * counts. An index can come from an import or an upload, so its paths are not
+ * trusted: null for anything that is outside the brain once links are followed,
+ * or is not a regular file (a pipe or a device could block or never end).
+ *
+ * @returns {{ raw: string, mtimeMs: number }|null}
+ */
+function readIndexedFile(brainDir, relativePath) {
+  if (typeof relativePath !== 'string' || !relativePath) return null;
+  let fd;
+  try {
+    const root = fs.realpathSync(brainDir);
+    const file = fs.realpathSync(path.join(root, relativePath));
+    const relative = path.relative(root, file);
+    if (!relative || relative.split(path.sep)[0] === '..' || path.isAbsolute(relative)) return null;
+    if (!fs.lstatSync(file).isFile()) return null;
+    fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    const opened = fs.fstatSync(fd); // the file may have been replaced since
+    if (!opened.isFile()) return null;
+    return { raw: fs.readFileSync(fd, 'utf-8'), mtimeMs: opened.mtimeMs };
+  } catch {
+    return null;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
+module.exports = { readMemoryFile, readIndexedFile, memoryBody, isMemoryPath };

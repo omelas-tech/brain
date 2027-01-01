@@ -18,11 +18,9 @@
  * never silently vanish a large slice of the brain.
  */
 
-const fs = require('fs');
-const path = require('path');
-
 const { isLowTrust } = require('./provenance');
 const { detectContentDrift } = require('./integrity');
+const { readIndexedFile } = require('./memory-file');
 const { readAudit } = require('./audit');
 const { lintMemoryContent } = require('./content-lint');
 const { damagedEntries } = require('./index-manager');
@@ -197,12 +195,9 @@ function detectUnmarkedAuthorization(brainDir, index) {
   const findings = [];
   for (const [id, entry] of Object.entries((index && index.memories) || {})) {
     if (entry.authorization || !entry.path) continue;
-    let body;
-    try {
-      body = fs.readFileSync(path.join(brainDir, entry.path), 'utf-8').replace(/^---\n[\s\S]*?\n---\n/, '');
-    } catch (_) {
-      continue; // a missing file is detectContentDrift's finding, not this one
-    }
+    const file = readIndexedFile(brainDir, entry.path);
+    if (!file) continue; // a missing file is detectContentDrift's finding, not this one
+    const body = file.raw.replace(/^---\n[\s\S]*?\n---\n/, '');
     const lint = lintMemoryContent({
       title: entry.title, content: body, type: entry.type, cognitive_type: entry.cognitive_type,
     });
