@@ -36,7 +36,7 @@ The simplest option — push your brain to [Brain Cloud](https://app.brainmemory
 /brain:sync cloud pull     # Merge the cloud's changes into this device
 ```
 
-Free tier includes 20MB of storage. See the [sync command docs](/docs/commands/sync) for full details.
+The Free plan has room for 20 MB, uncompressed. Above that, new memories are not taken by Brain Cloud; the ones on your device stay. See the [sync command docs](/docs/commands/sync) for full details.
 
 A push never overwrites work it has not seen. If another device or a chat app changed the cloud copy since this device last synced, `push` merges both sides memory by memory and then uploads. Before anything local changes, a backup of the brain is written to `~/.brain/.cloud/backups/`. When both sides edited the text of the same memory, the newer one wins and the other version is kept in `~/.brain/.cloud/conflicts/`.
 

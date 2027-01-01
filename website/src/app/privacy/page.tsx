@@ -224,6 +224,13 @@ export default function PrivacyPage() {
               link that stops all such emails to that address. They contain no tracking pixels or tracked
               links.
             </p>
+            <p className="mt-3">
+              <strong className="text-[var(--text-primary)]">The size of your brain.</strong> On the Free
+              plan we send you an email when your brain is close to the limit of the plan, and when it has
+              reached it, at most once a month. Only the first email that it is full can follow sooner.
+              For this we record the size of your brain, how many memories it holds, and whether and when
+              each email was last sent. These records are deleted with your account.
+            </p>
           </section>
 
           <section>
