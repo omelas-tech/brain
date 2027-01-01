@@ -6,10 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+## [0.29.1] - 2027-01-02
+
+A sync that Brain Cloud refuses because the brain is full now says only what is true and what helps, and `brain port export` and the audit read only files inside the brain. Nothing here needs action when you update.
+
 ### Changed
 - **The skill says when to use it.** The `brain-memory` skill for Codex, pi, OpenClaw and other agents described how Brain works, not when to open it. Its description now starts with the situations it is for, and is shorter than before.
 
 ### Fixed
+- **A full brain in Brain Cloud is said plainly.** When Brain Cloud did not take a sync because the brain is full, the CLI added a sentence of its own about the size of the upload, such as "The upload is 7.3 MB, more than the store accepts", which was not the reason. The message is now the store's own, with the size, the limit and what helps. Your memories stay on your device, as before.
+- **`brain port export`, audit, pin and approve read only files inside the brain.** An index can come from an import or a sync, and these commands followed its file paths as they were, also to a file elsewhere on the computer. They now make the same check as recall: a path that leads outside the brain, or to something that is not a regular file, is skipped.
 - **Copilot CLI lists `brain-sleep`.** A colon in its description made the header invalid, so Copilot CLI left the skill out without a word. Run `brain --copilot --global` again after updating.
 
 ## [0.29.0] - 2026-12-31
