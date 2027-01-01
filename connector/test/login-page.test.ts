@@ -37,6 +37,7 @@ class El {
   checkValidity() { return true; }
   focus() { this.page.focused = this.id; }
   select() { this.selected = true; }
+  scrollIntoView() { this.page.scrolledTo = this.id; }
   /** Fires an event and waits for what its handlers started, also what they did not wait for themselves. */
   async fire(type: string) {
     await Promise.all((this.listeners.get(type) ?? []).map((fn) => fn({ preventDefault() {} })));
@@ -49,12 +50,16 @@ const LOCKED = "999999"; // stands for any code, once codes are no longer checke
 
 class Page {
   focused = "";
+  scrolledTo = "";
   now = 1_000;
   location: string | null = null;
   reloads = 0;
   timers: { fn: () => void; ms: number }[] = [];
   answer: unknown = { redirect: "https://client.test/back" };
   posted: any[] = [];
+  /** The addresses a reset email was asked for, and what Brain Cloud answers. */
+  resets: string[] = [];
+  resetStatus = 204;
   checked: string[] = [];
   private els = new Map<string, El>();
   document = { hidden: false, onvisibilitychange: null as null | (() => void), getElementById: (id: string) => this.el(id) };
@@ -82,6 +87,10 @@ class Page {
     };
     const setTimeout = (fn: () => void, ms: number) => { this.timers.push({ fn, ms }); };
     const fetch = async (url: string, init: { body: string }) => {
+      if (url.endsWith("/auth/reset-password")) {
+        this.resets.push(JSON.parse(init.body).email);
+        return { status: this.resetStatus };
+      }
       this.posted.push({ url, ...JSON.parse(init.body) });
       return { status: 200, json: async () => this.answer };
     };
@@ -114,7 +123,7 @@ class Page {
   async withPassword() { this.el("em").value = "mina@example.com"; this.el("pa").value = "a password"; await this.el("pw").fire("submit"); }
   async type(code: string) { this.el("otp").value = code; await this.el("otp").fire("input"); }
   message() { return this.el("msg").textContent; }
-  panels() { return ["ask", "wait", "code", "over"].filter((id) => !this.el(id).hidden).join(","); }
+  panels() { return ["ask", "wait", "sent", "code", "over"].filter((id) => this.html.includes(`id="${id}"`)).filter((id) => !this.el(id).hidden).join(","); }
 }
 const PAYLOAD = `</span><script>alert("xss")</script><img src=x onerror=alert(1)>`;
 
@@ -347,6 +356,99 @@ async function main() {
       await page.el("other").fire("click"); // stops the page's check for the confirmation
     }
     log("⑥ the email can be asked for again after a minute");
+  }
+
+  // 6. A forgotten password. Firebase cancels the link in a reset email as soon as
+  //    it makes the next one, so a second tap must not send a second email.
+  {
+    process.env.BRAIN_CLOUD_API_URL = "https://cloud.test";
+    const html = loginPageHtml({ action: "/authorize/complete", loginId: "login-1", title: "Connect", clientName: "Example" });
+    delete process.env.BRAIN_CLOUD_API_URL;
+    const MIN = 60_000;
+    const forgot = async (page: Page, email: string) => { page.el("em").value = email; await page.el("forgot").fire("click"); };
+    const aMinute = (page: Page) => { page.now += MIN + 1000; for (const t of page.timers.splice(0)) if (t.ms < 2 * MIN) t.fn(); else page.timers.push(t); };
+
+    let page = new Page(html);
+    page.el("pa").value = "the password that did not work";
+    await forgot(page, "mina@example.com");
+    assert.deepEqual(page.resets, ["mina@example.com"]);
+    assert.equal(page.panels(), "sent", "the answer replaces the form: nothing is left to tap again");
+    assert.equal(page.el("sentem").textContent, "mina@example.com");
+    assert.equal(page.focused, "senth", "a screen reader hears it");
+    assert.equal(page.scrolledTo, "sent", "a small phone shows it from the heading on");
+    assert.equal(page.message(), "");
+    assert.equal(page.el("sentagain").disabled, true, "not straight after the first email");
+
+    // Back to the form: the address stays, the password that did not work is gone.
+    await page.el("sentback").fire("click");
+    assert.equal(page.panels(), "ask");
+    assert.equal(page.el("em").value, "mina@example.com");
+    assert.equal(page.el("pa").value, "");
+    assert.equal(page.focused, "pa");
+    assert.equal(page.el("forgot").disabled, false);
+
+    // "Forgot password?" again within the minute: the same answer, and no second email.
+    page.now += 20_000;
+    await forgot(page, " Mina@Example.com ");
+    assert.deepEqual(page.resets, ["mina@example.com"], "the first link still works");
+    assert.equal(page.panels(), "sent");
+    assert.equal(page.el("sentagain").disabled, true);
+
+    // Another address is another person's email: it is sent.
+    await page.el("sentback").fire("click");
+    await forgot(page, "other@example.com");
+    assert.deepEqual(page.resets, ["mina@example.com", "other@example.com"]);
+    assert.equal(page.el("sentem").textContent, "other@example.com");
+
+    // The minute of the first address does not free the button of the second.
+    page.now += 40_000;
+    page.timers.find((t) => t.ms < 2 * MIN)!.fn();
+    assert.equal(page.el("sentagain").disabled, true);
+
+    // After a minute it can be sent again, and the page says which email counts.
+    page = new Page(html);
+    await forgot(page, "mina@example.com");
+    aMinute(page);
+    assert.equal(page.el("sentagain").disabled, false);
+    await page.el("sentagain").fire("click");
+    assert.deepEqual(page.resets, ["mina@example.com", "mina@example.com"]);
+    assert.equal(page.message(), "Sent again. Only the link in the newest email works.");
+    assert.equal(page.el("sentagain").disabled, true, "and then a minute again");
+
+    // Brain Cloud takes five requests an hour for one address. Refused: said where the
+    // person is, without a promise that the next minute will do.
+    aMinute(page);
+    page.resetStatus = 429;
+    await page.el("sentagain").fire("click");
+    assert.equal(page.panels(), "sent");
+    assert.ok(page.el("msg").isError());
+    assert.equal(page.message(), "Too many requests. Use the newest email from us, or try again in an hour.");
+    assert.equal(page.el("sentagain").disabled, false);
+    page = new Page(html);
+    page.resetStatus = 429;
+    await forgot(page, "mina@example.com");
+    assert.equal(page.panels(), "ask", "nothing was sent, so the page does not say so");
+    assert.equal(page.message(), "Too many requests. Use the newest email from us, or try again in an hour.");
+    assert.equal(page.el("forgot").disabled, false);
+
+    // No address yet: asked for, nothing sent.
+    page = new Page(html);
+    await forgot(page, "");
+    assert.deepEqual(page.resets, []);
+    assert.match(page.message(), /Enter your email address above first/);
+
+    // The page's life applies here too, and the new password signs in as before.
+    page = new Page(html);
+    await forgot(page, "mina@example.com");
+    page.now += 30 * MIN;
+    page.document.onvisibilitychange!();
+    assert.equal(page.panels(), "over");
+    page = new Page(html);
+    await forgot(page, "mina@example.com");
+    await page.el("sentback").fire("click");
+    await page.withPassword();
+    assert.equal(page.location, "https://client.test/back");
+    log("⑦ a forgotten password: one email a minute, said in place of the form, and the way back to sign in");
   }
 
   // 2. Through the app: a hostile self-registered name reaches /authorize inert,

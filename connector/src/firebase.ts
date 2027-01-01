@@ -385,7 +385,7 @@ svg { display: block; }
 .links button:hover { color: var(--accent-bright); }
 .links button:disabled { opacity: .6; cursor: default; }
 .wait { text-align: center; margin-top: 28px; padding-top: 26px; border-top: 1px solid var(--border); }
-.lede:has(~ #wait:not([hidden])) .ask, .lede:has(~ #code:not([hidden])) .ask, .lede:has(~ #over:not([hidden])) .ask { display: none; }
+.lede:has(~ #wait:not([hidden])) .ask, .lede:has(~ #sent:not([hidden])) .ask, .lede:has(~ #code:not([hidden])) .ask, .lede:has(~ #over:not([hidden])) .ask { display: none; }
 .wait h2 { margin: 0 0 10px; font-size: 1.2rem; font-weight: 600; }
 .wait p { margin: 0 0 12px; color: var(--fg-2); font-size: 0.94rem; overflow-wrap: anywhere; }
 .wait p b { color: var(--fg); font-weight: 500; }
@@ -501,6 +501,17 @@ svg { display: block; }
     <div class="links">
       <button type="button" id="resend">Send it again</button>
       <button type="button" id="other">Use another account</button>
+    </div>
+  </section>
+
+  <section class="wait" id="sent" hidden>
+    <h2 id="senth" tabindex="-1">Check your inbox</h2>
+    <p>If <b id="sentem"></b> has an account, we sent a link to choose a new password.</p>
+    <p>Once you have chosen it, come back to this page and sign in to connect ${clientLabel}.</p>
+    <p>Can't find it? Look in your junk or spam folder for an email from <b>Brain Memory</b>.</p>
+    <button type="button" class="gbtn" id="sentback">Back to sign in</button>
+    <div class="links">
+      <button type="button" id="sentagain">Send it again</button>
     </div>
   </section>
 
@@ -708,7 +719,7 @@ function waitForConfirmation(user) {
 function showForm() {
   stopWaiting();
   pending = null;
-  $('wait').hidden = true; $('code').hidden = true; $('ask').hidden = false;
+  $('wait').hidden = true; $('sent').hidden = true; $('code').hidden = true; $('ask').hidden = false;
   busy(false);
 }
 $('other').addEventListener('click', async () => { showForm(); say(''); await signOut(auth).catch(() => {}); em.focus(); });
@@ -829,16 +840,48 @@ $('pw').addEventListener('submit', async (ev) => {
   } catch (e) { explain(e); }
 });
 
-$('forgot').addEventListener('click', async () => {
+// A forgotten password. Firebase cancels the link in a reset email as soon as it
+// makes the next one. Who taps twice and then opens the first email finds a dead
+// link, so from this page one address gets one email a minute.
+const RESET_WAIT_MS = 60000;
+const askedAt = new Map(); // address -> when its last reset email was asked for
+let sentTo = ''; // the address the "Check your inbox" view is about
+const justAsked = (email) => Date.now() - (askedAt.get(email.toLowerCase()) ?? -Infinity) < RESET_WAIT_MS;
+function lookAtResend() {
+  const wait = justAsked(sentTo);
+  $('sentagain').disabled = wait;
+  $('sentagain').textContent = wait ? 'Send it again in a minute' : 'Send it again';
+}
+function showSent(email, text) {
+  if (tooOld()) return expired();
+  sentTo = email;
+  $('sentem').textContent = email;
+  pa.value = ''; // it was the wrong one
+  $('ask').hidden = true; $('sent').hidden = false;
+  busy(false); say(text); lookAtResend();
+  $('senth').focus({ preventScroll: true });
+  $('sent').scrollIntoView({ block: 'nearest' }); // Safari on a small phone leaves the heading above the screen
+}
+async function sendReset(email, text) {
+  try {
+    busy(true); $('sentagain').disabled = true; say('Sending the email…');
+    await accountEmail('/auth/reset-password', { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }) }, () => sendPasswordResetEmail(auth, email));
+  } catch (e) {
+    lookAtResend();
+    if (/too-many-requests/.test(String(e && e.code))) return fail('Too many requests. Use the newest email from us, or try again in an hour.');
+    return explain(e);
+  }
+  askedAt.set(email.toLowerCase(), Date.now());
+  setTimeout(lookAtResend, RESET_WAIT_MS + 1000);
+  showSent(email, text);
+}
+$('forgot').addEventListener('click', () => {
   const email = em.value.trim();
   if (!email || !em.checkValidity()) { fail('Enter your email address above first, then choose "Forgot password?" again.'); em.focus(); return; }
-  try {
-    busy(true); say('Sending the email…');
-    await accountEmail('/auth/reset-password', { headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email }) }, () => sendPasswordResetEmail(auth, email));
-    say('If ' + email + ' has an account, we sent a link to choose a new password. Check your junk folder too. Then come back here and sign in.');
-    busy(false);
-  } catch (e) { explain(e); }
+  return justAsked(email) ? showSent(email, '') : sendReset(email, '');
 });
+$('sentagain').addEventListener('click', () => sendReset(sentTo, 'Sent again. Only the link in the newest email works.'));
+$('sentback').addEventListener('click', () => { showForm(); say(''); pa.focus(); });
 </script>
 </body>
 </html>`;
