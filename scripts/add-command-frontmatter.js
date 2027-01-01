@@ -17,7 +17,7 @@ const META = {
   'consolidate.md': { description: 'Merge related weak memories into stronger combined memories', hint: '[scope]' },
   'forget.md':      { description: 'Decay or archive memories', hint: '[target]' },
   'sunshine.md':    { description: 'Deep forensic erasure — trace and remove all references to a memory', hint: '[target]' },
-  'sleep.md':       { description: 'Full maintenance cycle: replay, homeostasis, consolidation, pruning, dreaming', hint: '[scope]' },
+  'sleep.md':       { description: 'Full maintenance cycle (replay, homeostasis, consolidation, pruning, dreaming)', hint: '[scope]' },
   'status.md':      { description: 'Dashboard with brain health overview' },
   'sync.md':        { description: 'Sync memories via Git remote, Brain Cloud, or export/import', hint: '[subcommand]' },
   'pin.md':         { description: 'Pin a memory to the always-present tier', hint: '[id|query]' },

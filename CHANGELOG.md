@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Changed
+- **The skill says when to use it.** The `brain-memory` skill for Codex, pi, OpenClaw and other agents described how Brain works, not when to open it. Its description now starts with the situations it is for, and is shorter than before.
+
+### Fixed
+- **Copilot CLI lists `brain-sleep`.** A colon in its description made the header invalid, so Copilot CLI left the skill out without a word. Run `brain --copilot --global` again after updating.
+
 ## [0.29.0] - 2026-12-31
 
 A command asks your team's shared brain from a coding agent, creating or joining a shared brain lets your AI tools use it, and recall is faster in a large brain. Nothing here needs action when you update.

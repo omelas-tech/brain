@@ -1,5 +1,5 @@
 ---
-description: Full maintenance cycle: replay, homeostasis, consolidation, pruning, dreaming
+description: Full maintenance cycle (replay, homeostasis, consolidation, pruning, dreaming)
 argument-hint: "[scope]"
 ---
 

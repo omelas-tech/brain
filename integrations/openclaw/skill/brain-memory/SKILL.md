@@ -1,6 +1,6 @@
 ---
 name: brain-memory
-description: "Recall and store persistent memories in the user's brain (~/.brain) with the brain CLI: deterministic recall with spreading activation, spaced reinforcement after presenting results, and classified model-driven memorization across life domains (personal, family, social, professional)."
+description: "Use when the user asks what you remember, tells you to remember something, or refers to past decisions, preferences, people or plans, and when earlier conversations would change the answer. Recalls and stores the user's long-term memory (~/.brain) with the brain CLI."
 homepage: https://brainmemory.ai
 metadata: {"openclaw": {"emoji": "🧠", "requires": {"bins": ["brain"]}, "install": [{"id": "node", "kind": "node", "package": "brain-memory", "bins": ["brain"], "label": "Install the brain CLI (npm)"}]}}
 ---

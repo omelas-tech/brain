@@ -1,6 +1,6 @@
 ---
 name: brain-memory
-description: "Persistent, neuroscience-inspired memory for AI agents via the brain CLI (~/.brain): deterministic recall with spreading activation, provenance-aware memorization with quarantine of untrusted writes, spaced reinforcement, and a budget-bounded session-start payload. Portable across any agentskills.io-compatible client."
+description: "Use when the user asks what you remember, tells you to remember something, wants a reminder, or refers to past decisions, preferences or sessions, and when earlier work would change the answer. Recalls and stores the user's long-term memory (~/.brain) with the brain CLI."
 homepage: https://brainmemory.ai
 license: MIT
 metadata: {"requires": {"bins": ["brain"]}, "install": [{"id": "node", "kind": "node", "package": "brain-memory", "bins": ["brain"], "label": "Install the brain CLI (npm i -g brain-memory)"}]}
