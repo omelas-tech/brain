@@ -3,14 +3,14 @@ import Callout from "@/app/components/docs/Callout";
 import { docMeta } from "@/lib/docs";
 
 export const metadata = docMeta("/docs/commands/skill", {
-  title: "/brain:skill: Manage Reusable Agent Skills - Brain Memory",
+  title: "/brain:skills: Manage Reusable Agent Skills - Brain Memory",
   description:
     "Manage your agent's skills: step-by-step instructions saved as SKILL.md files that it loads when a task needs them. List, show, add, verify or remove them.",
   category: "Commands",
   order: 12,
 });
 
-# /brain:skill
+# /brain:skills
 
 Manage [procedural memory](/docs/concepts/procedural-skills/) — reusable *how to do things* stored as `~/.brain/_skills/<name>/SKILL.md`. Skills use three-level **progressive disclosure** so they never bloat the context window:
 
@@ -23,7 +23,7 @@ Manage [procedural memory](/docs/concepts/procedural-skills/) — reusable *how 
 ## Usage
 
 ```
-/brain:skill [list|show|add|use|verify|served|remove|export] [args]
+/brain:skills [list|show|add|use|verify|served|remove|export] [args]
 ```
 
 ## Actions

@@ -243,7 +243,7 @@ export const docPages = [
     order: 8,
   },
   {
-    title: "skill",
+    title: "skills",
     description:
       "Manage your agent's skills: step-by-step instructions saved as SKILL.md files that it loads when a task needs them. List, show, add, verify or remove them.",
     href: "/docs/commands/skill",
