@@ -183,9 +183,23 @@ jobs:
         if: steps.changes.outputs.changed == 'true'
         run: python3 scripts/verify-downloads.py
 
+      # Before the deploy, while the live site still has the old pages. Neither this
+      # nor the step after the deploy can stop a release.
+      - name: Find the pages that changed
+        if: steps.changes.outputs.changed == 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: node --test scripts/indexnow.test.mjs && node scripts/indexnow.mjs changed "$RUNNER_TEMP/changed-pages.json"
+
       - name: Deploy to Cloudflare
         if: steps.changes.outputs.changed == 'true'
         run: ./node_modules/.bin/wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Tell Bing and other IndexNow search engines
+        if: steps.changes.outputs.changed == 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: node scripts/indexnow.mjs send "$RUNNER_TEMP/changed-pages.json"

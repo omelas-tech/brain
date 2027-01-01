@@ -245,7 +245,7 @@ export const docPages = [
   {
     title: "skill",
     description:
-      "Manage procedural skills — reusable how-to workflows with progressive disclosure.",
+      "Manage your agent's skills: step-by-step instructions saved as SKILL.md files that it loads when a task needs them. List, show, add, verify or remove them.",
     href: "/docs/commands/skill",
     category: "Commands",
     order: 9,
@@ -253,7 +253,7 @@ export const docPages = [
   {
     title: "verify",
     description:
-      "Review and resolve memories pending verification — writes from untrusted sources held in quarantine.",
+      "Use /brain:verify to review memories that came from web pages, tool output or other outside sources, and decide which ones your agent may use.",
     href: "/docs/commands/verify",
     category: "Commands",
     order: 10,
